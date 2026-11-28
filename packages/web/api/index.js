@@ -1626,7 +1626,7 @@ function newId(prefix) {
   return `${prefix}_${Date.now().toString(36)}${rand}`;
 }
 function newReference(type) {
-  const map = { check_in: "CI", check_out: "CO", mid_term: "MT" };
+  const map = { check_in: "CI", check_out: "CO", mid_term: "MT", inspection: "IR" };
   const code = (map[type] ?? "RP").toUpperCase();
   const tail = Math.random().toString(36).slice(2, 8).toUpperCase();
   return `${code}-${tail}`;
@@ -1896,9 +1896,9 @@ ${ignore}`
 function icsEscape(s) {
   return s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/([,;])/g, "\\$1");
 }
-function fold2(line) {
+function fold2(line2) {
   const out = [];
-  let rest = line;
+  let rest = line2;
   while (Buffer.byteLength(rest) > 74) {
     let cut = 74;
     while (Buffer.byteLength(rest.slice(0, cut)) > 74) cut--;
@@ -3391,7 +3391,7 @@ async function cronComplianceReminders(c) {
 }
 
 // src/api/routes/documents.ts
-import { ORPCError as ORPCError7 } from "@orpc/server";
+import { ORPCError as ORPCError8 } from "@orpc/server";
 import { eq as eq11 } from "drizzle-orm";
 import { z as z9 } from "zod";
 
@@ -3424,6 +3424,191 @@ async function loadImage(file) {
 }
 var loadLogoBytes = () => loadImage("logo-wordmark.png");
 var loadLogoLightBytes = () => loadImage("logo-wordmark-light.png");
+
+// src/api/lib/branding-store.ts
+import { ORPCError as ORPCError5 } from "@orpc/server";
+
+// src/api/lib/checklist.ts
+var INSPECTION_TYPE = "inspection";
+var INSPECTION_STORED_TYPE = "mid_term";
+var INSPECTION_PREFIX = "IR-";
+var INSPECTION_LABEL = "Property Inspection";
+function isInspection(type, reference) {
+  return type === INSPECTION_STORED_TYPE && Boolean(reference?.startsWith(INSPECTION_PREFIX));
+}
+var GRADE = [
+  { value: "good", label: "Good" },
+  { value: "fair", label: "Satisfactory" },
+  { value: "poor", label: "Needs Maintenance" }
+];
+var CLEAN = [
+  { value: "good", label: "Good" },
+  { value: "fair", label: "Satisfactory" },
+  { value: "poor", label: "Needs Attention" }
+];
+var ALARM = [
+  { value: "fair", label: "Satisfactory" },
+  { value: "poor", label: "Needs Attention" }
+];
+var DAMP = [
+  { value: "fair", label: "Satisfactory" },
+  { value: "poor", label: "Needs Maintenance" }
+];
+var OBSERVED = [
+  { value: "good", label: "None" },
+  { value: "damaged", label: "Observed" }
+];
+var OTHER_LABELS = { excellent: "Excellent", damaged: "Damaged", na: "N/A" };
+var line = (name, options = GRADE) => ({ name, options });
+var section = (type, number, title, lines, extra = {}) => ({
+  type,
+  number,
+  title,
+  lines,
+  notesLabel: "Section notes",
+  lineNotesLabel: "Notes",
+  ...extra
+});
+var interior = { group: "Interior Condition" };
+var DAMP_LINE = "Signs of Damp, Mould, or Leaks";
+var CHECKLIST_SECTIONS = [
+  section("chk_safety", 1, "Safety & Security", [
+    line("Smoke Alarms Working", ALARM),
+    line("CO Alarms Working", ALARM),
+    line("External Doors/Locks Working")
+  ]),
+  section("chk_exterior", 2, "Exterior Condition", [
+    line("Roof & Guttering"),
+    line("Walls & Paintwork"),
+    line("Windows & Doors"),
+    line("Garden/Outside Areas"),
+    line("Lawn/Patio"),
+    line("Fence/Walls"),
+    line("Shed/Garage")
+  ]),
+  section("chk_entrance", 3, "Entrance/Hallway/Stairs/Landing", [line("Condition of Carpet & Flooring")]),
+  section(
+    "chk_reception",
+    4,
+    "Reception Rooms & Bedrooms",
+    [
+      line("Walls & Ceilings"),
+      line("Decorative Condition"),
+      line("Flooring"),
+      line("Windows & Doors"),
+      line("Furniture (if furnished)"),
+      line("General Cleanliness", CLEAN),
+      line(DAMP_LINE, DAMP)
+    ],
+    interior
+  ),
+  section(
+    "chk_kitchen",
+    4,
+    "Kitchen",
+    [
+      line("Walls & Ceilings"),
+      line("Decorative Condition"),
+      line("Flooring"),
+      line("Windows & Doors"),
+      line("Cabinets & Countertops"),
+      line("Sink/Taps"),
+      line("Cooker/Oven/Hob"),
+      line("Washing Machine/Fridge Freezer"),
+      line("Extractor Fan"),
+      line("General Cleanliness", CLEAN),
+      line(DAMP_LINE, DAMP)
+    ],
+    interior
+  ),
+  section(
+    "chk_bathroom",
+    4,
+    "Bathroom",
+    [
+      line("Basin/Taps"),
+      line("Shower/Bath"),
+      line("Toilet Flushing Properly"),
+      line("Extractor Fan Working"),
+      line(DAMP_LINE, DAMP),
+      line("General Cleanliness", ALARM)
+    ],
+    interior
+  ),
+  section("chk_utilities", 5, "Utilities & Safety Checks", [
+    line("Water Supply & Plumbing"),
+    line("Visual checks of Electrical Sockets, Switches & Lighting"),
+    line("Heating Systems")
+  ]),
+  section(
+    "chk_pest",
+    6,
+    "Pest Control & Damage",
+    [line("Signs of Pests", OBSERVED), line("Any Tenant-Caused Damage", OBSERVED)],
+    { lineNotesLabel: "Details" }
+  ),
+  section("chk_notes", 7, "Additional Notes & Actions", [], { notesLabel: "Repairs needed" })
+];
+function checklistSection(roomType) {
+  return CHECKLIST_SECTIONS.find((s) => s.type === roomType);
+}
+function checklistOptions(roomType, itemName, answer) {
+  const options = checklistSection(roomType)?.lines.find((l) => l.name === itemName)?.options ?? GRADE;
+  if (!answer || options.some((o) => o.value === answer)) return options;
+  return [...options, { value: answer, label: OTHER_LABELS[answer] ?? answer }];
+}
+function needsAction(answer) {
+  return answer === "poor" || answer === "damaged";
+}
+var BRANDING_FIELD = "report_branding";
+var DEFAULT_HEADING = "Property Inspection Report";
+var DEFAULT_COLOUR = "#12065C";
+function parseColour(text3) {
+  const hex = typeof text3 === "string" ? text3.trim().replace(/^#/, "") : "";
+  return /^[0-9a-fA-F]{6}$/.test(hex) ? `#${hex.toUpperCase()}` : null;
+}
+function parseBranding(raw) {
+  const saved = raw && typeof raw === "object" ? raw : {};
+  const text3 = (key, max) => typeof saved[key] === "string" ? saved[key].slice(0, max) : "";
+  return {
+    companyName: text3("companyName", 120),
+    heading: text3("heading", 80).trim() || DEFAULT_HEADING,
+    footer: text3("footer", 250),
+    colour: parseColour(saved.colour) ?? DEFAULT_COLOUR,
+    logoKey: typeof saved.logoKey === "string" && saved.logoKey ? saved.logoKey : null
+  };
+}
+function ownsLogoKey(userId, key) {
+  return /^[A-Za-z0-9_.-]+$/.test(key.slice(`${userId}/branding/`.length)) && key.startsWith(`${userId}/branding/`);
+}
+
+// src/api/lib/branding-store.ts
+async function loadBranding(headers, userId) {
+  const unavailable = (message) => new ORPCError5("SERVICE_UNAVAILABLE", { message });
+  const url = supabaseUrl();
+  const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) throw unavailable("Report branding is not set up on this server.");
+  let user;
+  try {
+    const res = await fetch(`${url}/auth/v1/user`, {
+      headers: { apikey: key, Authorization: headers.get("authorization") ?? "" },
+      signal: AbortSignal.timeout(15e3)
+    });
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    user = await res.json();
+  } catch (e) {
+    console.error("Report branding could not be read", e);
+    throw unavailable("Your report branding could not be loaded. Please try again.");
+  }
+  const branding = parseBranding(user.user_metadata?.[BRANDING_FIELD]);
+  if (!branding.logoKey) return { branding, logo: null };
+  const logo = ownsLogoKey(userId, branding.logoKey) ? await getObjectBytes(branding.logoKey) : null;
+  if (!logo) throw unavailable("Your logo could not be loaded. Upload it again under Report branding.");
+  return { branding, logo };
+}
+
+// src/api/lib/inspection-pdf.ts
+import { PDFDocument as PDFDocument2, StandardFonts as StandardFonts2, rgb as rgb2 } from "pdf-lib";
 
 // src/api/lib/pdf.ts
 import {
@@ -3687,7 +3872,7 @@ var Doc = class {
     if (this.y - space < M.bottom) this.newPage();
   }
   wrap(text3, font, size, maxWidth) {
-    return this.wrapRich([{ text: text3, font }], size, maxWidth).map((line) => line.map((w) => w.text).join(" "));
+    return this.wrapRich([{ text: text3, font }], size, maxWidth).map((line2) => line2.map((w) => w.text).join(" "));
   }
   /**
    * Greedy word wrap across mixed-style segments. Returns lines of words, each
@@ -3707,20 +3892,20 @@ var Doc = class {
       });
     }
     const lines = [];
-    let line = [];
+    let line2 = [];
     let width = 0;
     for (const word of words2) {
       if (word.newline) {
-        lines.push(line);
-        line = [];
+        lines.push(line2);
+        line2 = [];
         width = 0;
         continue;
       }
-      const space = line.length ? word.font.widthOfTextAtSize(" ", size) : 0;
+      const space = line2.length ? word.font.widthOfTextAtSize(" ", size) : 0;
       let w = word.font.widthOfTextAtSize(word.text, size);
-      if (line.length && width + space + w > maxWidth) {
-        lines.push(line);
-        line = [];
+      if (line2.length && width + space + w > maxWidth) {
+        lines.push(line2);
+        line2 = [];
         width = 0;
       }
       let text3 = word.text;
@@ -3731,10 +3916,10 @@ var Doc = class {
         text3 = text3.slice(cut);
         w = word.font.widthOfTextAtSize(text3, size);
       }
-      line.push({ ...word, text: text3 });
-      width += (line.length > 1 ? word.font.widthOfTextAtSize(" ", size) : 0) + w;
+      line2.push({ ...word, text: text3 });
+      width += (line2.length > 1 ? word.font.widthOfTextAtSize(" ", size) : 0) + w;
     }
-    if (line.length) lines.push(line);
+    if (line2.length) lines.push(line2);
     return lines;
   }
   /** Flowing paragraph at the cursor, paging as needed. */
@@ -3742,10 +3927,10 @@ var Doc = class {
     const size = opts.size ?? 9.5;
     const x0 = opts.x ?? M.left;
     const lh = size * 1.38;
-    for (const line of this.wrapRich(segments, size, opts.width ?? CONTENT_W)) {
+    for (const line2 of this.wrapRich(segments, size, opts.width ?? CONTENT_W)) {
       this.ensure(lh);
       let x = x0;
-      for (const word of line) {
+      for (const word of line2) {
         this.page.drawText(word.text, { x, y: this.y - size, size, font: word.font, color: word.colour });
         x += word.font.widthOfTextAtSize(word.text, size) + word.font.widthOfTextAtSize(" ", size);
       }
@@ -3904,13 +4089,13 @@ function drawCover(d, data, images) {
   page.drawText("INVENTORIES  \xB7  INSPECTIONS  \xB7  REPORTS", { x: left, y: y - 4, size: 7.5, font: d.bold, color: rgb(0.72, 0.7, 0.86) });
   y -= 40;
   const titleSize = 15;
-  for (const line of d.wrap(documentTitle(data.report.type), d.bold, titleSize, CONTENT_W)) {
-    page.drawText(line, { x: left, y, size: titleSize, font: d.bold, color: WHITE });
+  for (const line2 of d.wrap(documentTitle(data.report.type), d.bold, titleSize, CONTENT_W)) {
+    page.drawText(line2, { x: left, y, size: titleSize, font: d.bold, color: WHITE });
     y -= titleSize * 1.25;
   }
   const address = [data.property.addressLine1, data.property.addressLine2, data.property.city, data.property.postcode].filter(Boolean).map((s) => String(s).toUpperCase());
-  for (const line of address.slice(0, 4)) {
-    page.drawText(line, { x: left, y, size: titleSize, font: d.bold, color: WHITE });
+  for (const line2 of address.slice(0, 4)) {
+    page.drawText(line2, { x: left, y, size: titleSize, font: d.bold, color: WHITE });
     y -= titleSize * 1.25;
   }
   const partyTop = 92;
@@ -3926,8 +4111,8 @@ function drawCover(d, data, images) {
   parties.forEach(([head, lines], i) => {
     const x = left + i * colW;
     page.drawText(head, { x, y: partyTop, size: 8.5, font: d.bold, color: WHITE });
-    lines.forEach((line, n) => {
-      const clipped = d.wrap(line, d.regular, 8.5, colW - 12)[0] ?? "";
+    lines.forEach((line2, n) => {
+      const clipped = d.wrap(line2, d.regular, 8.5, colW - 12)[0] ?? "";
       page.drawText(clipped, { x, y: partyTop - 13 - n * 12, size: 8.5, font: d.regular, color: rgb(0.85, 0.84, 0.94) });
     });
   });
@@ -4084,12 +4269,12 @@ function summaryTable(d, rows) {
       borderWidth: 0.8
     });
     const labelTop = top - (h - labelLines.length * size * 1.3) / 2;
-    labelLines.forEach((line, i) => {
-      d.page.drawText(line, { x: M.left + pad, y: labelTop - size - i * size * 1.3 + 2, size, font: d.bold, color: WHITE });
+    labelLines.forEach((line2, i) => {
+      d.page.drawText(line2, { x: M.left + pad, y: labelTop - size - i * size * 1.3 + 2, size, font: d.bold, color: WHITE });
     });
     const valueTop = top - (h - valueLines.length * size * 1.3) / 2;
-    valueLines.forEach((line, i) => {
-      d.page.drawText(line, {
+    valueLines.forEach((line2, i) => {
+      d.page.drawText(line2, {
         x: M.left + labelW + pad,
         y: valueTop - size - i * size * 1.3 + 2,
         size,
@@ -4446,15 +4631,15 @@ async function buildReportPdf(data) {
       title: alarmName(a.alarmType),
       photos: data.photos.filter((p2) => p2.alarmId === a.id)
     }))
-  ].filter((section) => section.photos.length);
+  ].filter((section2) => section2.photos.length);
   if (sections.length) {
     sectionHeading(d, "Meters, keys and alarms - photographs");
-    for (const section of sections) {
-      subHeading(d, section.title);
+    for (const section2 of sections) {
+      subHeading(d, section2.title);
       const images = [];
-      for (const p2 of section.photos) {
+      for (const p2 of section2.photos) {
         const image = await loadImage2(p2);
-        if (image) images.push({ image, caption: `${section.title}#${images.length + 1}`, sub: p2.caption, url: photoOpenUrl(p2.id) });
+        if (image) images.push({ image, caption: `${section2.title}#${images.length + 1}`, sub: p2.caption, url: photoOpenUrl(p2.id) });
       }
       drawPhotoPairs(d, images);
     }
@@ -4510,13 +4695,297 @@ async function buildReportPdf(data) {
   return doc.save();
 }
 
+// src/api/lib/inspection-pdf.ts
+var A42 = { w: 595.28, h: 841.89 };
+var LEFT = 40;
+var WIDTH = A42.w - LEFT * 2;
+var TOP = A42.h - 100;
+var BOTTOM = 66;
+var BLACK = rgb2(0, 0, 0);
+var WHITE2 = rgb2(1, 1, 1);
+var SOFT = rgb2(0.42, 0.408, 0.502);
+var RULE2 = rgb2(0.851, 0.843, 0.886);
+var FLAG = rgb2(0.706, 0.09, 0.235);
+var PHOTO_BG = rgb2(0.957, 0.957, 0.957);
+function hexColour(hex) {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const [r, g, b] = [n >> 16 & 255, n >> 8 & 255, n & 255].map((v) => v / 255);
+  const lin = (v) => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  const light = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) > 0.45;
+  return { fill: rgb2(r, g, b), on: light ? BLACK : WHITE2 };
+}
+async function buildInspectionPdf({ data, branding, logo, loadPhoto }) {
+  const { report: r, property: p2 } = data;
+  const doc = await PDFDocument2.create();
+  const company = branding.companyName.trim();
+  const address = [p2.addressLine1, p2.addressLine2, p2.city, p2.postcode].filter(Boolean).join(", ");
+  const regular = await doc.embedFont(StandardFonts2.Helvetica);
+  const bold = await doc.embedFont(StandardFonts2.HelveticaBold);
+  const { fill: brand, on: onBrand } = hexColour(branding.colour);
+  const known = new Set(regular.getCharacterSet());
+  const covered = (c) => c === "\n" || known.has(c.codePointAt(0));
+  const clean2 = (text3) => Array.from(text3.normalize("NFC").replace(/\r/g, "").replace(/\t/g, " "), (c) => {
+    if (covered(c)) return c;
+    const plain = c.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "");
+    return plain && Array.from(plain).every(covered) ? plain : "?";
+  }).join("");
+  doc.setTitle(`${branding.heading} - ${address}`);
+  doc.setAuthor(company || "In360View");
+  doc.setSubject(r.reference ?? r.id);
+  const logoImage = logo ? await embedPhoto(doc, logo, "image/png") : null;
+  function wrap(text3, font, size, width) {
+    const lines = [];
+    for (const paragraph of clean2(text3).split("\n")) {
+      let current = "";
+      for (let word of paragraph.split(/ +/).filter(Boolean)) {
+        const joined = current ? `${current} ${word}` : word;
+        if (font.widthOfTextAtSize(joined, size) <= width) {
+          current = joined;
+          continue;
+        }
+        if (current) lines.push(current);
+        while (font.widthOfTextAtSize(word, size) > width && word.length > 1) {
+          let cut = word.length - 1;
+          while (cut > 1 && font.widthOfTextAtSize(word.slice(0, cut), size) > width) cut--;
+          lines.push(word.slice(0, cut));
+          word = word.slice(cut);
+        }
+        current = word;
+      }
+      if (current) lines.push(current);
+    }
+    return lines;
+  }
+  const pages = [];
+  let page;
+  let y = 0;
+  function newPage() {
+    page = doc.addPage([A42.w, A42.h]);
+    pages.push(page);
+    y = TOP;
+    if (logoImage) {
+      const scale = Math.min(180 / logoImage.width, 58 / logoImage.height);
+      const w = logoImage.width * scale;
+      const h = logoImage.height * scale;
+      page.drawImage(logoImage, { x: A42.w - LEFT - w, y: A42.h - 28 - h, width: w, height: h });
+    } else {
+      const lines = wrap(company || "In360View", bold, 15, 188).slice(0, 2);
+      const w = Math.max(...lines.map((l) => bold.widthOfTextAtSize(l, 15))) + 32;
+      const h = lines.length * 18 + 20;
+      const x = A42.w - LEFT - w;
+      page.drawRectangle({ x, y: A42.h - 28 - h, width: w, height: h, color: brand });
+      lines.forEach((l, i) => {
+        const textX = x + (w - bold.widthOfTextAtSize(l, 15)) / 2;
+        page.drawText(l, { x: textX, y: A42.h - 28 - 24 - i * 18, size: 15, font: bold, color: onBrand });
+      });
+    }
+  }
+  function ensure(height) {
+    if (y - height < BOTTOM) newPage();
+  }
+  function underlined(text3, size = 11, space = 12) {
+    y -= space;
+    for (const l of wrap(text3, bold, size, WIDTH)) {
+      ensure(size + 8);
+      page.drawText(l, { x: LEFT, y: y - size, size, font: bold, color: BLACK });
+      page.drawLine({
+        start: { x: LEFT, y: y - size - 3 },
+        end: { x: LEFT + bold.widthOfTextAtSize(l, size), y: y - size - 3 },
+        thickness: 1,
+        color: brand
+      });
+      y -= size + 6;
+    }
+    y -= 3;
+  }
+  function note2(text3, label2, indent = 9) {
+    if (!text3?.trim()) return;
+    for (const l of wrap(label2 ? `${label2}: ${text3.trim()}` : text3.trim(), regular, 9, WIDTH - indent)) {
+      ensure(13);
+      page.drawText(l, { x: LEFT + indent, y: y - 9, size: 9, font: regular, color: SOFT });
+      y -= 13;
+    }
+    y -= 4;
+  }
+  function tickLine(roomType, item) {
+    const options = checklistOptions(roomType, item.name, item.condition);
+    const name = wrap(`${item.name}:`, regular, 9.5, WIDTH - 9);
+    const widths = options.map((o) => {
+      const font = item.condition === o.value ? bold : regular;
+      return 11 + font.widthOfTextAtSize(clean2(o.label), 9.5);
+    });
+    let x = LEFT + 9 + regular.widthOfTextAtSize(name[name.length - 1] ?? "", 9.5) + 9;
+    let row = name.length - 1;
+    const places = widths.map((w) => {
+      if (x + w > LEFT + WIDTH) {
+        row++;
+        x = LEFT + 9;
+      }
+      const place = { x, row };
+      x += w + 9;
+      return place;
+    });
+    const height = (row + 1) * 13 + 4;
+    ensure(height);
+    page.drawCircle({ x: LEFT + 2, y: y - 6, size: 1.3, color: BLACK });
+    name.forEach((l, i) => page.drawText(l, { x: LEFT + 9, y: y - 9 - i * 13, size: 9.5, font: regular }));
+    options.forEach((o, i) => {
+      const ticked = item.condition === o.value;
+      const flagged = ticked && needsAction(o.value);
+      const at = places[i];
+      const base2 = y - 9 - at.row * 13;
+      const colour = flagged ? FLAG : brand;
+      page.drawRectangle({
+        x: at.x,
+        y: base2 - 0.5,
+        width: 8,
+        height: 8,
+        borderColor: ticked ? colour : SOFT,
+        borderWidth: 0.7,
+        color: ticked ? colour : WHITE2
+      });
+      if (ticked) {
+        page.drawText("X", { x: at.x + 1.8, y: base2 + 1.2, size: 6.5, font: bold, color: flagged ? WHITE2 : onBrand });
+      }
+      page.drawText(clean2(o.label), {
+        x: at.x + 11,
+        y: base2,
+        size: 9.5,
+        font: ticked ? bold : regular,
+        color: flagged ? FLAG : BLACK
+      });
+    });
+    y -= height;
+  }
+  async function gallery(photos4, label2) {
+    const shots = [];
+    for (const [i, photo] of photos4.entries()) {
+      const bytes = await loadPhoto(photo.storageKey) ?? (photo.thumbKey ? await loadPhoto(photo.thumbKey) : null);
+      const image = bytes ? await embedPhoto(doc, bytes) : null;
+      if (image) shots.push({ image, caption: photo.caption ?? `${label2} #${i + 1}` });
+    }
+    const [w, h, gap] = [164, 123, 7];
+    for (let i = 0; i < shots.length; i += 3) {
+      ensure(h + 20);
+      shots.slice(i, i + 3).forEach((shot, n) => {
+        const x = LEFT + 9 + n * (w + gap);
+        page.drawRectangle({ x, y: y - h, width: w, height: h, color: PHOTO_BG });
+        const scale = Math.min(w / shot.image.width, h / shot.image.height);
+        const iw = shot.image.width * scale;
+        const ih = shot.image.height * scale;
+        page.drawImage(shot.image, { x: x + (w - iw) / 2, y: y - h + (h - ih) / 2, width: iw, height: ih });
+        const caption = wrap(shot.caption, regular, 7, w)[0] ?? "";
+        page.drawText(caption, { x, y: y - h - 9, size: 7, font: regular, color: SOFT });
+      });
+      y -= h + 20;
+    }
+  }
+  const printed = /* @__PURE__ */ new Set();
+  function take(wanted) {
+    const out = data.photos.filter((x) => !printed.has(x.id) && wanted(x));
+    for (const x of out) printed.add(x.id);
+    return out;
+  }
+  newPage();
+  for (const l of wrap(branding.heading, bold, 17, WIDTH)) {
+    const w = bold.widthOfTextAtSize(l, 17);
+    const x = LEFT + (WIDTH - w) / 2;
+    page.drawText(l, { x, y: y - 17, size: 17, font: bold });
+    page.drawLine({ start: { x, y: y - 20 }, end: { x: x + w, y: y - 20 }, thickness: 1, color: brand });
+    y -= 24;
+  }
+  y -= 12;
+  const details = [
+    ["Property", address],
+    [
+      "Inspection date",
+      new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" }).format(
+        r.inspectionDate
+      )
+    ],
+    ["Inspected by", r.clerkName ?? ""],
+    ["Tenant", p2.tenantName ?? ""],
+    ["Tenant present", r.tenantPresent ? "Yes" : "No"],
+    ["Reference", r.reference ?? r.id]
+  ];
+  for (const [label2, value] of details) {
+    const lines = wrap(value || "-", regular, 9, WIDTH - 122);
+    const h = lines.length * 12 + 7;
+    ensure(h);
+    for (const [x, w] of [
+      [LEFT, 110],
+      [LEFT + 110, WIDTH - 110]
+    ]) {
+      page.drawRectangle({ x, y: y - h, width: w, height: h, borderColor: RULE2, borderWidth: 0.6 });
+    }
+    page.drawText(label2, { x: LEFT + 6, y: y - 12.5, size: 8.5, font: bold });
+    lines.forEach((l, i) => page.drawText(l, { x: LEFT + 116, y: y - 12.5 - i * 12, size: 9, font: regular }));
+    y -= h;
+  }
+  let group;
+  for (const room of data.rooms) {
+    const type = room.roomType ?? "";
+    const section2 = checklistSection(type);
+    ensure(90);
+    if (section2?.group) {
+      if (section2.group !== group) underlined(`${section2.number}. ${section2.group.toUpperCase()}`);
+      underlined(`${room.name}:`, 10, 4);
+    } else {
+      underlined(`${section2 ? `${section2.number}. ` : ""}${room.name.toUpperCase()}`);
+    }
+    group = section2?.group;
+    for (const item of room.items) {
+      tickLine(type, item);
+      note2(item.description);
+      note2(item.notes, section2?.lineNotesLabel ?? "Notes");
+      await gallery(take((x) => x.itemId === item.id), item.name);
+    }
+    if (type === "chk_notes") {
+      const written = [
+        ["Repairs needed", room.notes],
+        ["Maintenance issues", r.maintenanceIssues],
+        ["Summary", r.summaryNotes],
+        ["Tenant observations", r.tenantObservations]
+      ];
+      for (const [label2, text3] of written) {
+        if (label2 !== "Repairs needed" && !text3?.trim()) continue;
+        underlined(`${label2}:`, 10, 4);
+        note2(text3?.trim() ? text3 : "None recorded.");
+      }
+    } else {
+      note2(room.notes, "Notes");
+    }
+    await gallery(take((x) => x.roomId === room.id), room.name);
+  }
+  const rest = take(() => true);
+  if (rest.length) {
+    ensure(170);
+    underlined("ADDITIONAL PHOTOGRAPHS");
+    await gallery(rest, "Photograph");
+  }
+  const footer = [company, ...wrap(branding.footer.trim(), regular, 7.5, WIDTH - 80)].filter(Boolean).slice(0, 4);
+  pages.forEach((pg, i) => {
+    pg.drawLine({ start: { x: LEFT, y: 54 }, end: { x: A42.w - LEFT, y: 54 }, thickness: 1.2, color: brand });
+    footer.forEach((l, n) => pg.drawText(clean2(l), { x: LEFT, y: 42 - n * 9.5, size: 7.5, font: regular, color: SOFT }));
+    const number = `Page ${i + 1} of ${pages.length}`;
+    pg.drawText(number, { x: A42.w - LEFT - regular.widthOfTextAtSize(number, 8), y: 42, size: 8, font: regular });
+  });
+  return doc.save();
+}
+
+// src/api/lib/report-label.ts
+function reportLabel(type, reference) {
+  if (isInspection(type, reference)) return INSPECTION_LABEL;
+  return REPORT_TYPE_LABELS[type] ?? type;
+}
+
 // src/api/routes/reports.ts
-import { ORPCError as ORPCError6 } from "@orpc/server";
+import { ORPCError as ORPCError7 } from "@orpc/server";
 import { and as and8, desc as desc7, eq as eq10, gte as gte2, inArray as inArray4, lte, sql as sql6 } from "drizzle-orm";
 import { z as z8 } from "zod";
 
 // src/api/routes/properties.ts
-import { ORPCError as ORPCError5 } from "@orpc/server";
+import { ORPCError as ORPCError6 } from "@orpc/server";
 import { and as and7, desc as desc6, eq as eq9, ilike, or as or2, sql as sql5 } from "drizzle-orm";
 import { z as z7 } from "zod";
 var propertyInput = z7.object({
@@ -4549,8 +5018,8 @@ async function frontPhotoUrls(property) {
 }
 async function assertPropertyAccess(propertyId, userId, role) {
   const [property] = await db.select().from(properties).where(eq9(properties.id, propertyId));
-  if (!property) throw new ORPCError5("NOT_FOUND", { message: "Property not found" });
-  if (property.userId !== userId && role !== "admin") throw new ORPCError5("FORBIDDEN");
+  if (!property) throw new ORPCError6("NOT_FOUND", { message: "Property not found" });
+  if (property.userId !== userId && role !== "admin") throw new ORPCError6("FORBIDDEN");
   return property;
 }
 var properties2 = {
@@ -4632,7 +5101,7 @@ var properties2 = {
   /** Admin only: which agency account this property is managed for (null clears it). */
   setAgency: adminOnly.input(z7.object({ propertyId: z7.string(), agencyUserId: z7.string().nullable() })).handler(async ({ input }) => {
     const [row] = await db.update(properties).set({ agencyUserId: input.agencyUserId, updatedAt: /* @__PURE__ */ new Date() }).where(eq9(properties.id, input.propertyId)).returning({ id: properties.id, agencyUserId: properties.agencyUserId });
-    if (!row) throw new ORPCError5("NOT_FOUND");
+    if (!row) throw new ORPCError6("NOT_FOUND");
     return row;
   }),
   update: authed.input(propertyInput.partial().extend({ id: z7.string() })).handler(async ({ input, context }) => {
@@ -4742,8 +5211,8 @@ var properties2 = {
   }),
   cancelSchedule: authed.input(z7.object({ id: z7.string() })).handler(async ({ input, context }) => {
     const [row] = await db.select().from(scheduledInspections).where(eq9(scheduledInspections.id, input.id));
-    if (!row) throw new ORPCError5("NOT_FOUND");
-    if (row.userId !== context.user.id && context.user.role !== "admin") throw new ORPCError5("FORBIDDEN");
+    if (!row) throw new ORPCError6("NOT_FOUND");
+    if (row.userId !== context.user.id && context.user.role !== "admin") throw new ORPCError6("FORBIDDEN");
     await db.update(scheduledInspections).set({ status: "cancelled" }).where(eq9(scheduledInspections.id, input.id));
     return { ok: true };
   })
@@ -4752,13 +5221,13 @@ var properties2 = {
 // src/api/routes/reports.ts
 async function loadReport(reportId, userId, role) {
   const [report] = await db.select().from(reports).where(eq10(reports.id, reportId));
-  if (!report) throw new ORPCError6("NOT_FOUND", { message: "Report not found" });
-  if (report.userId !== userId && role !== "admin") throw new ORPCError6("FORBIDDEN");
+  if (!report) throw new ORPCError7("NOT_FOUND", { message: "Report not found" });
+  if (report.userId !== userId && role !== "admin") throw new ORPCError7("FORBIDDEN");
   return report;
 }
 function assertEditable(report) {
   if (report.lockedAt) {
-    throw new ORPCError6("CONFLICT", { message: "This report is signed and locked. Changes are not allowed." });
+    throw new ORPCError7("CONFLICT", { message: "This report is signed and locked. Changes are not allowed." });
   }
 }
 var rowId = z8.string().regex(/^[a-z]{3}_[A-Za-z0-9]{8,40}$/);
@@ -4815,6 +5284,23 @@ async function seedRoomsFromTemplates(reportId, roomDefs) {
       );
     }
   }
+}
+async function createInspection(report) {
+  const rooms2 = CHECKLIST_SECTIONS.map((s, i) => ({
+    id: newId("rm"),
+    reportId: report.id,
+    name: s.title,
+    roomType: s.type,
+    sortOrder: i
+  }));
+  const items2 = CHECKLIST_SECTIONS.flatMap(
+    (s, r) => s.lines.map((l, i) => ({ id: newId("itm"), roomId: rooms2[r].id, reportId: report.id, name: l.name, sortOrder: i }))
+  );
+  await db.transaction(async (tx) => {
+    await tx.insert(reports).values(report);
+    await tx.insert(rooms).values(rooms2);
+    await tx.insert(items).values(items2);
+  });
 }
 async function copyStructureFromReport(sourceReportId, targetReportId) {
   const sourceRooms = await db.select().from(rooms).where(eq10(rooms.reportId, sourceReportId)).orderBy(rooms.sortOrder);
@@ -4973,7 +5459,8 @@ var reports2 = {
   create: authed.input(
     z8.object({
       propertyId: z8.string(),
-      type: z8.enum(["check_in", "check_out", "mid_term"]),
+      /** `inspection` is the tick-box property inspection (stored as a mid-term report). */
+      type: z8.enum(["check_in", "check_out", "mid_term", "inspection"]),
       baseReportId: z8.string().optional().nullable(),
       inspectionDate: z8.number().optional(),
       tenantPresent: z8.boolean().default(false),
@@ -4983,19 +5470,23 @@ var reports2 = {
   ).handler(async ({ input, context }) => {
     const property = await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
     const id2 = newId("rep");
-    await db.insert(reports).values({
+    const inspection2 = input.type === INSPECTION_TYPE;
+    const values = {
       id: id2,
       propertyId: input.propertyId,
       userId: context.user.id,
-      type: input.type,
+      type: input.type === INSPECTION_TYPE ? INSPECTION_STORED_TYPE : input.type,
       reference: newReference(input.type),
-      baseReportId: input.baseReportId ?? null,
+      baseReportId: inspection2 ? null : input.baseReportId ?? null,
       inspectionDate: input.inspectionDate ? new Date(input.inspectionDate) : /* @__PURE__ */ new Date(),
       clerkName: context.user.name,
       clerkEmail: context.user.email,
       tenantPresent: input.tenantPresent
-    });
-    if (input.type === "check_out" && input.baseReportId) {
+    };
+    if (!inspection2) await db.insert(reports).values(values);
+    if (inspection2) {
+      await createInspection(values);
+    } else if (input.type === "check_out" && input.baseReportId) {
       await copyStructureFromReport(input.baseReportId, id2);
     } else {
       const roomDefs = input.rooms?.length ? input.rooms : suggestedRooms({
@@ -5026,11 +5517,16 @@ var reports2 = {
       generalCleanliness: z8.string().max(60).optional().nullable(),
       maintenanceIssues: z8.string().max(6e3).optional().nullable(),
       tenantObservations: z8.string().max(6e3).optional().nullable(),
-      summaryNotes: z8.string().max(6e3).optional().nullable()
+      summaryNotes: z8.string().max(6e3).optional().nullable(),
+      /** The name on a property inspection, which carries a name instead of signatures. */
+      clerkName: z8.string().trim().max(120).optional()
     })
   ).handler(async ({ input, context }) => {
     const report = await loadReport(input.id, context.user.id, context.user.role);
     assertEditable(report);
+    if (input.clerkName !== void 0 && !isInspection(report.type, report.reference)) {
+      throw new ORPCError7("BAD_REQUEST", { message: "The name can only be changed on a property inspection." });
+    }
     const { id: id2, inspectionDate, ...rest } = input;
     const [row] = await db.update(reports).set({
       ...rest,
@@ -5056,14 +5552,14 @@ var reports2 = {
   reopen: authed.input(z8.object({ id: z8.string() })).handler(async ({ input, context }) => {
     const report = await loadReport(input.id, context.user.id, context.user.role);
     if (report.lockedAt) {
-      throw new ORPCError6("CONFLICT", { message: "Signed reports cannot be reopened." });
+      throw new ORPCError7("CONFLICT", { message: "Signed reports cannot be reopened." });
     }
     const [row] = await db.update(reports).set({ status: "draft", completedAt: null, updatedAt: /* @__PURE__ */ new Date() }).where(eq10(reports.id, input.id)).returning();
     return row;
   }),
   remove: authed.input(z8.object({ id: z8.string() })).handler(async ({ input, context }) => {
     const report = await loadReport(input.id, context.user.id, context.user.role);
-    if (report.lockedAt) throw new ORPCError6("CONFLICT", { message: "Signed reports cannot be deleted." });
+    if (report.lockedAt) throw new ORPCError7("CONFLICT", { message: "Signed reports cannot be deleted." });
     await db.delete(items).where(eq10(items.reportId, report.id));
     await db.delete(rooms).where(eq10(rooms.reportId, report.id));
     await db.delete(photos).where(eq10(photos.reportId, report.id));
@@ -5077,7 +5573,7 @@ var reports2 = {
   /** Check-in reports available as the basis for a check-out. */
   baseCandidates: authed.input(z8.object({ propertyId: z8.string() })).handler(async ({ input, context }) => {
     await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
-    return db.select({
+    const rows = await db.select({
       id: reports.id,
       reference: reports.reference,
       inspectionDate: reports.inspectionDate,
@@ -5089,6 +5585,7 @@ var reports2 = {
         inArray4(reports.type, ["check_in", "mid_term"])
       )
     ).orderBy(desc7(reports.inspectionDate));
+    return rows.filter((r) => !isInspection(r.type, r.reference));
   }),
   meters: {
     save: authed.input(
@@ -5182,6 +5679,7 @@ async function collectReportData(reportId) {
     rooms: roomRows.map((room) => ({
       id: room.id,
       name: room.name,
+      roomType: room.roomType,
       condition: room.condition,
       cleanliness: room.cleanliness,
       notes: room.notes,
@@ -5207,12 +5705,22 @@ async function collectReportData(reportId) {
     logoLightBytes: await loadLogoLightBytes()
   };
 }
+async function renderReport(report, headers, userId) {
+  const data = await collectReportData(report.id);
+  if (!isInspection(report.type, report.reference)) return buildReportPdf(data);
+  const { branding, logo } = await loadBranding(headers, userId);
+  return buildInspectionPdf({
+    data,
+    branding,
+    logo: logo ?? (branding.companyName.trim() ? null : data.logoBytes ?? null),
+    loadPhoto: getObjectBytes
+  });
+}
 var documents = {
   /** Renders (or re-renders) the report PDF, stores it and returns a signed URL. */
   generate: authed.input(z9.object({ reportId: z9.string() })).handler(async ({ input, context }) => {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
-    const data = await collectReportData(report.id);
-    const bytes = await buildReportPdf(data);
+    const bytes = await renderReport(report, context.headers, context.user.id);
     const key = `properties/${report.propertyId}/reports/${report.id}/${report.reference ?? report.id}.pdf`;
     await putObject(key, bytes, "application/pdf");
     const generatedAt = /* @__PURE__ */ new Date();
@@ -5249,24 +5757,24 @@ var documents = {
     const [property] = await db.select().from(properties).where(eq11(properties.id, report.propertyId));
     let key = report.pdfKey;
     if (!key) {
-      const data = await collectReportData(report.id);
-      const bytes = await buildReportPdf(data);
+      const bytes = await renderReport(report, context.headers, context.user.id);
       key = `properties/${report.propertyId}/reports/${report.id}/${report.reference ?? report.id}.pdf`;
       await putObject(key, bytes, "application/pdf");
       await db.update(reports).set({ pdfKey: key, pdfGeneratedAt: /* @__PURE__ */ new Date() }).where(eq11(reports.id, report.id));
     }
     const url = await presignGet(key, 60 * 60 * 24 * 7);
     const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");
-    const typeLabel = report.type === "check_in" ? "Check-In" : report.type === "check_out" ? "Check-Out" : "Mid-Term";
+    const inspection2 = isInspection(report.type, report.reference);
+    const typeLabel = report.type === "mid_term" && !inspection2 ? "Mid-Term" : reportLabel(report.type, report.reference);
     const apiKey = process.env.RESEND_API_KEY;
-    if (!apiKey) throw new ORPCError7("PRECONDITION_FAILED", { message: "Email is not configured yet." });
+    if (!apiKey) throw new ORPCError8("PRECONDITION_FAILED", { message: "Email is not configured yet." });
     const html = `<div style="font-family:Helvetica,Arial,sans-serif;color:#141220;line-height:1.6">
   <p style="margin:0 0 16px">Hello,</p>
-  <p style="margin:0 0 16px">Please find the ${typeLabel} inventory report for <strong>${address}</strong> attached below.</p>
+  <p style="margin:0 0 16px">Please find the ${typeLabel} ${inspection2 ? "" : "inventory "}report for <strong>${address}</strong> attached below.</p>
   ${input.message ? `<p style="margin:0 0 16px;white-space:pre-wrap">${input.message}</p>` : ""}
   <p style="margin:0 0 24px"><a href="${url}" style="background:#12065C;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">Download the report (PDF)</a></p>
   <p style="margin:0 0 4px;font-size:13px;color:#5C5A6B">Report reference: ${report.reference ?? report.id}</p>
-  <p style="margin:0;font-size:13px;color:#5C5A6B">${context.user.name} &middot; In360View &middot; Inventories, Inspections, Reports</p>
+  <p style="margin:0;font-size:13px;color:#5C5A6B">${context.user.name} ${inspection2 ? "" : "&middot; In360View &middot; Inventories, Inspections, Reports"}</p>
 </div>`;
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -5280,7 +5788,7 @@ var documents = {
       })
     });
     if (!res.ok) {
-      throw new ORPCError7("INTERNAL_SERVER_ERROR", { message: `Email failed: ${await res.text()}` });
+      throw new ORPCError8("INTERNAL_SERVER_ERROR", { message: `Email failed: ${await res.text()}` });
     }
     await db.insert(auditLog).values({
       id: newId("aud"),
@@ -5295,7 +5803,7 @@ var documents = {
 };
 
 // src/api/routes/guru.ts
-import { ORPCError as ORPCError8 } from "@orpc/server";
+import { ORPCError as ORPCError9 } from "@orpc/server";
 import { z as z10 } from "zod";
 
 // src/api/guru/guard.ts
@@ -5716,7 +6224,7 @@ async function withModel(job) {
     model = await loadGuru();
   } catch (e) {
     console.error("GURU model could not be loaded", e);
-    throw new ORPCError8("SERVICE_UNAVAILABLE", { message: "GURU is not available: its model file has not been uploaded." });
+    throw new ORPCError9("SERVICE_UNAVAILABLE", { message: "GURU is not available: its model file has not been uploaded." });
   }
   return job(model);
 }
@@ -5761,29 +6269,29 @@ async function appGuru(c) {
     }
     return c.json({ error: "Not found." }, 404);
   } catch (e) {
-    return c.json({ error: e instanceof ORPCError8 ? e.message : "GURU is unavailable." }, 503);
+    return c.json({ error: e instanceof ORPCError9 ? e.message : "GURU is unavailable." }, 503);
   }
 }
 
 // src/api/routes/invoices.ts
-import { ORPCError as ORPCError9 } from "@orpc/server";
+import { ORPCError as ORPCError10 } from "@orpc/server";
 import { and as and9, desc as desc8, eq as eq12, gte as gte3, inArray as inArray5, lt as lt4, ne, or as or3, sql as sql7 } from "drizzle-orm";
 import { z as z11 } from "zod";
 
 // src/api/lib/invoice-pdf.ts
-import { PDFDocument as PDFDocument2, StandardFonts as StandardFonts2, rgb as rgb2 } from "pdf-lib";
-var BRAND2 = rgb2(0.071, 0.024, 0.361);
-var INK2 = rgb2(0.23, 0.23, 0.23);
-var RULE2 = rgb2(0.82, 0.82, 0.86);
+import { PDFDocument as PDFDocument3, StandardFonts as StandardFonts3, rgb as rgb3 } from "pdf-lib";
+var BRAND2 = rgb3(0.071, 0.024, 0.361);
+var INK2 = rgb3(0.23, 0.23, 0.23);
+var RULE3 = rgb3(0.82, 0.82, 0.86);
 var money = (n) => `\xA3${n.toFixed(2)}`;
 var dmy = (d) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
 async function buildInvoicePdf(data) {
-  const doc = await PDFDocument2.create();
+  const doc = await PDFDocument3.create();
   doc.setTitle(`Invoice ${data.number}`);
   doc.setAuthor("In360View");
   doc.setCreator("In360View");
-  const regular = await doc.embedFont(StandardFonts2.Helvetica);
-  const bold = await doc.embedFont(StandardFonts2.HelveticaBold);
+  const regular = await doc.embedFont(StandardFonts3.Helvetica);
+  const bold = await doc.embedFont(StandardFonts3.HelveticaBold);
   const W = 595.28;
   const H = 841.89;
   const M2 = 50;
@@ -5822,7 +6330,7 @@ async function buildInvoicePdf(data) {
   const rowsFor = (n) => Math.max(n, MIN_ROWS);
   const header = (top2) => {
     page.drawRectangle({ x: left, y: top2 - 34, width: right - left, height: 34, color: BRAND2 });
-    const white = rgb2(1, 1, 1);
+    const white = rgb3(1, 1, 1);
     const h = (t, x) => page.drawText(t, { x, y: top2 - 23, size: 13, font: regular, color: white });
     h("Description", left + 34);
     h("Rate", col.rate);
@@ -5836,7 +6344,7 @@ async function buildInvoicePdf(data) {
       page = doc.addPage([W, H]);
       top = header(H - 60);
     }
-    page.drawRectangle({ x: left, y: top - ROW, width: right - left, height: ROW, borderColor: RULE2, borderWidth: 0.6 });
+    page.drawRectangle({ x: left, y: top - ROW, width: right - left, height: ROW, borderColor: RULE3, borderWidth: 0.6 });
     text3(`${n}.`, left + 6, top - 17, 8);
     if (l) {
       text3(fit(l.description, col.rate - left - 44, 10), left + 34, top - 17, 10);
@@ -5899,7 +6407,7 @@ async function jobLines(where) {
     inspectionDate: report.inspectionDate,
     reference: report.reference,
     type: report.type,
-    description: `${[property.addressLine1, property.city].filter(Boolean).join(", ")} (${REPORT_TYPE_LABELS[report.type] ?? report.type})`,
+    description: `${[property.addressLine1, property.city].filter(Boolean).join(", ")} (${reportLabel(report.type, report.reference)})`,
     rate: DEFAULT_RATES[report.type] ?? 0,
     qty: 1
   }));
@@ -5937,7 +6445,7 @@ var invoices2 = {
     else if (input.month) {
       const { start, end } = monthRange(input.month);
       conds.push(gte3(reports.inspectionDate, start), lt4(reports.inspectionDate, end));
-    } else throw new ORPCError9("BAD_REQUEST", { message: "Choose a month or a job." });
+    } else throw new ORPCError10("BAD_REQUEST", { message: "Choose a month or a job." });
     return jobLines(and9(...conds));
   }),
   list: authed.handler(async ({ context }) => {
@@ -5945,13 +6453,13 @@ var invoices2 = {
   }),
   get: authed.input(z11.object({ id: z11.string() })).handler(async ({ input, context }) => {
     const [row] = await db.select().from(invoices).where(visibleTo(context.user, input.id));
-    if (!row) throw new ORPCError9("NOT_FOUND", { message: "Invoice not found" });
+    if (!row) throw new ORPCError10("NOT_FOUND", { message: "Invoice not found" });
     return { ...row, paymentInfo: paymentInfo() };
   }),
   /** The invoice as a PDF, base64-encoded for the browser to save. */
   pdf: authed.input(z11.object({ id: z11.string() })).handler(async ({ input, context }) => {
     const [row] = await db.select().from(invoices).where(visibleTo(context.user, input.id));
-    if (!row) throw new ORPCError9("NOT_FOUND", { message: "Invoice not found" });
+    if (!row) throw new ORPCError10("NOT_FOUND", { message: "Invoice not found" });
     const bytes = await buildInvoicePdf({
       number: row.number,
       clientName: row.clientName,
@@ -6004,11 +6512,11 @@ var invoices2 = {
         if (attempt === 2) throw error;
       }
     }
-    throw new ORPCError9("INTERNAL_SERVER_ERROR");
+    throw new ORPCError10("INTERNAL_SERVER_ERROR");
   }),
   setStatus: adminOnly.input(z11.object({ id: z11.string(), status: z11.enum(["draft", "sent", "paid"]) })).handler(async ({ input }) => {
     const [row] = await db.update(invoices).set({ status: input.status, updatedAt: /* @__PURE__ */ new Date() }).where(eq12(invoices.id, input.id)).returning();
-    if (!row) throw new ORPCError9("NOT_FOUND");
+    if (!row) throw new ORPCError10("NOT_FOUND");
     return row;
   }),
   remove: adminOnly.input(z11.object({ id: z11.string() })).handler(async ({ input }) => {
@@ -6018,12 +6526,12 @@ var invoices2 = {
 };
 
 // src/api/routes/inspection.ts
-import { ORPCError as ORPCError10 } from "@orpc/server";
-import { eq as eq13, sql as sql8 } from "drizzle-orm";
+import { ORPCError as ORPCError11 } from "@orpc/server";
+import { and as and10, eq as eq13, sql as sql8 } from "drizzle-orm";
 import { z as z12 } from "zod";
 async function loadRoom(roomId, userId, role) {
   const [room] = await db.select().from(rooms).where(eq13(rooms.id, roomId));
-  if (!room) throw new ORPCError10("NOT_FOUND", { message: "Room not found" });
+  if (!room) throw new ORPCError11("NOT_FOUND", { message: "Room not found" });
   const report = await loadReport(room.reportId, userId, role);
   return { room, report };
 }
@@ -6136,7 +6644,7 @@ var inspection = {
     })
   ).handler(async ({ input, context }) => {
     const [item] = await db.select().from(items).where(eq13(items.id, input.id));
-    if (!item) throw new ORPCError10("NOT_FOUND", { message: "Item not found" });
+    if (!item) throw new ORPCError11("NOT_FOUND", { message: "Item not found" });
     const report = await loadReport(item.reportId, context.user.id, context.user.role);
     assertEditable(report);
     const { id: id2, ...values } = input;
@@ -6173,14 +6681,14 @@ var inspection = {
     }
     for (const item of input.items) {
       const { id: id2, ...values } = item;
-      await db.update(items).set({ ...values, updatedAt: /* @__PURE__ */ new Date() }).where(eq13(items.id, id2));
+      await db.update(items).set({ ...values, updatedAt: /* @__PURE__ */ new Date() }).where(and10(eq13(items.id, id2), eq13(items.roomId, room.id)));
     }
     await touchReport(report.id);
     return { ok: true, savedItems: input.items.length };
   }),
   removeItem: authed.input(z12.object({ id: z12.string() })).handler(async ({ input, context }) => {
     const [item] = await db.select().from(items).where(eq13(items.id, input.id));
-    if (!item) throw new ORPCError10("NOT_FOUND");
+    if (!item) throw new ORPCError11("NOT_FOUND");
     const report = await loadReport(item.reportId, context.user.id, context.user.role);
     assertEditable(report);
     await db.delete(photos).where(eq13(photos.itemId, item.id));
@@ -6192,7 +6700,7 @@ var inspection = {
 
 // src/api/routes/my-bookings.ts
 import { createHash as createHash3 } from "node:crypto";
-import { ORPCError as ORPCError11 } from "@orpc/server";
+import { ORPCError as ORPCError12 } from "@orpc/server";
 import { sql as sql9 } from "drizzle-orm";
 import { z as z13 } from "zod";
 var digest3 = (s) => createHash3("sha256").update(s).digest("hex");
@@ -6213,7 +6721,7 @@ var myBookings = {
     const email = normaliseEmail(input.email);
     const allowed = await underLimit(`booking-link:${digest3(email)}`, 3) && await underLimit("booking-link:all", 200);
     if (!allowed) {
-      throw new ORPCError11("TOO_MANY_REQUESTS", {
+      throw new ORPCError12("TOO_MANY_REQUESTS", {
         message: input.locale === "es" ? "Ha pedido demasiados enlaces. Int\xE9ntelo de nuevo dentro de una hora." : "Too many link requests. Please try again in an hour."
       });
     }
@@ -6225,7 +6733,7 @@ var myBookings = {
   list: base.input(z13.object({ token: z13.string().max(100) })).handler(async ({ input }) => {
     const email = await emailForToken(input.token);
     if (!email) {
-      throw new ORPCError11("NOT_FOUND", { message: "This link has expired or is not valid." });
+      throw new ORPCError12("NOT_FOUND", { message: "This link has expired or is not valid." });
     }
     const rows = await bookingsForEmail(email);
     return { email, bookings: rows.map(customerView) };
@@ -6244,8 +6752,8 @@ async function photoOpen(c) {
 }
 
 // src/api/routes/photos.ts
-import { ORPCError as ORPCError12 } from "@orpc/server";
-import { and as and10, eq as eq15, isNull as isNull2, sql as sql10 } from "drizzle-orm";
+import { ORPCError as ORPCError13 } from "@orpc/server";
+import { and as and11, eq as eq15, isNull as isNull2, sql as sql10 } from "drizzle-orm";
 import { z as z14 } from "zod";
 var photos3 = {
   /**
@@ -6301,10 +6809,10 @@ var photos3 = {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
     assertEditable(report);
     if (input.clientId) {
-      const [existing] = await db.select().from(photos).where(and10(eq15(photos.reportId, report.id), eq15(photos.clientId, input.clientId)));
+      const [existing] = await db.select().from(photos).where(and11(eq15(photos.reportId, report.id), eq15(photos.clientId, input.clientId)));
       if (existing) return { ...existing, thumbUrl: await presignGet(existing.thumbKey ?? existing.storageKey) };
     }
-    const scope = input.meterId ? eq15(photos.meterId, input.meterId) : input.keyId ? eq15(photos.keyId, input.keyId) : input.alarmId ? eq15(photos.alarmId, input.alarmId) : input.itemId ? eq15(photos.itemId, input.itemId) : input.roomId ? and10(eq15(photos.roomId, input.roomId), isNull2(photos.itemId)) : eq15(photos.reportId, report.id);
+    const scope = input.meterId ? eq15(photos.meterId, input.meterId) : input.keyId ? eq15(photos.keyId, input.keyId) : input.alarmId ? eq15(photos.alarmId, input.alarmId) : input.itemId ? eq15(photos.itemId, input.itemId) : input.roomId ? and11(eq15(photos.roomId, input.roomId), isNull2(photos.itemId)) : eq15(photos.reportId, report.id);
     const [{ max }] = await db.select({ max: sql10`coalesce(max(${photos.sortOrder}), -1)` }).from(photos).where(scope);
     const id2 = newId("pho");
     await db.insert(photos).values({
@@ -6355,8 +6863,8 @@ var photos3 = {
     if (input.keyId) where.push(eq15(photos.keyId, input.keyId));
     if (input.alarmId) where.push(eq15(photos.alarmId, input.alarmId));
     if (input.propertyId) where.push(eq15(photos.propertyId, input.propertyId));
-    if (!where.length) throw new ORPCError12("BAD_REQUEST", { message: "A scope is required" });
-    const rows = await db.select().from(photos).where(and10(...where)).orderBy(photos.sortOrder).limit(input.limit + 1).offset(input.offset);
+    if (!where.length) throw new ORPCError13("BAD_REQUEST", { message: "A scope is required" });
+    const rows = await db.select().from(photos).where(and11(...where)).orderBy(photos.sortOrder).limit(input.limit + 1).offset(input.offset);
     const page = rows.slice(0, input.limit);
     return {
       photos: await Promise.all(
@@ -6378,13 +6886,13 @@ var photos3 = {
   /** Full-size URL, fetched only when a photo is opened. */
   full: authed.input(z14.object({ id: z14.string() })).handler(async ({ input, context }) => {
     const [photo] = await db.select().from(photos).where(eq15(photos.id, input.id));
-    if (!photo) throw new ORPCError12("NOT_FOUND");
+    if (!photo) throw new ORPCError13("NOT_FOUND");
     if (photo.reportId) await loadReport(photo.reportId, context.user.id, context.user.role);
     return { id: photo.id, url: await presignGet(photo.storageKey), caption: photo.caption };
   }),
   updateCaption: authed.input(z14.object({ id: z14.string(), caption: z14.string().max(300).nullable() })).handler(async ({ input, context }) => {
     const [photo] = await db.select().from(photos).where(eq15(photos.id, input.id));
-    if (!photo) throw new ORPCError12("NOT_FOUND");
+    if (!photo) throw new ORPCError13("NOT_FOUND");
     if (photo.reportId) {
       const report = await loadReport(photo.reportId, context.user.id, context.user.role);
       assertEditable(report);
@@ -6394,7 +6902,7 @@ var photos3 = {
   }),
   remove: authed.input(z14.object({ id: z14.string() })).handler(async ({ input, context }) => {
     const [photo] = await db.select().from(photos).where(eq15(photos.id, input.id));
-    if (!photo) throw new ORPCError12("NOT_FOUND");
+    if (!photo) throw new ORPCError13("NOT_FOUND");
     if (photo.reportId) {
       const report = await loadReport(photo.reportId, context.user.id, context.user.role);
       assertEditable(report);
@@ -6407,7 +6915,7 @@ var photos3 = {
 };
 
 // src/api/routes/portal.ts
-import { desc as desc9, eq as eq16, ne as ne2, and as and11, sql as sql11 } from "drizzle-orm";
+import { desc as desc9, eq as eq16, ne as ne2, and as and12, sql as sql11 } from "drizzle-orm";
 var portal = {
   overview: authed.handler(async ({ context }) => {
     const email = context.user.email.trim().toLowerCase();
@@ -6436,7 +6944,7 @@ var portal = {
       roomCount: sql11`(select count(*) from rooms where rooms.report_id = reports.id)`,
       completedRooms: sql11`(select count(*) from rooms where rooms.report_id = reports.id and rooms.completed = true)`
     }).from(reports).innerJoin(properties, eq16(properties.id, reports.propertyId)).where(eq16(properties.agencyUserId, context.user.id)).orderBy(desc9(reports.inspectionDate)).limit(100);
-    const [latestInvoice] = await db.select().from(invoices).where(and11(eq16(invoices.clientUserId, context.user.id), ne2(invoices.status, "draft"))).orderBy(desc9(invoices.issueDate), desc9(invoices.createdAt)).limit(1);
+    const [latestInvoice] = await db.select().from(invoices).where(and12(eq16(invoices.clientUserId, context.user.id), ne2(invoices.status, "draft"))).orderBy(desc9(invoices.issueDate), desc9(invoices.createdAt)).limit(1);
     return {
       account: { name: context.user.name, email: context.user.email, companyName: context.user.companyName ?? null, phone: context.user.phone ?? null },
       bookings: bookings2,
@@ -6450,7 +6958,7 @@ var portal = {
 var ping = base.handler(() => ({ message: `Pong! ${Date.now()}` }));
 
 // src/api/routes/search.ts
-import { and as and12, desc as desc10, eq as eq17, ilike as ilike2, or as or4 } from "drizzle-orm";
+import { and as and13, desc as desc10, eq as eq17, ilike as ilike2, or as or4 } from "drizzle-orm";
 import { z as z15 } from "zod";
 var search = {
   global: authed.input(z15.object({ q: z15.string().max(120), limit: z15.number().int().min(1).max(40).default(12) })).handler(async ({ input, context }) => {
@@ -6468,7 +6976,7 @@ var search = {
       landlordName: properties.landlordName,
       archived: properties.archived
     }).from(properties).where(
-      and12(
+      and13(
         isAdmin ? void 0 : eq17(properties.userId, context.user.id),
         or4(
           ilike2(properties.addressLine1, q),
@@ -6492,7 +7000,7 @@ var search = {
       addressLine1: properties.addressLine1,
       postcode: properties.postcode
     }).from(reports).innerJoin(properties, eq17(properties.id, reports.propertyId)).where(
-      and12(
+      and13(
         isAdmin ? void 0 : eq17(reports.userId, context.user.id),
         or4(
           ilike2(reports.reference, q),
@@ -6509,15 +7017,15 @@ var search = {
 };
 
 // src/api/routes/signatures.ts
-import { ORPCError as ORPCError13 } from "@orpc/server";
+import { ORPCError as ORPCError14 } from "@orpc/server";
 import { eq as eq18 } from "drizzle-orm";
 import { z as z16 } from "zod";
 var SIGNER_ROLES = ["clerk", "tenant", "landlord", "agent"];
 function decodeSignature(dataUrl) {
   const base64 = dataUrl.includes(",") ? dataUrl.slice(dataUrl.indexOf(",") + 1) : dataUrl;
   const binary = Buffer.from(base64, "base64");
-  if (!binary.length) throw new ORPCError13("BAD_REQUEST", { message: "Signature image is empty" });
-  if (binary.length > 2e6) throw new ORPCError13("BAD_REQUEST", { message: "Signature image is too large" });
+  if (!binary.length) throw new ORPCError14("BAD_REQUEST", { message: "Signature image is empty" });
+  if (binary.length > 2e6) throw new ORPCError14("BAD_REQUEST", { message: "Signature image is too large" });
   return new Uint8Array(binary);
 }
 var signatures2 = {
@@ -6543,7 +7051,7 @@ var signatures2 = {
   ).handler(async ({ input, context }) => {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
     if (report.lockedAt) {
-      throw new ORPCError13("CONFLICT", { message: "This report is locked and cannot be signed again." });
+      throw new ORPCError14("CONFLICT", { message: "This report is locked and cannot be signed again." });
     }
     const bytes = decodeSignature(input.imageBase64);
     const id2 = newId("sig");
@@ -6578,7 +7086,7 @@ var signatures2 = {
   }),
   remove: authed.input(z16.object({ id: z16.string() })).handler(async ({ input, context }) => {
     const [row] = await db.select().from(signatures).where(eq18(signatures.id, input.id));
-    if (!row) throw new ORPCError13("NOT_FOUND");
+    if (!row) throw new ORPCError14("NOT_FOUND");
     const report = await loadReport(row.reportId, context.user.id, context.user.role);
     assertEditable(report);
     await db.delete(signatures).where(eq18(signatures.id, input.id));
@@ -6594,7 +7102,7 @@ var signatures2 = {
     if (report.lockedAt) return report;
     const signed = await db.select().from(signatures).where(eq18(signatures.reportId, report.id));
     if (!signed.length) {
-      throw new ORPCError13("BAD_REQUEST", { message: "At least one signature is required before locking." });
+      throw new ORPCError14("BAD_REQUEST", { message: "At least one signature is required before locking." });
     }
     const [row] = await db.update(reports).set({
       status: "signed",
@@ -6615,7 +7123,7 @@ var signatures2 = {
 };
 
 // src/api/routes/tenant-report.ts
-import { ORPCError as ORPCError14 } from "@orpc/server";
+import { ORPCError as ORPCError15 } from "@orpc/server";
 import { z as z17 } from "zod";
 import { eq as eq19 } from "drizzle-orm";
 async function ingestTenantReport(c) {
@@ -6656,7 +7164,7 @@ async function ingestTenantReport(c) {
       );
     return c.json(await createTenantReport(parsed.data), 201);
   } catch (error) {
-    if (error instanceof ORPCError14 && error.code === "TOO_MANY_REQUESTS")
+    if (error instanceof ORPCError15 && error.code === "TOO_MANY_REQUESTS")
       return c.json({ error: error.message }, 429);
     console.error(
       "Tenant report ingestion failed",
@@ -6682,9 +7190,9 @@ async function streamTenantReport(c) {
     c.header("Content-Type", "application/json; charset=utf-8");
     return c.body(stream, 200);
   } catch (error) {
-    if (error instanceof ORPCError14 && error.code === "NOT_FOUND")
+    if (error instanceof ORPCError15 && error.code === "NOT_FOUND")
       return c.json({ error: "This report link is not valid." }, 404);
-    if (error instanceof ORPCError14 && error.code === "TOO_MANY_REQUESTS")
+    if (error instanceof ORPCError15 && error.code === "TOO_MANY_REQUESTS")
       return c.json({ error: error.message }, 429);
     return c.json({ error: "Unable to load report. Please try again." }, 500);
   }
@@ -6754,7 +7262,7 @@ async function buildTenantSnapshot(report) {
   };
 }
 function appError(c, error) {
-  if (error instanceof ORPCError14) {
+  if (error instanceof ORPCError15) {
     const status = error.code === "NOT_FOUND" ? 404 : error.code === "FORBIDDEN" ? 403 : error.code === "CONFLICT" ? 409 : error.code === "TOO_MANY_REQUESTS" ? 429 : error.code === "BAD_REQUEST" ? 400 : 500;
     return c.json({ error: error.message }, status);
   }
@@ -6766,7 +7274,7 @@ async function appReport(c, reportId) {
   if (!user || user.disabled) return { fail: c.json({ error: "Sign in to continue." }, 401) };
   const report = await loadReport(reportId, user.id, user.role);
   if (report.userId !== user.id && user.role !== "admin")
-    throw new ORPCError14("FORBIDDEN", { message: "Only the owner of a report (or an admin) can send it to a tenant." });
+    throw new ORPCError15("FORBIDDEN", { message: "Only the owner of a report (or an admin) can send it to a tenant." });
   return { user, report };
 }
 async function appSendTenantLink(c) {
@@ -6779,9 +7287,9 @@ async function appSendTenantLink(c) {
     const { user, report } = found;
     await tenantLimit(c.req.raw.headers, "app-send", 60, user.id);
     if (report.status === "draft")
-      throw new ORPCError14("CONFLICT", { message: "Complete this inspection before sharing it with the tenant." });
+      throw new ORPCError15("CONFLICT", { message: "Complete this inspection before sharing it with the tenant." });
     if (report.lockedAt)
-      throw new ORPCError14("CONFLICT", { message: "This report is signed and locked, so it can no longer be sent." });
+      throw new ORPCError15("CONFLICT", { message: "This report is signed and locked, so it can no longer be sent." });
     const email = body.data.email?.trim().toLowerCase();
     const issued = await issueTenantLink(await buildTenantSnapshot(report), report.id, email);
     let emailed = false;
@@ -6863,7 +7371,7 @@ var tenantReport = {
   publish: authed.input(z17.object({ reportId: z17.string() })).handler(async ({ input, context }) => {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
     if (report.status === "draft")
-      throw new ORPCError14("CONFLICT", {
+      throw new ORPCError15("CONFLICT", {
         message: "Complete this inspection before sharing it with the tenant."
       });
     return createTenantReport(await buildTenantSnapshot(report), report.id);

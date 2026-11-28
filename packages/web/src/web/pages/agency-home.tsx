@@ -8,7 +8,7 @@ import { Card } from "../components/ui/field";
 import { EmptyState, ErrorNote, Loading } from "../components/empty-state";
 import { usePortal } from "../queries/portal";
 import { formatDate } from "../lib/format";
-import { REPORT_TYPE_LABELS, type ReportType } from "../../api/lib/domain";
+import { reportLabel } from "../../api/lib/report-label";
 import { cn } from "@/lib/utils";
 
 const money = (n: number) => `£${n.toFixed(2)}`;
@@ -143,7 +143,7 @@ export default function AgencyHome() {
                   <Card key={r.id} className="p-4">
                     <div className="font-semibold">{[r.addressLine1, r.city].filter(Boolean).join(", ")}</div>
                     <div className="text-xs text-ink-500">
-                      {REPORT_TYPE_LABELS[r.type as ReportType] ?? r.type} · {formatDate(r.inspectionDate)}
+                      {reportLabel(r.type, r.reference)} · {formatDate(r.inspectionDate)}
                       {r.reference ? ` · ${r.reference}` : ""}
                     </div>
                     <Steps steps={reportSteps(r.status, Number(r.completedRooms), Number(r.roomCount))} />

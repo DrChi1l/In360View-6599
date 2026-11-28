@@ -141,7 +141,7 @@ export default function PropertyDetail({ id }: { id?: string }) {
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <TypePill type={report.type} />
+                          <TypePill type={report.type} reference={report.reference} />
                           <StatusPill status={report.status} locked={Boolean(report.lockedAt)} />
                         </div>
                         <p className="mt-1 truncate text-[12px] text-ink-500">

@@ -3,12 +3,11 @@ import {
   CLEANLINESS_LABELS,
   CONDITION_LABELS,
   CHANGE_STATUS_LABELS,
-  REPORT_TYPE_LABELS,
   type Cleanliness,
   type Condition,
   type ChangeStatus,
-  type ReportType,
 } from "../../api/lib/domain";
+import { reportLabel } from "../../api/lib/report-label";
 
 const pill = "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap";
 
@@ -30,12 +29,16 @@ export function StatusPill({
   return <span className={cn(pill, map[status] ?? "bg-ink-100 text-ink-700", className)}>{label}</span>;
 }
 
-export function TypePill({ type, className }: { type: string; className?: string }) {
-  return (
-    <span className={cn(pill, "bg-brand-100 text-brand-800", className)}>
-      {REPORT_TYPE_LABELS[type as ReportType] ?? type}
-    </span>
-  );
+export function TypePill({
+  type,
+  reference,
+  className,
+}: {
+  type: string;
+  reference?: string | null;
+  className?: string;
+}) {
+  return <span className={cn(pill, "bg-brand-100 text-brand-800", className)}>{reportLabel(type, reference)}</span>;
 }
 
 const CONDITION_TONE: Record<Condition, string> = {

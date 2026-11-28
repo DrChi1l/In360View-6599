@@ -4,9 +4,13 @@ import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { loadLogoBytes, loadLogoLightBytes } from "../lib/brand";
+import { loadBranding } from "../lib/branding-store";
+import { isInspection } from "../lib/checklist";
 import { newId } from "../lib/ids";
+import { buildInspectionPdf } from "../lib/inspection-pdf";
 import { buildReportPdf, type PdfReportData } from "../lib/pdf";
-import { presignGet, putObject } from "../lib/s3";
+import { reportLabel } from "../lib/report-label";
+import { getObjectBytes, presignGet, putObject } from "../lib/s3";
 import { authed } from "../middleware/auth";
 import { loadReport } from "./reports";
 
@@ -67,6 +71,7 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
     rooms: roomRows.map((room) => ({
       id: room.id,
       name: room.name,
+      roomType: room.roomType,
       condition: room.condition,
       cleanliness: room.cleanliness,
       notes: room.notes,
@@ -93,12 +98,30 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
   };
 }
 
+/** The PDF of one report: the branded form for a property inspection, else the full report. */
+async function renderReport(
+  report: { id: string; type: string; reference: string | null },
+  headers: Headers,
+  userId: string,
+) {
+  const data = await collectReportData(report.id);
+  if (!isInspection(report.type, report.reference)) return buildReportPdf(data);
+  // Branded with the details of the person making the PDF, as in the inspector app.
+  const { branding, logo } = await loadBranding(headers, userId);
+  // A company name alone prints as a block of colour; with neither, our own logo is used.
+  return buildInspectionPdf({
+    data,
+    branding,
+    logo: logo ?? (branding.companyName.trim() ? null : (data.logoBytes ?? null)),
+    loadPhoto: getObjectBytes,
+  });
+}
+
 export const documents = {
   /** Renders (or re-renders) the report PDF, stores it and returns a signed URL. */
   generate: authed.input(z.object({ reportId: z.string() })).handler(async ({ input, context }) => {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
-    const data = await collectReportData(report.id);
-    const bytes = await buildReportPdf(data);
+    const bytes = await renderReport(report, context.headers, context.user.id);
 
     const key = `properties/${report.propertyId}/reports/${report.id}/${report.reference ?? report.id}.pdf`;
     await putObject(key, bytes, "application/pdf");
@@ -148,8 +171,7 @@ export const documents = {
 
       let key = report.pdfKey;
       if (!key) {
-        const data = await collectReportData(report.id);
-        const bytes = await buildReportPdf(data);
+        const bytes = await renderReport(report, context.headers, context.user.id);
         key = `properties/${report.propertyId}/reports/${report.id}/${report.reference ?? report.id}.pdf`;
         await putObject(key, bytes, "application/pdf");
         await db
@@ -160,18 +182,19 @@ export const documents = {
 
       const url = await presignGet(key, 60 * 60 * 24 * 7);
       const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");
+      const inspection = isInspection(report.type, report.reference);
       const typeLabel =
-        report.type === "check_in" ? "Check-In" : report.type === "check_out" ? "Check-Out" : "Mid-Term";
+        report.type === "mid_term" && !inspection ? "Mid-Term" : reportLabel(report.type, report.reference);
       const apiKey = process.env.RESEND_API_KEY;
       if (!apiKey) throw new ORPCError("PRECONDITION_FAILED", { message: "Email is not configured yet." });
 
       const html = `<div style="font-family:Helvetica,Arial,sans-serif;color:#141220;line-height:1.6">
   <p style="margin:0 0 16px">Hello,</p>
-  <p style="margin:0 0 16px">Please find the ${typeLabel} inventory report for <strong>${address}</strong> attached below.</p>
+  <p style="margin:0 0 16px">Please find the ${typeLabel} ${inspection ? "" : "inventory "}report for <strong>${address}</strong> attached below.</p>
   ${input.message ? `<p style="margin:0 0 16px;white-space:pre-wrap">${input.message}</p>` : ""}
   <p style="margin:0 0 24px"><a href="${url}" style="background:#12065C;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">Download the report (PDF)</a></p>
   <p style="margin:0 0 4px;font-size:13px;color:#5C5A6B">Report reference: ${report.reference ?? report.id}</p>
-  <p style="margin:0;font-size:13px;color:#5C5A6B">${context.user.name} &middot; In360View &middot; Inventories, Inspections, Reports</p>
+  <p style="margin:0;font-size:13px;color:#5C5A6B">${context.user.name} ${inspection ? "" : "&middot; In360View &middot; Inventories, Inspections, Reports"}</p>
 </div>`;
 
       const res = await fetch("https://api.resend.com/emails", {

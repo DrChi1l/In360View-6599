@@ -73,7 +73,7 @@ export default function Reports() {
                     {shortAddress(report.property)}
                   </p>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                    <TypePill type={report.type} />
+                    <TypePill type={report.type} reference={report.reference} />
                     <StatusPill status={report.status} locked={Boolean(report.lockedAt)} />
                     {report.pdfKey && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-ok-soft px-2 py-1 text-[11px] font-medium text-ok">

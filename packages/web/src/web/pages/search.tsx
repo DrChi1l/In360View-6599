@@ -125,7 +125,7 @@ export default function SearchPage() {
                         {[report.addressLine1, report.postcode].filter(Boolean).join(" · ")}
                       </span>
                       <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <TypePill type={report.type} />
+                        <TypePill type={report.type} reference={report.reference} />
                         <StatusPill status={report.status} />
                         <span className="text-[12px] text-ink-500">
                           {report.reference ?? report.id} · {formatDate(report.inspectionDate)}

@@ -7,7 +7,7 @@ import { loadLogoBytes } from "../lib/brand";
 import { buildInvoicePdf } from "../lib/invoice-pdf";
 import { newId } from "../lib/ids";
 import { DEFAULT_RATES, paymentInfo } from "../lib/invoice-config";
-import { REPORT_TYPE_LABELS, type ReportType } from "../lib/domain";
+import { reportLabel } from "../lib/report-label";
 import { adminOnly, authed } from "../middleware/auth";
 
 const lineSchema = z.object({
@@ -45,9 +45,7 @@ async function jobLines(where: ReturnType<typeof and>) {
     inspectionDate: report.inspectionDate,
     reference: report.reference,
     type: report.type,
-    description: `${[property.addressLine1, property.city].filter(Boolean).join(", ")} (${
-      REPORT_TYPE_LABELS[report.type as ReportType] ?? report.type
-    })`,
+    description: `${[property.addressLine1, property.city].filter(Boolean).join(", ")} (${reportLabel(report.type, report.reference)})`,
     rate: DEFAULT_RATES[report.type] ?? 0,
     qty: 1,
   }));

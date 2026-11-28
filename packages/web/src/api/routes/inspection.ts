@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
@@ -216,7 +216,8 @@ export const inspection = {
         await db
           .update(schema.items)
           .set({ ...values, updatedAt: new Date() })
-          .where(eq(schema.items.id, id));
+          // Only items of this room: access was checked for the room's report, not for any id sent.
+          .where(and(eq(schema.items.id, id), eq(schema.items.roomId, room.id)));
       }
       await touchReport(report.id);
       return { ok: true, savedItems: input.items.length };

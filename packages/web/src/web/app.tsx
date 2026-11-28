@@ -14,7 +14,8 @@ import PropertyDetail from "./pages/property-detail";
 import Bookings from "./pages/bookings";
 import Reports from "./pages/reports";
 import ReportDetail from "./pages/report-detail";
-import RoomDetail from "./pages/room-detail";
+import RoomRoute from "./pages/inspection-section";
+import Branding from "./pages/branding";
 import ReportSign from "./pages/report-sign";
 import ReportView from "./pages/report-view";
 import SearchPage from "./pages/search";
@@ -154,7 +155,7 @@ function App() {
         <Route path="/reports/:id/rooms/:roomId">
           {(params) => (
             <Protected>
-              <RoomDetail reportId={params.id!} roomId={params.roomId!} />
+              <RoomRoute reportId={params.id!} roomId={params.roomId!} />
             </Protected>
           )}
         </Route>
@@ -184,6 +185,12 @@ function App() {
         <Route path="/search">
           <Protected>
             <SearchPage />
+          </Protected>
+        </Route>
+
+        <Route path="/branding">
+          <Protected>
+            <Branding />
           </Protected>
         </Route>
 

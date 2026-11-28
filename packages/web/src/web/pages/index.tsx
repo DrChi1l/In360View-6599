@@ -109,7 +109,7 @@ function ClerkDashboard() {
                         <StatusPill status={report.status} />
                       </div>
                       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                        <TypePill type={report.type} />
+                        <TypePill type={report.type} reference={report.reference} />
                         <span className="text-[12px] text-ink-500">
                           {report.completedRooms}/{report.roomCount} rooms ·{" "}
                           {pluralise(report.photoCount, "photo")} · {formatRelative(report.updatedAt)}

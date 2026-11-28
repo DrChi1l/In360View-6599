@@ -219,7 +219,7 @@ export default function ReportSign({ id }: { id?: string }) {
         <div className="flex min-w-0 flex-col gap-4">
           <Card className="p-4">
             <div className="flex flex-wrap items-center gap-1.5">
-              <TypePill type={row.type} />
+              <TypePill type={row.type} reference={row.reference} />
               <StatusPill status={row.status} locked={locked} />
             </div>
             <p className="mt-2 text-[13px] text-ink-500">

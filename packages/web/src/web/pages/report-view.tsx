@@ -32,11 +32,10 @@ import {
   CLEANLINESS_LABELS,
   CONDITION_LABELS,
   METER_TYPES,
-  REPORT_TYPE_LABELS,
   type Cleanliness,
   type Condition,
-  type ReportType,
 } from "../../api/lib/domain";
+import { reportLabel } from "../../api/lib/report-label";
 import {
   DECLARATION,
   DISCLAIMER_INTRO,
@@ -211,7 +210,7 @@ export default function ReportView({ id }: { id?: string }) {
 
   const { report, property, rooms, meters, keys, signatures, previousItems, pdfUrl } = data;
   const locked = Boolean(report.lockedAt);
-  const typeLabel = REPORT_TYPE_LABELS[report.type as ReportType] ?? report.type;
+  const typeLabel = reportLabel(report.type, report.reference);
   const itemTotal = rooms.reduce((sum, room) => sum + room.items.length, 0);
   const openPhoto = (photoId: string) => setLightbox(photoIndexById.get(photoId) ?? 0);
 

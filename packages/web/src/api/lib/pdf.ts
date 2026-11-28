@@ -344,7 +344,7 @@ class Doc {
   }
 }
 
-async function embedPhoto(doc: PDFDocument, bytes: Uint8Array, contentType?: string) {
+export async function embedPhoto(doc: PDFDocument, bytes: Uint8Array, contentType?: string) {
   // The Flutter app stores photos and signatures as WebP, which pdf-lib cannot embed.
   if (isWebp(bytes)) {
     try {

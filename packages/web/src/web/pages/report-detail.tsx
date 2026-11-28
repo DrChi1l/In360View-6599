@@ -1,22 +1,17 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "wouter";
+import { Link } from "wouter";
 import {
   Camera,
   Check,
   CheckCircle2,
   ChevronRight,
-  Download,
-  FileDown,
-  FileText,
   BellRing,
   Gauge,
   KeyRound,
   Lock,
-  Mail,
   PenLine,
   Plus,
   RotateCcw,
-  Trash2,
   X,
 } from "lucide-react";
 import { AppShell } from "../components/app-shell";
@@ -29,7 +24,6 @@ import { PhotoGrid } from "../components/photo-grid";
 import { SwipeRow } from "../components/swipe-row";
 import {
   useCompleteReport,
-  useDeleteReport,
   useReopenReport,
   useReport,
   useSaveAlarms,
@@ -38,18 +32,17 @@ import {
   useUpdateReport,
 } from "../queries/reports";
 import { useAddRoom, useRemoveRoom } from "../queries/inspection";
-import { useEmailReport, useGeneratePdf, useReportPdf } from "../queries/documents";
 import { formatDate, formatDateInput, pluralise, shortAddress } from "../lib/format";
 import { ALARM_STATUSES, ALARM_TYPES, METER_TYPES, ROOM_TEMPLATES } from "../../api/lib/domain";
 import { TenantShare } from "../components/tenant-share";
+import { DeleteReport, Pdf } from "../components/report-actions";
+import { isInspection } from "../../api/lib/checklist";
+import InspectionDetail from "./inspection-detail";
 
 export default function ReportDetail({ id }: { id?: string }) {
-  const [, navigate] = useLocation();
   const query = useReport(id);
   const complete = useCompleteReport();
   const reopen = useReopenReport();
-  const remove = useDeleteReport();
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (query.isLoading) {
     return (
@@ -64,6 +57,10 @@ export default function ReportDetail({ id }: { id?: string }) {
         <ErrorNote error={query.error ?? new Error("Report not found.")} />
       </AppShell>
     );
+  }
+
+  if (isInspection(query.data.report.type, query.data.report.reference)) {
+    return <InspectionDetail data={query.data} />;
   }
 
   const { report, property, rooms, meters, keys, alarms, signatures } = query.data;
@@ -90,7 +87,7 @@ export default function ReportDetail({ id }: { id?: string }) {
         <div className="flex min-w-0 flex-col gap-4">
           <Card className="p-4">
             <div className="flex flex-wrap items-center gap-1.5">
-              <TypePill type={report.type} />
+              <TypePill type={report.type} reference={report.reference} />
               <StatusPill status={report.status} locked={locked} />
               {signatures.length > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-brand-100 px-2.5 py-1 text-[11px] font-medium text-brand-800">
@@ -182,46 +179,7 @@ export default function ReportDetail({ id }: { id?: string }) {
 
           <Pdf reportId={report.id} />
 
-          {!locked && (
-            <Card className="p-4">
-              {confirmDelete ? (
-                <div className="rounded-[10px] bg-danger-soft p-3">
-                  <p className="text-[13px] text-danger">
-                    Delete this inspection and all of its photos? This cannot be undone.
-                  </p>
-                  <div className="mt-2.5 flex gap-2">
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      disabled={remove.isPending}
-                      onClick={() =>
-                        remove.mutate(
-                          { id: report.id },
-                          { onSuccess: () => navigate(`/properties/${property.id}`) },
-                        )
-                      }
-                    >
-                      {remove.isPending ? <Spinner /> : <Trash2 className="size-4" />}
-                      Delete
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <Button
-                  variant="ghost"
-                  className="w-full justify-start text-danger hover:bg-danger-soft"
-                  onClick={() => setConfirmDelete(true)}
-                >
-                  <Trash2 className="size-4" />
-                  Delete inspection
-                </Button>
-              )}
-              <ErrorNote error={remove.error} className="mt-2" />
-            </Card>
-          )}
+          {!locked && <DeleteReport reportId={report.id} propertyId={property.id} />}
         </div>
       </div>
     </AppShell>
@@ -918,93 +876,5 @@ function Alarms({ reportId, rows, locked }: { reportId: string; rows: AlarmRow[]
         <ErrorNote error={save.error} className="mt-2" />
       </Card>
     </section>
-  );
-}
-
-/* ------------------------------------------------------------------- pdf */
-
-function Pdf({ reportId }: { reportId: string }) {
-  const pdf = useReportPdf(reportId);
-  const generate = useGeneratePdf(reportId);
-  const email = useEmailReport();
-  const [to, setTo] = useState("");
-  const [showEmail, setShowEmail] = useState(false);
-  const [sent, setSent] = useState(false);
-
-  return (
-    <Card className="p-4">
-      <SectionTitle className="mb-3 text-[15px]">PDF report</SectionTitle>
-      <div className="flex flex-col gap-2">
-        <Link href={`/reports/${reportId}/view`}>
-          <Button variant="outline" className="w-full justify-start border-ink-200">
-            <FileText className="size-4" />
-            View report online
-          </Button>
-        </Link>
-        <Button
-          className="justify-start"
-          disabled={generate.isPending}
-          onClick={() => generate.mutate({ reportId })}
-        >
-          {generate.isPending ? <Spinner /> : <FileDown className="size-4" />}
-          {pdf.data?.url ? "Regenerate PDF" : "Generate PDF"}
-        </Button>
-
-        {pdf.data?.url && (
-          <>
-            <a href={pdf.data.url} target="_blank" rel="noreferrer">
-              <Button variant="outline" className="w-full justify-start border-ink-200">
-                <Download className="size-4" />
-                View / download
-              </Button>
-            </a>
-            <p className="text-[12px] text-ink-500">
-              Last generated {formatDate(pdf.data.generatedAt)}
-            </p>
-            <Button
-              variant="ghost"
-              className="justify-start"
-              onClick={() => setShowEmail((v) => !v)}
-            >
-              <Mail className="size-4" />
-              Email report
-            </Button>
-          </>
-        )}
-
-        {showEmail && (
-          <form
-            className="flex flex-col gap-2 rounded-[10px] bg-brand-50 p-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setSent(false);
-              const recipients = to
-                .split(/[,\s]+/)
-                .map((s) => s.trim())
-                .filter(Boolean);
-              if (!recipients.length) return;
-              email.mutate({ reportId, to: recipients }, { onSuccess: () => setSent(true) });
-            }}
-          >
-            <Field label="Recipients" hint="Separate several addresses with commas.">
-              <Input
-                type="text"
-                value={to}
-                placeholder="tenant@example.com, landlord@example.com"
-                onChange={(e) => setTo(e.target.value)}
-              />
-            </Field>
-            <ErrorNote error={email.error} />
-            {sent && <p className="text-[13px] text-ok">Sent.</p>}
-            <Button type="submit" size="sm" disabled={email.isPending}>
-              {email.isPending ? <Spinner /> : <Mail className="size-4" />}
-              Send
-            </Button>
-          </form>
-        )}
-
-        <ErrorNote error={generate.error} />
-      </div>
-    </Card>
   );
 }

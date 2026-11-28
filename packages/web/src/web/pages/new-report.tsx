@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { ArrowRight, Check, LogIn, LogOut, Minus, Plus, RotateCw } from "lucide-react";
+import { ArrowRight, Check, ListChecks, LogIn, LogOut, Minus, Plus, RotateCw } from "lucide-react";
 import { AppShell } from "../components/app-shell";
 import { Button } from "../components/ui/button";
 import { Card, Field, Input, SectionTitle } from "../components/ui/field";
@@ -14,11 +14,15 @@ import {
   suggestedRooms,
   type ReportType,
 } from "../../api/lib/domain";
+import { INSPECTION_LABEL, INSPECTION_TYPE } from "../../api/lib/checklist";
 
-const TYPE_META: Record<ReportType, { icon: typeof LogIn; blurb: string }> = {
+type NewType = ReportType | typeof INSPECTION_TYPE;
+
+const TYPE_META: Record<NewType, { icon: typeof LogIn; blurb: string }> = {
   check_in: { icon: LogIn, blurb: "A full inventory at the start of the tenancy." },
   check_out: { icon: LogOut, blurb: "Compare the property against an earlier check-in." },
   mid_term: { icon: RotateCw, blurb: "A periodic visit part-way through the tenancy." },
+  inspection: { icon: ListChecks, blurb: "Tick-box inspection form with photos and your own branding." },
 };
 
 type Draft = { type: string; name: string };
@@ -29,7 +33,7 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
   const candidates = useBaseCandidates(propertyId);
   const create = useCreateReport();
 
-  const [type, setType] = useState<ReportType>("check_in");
+  const [type, setType] = useState<NewType>("check_in");
   const [baseReportId, setBaseReportId] = useState<string | null>(null);
   const [date, setDate] = useState(formatDateInput(new Date()));
   const [tenantPresent, setTenantPresent] = useState(false);
@@ -66,6 +70,8 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
   }
 
   const copyingStructure = type === "check_out" && Boolean(baseReportId);
+  // The property inspection form has fixed sections.
+  const fixedForm = type === INSPECTION_TYPE;
 
   function addRoom(templateType: string) {
     const template = ROOM_TEMPLATES.find((t) => t.type === templateType);
@@ -95,7 +101,7 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
               baseReportId: type === "check_out" ? baseReportId : null,
               inspectionDate: date ? new Date(`${date}T09:00:00`).getTime() : undefined,
               tenantPresent,
-              rooms: copyingStructure ? undefined : rooms.filter((r) => r.name.trim()),
+              rooms: copyingStructure || fixedForm ? undefined : rooms.filter((r) => r.name.trim()),
             },
             { onSuccess: (row) => row && navigate(`/reports/${row.id}`) },
           );
@@ -103,8 +109,8 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
       >
         <Card className="p-4">
           <SectionTitle className="mb-3 text-[15px]">Inspection type</SectionTitle>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {(Object.keys(TYPE_META) as ReportType[]).map((key) => {
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(Object.keys(TYPE_META) as NewType[]).map((key) => {
               const meta = TYPE_META[key];
               const active = type === key;
               return (
@@ -121,7 +127,7 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
                 >
                   <span className="flex items-center gap-2">
                     <meta.icon className={active ? "size-4.5 text-brand-800" : "size-4.5 text-ink-500"} />
-                    <span className="text-[14px] font-semibold text-ink-900">{REPORT_TYPE_LABELS[key]}</span>
+                    <span className="text-[14px] font-semibold text-ink-900">{key === INSPECTION_TYPE ? INSPECTION_LABEL : REPORT_TYPE_LABELS[key]}</span>
                     {active && <Check className="ml-auto size-4 text-brand-800" />}
                   </span>
                   <span className="text-[12px] leading-snug text-ink-500">{meta.blurb}</span>
@@ -195,7 +201,7 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
           </div>
         </Card>
 
-        {!copyingStructure && (
+        {!copyingStructure && !fixedForm && (
           <Card className="p-4">
             <SectionTitle className="mb-1 text-[15px]">Rooms</SectionTitle>
             <p className="mb-3 text-[12px] text-ink-500">

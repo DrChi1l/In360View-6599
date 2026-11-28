@@ -3,6 +3,7 @@ import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
+import { CHECKLIST_SECTIONS, INSPECTION_STORED_TYPE, INSPECTION_TYPE, isInspection } from "../lib/checklist";
 import { suggestedRooms, templateFor } from "../lib/domain";
 import { newId, newReference } from "../lib/ids";
 import { deleteObject, presignGet } from "../lib/s3";
@@ -99,6 +100,28 @@ async function seedRoomsFromTemplates(
       );
     }
   }
+}
+
+/**
+ * The rooms (sections) and items (lines) of a tick-box property inspection. Written
+ * together with the report in one transaction: half a form is worse than none.
+ */
+async function createInspection(report: typeof schema.reports.$inferInsert) {
+  const rooms = CHECKLIST_SECTIONS.map((s, i) => ({
+    id: newId("rm"),
+    reportId: report.id,
+    name: s.title,
+    roomType: s.type,
+    sortOrder: i,
+  }));
+  const items = CHECKLIST_SECTIONS.flatMap((s, r) =>
+    s.lines.map((l, i) => ({ id: newId("itm"), roomId: rooms[r]!.id, reportId: report.id, name: l.name, sortOrder: i })),
+  );
+  await db.transaction(async (tx) => {
+    await tx.insert(schema.reports).values(report);
+    await tx.insert(schema.rooms).values(rooms);
+    await tx.insert(schema.items).values(items);
+  });
 }
 
 /** Copy the room/item structure of a check-in into a new check-out report. */
@@ -319,7 +342,8 @@ export const reports = {
     .input(
       z.object({
         propertyId: z.string(),
-        type: z.enum(["check_in", "check_out", "mid_term"]),
+        /** `inspection` is the tick-box property inspection (stored as a mid-term report). */
+        type: z.enum(["check_in", "check_out", "mid_term", "inspection"]),
         baseReportId: z.string().optional().nullable(),
         inspectionDate: z.number().optional(),
         tenantPresent: z.boolean().default(false),
@@ -331,20 +355,24 @@ export const reports = {
       const property = await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
       const id = newId("rep");
 
-      await db.insert(schema.reports).values({
+      const inspection = input.type === INSPECTION_TYPE;
+      const values = {
         id,
         propertyId: input.propertyId,
         userId: context.user.id,
-        type: input.type,
+        type: input.type === INSPECTION_TYPE ? INSPECTION_STORED_TYPE : input.type,
         reference: newReference(input.type),
-        baseReportId: input.baseReportId ?? null,
+        baseReportId: inspection ? null : (input.baseReportId ?? null),
         inspectionDate: input.inspectionDate ? new Date(input.inspectionDate) : new Date(),
         clerkName: context.user.name,
         clerkEmail: context.user.email,
         tenantPresent: input.tenantPresent,
-      });
+      };
+      if (!inspection) await db.insert(schema.reports).values(values);
 
-      if (input.type === "check_out" && input.baseReportId) {
+      if (inspection) {
+        await createInspection(values);
+      } else if (input.type === "check_out" && input.baseReportId) {
         await copyStructureFromReport(input.baseReportId, id);
       } else {
         const roomDefs =
@@ -383,11 +411,16 @@ export const reports = {
         maintenanceIssues: z.string().max(6000).optional().nullable(),
         tenantObservations: z.string().max(6000).optional().nullable(),
         summaryNotes: z.string().max(6000).optional().nullable(),
+        /** The name on a property inspection, which carries a name instead of signatures. */
+        clerkName: z.string().trim().max(120).optional(),
       }),
     )
     .handler(async ({ input, context }) => {
       const report = await loadReport(input.id, context.user.id, context.user.role);
       assertEditable(report);
+      if (input.clerkName !== undefined && !isInspection(report.type, report.reference)) {
+        throw new ORPCError("BAD_REQUEST", { message: "The name can only be changed on a property inspection." });
+      }
       const { id, inspectionDate, ...rest } = input;
       const [row] = await db
         .update(schema.reports)
@@ -452,7 +485,7 @@ export const reports = {
     .input(z.object({ propertyId: z.string() }))
     .handler(async ({ input, context }) => {
       await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
-      return db
+      const rows = await db
         .select({
           id: schema.reports.id,
           reference: schema.reports.reference,
@@ -468,6 +501,8 @@ export const reports = {
           ),
         )
         .orderBy(desc(schema.reports.inspectionDate));
+      // A tick-box inspection has no room inventory to compare a check-out against.
+      return rows.filter((r) => !isInspection(r.type, r.reference));
     }),
 
   meters: {

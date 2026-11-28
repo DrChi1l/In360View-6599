@@ -4,7 +4,9 @@ import { account } from "./routes/account";
 import { addresses } from "./routes/addresses";
 import { bookings } from "./routes/bookings";
 import { dashboard } from "./routes/dashboard";
+import { appCompliance, compliance, cronComplianceReminders, streamComplianceShare } from "./routes/compliance";
 import { documents } from "./routes/documents";
+import { appGuru, guru } from "./routes/guru";
 import { invoices } from "./routes/invoices";
 import { inspection } from "./routes/inspection";
 import { myBookings } from "./routes/my-bookings";
@@ -44,6 +46,8 @@ export const router = {
   search,
   tenantReport,
   portal,
+  compliance,
+  guru,
 };
 
 export type AppRouter = typeof router;
@@ -52,6 +56,11 @@ export type AppRouterClient = RouterClient<AppRouter>;
 
 const app = createApp(router);
 
+app.post("/api/app/guru/:action", appGuru);
+app.post("/api/app/compliance/:action", appCompliance);
+app.get("/api/compliance-share/:token", streamComplianceShare);
+app.get("/api/cron/compliance-reminders", cronComplianceReminders);
+app.post("/api/cron/compliance-reminders", cronComplianceReminders);
 app.post("/api/tenant-report", ingestTenantReport);
 app.get("/api/tenant-report/:token", streamTenantReport);
 

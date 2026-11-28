@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, real, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, date, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp } from "drizzle-orm/pg-core";
 import type { SpanishAddress } from "../lib/spain-address";
 
 export * from "./auth-schema";
@@ -442,4 +442,61 @@ export const invoices = pgTable(
     updatedAt: timestamp("updated_at", { mode: "date", precision: 3 }).$defaultFn(now).notNull(),
   },
   (t) => [index("invoices_client_idx").on(t.clientUserId), index("invoices_issue_idx").on(t.issueDate)],
+);
+
+/** Landlord compliance vault: a certificate or document stored against a property. */
+export const complianceDocuments = pgTable(
+  "compliance_documents",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    propertyId: text("property_id")
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    issueDate: date("issue_date", { mode: "string" }),
+    expiryDate: date("expiry_date", { mode: "string" }),
+    storageKey: text("storage_key").notNull(),
+    fileName: text("file_name").notNull(),
+    contentType: text("content_type").notNull(),
+    size: integer("size").default(0).notNull(),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { mode: "date", precision: 3 }).$defaultFn(now).notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date", precision: 3 }).$defaultFn(now).notNull(),
+  },
+  (t) => [
+    index("compliance_documents_user_idx").on(t.userId),
+    index("compliance_documents_property_idx").on(t.propertyId),
+    index("compliance_documents_expiry_idx").on(t.expiryDate),
+  ],
+);
+
+/** A link a landlord sends (to a tenant, agent or council). Only the token hash is stored. */
+export const complianceShares = pgTable(
+  "compliance_shares",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    label: text("label"),
+    documentIds: jsonb("document_ids").$type<string[]>().default([]).notNull(),
+    expiresAt: timestamp("expires_at", { mode: "date", precision: 3 }).notNull(),
+    revokedAt: timestamp("revoked_at", { mode: "date", precision: 3 }),
+    createdAt: timestamp("created_at", { mode: "date", precision: 3 }).$defaultFn(now).notNull(),
+  },
+  (t) => [index("compliance_shares_user_idx").on(t.userId)],
+);
+
+export const complianceReminderLog = pgTable(
+  "compliance_reminder_log",
+  {
+    documentId: text("document_id")
+      .notNull()
+      .references(() => complianceDocuments.id, { onDelete: "cascade" }),
+    expiryDate: date("expiry_date", { mode: "string" }).notNull(),
+    leadDays: integer("lead_days").notNull(),
+    sentAt: timestamp("sent_at", { mode: "date", precision: 3 }).$defaultFn(now).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.documentId, t.expiryDate, t.leadDays] })],
 );

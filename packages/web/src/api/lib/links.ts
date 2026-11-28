@@ -27,3 +27,8 @@ export function photoOpenUrl(photoId: string): string | null {
 export function tenantLinkUrl(token: string): string {
   return `${siteBase() || "https://in360view.co.uk"}/t/${token}`;
 }
+
+/** The page a tenant (or agent, or council) opens to see shared certificates. */
+export function complianceShareUrl(token: string): string {
+  return `${siteBase() || "https://in360view.co.uk"}/shared/compliance/${token}`;
+}

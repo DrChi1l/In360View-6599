@@ -24,6 +24,8 @@ import TenantReport from "./pages/tenant-report";
 import Invoices from "./pages/invoices";
 import InvoiceView from "./pages/invoice-view";
 import MyBookings from "./pages/my-bookings";
+import Compliance from "./pages/compliance";
+import SharedCompliance from "./pages/shared-compliance";
 
 function HomeRoute() {
   const session = authClient.useSession();
@@ -45,6 +47,7 @@ function App() {
         <Route path="/t/:token">
           {(params) => <TenantReport token={params.token} />}
         </Route>
+        <Route path="/shared/compliance/:token">{(params) => <SharedCompliance token={params.token} />}</Route>
         {/* Public: people who booked follow a private emailed link. */}
         <Route path="/my-bookings/:token">{(params) => <MyBookings token={params.token} />}</Route>
         <Route path="/my-bookings">
@@ -104,6 +107,12 @@ function App() {
               <PropertyDetail id={params.id} />
             </Protected>
           )}
+        </Route>
+
+        <Route path="/compliance">
+          <Protected>
+            <Compliance />
+          </Protected>
         </Route>
 
         <Route path="/prices">

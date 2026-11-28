@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { client } from "../lib/api";
+import { guruDecision, type GuruAnswer } from "../lib/guru-suggestion";
 import { Link, useLocation } from "wouter";
 import {
   Camera,
@@ -374,6 +376,15 @@ export default function RoomDetail({ reportId, roomId }: { reportId?: string; ro
                           className="min-h-[70px]"
                           onChange={(event) => patchItem(item.id, { notes: event.target.value })}
                         />
+                        {!locked && (
+                          <GuruTools
+                            itemName={item.name}
+                            condition={draft?.condition ?? null}
+                            cleanliness={draft?.cleanliness ?? null}
+                            notes={draft?.notes ?? ""}
+                            onApply={(text) => patchItem(item.id, { notes: text })}
+                          />
+                        )}
 
                         <div>
                           <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-500">
@@ -470,5 +481,110 @@ export default function RoomDetail({ reportId, roomId }: { reportId?: string; ro
         </Link>
       </div>
     </AppShell>
+  );
+}
+
+/**
+ * GURU helpers for an item's notes: write them from the ratings, or fix typos and grammar.
+ * Text with a warning is only shown; the clerk's notes change when they press "Use suggestion".
+ */
+function GuruTools(props: {
+  itemName: string;
+  condition: string | null;
+  cleanliness: string | null;
+  notes: string;
+  onApply: (text: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [suggestion, setSuggestion] = useState<{ basis: string; text: string | null; warnings: string[] } | null>(null);
+  const basis = JSON.stringify([props.notes, props.condition, props.cleanliness]);
+  // The answer arrives later, so it is compared with what is on screen then, not now.
+  const latest = useRef(basis);
+  useEffect(() => {
+    latest.current = basis;
+  }, [basis]);
+  // Hidden as soon as the notes or a rating change: it no longer describes this item.
+  const shown = suggestion?.basis === basis ? suggestion : null;
+
+  async function run(job: () => Promise<GuruAnswer>) {
+    const asked = { basis, notes: props.notes };
+    setBusy(true);
+    setMessage(null);
+    setSuggestion(null);
+    try {
+      const decision = guruDecision(asked, latest.current, await job());
+      if (decision.kind === "apply") props.onApply(decision.text);
+      else if (decision.kind === "ask") setSuggestion({ basis: asked.basis, text: decision.text, warnings: decision.warnings });
+      else setMessage(decision.message);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "GURU is unavailable.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const button = "rounded-[8px] border border-ink-200 px-2.5 py-1 text-ink-700 disabled:opacity-50";
+  return (
+    <div className="flex flex-col gap-2 text-[13px]">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={busy || !props.condition}
+          className={button}
+          onClick={() =>
+            void run(() =>
+              client.guru.describe({
+                item: props.itemName,
+                condition: props.condition as never,
+                cleanliness: (props.cleanliness ?? "na") as never,
+                notes: props.notes,
+              }),
+            )
+          }
+        >
+          GURU: write
+        </button>
+        <button
+          type="button"
+          disabled={busy || !props.notes.trim()}
+          className={button}
+          onClick={() => void run(() => client.guru.fix({ text: props.notes }))}
+        >
+          GURU: fix wording
+        </button>
+        {busy && <span className="text-ink-500">Thinking…</span>}
+        {message && <span className="text-amber-800">{message}</span>}
+      </div>
+      {shown && (
+        <output className="block rounded-[10px] border border-amber-300 bg-amber-50 p-3">
+          <p className="font-semibold text-ink-900">
+            {shown.text === null ? "Your text was not changed" : "Check before using: your text was not changed"}
+          </p>
+          {shown.text !== null && <p className="mt-1.5 text-ink-900">{shown.text}</p>}
+          {shown.warnings.map((warning) => (
+            <p key={warning} className="mt-1.5 text-[12px] text-ink-700">
+              {warning}
+            </p>
+          ))}
+          <div className="mt-2 flex gap-2">
+            <button type="button" className={button} onClick={() => setSuggestion(null)}>
+              {shown.text === null ? "OK" : "Keep mine"}
+            </button>
+            {shown.text !== null && (
+              <button
+                type="button"
+                className={button}
+                onClick={() => {
+                  props.onApply(shown.text as string);
+                  setSuggestion(null);
+                }}
+              >
+                Use suggestion
+              </button>
+            )}
+          </div>
+        </output>
+      )}
+    </div>
   );
 }

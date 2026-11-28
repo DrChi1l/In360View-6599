@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { CalendarClock, ChevronLeft, FileText, Receipt, Home, Building2, Search, Tag, UserRound } from "lucide-react";
+import { CalendarClock, ChevronLeft, FileText, Receipt, ShieldCheck, Home, Building2, Search, Tag, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMe } from "../queries/account";
 import { initials } from "../lib/format";
@@ -11,6 +11,7 @@ const NAV = [
   { href: "/properties", label: "Properties", icon: Building2 },
   { href: "/bookings", label: "Bookings", icon: CalendarClock },
   { href: "/reports", label: "Reports", icon: FileText },
+  { href: "/compliance", label: "Certificates", short: "Certs", icon: ShieldCheck },
   { href: "/prices", label: "Price list", icon: Tag },
   { href: "/search", label: "Search", icon: Search },
   { href: "/account", label: "Account", icon: UserRound },
@@ -21,6 +22,7 @@ const ADMIN_NAV = [{ href: "/invoices", label: "Invoices", icon: Receipt }];
 /** Agencies get a small portal: progress, invoices and their account, none of the inspection tools. */
 const AGENCY_NAV = [
   { href: "/", label: "Home", icon: Home },
+  { href: "/compliance", label: "Certificates", short: "Certs", icon: ShieldCheck },
   { href: "/invoices", label: "Invoices", icon: Receipt },
   { href: "/account", label: "Account", icon: UserRound },
 ];
@@ -95,12 +97,12 @@ function BottomNav() {
             key={item.href}
             href={item.href}
             className={cn(
-              "flex flex-1 flex-col items-center gap-1 py-1.5 text-[10px] font-medium",
+              "flex min-w-0 flex-1 flex-col items-center gap-1 py-1.5 text-[10px] font-medium",
               active ? "text-brand-800" : "text-ink-500",
             )}
           >
             <item.icon className={cn("size-5", active && "stroke-[2.4]")} />
-            {item.label}
+            <span className="max-w-full truncate">{"short" in item ? String(item.short) : item.label}</span>
           </Link>
         );
       })}

@@ -1,12 +1,12 @@
-import { desc, eq, ne, and, sql } from "drizzle-orm";
+import { desc, eq, ne, and, or, sql } from "drizzle-orm";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { authed } from "../middleware/auth";
 
 /**
- * The agency portal: what an agency account can follow without any inspection tools.
- * Bookings are matched by the account's email (the one used on the booking form); reports and
- * invoices by the agency link on the property and the invoice.
+ * The agency home page. Bookings are matched by the account's email (the one used on the booking
+ * form); reports are the ones the agency made itself plus those on properties linked to it;
+ * invoices are matched by the agency on the invoice.
  */
 export const portal = {
   overview: authed.handler(async ({ context }) => {
@@ -30,9 +30,10 @@ export const portal = {
       .orderBy(desc(schema.bookingRequests.createdAt))
       .limit(100);
 
-    const reports = await db
+    const reportRows = await db
       .select({
         id: schema.reports.id,
+        userId: schema.reports.userId,
         type: schema.reports.type,
         status: schema.reports.status,
         reference: schema.reports.reference,
@@ -46,9 +47,12 @@ export const portal = {
       })
       .from(schema.reports)
       .innerJoin(schema.properties, eq(schema.properties.id, schema.reports.propertyId))
-      .where(eq(schema.properties.agencyUserId, context.user.id))
+      .where(or(eq(schema.properties.agencyUserId, context.user.id), eq(schema.reports.userId, context.user.id)))
       .orderBy(desc(schema.reports.inspectionDate))
       .limit(100);
+
+    // `own` reports can be opened and edited; the others are only followed.
+    const reports = reportRows.map(({ userId, ...r }) => ({ ...r, own: userId === context.user.id }));
 
     const [latestInvoice] = await db
       .select()

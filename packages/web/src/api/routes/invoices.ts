@@ -83,9 +83,18 @@ export const invoices = {
       }),
     )
     .handler(async ({ input }) => {
+      const [client] = await db
+        .select({ role: schema.profiles.role })
+        .from(schema.profiles)
+        .where(eq(schema.profiles.id, input.clientUserId));
+      // Jobs for an agency are the properties linked to it; the inspector owns the reports. What an
+      // agency made itself is its own work, never billed to it.
+      const theirs =
+        client?.role === "agency"
+          ? and(eq(schema.properties.agencyUserId, input.clientUserId), ne(schema.reports.userId, input.clientUserId))!
+          : or(eq(schema.properties.agencyUserId, input.clientUserId), eq(schema.reports.userId, input.clientUserId))!;
       const conds = [
-        // Jobs for an agency are the properties linked to it; the inspector owns the reports.
-        or(eq(schema.properties.agencyUserId, input.clientUserId), eq(schema.reports.userId, input.clientUserId))!,
+        theirs,
         inArray(schema.reports.status, ["completed", "signed"]),
       ];
       if (input.reportId) conds.push(eq(schema.reports.id, input.reportId));

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { CalendarPlus, Check, Receipt } from "lucide-react";
+import { CalendarPlus, Check, Plus, Receipt } from "lucide-react";
 import { AppShell } from "../components/app-shell";
 import { BookingDialog } from "../components/booking-dialog";
 import { Button } from "../components/ui/button";
@@ -9,6 +9,7 @@ import { EmptyState, ErrorNote, Loading } from "../components/empty-state";
 import { usePortal } from "../queries/portal";
 import { formatDate } from "../lib/format";
 import { reportLabel } from "../../api/lib/report-label";
+import { isInspection } from "../../api/lib/checklist";
 import { cn } from "@/lib/utils";
 
 const money = (n: number) => `£${n.toFixed(2)}`;
@@ -43,12 +44,25 @@ const bookingSteps = (status: string): Step[] => [
   { label: "Completed", done: status === "done" },
 ];
 
-const reportSteps = (status: string, doneRooms: number, rooms: number): Step[] => [
-  { label: "Booked in", done: true },
-  { label: rooms ? `In progress (${doneRooms}/${rooms} rooms)` : "In progress", done: true },
-  { label: "Completed", done: status === "completed" || status === "signed" },
-  { label: "Signed", done: status === "signed" },
-];
+function reportSteps(r: {
+  type: string;
+  reference: string | null;
+  status: string;
+  completedRooms: number;
+  roomCount: number;
+  own: boolean;
+}): Step[] {
+  // A property inspection has sections and carries a name instead of signatures.
+  const form = isInspection(r.type, r.reference);
+  const [done, total] = [Number(r.completedRooms), Number(r.roomCount)];
+  const progress = total ? `In progress (${done}/${total} ${form ? "sections" : "rooms"})` : "In progress";
+  return [
+    ...(r.own ? [] : [{ label: "Booked in", done: true }]),
+    { label: progress, done: true },
+    { label: "Completed", done: r.status === "completed" || r.status === "signed" },
+    ...(form ? [] : [{ label: "Signed", done: r.status === "signed" }]),
+  ];
+}
 
 export default function AgencyHome() {
   const portal = usePortal();
@@ -62,7 +76,7 @@ export default function AgencyHome() {
   return (
     <AppShell
       title={data?.account.companyName ?? data?.account.name ?? "Your portal"}
-      subtitle="Follow your inspections and invoices"
+      subtitle="Your inspections and invoices"
       wide
       actions={
         <Button size="sm" className="h-9 rounded-[10px]" onClick={() => setBooking(true)}>
@@ -134,21 +148,38 @@ export default function AgencyHome() {
           </section>
 
           <section>
-            <h2 className="mb-2 text-[15px] font-semibold text-ink-900">Inspections and history</h2>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <h2 className="text-[15px] font-semibold text-ink-900">Inspections and history</h2>
+              <Link href="/properties">
+                <Button size="sm" className="h-9 rounded-[10px]">
+                  <Plus className="size-4" />
+                  New inspection
+                </Button>
+              </Link>
+            </div>
             {data.reports.length === 0 ? (
-              <EmptyState title="Your inspections will appear here once they have started." />
+              <EmptyState title="No inspections yet. Use “New inspection”: pick or add a property, then choose the type." />
             ) : (
               <div className="space-y-2">
-                {data.reports.map((r) => (
-                  <Card key={r.id} className="p-4">
-                    <div className="font-semibold">{[r.addressLine1, r.city].filter(Boolean).join(", ")}</div>
-                    <div className="text-xs text-ink-500">
-                      {reportLabel(r.type, r.reference)} · {formatDate(r.inspectionDate)}
-                      {r.reference ? ` · ${r.reference}` : ""}
-                    </div>
-                    <Steps steps={reportSteps(r.status, Number(r.completedRooms), Number(r.roomCount))} />
-                  </Card>
-                ))}
+                {data.reports.map((r) => {
+                  const card = (
+                    <Card className={cn("p-4", r.own && "transition-colors hover:border-brand-500")}>
+                      <div className="font-semibold">{[r.addressLine1, r.city].filter(Boolean).join(", ")}</div>
+                      <div className="text-xs text-ink-500">
+                        {reportLabel(r.type, r.reference)} · {formatDate(r.inspectionDate)}
+                        {r.reference ? ` · ${r.reference}` : ""}
+                      </div>
+                      <Steps steps={reportSteps(r)} />
+                    </Card>
+                  );
+                  return r.own ? (
+                    <Link key={r.id} href={`/reports/${r.id}`} className="block">
+                      {card}
+                    </Link>
+                  ) : (
+                    <div key={r.id}>{card}</div>
+                  );
+                })}
               </div>
             )}
           </section>

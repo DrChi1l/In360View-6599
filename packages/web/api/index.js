@@ -6436,9 +6436,10 @@ var invoices2 = {
       reportId: z11.string().optional()
     })
   ).handler(async ({ input }) => {
+    const [client2] = await db.select({ role: profiles.role }).from(profiles).where(eq12(profiles.id, input.clientUserId));
+    const theirs = client2?.role === "agency" ? and9(eq12(properties.agencyUserId, input.clientUserId), ne(reports.userId, input.clientUserId)) : or3(eq12(properties.agencyUserId, input.clientUserId), eq12(reports.userId, input.clientUserId));
     const conds = [
-      // Jobs for an agency are the properties linked to it; the inspector owns the reports.
-      or3(eq12(properties.agencyUserId, input.clientUserId), eq12(reports.userId, input.clientUserId)),
+      theirs,
       inArray5(reports.status, ["completed", "signed"])
     ];
     if (input.reportId) conds.push(eq12(reports.id, input.reportId));
@@ -6915,7 +6916,7 @@ var photos3 = {
 };
 
 // src/api/routes/portal.ts
-import { desc as desc9, eq as eq16, ne as ne2, and as and12, sql as sql11 } from "drizzle-orm";
+import { desc as desc9, eq as eq16, ne as ne2, and as and12, or as or4, sql as sql11 } from "drizzle-orm";
 var portal = {
   overview: authed.handler(async ({ context }) => {
     const email = context.user.email.trim().toLowerCase();
@@ -6931,8 +6932,9 @@ var portal = {
       confirmedTime: bookingRequests.confirmedTime,
       createdAt: bookingRequests.createdAt
     }).from(bookingRequests).where(sql11`lower(${bookingRequests.contactEmail}) = ${email}`).orderBy(desc9(bookingRequests.createdAt)).limit(100);
-    const reports3 = await db.select({
+    const reportRows = await db.select({
       id: reports.id,
+      userId: reports.userId,
       type: reports.type,
       status: reports.status,
       reference: reports.reference,
@@ -6943,7 +6945,8 @@ var portal = {
       postcode: properties.postcode,
       roomCount: sql11`(select count(*) from rooms where rooms.report_id = reports.id)`,
       completedRooms: sql11`(select count(*) from rooms where rooms.report_id = reports.id and rooms.completed = true)`
-    }).from(reports).innerJoin(properties, eq16(properties.id, reports.propertyId)).where(eq16(properties.agencyUserId, context.user.id)).orderBy(desc9(reports.inspectionDate)).limit(100);
+    }).from(reports).innerJoin(properties, eq16(properties.id, reports.propertyId)).where(or4(eq16(properties.agencyUserId, context.user.id), eq16(reports.userId, context.user.id))).orderBy(desc9(reports.inspectionDate)).limit(100);
+    const reports3 = reportRows.map(({ userId, ...r }) => ({ ...r, own: userId === context.user.id }));
     const [latestInvoice] = await db.select().from(invoices).where(and12(eq16(invoices.clientUserId, context.user.id), ne2(invoices.status, "draft"))).orderBy(desc9(invoices.issueDate), desc9(invoices.createdAt)).limit(1);
     return {
       account: { name: context.user.name, email: context.user.email, companyName: context.user.companyName ?? null, phone: context.user.phone ?? null },
@@ -6958,7 +6961,7 @@ var portal = {
 var ping = base.handler(() => ({ message: `Pong! ${Date.now()}` }));
 
 // src/api/routes/search.ts
-import { and as and13, desc as desc10, eq as eq17, ilike as ilike2, or as or4 } from "drizzle-orm";
+import { and as and13, desc as desc10, eq as eq17, ilike as ilike2, or as or5 } from "drizzle-orm";
 import { z as z15 } from "zod";
 var search = {
   global: authed.input(z15.object({ q: z15.string().max(120), limit: z15.number().int().min(1).max(40).default(12) })).handler(async ({ input, context }) => {
@@ -6978,7 +6981,7 @@ var search = {
     }).from(properties).where(
       and13(
         isAdmin ? void 0 : eq17(properties.userId, context.user.id),
-        or4(
+        or5(
           ilike2(properties.addressLine1, q),
           ilike2(properties.addressLine2, q),
           ilike2(properties.city, q),
@@ -7002,7 +7005,7 @@ var search = {
     }).from(reports).innerJoin(properties, eq17(properties.id, reports.propertyId)).where(
       and13(
         isAdmin ? void 0 : eq17(reports.userId, context.user.id),
-        or4(
+        or5(
           ilike2(reports.reference, q),
           ilike2(reports.id, q),
           ilike2(properties.addressLine1, q),

@@ -19,9 +19,11 @@ const NAV = [
 
 const ADMIN_NAV = [{ href: "/invoices", label: "Invoices", icon: Receipt }];
 
-/** Agencies get a small portal: progress, invoices and their account, none of the inspection tools. */
+/** Agencies run their own inspections, and follow booked jobs and invoices from their home page. */
 const AGENCY_NAV = [
   { href: "/", label: "Home", icon: Home },
+  { href: "/properties", label: "Properties", icon: Building2 },
+  { href: "/reports", label: "Reports", icon: FileText },
   { href: "/compliance", label: "Certificates", short: "Certs", icon: ShieldCheck },
   { href: "/invoices", label: "Invoices", icon: Receipt },
   { href: "/account", label: "Account", icon: UserRound },

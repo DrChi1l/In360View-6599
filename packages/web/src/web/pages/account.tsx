@@ -141,18 +141,16 @@ export default function Account() {
           </form>
         </Card>
 
-        {profile.role !== "agency" && (
-          <Link href="/branding">
-            <Card className="flex items-center gap-3 p-4 transition-shadow hover:shadow-md">
-              <Palette className="size-5 shrink-0 text-brand-800" />
-              <div className="min-w-0 flex-1">
-                <p className="text-[14px] font-medium text-ink-900">Report branding</p>
-                <p className="text-[12px] text-ink-500">Logo, colour and footer of property inspection reports.</p>
-              </div>
-              <ChevronRight className="size-4 shrink-0 text-ink-300" />
-            </Card>
-          </Link>
-        )}
+        <Link href="/branding">
+          <Card className="flex items-center gap-3 p-4 transition-shadow hover:shadow-md">
+            <Palette className="size-5 shrink-0 text-brand-800" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[14px] font-medium text-ink-900">Report branding</p>
+              <p className="text-[12px] text-ink-500">Logo, colour and footer of property inspection reports.</p>
+            </div>
+            <ChevronRight className="size-4 shrink-0 text-ink-300" />
+          </Card>
+        </Link>
 
         <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">

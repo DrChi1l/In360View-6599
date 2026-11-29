@@ -1087,6 +1087,23 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument) {
 
 /* ------------------------------------------------------------------ build */
 
+function drawMidTermHeader(d: Doc, data: PdfReportData, logo: PDFImage | null, front: PDFImage | null) {
+  if (logo) {
+    const size = logo.scaleToFit(150, 48);
+    d.page.drawImage(logo, { x: M.left, y: d.y - size.height, ...size });
+    d.y -= size.height + 16;
+  }
+  d.text("Mid-Term Inspection Report", { size: 20, font: d.bold, gapAfter: 5 });
+  const address = [data.property.addressLine1, data.property.addressLine2, data.property.city, data.property.postcode];
+  d.text(address.filter(Boolean).join(", "), { size: 12, gapAfter: 4 });
+  d.text([shortDate(data.report.inspectionDate), data.report.reference, data.report.clerkName].filter(Boolean).join("  ·  "), { size: 9, gapAfter: 12 });
+  if (front) {
+    const size = front.scaleToFit(CONTENT_W, 210);
+    d.page.drawImage(front, { x: M.left + (CONTENT_W - size.width) / 2, y: d.y - size.height, ...size });
+    d.y -= size.height + 12;
+  }
+}
+
 export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`${REPORT_TYPE_LABELS[data.report.type as ReportType] ?? "Report"} — ${data.property.addressLine1}`);
@@ -1102,13 +1119,14 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   });
 
   const logo = data.logoBytes ? await embedPhoto(doc, data.logoBytes, "image/png") : null;
-  const logoLight = data.logoLightBytes ? await embedPhoto(doc, data.logoLightBytes, "image/png") : null;
+  const midTerm = data.report.type === "mid_term";
+  const logoLight = !midTerm && data.logoLightBytes ? await embedPhoto(doc, data.logoLightBytes, "image/png") : null;
 
   /* Cover photograph: the uploaded front elevation wins over a guess. */
   const roomNameById = (roomId: string) => data.rooms.find((r) => r.id === roomId)?.name;
   const coverChoice = data.property.frontPhotoKey
     ? { storageKey: data.property.frontPhotoKey, thumbKey: data.property.frontPhotoThumbKey }
-    : pickCoverPhoto(data.photos, roomNameById);
+    : midTerm ? null : pickCoverPhoto(data.photos, roomNameById);
   let cover: PDFImage | null = null;
   if (coverChoice) {
     const bytes =
@@ -1118,12 +1136,13 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   }
 
   d.newPage();
-  drawCover(d, data, { cover, logo, logoLight });
+  if (midTerm) drawMidTermHeader(d, data, logo, cover);
+  else drawCover(d, data, { cover, logo, logoLight });
 
   const checklist = data.report.type === "mid_term" && data.rooms.some(room => room.roomType === checklistRoomType);
   let contentsPage: PDFPage | undefined;
-  if (checklist) {
-    d.newPage();
+  if (midTerm) {
+    if (!checklist) drawSummary(d, data);
   } else {
     /* Legal notices, guidance and terms up front, as adjudicators expect. */
     d.newPage();
@@ -1191,8 +1210,13 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   let entryNumber = 0;
   for (const room of data.rooms) {
     d.y -= 6;
-    if (checklist && room.name === "Reception Rooms & Bedrooms") sectionHeading(d, "4. INTERIOR CONDITION");
-    sectionHeading(d, room.name, { right: gradeSegments(d, room.condition, room.cleanliness), space: 90 });
+    if (checklist) {
+      d.ensure(64);
+      if (room.name === "Reception Rooms & Bedrooms") d.text("4. INTERIOR CONDITION", { size: 13, font: d.bold, gapAfter: 5 });
+      d.text(room.name, { size: 12, font: d.bold, gapAfter: 5 });
+    } else {
+      sectionHeading(d, room.name, { right: gradeSegments(d, room.condition, room.cleanliness), space: 90 });
+    }
     if (room.notes?.trim()) d.text(sentence(room.notes), { size: 9, font: d.italic, colour: INK_MID, gapAfter: 6 });
 
     const inspected = room.items.filter(
@@ -1247,9 +1271,16 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
     drawPhotoPairs(d, images);
   }
 
-  await drawSignatures(d, data, doc);
+  if (!midTerm || data.signatures.length || data.report.lockedAt) await drawSignatures(d, data, doc);
 
   if (contentsPage) drawContentsPage(d, contentsPage, d.outline);
-  drawFrames(d, data, logo);
+  if (midTerm) {
+    d.pages.forEach((page, index) => {
+      const label = `Page ${index + 1} of ${d.pages.length}`;
+      page.drawText(label, { x: A4.w - M.right - d.regular.widthOfTextAtSize(label, 8), y: 26, size: 8, font: d.regular, color: INK_SOFT });
+    });
+  } else {
+    drawFrames(d, data, logo);
+  }
   return doc.save();
 }

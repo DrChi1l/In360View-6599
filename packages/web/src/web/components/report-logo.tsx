@@ -20,6 +20,9 @@ export function ReportLogo({
     orpc.account.saveLogo.mutationOptions({
       onSuccess: () => {
         void cache.invalidateQueries({ queryKey: orpc.account.key() });
+        void cache.invalidateQueries({ queryKey: orpc.reports.key() });
+        void cache.invalidateQueries({ queryKey: orpc.documents.key() });
+        void cache.invalidateQueries({ queryKey: orpc.invoices.key() });
         if (reportId)
           void cache.invalidateQueries({
             queryKey: orpc.reports.get.key({ input: { id: reportId } }),

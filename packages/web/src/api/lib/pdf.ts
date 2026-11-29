@@ -1135,6 +1135,7 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   const logo = data.logoBytes ? await embedPhoto(doc, data.logoBytes, "image/png") : null;
   const midTerm = data.report.type === "mid_term";
   const logoLight = !midTerm && data.logoLightBytes ? await embedPhoto(doc, data.logoLightBytes, "image/png") : null;
+  if (data.customLogo && (!logo || (!midTerm && !logoLight))) throw new Error("The report logo could not be embedded. Please re-upload the logo in Account.");
 
   /* Cover photograph: the uploaded front elevation wins over a guess. */
   const roomNameById = (roomId: string) => data.rooms.find((r) => r.id === roomId)?.name;

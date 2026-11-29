@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { PDFDocument } from "pdf-lib";
 import { loadLogoBytes, loadLogoLightBytes } from "../src/api/lib/brand";
 import { buildInvoicePdf } from "../src/api/lib/invoice-pdf";
-import { midTermOnlyRole, canSelfChangeRole, chooseReportLogo, customReportLogoKey, DEFAULT_REPORT_LOGO } from "../src/api/lib/domain";
+import { midTermOnlyRole, canSelfChangeRole, chooseReportLogo, customReportLogoKey, DEFAULT_REPORT_LOGO, resolveReportBranding, reportPdfBrandingCurrent } from "../src/api/lib/domain";
 test("default logos load as embeddable PNGs", async () => {
  const doc = await PDFDocument.create();
  for (const bytes of [await loadLogoBytes(), await loadLogoLightBytes()]) {
@@ -37,4 +37,24 @@ test("report branding snapshots saved, explicit default and per-report custom lo
  expect(chooseReportLogo("custom","branding/a.png","branding/b.png")).toBe("branding/b.png");
  expect(()=>chooseReportLogo("custom",null)).toThrow();
  expect(customReportLogoKey(DEFAULT_REPORT_LOGO)).toBeNull();
+});
+
+test("unsigned check-in and check-out follow updated account branding",()=>{
+ for(const type of ["check_in","check_out"]){
+  const report={type,reportLogo:DEFAULT_REPORT_LOGO,lockedAt:null};
+  expect(resolveReportBranding(report,"branding/new.png")).toBe("branding/new.png");
+  expect(resolveReportBranding({...report,reportLogo:"branding/old.png"},"branding/new.png")).toBe("branding/new.png");
+ }
+});
+test("mid-term selections and locked reports retain branding",()=>{
+ expect(resolveReportBranding({type:"mid_term",reportLogo:DEFAULT_REPORT_LOGO,lockedAt:null},"branding/new.png")).toBe(DEFAULT_REPORT_LOGO);
+ expect(resolveReportBranding({type:"mid_term",reportLogo:"branding/custom.png",lockedAt:null},"branding/new.png")).toBe("branding/custom.png");
+ expect(resolveReportBranding({type:"check_in",reportLogo:"branding/old.png",lockedAt:new Date()},"branding/new.png")).toBe("branding/old.png");
+});
+test("outdated unsigned PDFs are not offered after logo changes",()=>{
+ const report={reportLogo:"branding/old.png",lockedAt:null,pdfKey:"reports/branding-v3/example.pdf"};
+ expect(reportPdfBrandingCurrent(report,"branding/new.png")).toBe(false);
+ expect(reportPdfBrandingCurrent(report,"branding/old.png")).toBe(true);
+ expect(reportPdfBrandingCurrent({...report,pdfKey:"reports/branding-v2/example.pdf"},"branding/old.png")).toBe(false);
+ expect(reportPdfBrandingCurrent({...report,lockedAt:new Date()},"branding/new.png")).toBe(true);
 });

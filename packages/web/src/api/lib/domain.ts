@@ -311,3 +311,13 @@ export function canManageInvoice(role: string | null | undefined, userId: string
 export function isClerkInvoice(number: string) {
   return /^CL-\d+$/.test(number);
 }
+
+/** Standard unsigned inventories use their owner's current account logo; mid-term and signed reports keep their choice. */
+export function resolveReportBranding(report: { type: string; reportLogo: string | null; lockedAt: unknown }, accountLogo: string | null | undefined) {
+  if (report.lockedAt) return report.reportLogo ?? DEFAULT_REPORT_LOGO;
+  if (report.type === "check_in" || report.type === "check_out") return accountLogo || report.reportLogo || DEFAULT_REPORT_LOGO;
+  return report.reportLogo ?? accountLogo ?? DEFAULT_REPORT_LOGO;
+}
+export function reportPdfBrandingCurrent(report: { reportLogo: string | null; lockedAt: unknown; pdfKey: string | null }, resolved: string) {
+  return Boolean(report.pdfKey && (report.lockedAt || (report.reportLogo === resolved && report.pdfKey.includes("/branding-v3/"))));
+}

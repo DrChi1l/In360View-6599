@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
+import { resolveReportLogo } from "../lib/report-branding";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
@@ -117,16 +118,20 @@ export const signatures = {
     if (!signed.length) {
       throw new ORPCError("BAD_REQUEST", { message: "At least one signature is required before locking." });
     }
+    const branding = await resolveReportLogo(report);
     const [row] = await db
       .update(schema.reports)
       .set({
+        reportLogo: branding,
+        pdfKey: null, pdfGeneratedAt: null,
         status: "signed",
         lockedAt: new Date(),
         completedAt: report.completedAt ?? new Date(),
         updatedAt: new Date(),
       })
-      .where(eq(schema.reports.id, report.id))
+      .where(and(eq(schema.reports.id, report.id), isNull(schema.reports.lockedAt), eq(schema.reports.updatedAt, report.updatedAt)))
       .returning();
+    if (!row) throw new ORPCError("CONFLICT", { message: "Report changed during signing. Reload and try again." });
     await db.insert(schema.auditLog).values({
       id: newId("aud"),
       userId: context.user.id,

@@ -4,7 +4,8 @@ import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { loadLogoBytes, loadLogoLightBytes } from "../lib/brand";
-import { midTermOnlyRole, customReportLogoKey } from "../lib/domain";
+import { customReportLogoKey, reportPdfBrandingCurrent } from "../lib/domain";
+import { resolveReportLogo } from "../lib/report-branding";
 import { newId } from "../lib/ids";
 import { buildReportPdf, type PdfReportData } from "../lib/pdf";
 import { emailConfigured, sendEmail, escapeHtml } from "../lib/email";
@@ -64,12 +65,7 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
   }
 
   const cover = report.type === "mid_term" ? photoRows.find(p => p.clientId === "mid-term-cover") : undefined;
-  let resolvedLogoKey = report.reportLogo;
-  if (!resolvedLogoKey && !report.lockedAt) {
-    const [owner] = await db.select({ logo: schema.profiles.reportLogo, role: schema.profiles.role }).from(schema.profiles)
-      .where(eq(schema.profiles.id, report.userId));
-    if (report.type === "mid_term" || (owner && !midTermOnlyRole(owner.role))) resolvedLogoKey = owner?.logo ?? null;
-  }
+  const resolvedLogoKey = await resolveReportLogo(report);
   const storageLogoKey = customReportLogoKey(resolvedLogoKey);
   const customLogo = storageLogoKey ? await getObjectBytes(storageLogoKey) : null;
   if (storageLogoKey && !customLogo) {
@@ -113,7 +109,7 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
 async function storePdf(report: typeof schema.reports.$inferSelect) {
   const data = await collectReportData(report.id);
   const bytes = await buildReportPdf(data);
-  const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v2/" : "branding-v2/";
+  const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v3/" : "branding-v3/";
   const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
   try {
     await putObject(key, bytes, "application/pdf");
@@ -158,7 +154,7 @@ export const documents = {
   /** The current PDF, if one has been generated. */
   url: authed.input(z.object({ reportId: z.string() })).handler(async ({ input, context }) => {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
-    if (!report.pdfKey) return { url: null, generatedAt: null };
+    if (!report.pdfKey || !reportPdfBrandingCurrent(report, await resolveReportLogo(report))) return { url: null, generatedAt: null };
     return { url: await presignGet(report.pdfKey), generatedAt: report.pdfGeneratedAt };
   }),
 
@@ -182,8 +178,8 @@ export const documents = {
         message: "Email is not configured for this deployment. Add RESEND_API_KEY in Vercel and redeploy.",
       });
       const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
-      const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v2/" : "branding-v2/";
-      const useStored = report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh && (report.type !== "mid_term" || report.reportLogo);
+      const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v3/" : "branding-v3/";
+      const useStored = reportPdfBrandingCurrent(report, await resolveReportLogo(report)) && (report.lockedAt || (report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh));
       const key = useStored && report.pdfKey ? report.pdfKey : (await storePdf(report)).key;
       const attachmentUrl = await presignGet(key, 3600);
       const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");

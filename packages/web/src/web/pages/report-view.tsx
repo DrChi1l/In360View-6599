@@ -278,7 +278,7 @@ export default function ReportView({ id }: { id?: string }) {
 
           <div className="relative z-10 px-6 py-7 sm:px-9 sm:py-9">
             <div className="flex flex-wrap items-start justify-between gap-4">
-              <Logo size={26} withTagline />
+              {data.logoUrl ? <img src={data.logoUrl} alt="Report company logo" className="h-14 max-w-52 object-contain object-left" /> : <Logo size={26} withTagline />}
               <div className="rounded-[10px] bg-white/80 px-3 py-2 text-right ring-1 ring-ink-100 sm:hidden">
                 <p className="text-[10px] font-medium tracking-[0.12em] text-ink-500 uppercase">Reference</p>
                 <p className="font-mono text-[13px] font-semibold text-brand-800">{report.reference ?? report.id}</p>
@@ -647,7 +647,7 @@ export default function ReportView({ id }: { id?: string }) {
 
         {/* footer */}
         <footer className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-[16px] bg-white px-6 py-5 text-[12px] text-ink-500 ring-1 ring-ink-100 shadow-[0_1px_3px_rgba(20,18,31,0.07),0_16px_40px_-20px_rgba(18,6,92,0.30)] sm:px-8 print:shadow-none">
-          <Logo size={18} />
+          {data.logoUrl ? <img src={data.logoUrl} alt="Report company logo" className="h-8 max-w-36 object-contain object-left" /> : <Logo size={18} />}
           <span>{report.reference ?? report.id}</span>
           <span>
             {typeLabel} · {formatDate(report.inspectionDate)}

@@ -1,3 +1,5 @@
+import { resolveReportLogo } from "../lib/report-branding";
+import { reportPdfBrandingCurrent } from "../lib/domain";
 import { cleanLogoPng } from "../lib/logo-upload";
 import { midTermOnlyRole, chooseReportLogo, customReportLogoKey } from "../lib/domain";
 import { ORPCError } from "@orpc/server";
@@ -300,6 +302,8 @@ export const reports = {
       })),
     );
 
+    const resolvedLogo = await resolveReportLogo(report);
+    const logoKey = customReportLogoKey(resolvedLogo);
     return {
       report,
       property,
@@ -330,8 +334,8 @@ export const reports = {
             fullUrl: await presignGet(property.frontPhotoKey),
           }
         : null,
-      logoUrl: customReportLogoKey(report.reportLogo) ? await presignGet(customReportLogoKey(report.reportLogo)!) : null,
-      pdfUrl: report.pdfKey ? await presignGet(report.pdfKey) : null,
+      logoUrl: logoKey ? await presignGet(logoKey) : null,
+      pdfUrl: report.pdfKey && reportPdfBrandingCurrent(report, resolvedLogo) ? await presignGet(report.pdfKey) : null,
     };
   }),
 

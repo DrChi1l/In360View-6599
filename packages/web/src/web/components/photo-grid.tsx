@@ -88,6 +88,7 @@ export function PhotoGrid({
   const [viewer, setViewer] = useState<{ index: number; ordered: boolean } | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [fileErrors, setFileErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(0);
 
   useEffect(
@@ -155,6 +156,7 @@ export function PhotoGrid({
   async function handleFiles(files: FileList | null) {
     if (!files?.length) return;
     const list = Array.from(files);
+    setFileErrors([]);
     setBusy((n) => n + list.length);
     await Promise.all(
       list.map(async (file) => {
@@ -167,8 +169,9 @@ export function PhotoGrid({
             keyId: scope.keyId ?? null,
             alarmId: scope.alarmId ?? null,
           });
-        } catch {
-          // A file the browser cannot decode is skipped; the rest still upload.
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : "Unable to prepare this image.";
+          setFileErrors(previous => [...previous, `${file.name}: ${reason}`]);
         } finally {
           setBusy((n) => Math.max(0, n - 1));
           reload();
@@ -234,6 +237,10 @@ export function PhotoGrid({
         </div>
       )}
 
+      {fileErrors.length > 0 && <p role="alert" className="mb-2 text-sm text-danger">{fileErrors.join(" · ")}</p>}
+      {pending.some(entry => entry.lastError) && <p role="status" className="mb-2 text-sm text-danger">
+        Photo upload: {pending.find(entry => entry.lastError)?.lastError}
+      </p>}
       {photos.length === 0 && pending.length === 0 ? (
         <p className="text-[13px] text-ink-500">{emptyLabel}</p>
       ) : (

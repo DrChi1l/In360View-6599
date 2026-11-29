@@ -1,3 +1,5 @@
+import { useMutation } from "@tanstack/react-query";
+import { orpc } from "../lib/api";
 import { useEffect, useState } from "react";
 import { Check, LogOut, Save } from "lucide-react";
 import { AppShell } from "../components/app-shell";
@@ -11,6 +13,9 @@ import { USER_ROLES, USER_ROLE_LABELS, type UserRole } from "../../api/lib/domai
 
 export default function Account() {
   const me = useMe();
+  const logo = useMutation(orpc.account.saveLogo.mutationOptions({ onSuccess: () => { void me.refetch(); } }));
+  const [logoError, setLogoError] = useState("");
+  const [uploading, setUploading] = useState(false);
   const update = useUpdateProfile();
   const [name, setName] = useState("");
   const [companyName, setCompanyName] = useState("");
@@ -67,6 +72,37 @@ export default function Account() {
             <p className="truncate text-[16px] font-semibold text-ink-900">{profile.name || "Unnamed user"}</p>
             <p className="truncate text-[13px] text-ink-500">{profile.email}</p>
           </div>
+        </Card>
+
+        <Card className="flex flex-col gap-3 p-4">
+          <SectionTitle>Mid-Term report logo</SectionTitle>
+          {(logo.data?.url || profile.logoUrl) && <img className="h-16 max-w-52 object-contain object-left" src={logo.data?.url ?? profile.logoUrl ?? undefined} alt="Saved report logo" />}
+          <Field label="Upload a logo" hint="New Mid-Term reports use this logo. Choose a PNG or JPEG.">
+            <Input type="file" accept="image/png,image/jpeg" disabled={uploading} onChange={async event => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              setUploading(true);
+              setLogoError("");
+              try {
+                const bitmap = await createImageBitmap(file);
+                const scale = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
+                const canvas = document.createElement("canvas");
+                canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+                canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+                const ctx = canvas.getContext("2d");
+                if (!ctx) throw new Error("Unable to read the image.");
+                ctx.fillStyle = "white";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+                bitmap.close();
+                await logo.mutateAsync({ png: canvas.toDataURL("image/png").split(",")[1] });
+              } catch (error) { setLogoError(error instanceof Error ? error.message : "Logo upload failed."); }
+              finally { setUploading(false); }
+            }} />
+          </Field>
+          {uploading && <p>Saving logo…</p>}
+          <ErrorNote error={logoError} />
         </Card>
 
         <Card className="flex flex-col gap-4 p-4">

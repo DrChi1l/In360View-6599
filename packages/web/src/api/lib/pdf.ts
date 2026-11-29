@@ -1,3 +1,4 @@
+import { checklistRoomType } from "./mid-term";
 import {
   PDFDocument,
   PDFFont,
@@ -134,6 +135,7 @@ export type PdfReportData = {
     notes: string | null;
   };
   rooms: {
+    roomType?: string;
     id: string;
     name: string;
     condition: string | null;
@@ -489,7 +491,7 @@ function drawCover(
   } else {
     page.drawRectangle({ x: 0, y: bandH, width: A4.w, height: A4.h - bandH, color: TINT });
     if (images.logo) {
-      const w = 260;
+      const w = Math.min(260, 220 * images.logo.width / images.logo.height);
       const h = (images.logo.height / images.logo.width) * w;
       page.drawImage(images.logo, { x: (A4.w - w) / 2, y: bandH + (A4.h - bandH - h) / 2, width: w, height: h, opacity: 0.9 });
     }
@@ -510,7 +512,7 @@ function drawCover(
   const left = M.left;
   let y = bandH - 52;
   if (images.logoLight) {
-    const w = 168;
+    const w = Math.min(168, 38 * images.logoLight.width / images.logoLight.height);
     const h = (images.logoLight.height / images.logoLight.width) * w;
     page.drawImage(images.logoLight, { x: left, y: y - h + 12, width: w, height: h });
     y -= h + 4;
@@ -598,7 +600,7 @@ function drawFrames(d: Doc, data: PdfReportData, logo: PDFImage | null) {
     page.drawRectangle({ x: M.left, y: 48, width: CONTENT_W, height: 2.2, color: BRAND_900 });
     page.drawText(`Page ${n} of ${total}`, { x: M.left, y: 28, size: 8.5, font: d.regular, color: INK });
     if (logo) {
-      const w = 74;
+      const w = Math.min(74, 24 * logo.width / logo.height);
       const h = (logo.height / logo.width) * w;
       page.drawImage(logo, { x: (A4.w - w) / 2, y: 33 - h / 2, width: w, height: h });
     }
@@ -1118,25 +1120,31 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   d.newPage();
   drawCover(d, data, { cover, logo, logoLight });
 
-  /* Legal notices, guidance and terms up front, as adjudicators expect. */
-  d.newPage();
-  drawFrontMatter(d);
+  const checklist = data.report.type === "mid_term" && data.rooms.some(room => room.roomType === checklistRoomType);
+  let contentsPage: PDFPage | undefined;
+  if (checklist) {
+    d.newPage();
+  } else {
+    /* Legal notices, guidance and terms up front, as adjudicators expect. */
+    d.newPage();
+    drawFrontMatter(d);
 
-  /* Contents is reserved here and filled once every page number is known. */
-  d.newPage();
-  const contentsPage = d.page;
+    /* Contents is reserved here and filled once every page number is known. */
+    d.newPage();
+    contentsPage = d.page;
 
-  d.newPage();
-  drawSummary(d, data);
+    d.newPage();
+    drawSummary(d, data);
 
-  if (data.photos.length) {
-    d.y -= 4;
-    d.text(
-      "Photographs in this report are linked — select any photograph to open the original full-resolution image in your browser.",
-      { size: 7.8, font: d.italic, colour: INK_SOFT, gapAfter: 4 },
-    );
+    if (data.photos.length) {
+      d.y -= 4;
+      d.text(
+        "Photographs in this report are linked — select any photograph to open the original full-resolution image in your browser.",
+        { size: 7.8, font: d.italic, colour: INK_SOFT, gapAfter: 4 },
+      );
+    }
+
   }
-
   /* Rooms */
   const isCheckOut = data.report.type === "check_out";
   const MAX_PHOTOS = 700;
@@ -1183,17 +1191,24 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   let entryNumber = 0;
   for (const room of data.rooms) {
     d.y -= 6;
+    if (checklist && room.name === "Reception Rooms & Bedrooms") sectionHeading(d, "4. INTERIOR CONDITION");
     sectionHeading(d, room.name, { right: gradeSegments(d, room.condition, room.cleanliness), space: 90 });
     if (room.notes?.trim()) d.text(sentence(room.notes), { size: 9, font: d.italic, colour: INK_MID, gapAfter: 6 });
 
     const inspected = room.items.filter(
       (i) => i.condition || i.cleanliness || i.description || i.notes || data.photos.some((p) => p.itemId === i.id),
     );
-    const listed = inspected.length ? inspected : room.items;
+    const listed = !checklist && inspected.length ? inspected : room.items;
     const numberOf = new Map<string, number>();
     for (const item of listed) {
       entryNumber++;
       numberOf.set(item.id, entryNumber);
+      if (room.roomType === checklistRoomType) {
+        const answer = item.name === "Repairs Needed" ? item.notes : item.description;
+        d.text(`${item.name}: ${answer || "—"}`, { size: 10, gapAfter: 4 });
+        if (item.description === "Observed" && item.notes) d.text(`Details: ${item.notes}`, { size: 9, gapAfter: 4 });
+        continue;
+      }
       itemEntry(d, entryNumber, item, item.previousItemId ? data.previousItems[item.previousItemId] : undefined, isCheckOut);
     }
 
@@ -1205,6 +1220,7 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
       const images: GridImage[] = [];
       for (const p of roomPhotos) {
         const image = await loadImage(p);
+        if (!image && checklist) throw new Error("A section photograph could not be embedded. Check the upload and retry.");
         if (!image) continue;
         const item = p.itemId ? room.items.find((i) => i.id === p.itemId) : undefined;
         const ref = item && numberOf.has(item.id) ? `Entry ${numberOf.get(item.id)} — ${item.name}` : null;
@@ -1233,7 +1249,7 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
 
   await drawSignatures(d, data, doc);
 
-  drawContentsPage(d, contentsPage, d.outline);
+  if (contentsPage) drawContentsPage(d, contentsPage, d.outline);
   drawFrames(d, data, logo);
   return doc.save();
 }

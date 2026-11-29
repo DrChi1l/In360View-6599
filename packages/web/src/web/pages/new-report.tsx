@@ -95,7 +95,7 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
               baseReportId: type === "check_out" ? baseReportId : null,
               inspectionDate: date ? new Date(`${date}T09:00:00`).getTime() : undefined,
               tenantPresent,
-              rooms: copyingStructure ? undefined : rooms.filter((r) => r.name.trim()),
+              rooms: type === "mid_term" || copyingStructure ? undefined : rooms.filter((r) => r.name.trim()),
             },
             { onSuccess: (row) => row && navigate(`/reports/${row.id}`) },
           );
@@ -195,7 +195,7 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
           </div>
         </Card>
 
-        {!copyingStructure && (
+        {type !== "mid_term" && !copyingStructure && (
           <Card className="p-4">
             <SectionTitle className="mb-1 text-[15px]">Rooms</SectionTitle>
             <p className="mb-3 text-[12px] text-ink-500">

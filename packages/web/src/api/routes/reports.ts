@@ -3,6 +3,7 @@ import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
+import { midTermSections, checklistRoomType } from "../lib/mid-term";
 import { suggestedRooms, templateFor } from "../lib/domain";
 import { newId, newReference } from "../lib/ids";
 import { deleteObject, presignGet } from "../lib/s3";
@@ -331,7 +332,7 @@ export const reports = {
       const property = await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
       const id = newId("rep");
 
-      await db.insert(schema.reports).values({
+      const values = {
         id,
         propertyId: input.propertyId,
         userId: context.user.id,
@@ -342,20 +343,39 @@ export const reports = {
         clerkName: context.user.name,
         clerkEmail: context.user.email,
         tenantPresent: input.tenantPresent,
-      });
+      };
 
-      if (input.type === "check_out" && input.baseReportId) {
-        await copyStructureFromReport(input.baseReportId, id);
+      if (input.type === "mid_term") {
+        await db.transaction(async tx => {
+          const [profile] = await tx.select({ logo: schema.profiles.reportLogo }).from(schema.profiles)
+            .where(eq(schema.profiles.id, context.user.id));
+          await tx.insert(schema.reports).values({ ...values, reportLogo: profile?.logo });
+          const rooms = midTermSections.map((section, sortOrder) => ({
+            id: newId("rm"), reportId: id, name: section.name, sortOrder, roomType: checklistRoomType,
+          }));
+          await tx.insert(schema.rooms).values(rooms);
+          await tx.insert(schema.items).values(rooms.flatMap((room, index) =>
+            midTermSections[index].rows.map((row, sortOrder) => ({
+              id: newId("itm"), reportId: id, roomId: room.id, name: row.name, sortOrder,
+            }))
+          ));
+        });
       } else {
-        const roomDefs =
-          input.rooms?.length
-            ? input.rooms
-            : suggestedRooms({
-                bedrooms: property.bedrooms,
-                bathrooms: property.bathrooms,
-                otherRooms: property.otherRooms,
-              });
-        await seedRoomsFromTemplates(id, roomDefs);
+        await db.insert(schema.reports).values(values);
+
+        if (input.type === "check_out" && input.baseReportId) {
+          await copyStructureFromReport(input.baseReportId, id);
+        } else {
+          const roomDefs =
+            input.rooms?.length
+              ? input.rooms
+              : suggestedRooms({
+                  bedrooms: property.bedrooms,
+                  bathrooms: property.bathrooms,
+                  otherRooms: property.otherRooms,
+                });
+          await seedRoomsFromTemplates(id, roomDefs);
+        }
       }
 
       await db.insert(schema.auditLog).values({
@@ -465,6 +485,7 @@ export const reports = {
           and(
             eq(schema.reports.propertyId, input.propertyId),
             inArray(schema.reports.type, ["check_in", "mid_term"]),
+            sql`not exists (select 1 from ${schema.rooms} where ${schema.rooms.reportId} = ${schema.reports.id} and ${schema.rooms.roomType} = ${checklistRoomType})`,
           ),
         )
         .orderBy(desc(schema.reports.inspectionDate));

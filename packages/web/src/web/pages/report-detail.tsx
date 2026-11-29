@@ -1,3 +1,6 @@
+import { pendingFor } from "../lib/photo-queue";
+import { MidTermSection } from "../components/mid-term-section";
+import { checklistRoomType } from "../../api/lib/mid-term";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
@@ -49,6 +52,7 @@ export default function ReportDetail({ id }: { id?: string }) {
   const complete = useCompleteReport();
   const reopen = useReopenReport();
   const remove = useDeleteReport();
+  const [dirty, setDirty] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (query.isLoading) {
@@ -68,6 +72,7 @@ export default function ReportDetail({ id }: { id?: string }) {
 
   const { report, property, rooms, meters, keys, alarms, signatures } = query.data;
   const locked = Boolean(report.lockedAt);
+  const checklist = report.type === "mid_term" && rooms.some(room => room.roomType === checklistRoomType);
   const doneRooms = rooms.filter((r) => r.completed).length;
   const photoTotal = query.data.photos.length;
 
@@ -77,7 +82,7 @@ export default function ReportDetail({ id }: { id?: string }) {
       subtitle={`${report.reference ?? report.id} · ${formatDate(report.inspectionDate)}`}
       back={`/properties/${property.id}`}
       wide
-      actions={
+      actions={!dirty.length &&
         <Link href={`/reports/${report.id}/sign`}>
           <Button size="sm" variant={locked ? "outline" : "default"} className={locked ? "border-ink-200" : ""}>
             {locked ? <Lock className="size-4" /> : <PenLine className="size-4" />}
@@ -109,7 +114,7 @@ export default function ReportDetail({ id }: { id?: string }) {
                 Signed on {formatDate(report.lockedAt)}. This report is locked and can no longer be changed.
               </p>
             )}
-            <div className="mt-3">
+            {!checklist && <div className="mt-3">
               <div className="mb-1.5 flex items-center justify-between text-[12px] text-ink-500">
                 <span>Room progress</span>
                 <span className="tabular">
@@ -122,9 +127,11 @@ export default function ReportDetail({ id }: { id?: string }) {
                   style={{ width: `${rooms.length ? (doneRooms / rooms.length) * 100 : 0}%` }}
                 />
               </div>
-            </div>
+            </div>}
           </Card>
 
+          {checklist ? rooms.map(room => <MidTermSection key={room.id} room={room} reportId={report.id} locked={locked}
+            onDirty={(id, changed) => setDirty(previous => changed ? [...new Set([...previous, id])] : previous.filter(key => key !== id))} />) : <>
           <Rooms reportId={report.id} rooms={rooms} locked={locked} />
 
           <section>
@@ -142,6 +149,7 @@ export default function ReportDetail({ id }: { id?: string }) {
           <Meters reportId={report.id} rows={meters} locked={locked} />
           <Keys reportId={report.id} rows={keys} locked={locked} />
           <Alarms reportId={report.id} rows={alarms} locked={locked} />
+          </>}
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
@@ -151,7 +159,7 @@ export default function ReportDetail({ id }: { id?: string }) {
             <div className="flex flex-col gap-2">
               {!locked && report.status === "draft" && (
                 <Button
-                  disabled={complete.isPending}
+                  disabled={complete.isPending || dirty.length > 0}
                   onClick={() => complete.mutate({ id: report.id })}
                   className="justify-start"
                 >
@@ -170,17 +178,18 @@ export default function ReportDetail({ id }: { id?: string }) {
                   Reopen as draft
                 </Button>
               )}
-              <Link href={`/reports/${report.id}/sign`}>
+              {!dirty.length && <Link href={`/reports/${report.id}/sign`}>
                 <Button variant="outline" className="w-full justify-start border-ink-200">
                   <PenLine className="size-4" />
                   Signatures ({signatures.length})
                 </Button>
-              </Link>
+              </Link>}
               <ErrorNote error={complete.error ?? reopen.error} />
             </div>
           </Card>
 
-          <Pdf reportId={report.id} />
+          {dirty.length > 0 && <p className="text-sm">Save your edited sections before finishing or exporting.</p>}
+          <fieldset disabled={dirty.length > 0}><Pdf key={report.id} reportId={report.id} contact={property.landlordEmail} checklist={checklist} /></fieldset>
 
           {!locked && (
             <Card className="p-4">
@@ -923,12 +932,22 @@ function Alarms({ reportId, rows, locked }: { reportId: string; rows: AlarmRow[]
 
 /* ------------------------------------------------------------------- pdf */
 
-function Pdf({ reportId }: { reportId: string }) {
+function Pdf({ reportId, contact, checklist }: { reportId: string; contact: string | null; checklist: boolean }) {
   const pdf = useReportPdf(reportId);
   const generate = useGeneratePdf(reportId);
   const email = useEmailReport();
-  const [to, setTo] = useState("");
+  const [to, setTo] = useState(contact ?? "");
+  const [message, setMessage] = useState("");
   const [showEmail, setShowEmail] = useState(false);
+  const [exportError, setExportError] = useState("");
+  async function readyToExport() {
+    if (checklist && (await pendingFor(reportId)).length) {
+      setExportError("Section photos are still waiting to upload. Finish uploading them before exporting.");
+      return false;
+    }
+    setExportError("");
+    return true;
+  }
   const [sent, setSent] = useState(false);
 
   return (
@@ -944,15 +963,15 @@ function Pdf({ reportId }: { reportId: string }) {
         <Button
           className="justify-start"
           disabled={generate.isPending}
-          onClick={() => generate.mutate({ reportId })}
+          onClick={async () => { if (await readyToExport()) generate.mutate({ reportId }, { onSuccess: result => { if (checklist) window.location.assign(result.downloadUrl); } }); }}
         >
           {generate.isPending ? <Spinner /> : <FileDown className="size-4" />}
-          {pdf.data?.url ? "Regenerate PDF" : "Generate PDF"}
+          {checklist ? "Download PDF" : pdf.data?.url ? "Regenerate PDF" : "Generate PDF"}
         </Button>
 
-        {pdf.data?.url && (
+        {(checklist || pdf.data?.url) && (
           <>
-            <a href={pdf.data.url} target="_blank" rel="noreferrer">
+            {!checklist && pdf.data?.url && <><a href={pdf.data.url} target="_blank" rel="noreferrer">
               <Button variant="outline" className="w-full justify-start border-ink-200">
                 <Download className="size-4" />
                 View / download
@@ -960,14 +979,14 @@ function Pdf({ reportId }: { reportId: string }) {
             </a>
             <p className="text-[12px] text-ink-500">
               Last generated {formatDate(pdf.data.generatedAt)}
-            </p>
+            </p></>}
             <Button
               variant="ghost"
               className="justify-start"
               onClick={() => setShowEmail((v) => !v)}
             >
               <Mail className="size-4" />
-              Email report
+              Email PDF
             </Button>
           </>
         )}
@@ -975,15 +994,15 @@ function Pdf({ reportId }: { reportId: string }) {
         {showEmail && (
           <form
             className="flex flex-col gap-2 rounded-[10px] bg-brand-50 p-3"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               setSent(false);
               const recipients = to
                 .split(/[,\s]+/)
                 .map((s) => s.trim())
                 .filter(Boolean);
-              if (!recipients.length) return;
-              email.mutate({ reportId, to: recipients }, { onSuccess: () => setSent(true) });
+              if (!recipients.length || !await readyToExport()) return;
+              email.mutate({ reportId, to: recipients, message }, { onSuccess: () => setSent(true) });
             }}
           >
             <Field label="Recipients" hint="Separate several addresses with commas.">
@@ -994,6 +1013,7 @@ function Pdf({ reportId }: { reportId: string }) {
                 onChange={(e) => setTo(e.target.value)}
               />
             </Field>
+            <Field label="Message"><Textarea value={message} maxLength={2000} onChange={e => setMessage(e.target.value)} /></Field>
             <ErrorNote error={email.error} />
             {sent && <p className="text-[13px] text-ok">Sent.</p>}
             <Button type="submit" size="sm" disabled={email.isPending}>
@@ -1003,7 +1023,7 @@ function Pdf({ reportId }: { reportId: string }) {
           </form>
         )}
 
-        <ErrorNote error={generate.error} />
+        <ErrorNote error={exportError || generate.error} />
       </div>
     </Card>
   );

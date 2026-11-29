@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
@@ -205,20 +205,22 @@ export const inspection = {
     .handler(async ({ input, context }) => {
       const { room, report } = await loadRoom(input.roomId, context.user.id, context.user.role);
       assertEditable(report);
-      if (input.room) {
-        await db
-          .update(schema.rooms)
-          .set({ ...input.room, updatedAt: new Date() })
-          .where(eq(schema.rooms.id, room.id));
-      }
-      for (const item of input.items) {
-        const { id, ...values } = item;
-        await db
-          .update(schema.items)
-          .set({ ...values, updatedAt: new Date() })
-          .where(eq(schema.items.id, id));
-      }
-      await touchReport(report.id);
+      await db.transaction(async tx => {
+        if (input.room) {
+          await tx
+            .update(schema.rooms)
+            .set({ ...input.room, updatedAt: new Date() })
+            .where(eq(schema.rooms.id, room.id));
+        }
+        for (const item of input.items) {
+          const { id, ...values } = item;
+          await tx
+            .update(schema.items)
+            .set({ ...values, updatedAt: new Date() })
+            .where(and(eq(schema.items.id, id), eq(schema.items.roomId, room.id)));
+        }
+        await tx.update(schema.reports).set({ updatedAt: new Date() }).where(eq(schema.reports.id, report.id));
+      });
       return { ok: true, savedItems: input.items.length };
     }),
 

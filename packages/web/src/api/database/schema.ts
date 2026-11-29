@@ -73,6 +73,7 @@ export const reports = pgTable(
     maintenanceIssues: text("maintenance_issues"),
     tenantObservations: text("tenant_observations"),
     summaryNotes: text("summary_notes"),
+    reportLogo: text("report_logo"),
     pdfKey: text("pdf_key"),
     pdfGeneratedAt: timestamp("pdf_generated_at", { mode: "date", precision: 3 }),
     completedAt: timestamp("completed_at", { mode: "date", precision: 3 }),

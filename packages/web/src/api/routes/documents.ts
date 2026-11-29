@@ -100,7 +100,17 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
 async function storePdf(report: typeof schema.reports.$inferSelect) {
   const bytes = await buildReportPdf(await collectReportData(report.id));
   const key = `properties/${report.propertyId}/reports/${report.id}/${newId("pdf")}/${report.reference ?? report.id}.pdf`;
-  await putObject(key, bytes, "application/pdf");
+  try {
+    await putObject(key, bytes, "application/pdf");
+  } catch (error) {
+    const detail = error instanceof Error ? error.name + " " + error.message : "";
+    const message = /mime|content.?type|media.?type/i.test(detail)
+      ? "PDF storage rejected the file type. Allow application/pdf on the inspection storage bucket."
+      : /too.?large|size.?limit|EntityTooLarge/i.test(detail)
+        ? "The PDF exceeds the storage bucket's file size limit."
+        : "The PDF was generated but storage could not save it. Check the report bucket configuration.";
+    throw new ORPCError("PRECONDITION_FAILED", { message, cause: error });
+  }
   const saved = await db.update(schema.reports).set({ pdfKey: key, pdfGeneratedAt: sql`now() at time zone 'utc'` })
     .where(and(eq(schema.reports.id, report.id), eq(schema.reports.updatedAt, report.updatedAt)))
     .returning({ generatedAt: schema.reports.pdfGeneratedAt });

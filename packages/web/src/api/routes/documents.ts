@@ -62,11 +62,12 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
     );
   }
 
+  const cover = report.type === "mid_term" ? photoRows.find(p => p.clientId === "mid-term-cover") : undefined;
   const customLogo = report.reportLogo ? await getObjectBytes(report.reportLogo) : null;
   if (report.reportLogo && !customLogo) throw new Error("The saved report logo could not be loaded. Please retry.");
   return {
     report,
-    property,
+    property: cover ? { ...property, frontPhotoKey: cover.storageKey, frontPhotoThumbKey: cover.thumbKey } : property,
     rooms: roomRows.map((room) => ({
       id: room.id,
       roomType: room.roomType,
@@ -76,7 +77,7 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
       notes: room.notes,
       items: itemRows.filter((i) => i.roomId === room.id),
     })),
-    photos: photoRows.map((p) => ({
+    photos: photoRows.filter(p => p.id !== cover?.id).map((p) => ({
       id: p.id,
       roomId: p.roomId,
       itemId: p.itemId,
@@ -99,7 +100,7 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
 
 async function storePdf(report: typeof schema.reports.$inferSelect) {
   const bytes = await buildReportPdf(await collectReportData(report.id));
-  const layoutFolder = report.type === "mid_term" ? "mid-term-plain/" : "";
+  const layoutFolder = report.type === "mid_term" ? "mid-term-header/" : "";
   const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
   try {
     await putObject(key, bytes, "application/pdf");
@@ -165,7 +166,7 @@ export const documents = {
         .where(eq(schema.properties.id, report.propertyId));
 
       const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
-      const layoutFolder = report.type === "mid_term" ? "mid-term-plain/" : "";
+      const layoutFolder = report.type === "mid_term" ? "mid-term-header/" : "";
       const stored = report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh ? await getObjectBytes(report.pdfKey) : null;
       const bytes = stored ?? (await storePdf(report)).bytes;
       const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");

@@ -5,6 +5,7 @@ import { AppShell } from "../components/app-shell";
 import { Button } from "../components/ui/button";
 import { Card, Field, Input, SectionTitle } from "../components/ui/field";
 import { ErrorNote, Loading, Spinner } from "../components/empty-state";
+import { prepareImage } from "../lib/images";
 import { useProperty } from "../queries/properties";
 import { useBaseCandidates, useCreateReport } from "../queries/reports";
 import { formatDate, formatDateInput, shortAddress } from "../lib/format";
@@ -33,6 +34,29 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
   const [baseReportId, setBaseReportId] = useState<string | null>(null);
   const [date, setDate] = useState(formatDateInput(new Date()));
   const [tenantPresent, setTenantPresent] = useState(false);
+  const [cover, setCover] = useState("");
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverError, setCoverError] = useState("");
+  async function chooseCover(file: File) {
+    setCoverBusy(true);
+    setCoverError("");
+    setCover("");
+    try {
+      const { full } = await prepareImage(file);
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("The image could not be read."));
+        reader.readAsDataURL(full);
+      });
+      if (dataUrl.length > 3_000_000) throw new Error("Choose a smaller photo.");
+      setCover(dataUrl);
+    } catch (error) {
+      setCoverError(error instanceof Error ? error.message : "Choose another property photo.");
+    } finally {
+      setCoverBusy(false);
+    }
+  }
   const [rooms, setRooms] = useState<Draft[]>([]);
 
   const suggested = useMemo(() => {
@@ -87,10 +111,11 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!propertyId) return;
+          if (!propertyId || (type === "mid_term" && coverBusy)) return;
           create.mutate(
             {
               propertyId,
+              coverJpeg: type === "mid_term" && cover ? cover.split(",")[1] : undefined,
               type,
               baseReportId: type === "check_out" ? baseReportId : null,
               inspectionDate: date ? new Date(`${date}T09:00:00`).getTime() : undefined,
@@ -130,6 +155,22 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
             })}
           </div>
         </Card>
+
+        {type === "mid_term" && (
+          <Card className="space-y-2 p-4">
+            <Field label="Property photo for this report" hint="Choose a front photo for the PDF. Leave blank to use the property's saved photo.">
+              <Input type="file" accept="image/*" disabled={coverBusy || create.isPending} onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void chooseCover(file);
+              }} />
+            </Field>
+            {coverBusy && <p role="status">Preparing photo…</p>}
+            {cover && <><img src={cover} alt="Selected property front" className="h-24 max-w-full rounded object-contain" />
+              <Button type="button" variant="ghost" onClick={() => setCover("")}>Remove photo</Button></>}
+            <ErrorNote error={coverError} />
+          </Card>
+        )}
 
         {type === "check_out" && (
           <Card className="p-4">
@@ -251,7 +292,7 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
         <ErrorNote error={create.error} />
 
         <div className="flex justify-end gap-2 pb-2">
-          <Button type="submit" size="lg" disabled={create.isPending}>
+          <Button type="submit" size="lg" disabled={create.isPending || (type === "mid_term" && coverBusy)}>
             {create.isPending ? <Spinner /> : <ArrowRight className="size-4" />}
             Start inspection
           </Button>

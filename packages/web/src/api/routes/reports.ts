@@ -6,7 +6,8 @@ import * as schema from "../database/schema";
 import { midTermSections, checklistRoomType } from "../lib/mid-term";
 import { suggestedRooms, templateFor } from "../lib/domain";
 import { newId, newReference } from "../lib/ids";
-import { deleteObject, presignGet } from "../lib/s3";
+import { cleanTenantImage } from "../lib/tenant-image";
+import { deleteObject, presignGet, putObject } from "../lib/s3";
 import { authed } from "../middleware/auth";
 import { assertPropertyAccess } from "./properties";
 
@@ -324,6 +325,7 @@ export const reports = {
         baseReportId: z.string().optional().nullable(),
         inspectionDate: z.number().optional(),
         tenantPresent: z.boolean().default(false),
+        coverJpeg: z.string().max(3_000_000).optional(),
         /** Seed rooms: template keys + names. Omitted, they are derived from the property. */
         rooms: z.array(z.object({ type: z.string(), name: z.string().min(1).max(120) })).optional(),
       }),
@@ -346,20 +348,42 @@ export const reports = {
       };
 
       if (input.type === "mid_term") {
-        await db.transaction(async tx => {
-          const [profile] = await tx.select({ logo: schema.profiles.reportLogo }).from(schema.profiles)
-            .where(eq(schema.profiles.id, context.user.id));
-          await tx.insert(schema.reports).values({ ...values, reportLogo: profile?.logo });
-          const rooms = midTermSections.map((section, sortOrder) => ({
-            id: newId("rm"), reportId: id, name: section.name, sortOrder, roomType: checklistRoomType,
-          }));
-          await tx.insert(schema.rooms).values(rooms);
-          await tx.insert(schema.items).values(rooms.flatMap((room, index) =>
-            midTermSections[index].rows.map((row, sortOrder) => ({
-              id: newId("itm"), reportId: id, roomId: room.id, name: row.name, sortOrder,
-            }))
-          ));
-        });
+        let coverKey: string | undefined;
+        if (input.coverJpeg) {
+          let bytes: Buffer;
+          try {
+            bytes = await cleanTenantImage(Buffer.from(input.coverJpeg, "base64"), "photo");
+          } catch {
+            throw new ORPCError("BAD_REQUEST", { message: "Choose a readable property photo and try again." });
+          }
+          coverKey = `${context.user.id}/properties/${property.id}/reports/${id}/cover.jpg`;
+          await putObject(coverKey, bytes, "image/jpeg");
+        }
+        try {
+          await db.transaction(async tx => {
+            const [profile] = await tx.select({ logo: schema.profiles.reportLogo }).from(schema.profiles)
+              .where(eq(schema.profiles.id, context.user.id));
+            await tx.insert(schema.reports).values({ ...values, reportLogo: profile?.logo });
+            if (coverKey) {
+              await tx.insert(schema.photos).values({
+                id: newId("pho"), reportId: id, propertyId: property.id, storageKey: coverKey,
+                contentType: "image/jpeg", caption: "Front of the property", clientId: "mid-term-cover",
+              });
+            }
+            const rooms = midTermSections.map((section, sortOrder) => ({
+              id: newId("rm"), reportId: id, name: section.name, sortOrder, roomType: checklistRoomType,
+            }));
+            await tx.insert(schema.rooms).values(rooms);
+            await tx.insert(schema.items).values(rooms.flatMap((room, index) =>
+              midTermSections[index].rows.map((row, sortOrder) => ({
+                id: newId("itm"), reportId: id, roomId: room.id, name: row.name, sortOrder,
+              }))
+            ));
+          });
+        } catch (error) {
+          if (coverKey) await deleteObject(coverKey);
+          throw error;
+        }
       } else {
         await db.insert(schema.reports).values(values);
 

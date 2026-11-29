@@ -2404,6 +2404,7 @@ var checklistRoomType = "mid_term_checklist";
 import {
   PDFDocument,
   PDFString,
+  appendBezierCurve,
   clip,
   closePath,
   endPath,
@@ -3569,6 +3570,37 @@ async function drawSignatures(d, data, doc) {
     d.text("This report has not yet been signed.", { size: 8.5, font: d.italic, colour: INK_SOFT });
   }
 }
+function drawMidTermHeader(d, data, logo, front) {
+  const radius = 110;
+  const top = A4.h;
+  const cx = A4.w - radius;
+  if (front) {
+    const k = 0.55228475 * radius;
+    d.page.pushOperators(
+      pushGraphicsState(),
+      moveTo(cx - radius, top),
+      appendBezierCurve(cx - radius, top - k, cx - k, top - radius, cx, top - radius),
+      appendBezierCurve(cx + k, top - radius, cx + radius, top - k, cx + radius, top),
+      closePath(),
+      clip(),
+      endPath()
+    );
+    drawImageFill(d.page, front, { x: cx - radius, y: top - radius, w: radius * 2, h: radius });
+    d.page.pushOperators(popGraphicsState());
+  }
+  d.y = top - 32;
+  if (logo) {
+    const size = logo.scaleToFit(150, 54);
+    d.page.drawImage(logo, { x: M.left, y: d.y - size.height, ...size });
+    d.y -= size.height + 12;
+  }
+  const width = front ? cx - radius - M.left - 18 : CONTENT_W;
+  const address = [data.property.addressLine1, data.property.addressLine2, data.property.city, data.property.postcode];
+  d.text(address.filter(Boolean).join(", "), { width, size: 12, gapAfter: 6 });
+  d.text("Mid-Term Inspection Report", { width, size: 19, font: d.bold, gapAfter: 5 });
+  d.text(shortDate(data.report.inspectionDate), { width, size: 10, gapAfter: 14 });
+  if (front) d.y = Math.min(d.y, top - radius - 14);
+}
 async function buildReportPdf(data) {
   const doc = await PDFDocument.create();
   doc.setTitle(`${REPORT_TYPE_LABELS[data.report.type] ?? "Report"} \u2014 ${data.property.addressLine1}`);
@@ -3582,20 +3614,22 @@ async function buildReportPdf(data) {
     italic: await doc.embedFont(StandardFonts.HelveticaOblique)
   });
   const logo = data.logoBytes ? await embedPhoto(doc, data.logoBytes, "image/png") : null;
-  const logoLight = data.logoLightBytes ? await embedPhoto(doc, data.logoLightBytes, "image/png") : null;
+  const midTerm = data.report.type === "mid_term";
+  const logoLight = !midTerm && data.logoLightBytes ? await embedPhoto(doc, data.logoLightBytes, "image/png") : null;
   const roomNameById = (roomId) => data.rooms.find((r) => r.id === roomId)?.name;
-  const coverChoice = data.property.frontPhotoKey ? { storageKey: data.property.frontPhotoKey, thumbKey: data.property.frontPhotoThumbKey } : pickCoverPhoto(data.photos, roomNameById);
+  const coverChoice = data.property.frontPhotoKey ? { storageKey: data.property.frontPhotoKey, thumbKey: data.property.frontPhotoThumbKey } : midTerm ? null : pickCoverPhoto(data.photos, roomNameById);
   let cover = null;
   if (coverChoice) {
     const bytes = await getObjectBytes(coverChoice.storageKey) ?? (coverChoice.thumbKey ? await getObjectBytes(coverChoice.thumbKey) : null);
     if (bytes) cover = await embedPhoto(doc, bytes);
   }
   d.newPage();
-  drawCover(d, data, { cover, logo, logoLight });
+  if (midTerm) drawMidTermHeader(d, data, logo, cover);
+  else drawCover(d, data, { cover, logo, logoLight });
   const checklist = data.report.type === "mid_term" && data.rooms.some((room) => room.roomType === checklistRoomType);
   let contentsPage;
-  if (checklist) {
-    d.newPage();
+  if (midTerm) {
+    if (!checklist) drawSummary(d, data);
   } else {
     d.newPage();
     drawFrontMatter(d);
@@ -3653,8 +3687,13 @@ async function buildReportPdf(data) {
   let entryNumber = 0;
   for (const room of data.rooms) {
     d.y -= 6;
-    if (checklist && room.name === "Reception Rooms & Bedrooms") sectionHeading(d, "4. INTERIOR CONDITION");
-    sectionHeading(d, room.name, { right: gradeSegments(d, room.condition, room.cleanliness), space: 90 });
+    if (checklist) {
+      d.ensure(64);
+      if (room.name === "Reception Rooms & Bedrooms") d.text("4. INTERIOR CONDITION", { size: 13, font: d.bold, gapAfter: 5 });
+      d.text(room.name, { size: 12, font: d.bold, gapAfter: 5 });
+    } else {
+      sectionHeading(d, room.name, { right: gradeSegments(d, room.condition, room.cleanliness), space: 90 });
+    }
     if (room.notes?.trim()) d.text(sentence(room.notes), { size: 9, font: d.italic, colour: INK_MID, gapAfter: 6 });
     const inspected = room.items.filter(
       (i) => i.condition || i.cleanliness || i.description || i.notes || data.photos.some((p2) => p2.itemId === i.id)
@@ -3703,9 +3742,16 @@ async function buildReportPdf(data) {
     }
     drawPhotoPairs(d, images);
   }
-  await drawSignatures(d, data, doc);
+  if (!midTerm || data.signatures.length || data.report.lockedAt) await drawSignatures(d, data, doc);
   if (contentsPage) drawContentsPage(d, contentsPage, d.outline);
-  drawFrames(d, data, logo);
+  if (midTerm) {
+    d.pages.forEach((page, index2) => {
+      const label2 = `Page ${index2 + 1} of ${d.pages.length}`;
+      page.drawText(label2, { x: A4.w - M.right - d.regular.widthOfTextAtSize(label2, 8), y: 26, size: 8, font: d.regular, color: INK_SOFT });
+    });
+  } else {
+    drawFrames(d, data, logo);
+  }
   return doc.save();
 }
 
@@ -4176,6 +4222,7 @@ var reports2 = {
       baseReportId: z6.string().optional().nullable(),
       inspectionDate: z6.number().optional(),
       tenantPresent: z6.boolean().default(false),
+      coverJpeg: z6.string().max(3e6).optional(),
       /** Seed rooms: template keys + names. Omitted, they are derived from the property. */
       rooms: z6.array(z6.object({ type: z6.string(), name: z6.string().min(1).max(120) })).optional()
     })
@@ -4195,27 +4242,54 @@ var reports2 = {
       tenantPresent: input.tenantPresent
     };
     if (input.type === "mid_term") {
-      await db.transaction(async (tx) => {
-        const [profile] = await tx.select({ logo: profiles.reportLogo }).from(profiles).where(eq7(profiles.id, context.user.id));
-        await tx.insert(reports).values({ ...values, reportLogo: profile?.logo });
-        const rooms2 = midTermSections.map((section, sortOrder) => ({
-          id: newId("rm"),
-          reportId: id2,
-          name: section.name,
-          sortOrder,
-          roomType: checklistRoomType
-        }));
-        await tx.insert(rooms).values(rooms2);
-        await tx.insert(items).values(rooms2.flatMap(
-          (room, index2) => midTermSections[index2].rows.map((row3, sortOrder) => ({
-            id: newId("itm"),
+      let coverKey;
+      if (input.coverJpeg) {
+        let bytes;
+        try {
+          bytes = await cleanTenantImage(Buffer.from(input.coverJpeg, "base64"), "photo");
+        } catch {
+          throw new ORPCError5("BAD_REQUEST", { message: "Choose a readable property photo and try again." });
+        }
+        coverKey = `${context.user.id}/properties/${property.id}/reports/${id2}/cover.jpg`;
+        await putObject(coverKey, bytes, "image/jpeg");
+      }
+      try {
+        await db.transaction(async (tx) => {
+          const [profile] = await tx.select({ logo: profiles.reportLogo }).from(profiles).where(eq7(profiles.id, context.user.id));
+          await tx.insert(reports).values({ ...values, reportLogo: profile?.logo });
+          if (coverKey) {
+            await tx.insert(photos).values({
+              id: newId("pho"),
+              reportId: id2,
+              propertyId: property.id,
+              storageKey: coverKey,
+              contentType: "image/jpeg",
+              caption: "Front of the property",
+              clientId: "mid-term-cover"
+            });
+          }
+          const rooms2 = midTermSections.map((section, sortOrder) => ({
+            id: newId("rm"),
             reportId: id2,
-            roomId: room.id,
-            name: row3.name,
-            sortOrder
-          }))
-        ));
-      });
+            name: section.name,
+            sortOrder,
+            roomType: checklistRoomType
+          }));
+          await tx.insert(rooms).values(rooms2);
+          await tx.insert(items).values(rooms2.flatMap(
+            (room, index2) => midTermSections[index2].rows.map((row3, sortOrder) => ({
+              id: newId("itm"),
+              reportId: id2,
+              roomId: room.id,
+              name: row3.name,
+              sortOrder
+            }))
+          ));
+        });
+      } catch (error) {
+        if (coverKey) await deleteObject(coverKey);
+        throw error;
+      }
     } else {
       await db.insert(reports).values(values);
       if (input.type === "check_out" && input.baseReportId) {
@@ -4401,11 +4475,12 @@ async function collectReportData(reportId) {
       ])
     );
   }
+  const cover = report.type === "mid_term" ? photoRows.find((p2) => p2.clientId === "mid-term-cover") : void 0;
   const customLogo = report.reportLogo ? await getObjectBytes(report.reportLogo) : null;
   if (report.reportLogo && !customLogo) throw new Error("The saved report logo could not be loaded. Please retry.");
   return {
     report,
-    property,
+    property: cover ? { ...property, frontPhotoKey: cover.storageKey, frontPhotoThumbKey: cover.thumbKey } : property,
     rooms: roomRows.map((room) => ({
       id: room.id,
       roomType: room.roomType,
@@ -4415,7 +4490,7 @@ async function collectReportData(reportId) {
       notes: room.notes,
       items: itemRows.filter((i) => i.roomId === room.id)
     })),
-    photos: photoRows.map((p2) => ({
+    photos: photoRows.filter((p2) => p2.id !== cover?.id).map((p2) => ({
       id: p2.id,
       roomId: p2.roomId,
       itemId: p2.itemId,
@@ -4437,8 +4512,15 @@ async function collectReportData(reportId) {
 }
 async function storePdf(report) {
   const bytes = await buildReportPdf(await collectReportData(report.id));
-  const key = `properties/${report.propertyId}/reports/${report.id}/${newId("pdf")}/${report.reference ?? report.id}.pdf`;
-  await putObject(key, bytes, "application/pdf");
+  const layoutFolder = report.type === "mid_term" ? "mid-term-header/" : "";
+  const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
+  try {
+    await putObject(key, bytes, "application/pdf");
+  } catch (error) {
+    const detail = error instanceof Error ? error.name + " " + error.message : "";
+    const message = /mime|content.?type|media.?type/i.test(detail) ? "PDF storage rejected the file type. Allow application/pdf on the inspection storage bucket." : /too.?large|size.?limit|EntityTooLarge/i.test(detail) ? "The PDF exceeds the storage bucket's file size limit." : "The PDF was generated but storage could not save it. Check the report bucket configuration.";
+    throw new ORPCError6("PRECONDITION_FAILED", { message, cause: error });
+  }
   const saved = await db.update(reports).set({ pdfKey: key, pdfGeneratedAt: sql5`now() at time zone 'utc'` }).where(and7(eq8(reports.id, report.id), eq8(reports.updatedAt, report.updatedAt))).returning({ generatedAt: reports.pdfGeneratedAt });
   if (!saved.length) throw new ORPCError6("CONFLICT", { message: "The inspection changed during export. Please retry." });
   return { key, generatedAt: saved[0].generatedAt, bytes };
@@ -4480,7 +4562,8 @@ var documents = {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
     const [property] = await db.select().from(properties).where(eq8(properties.id, report.propertyId));
     const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
-    const stored = report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/`) && fresh ? await getObjectBytes(report.pdfKey) : null;
+    const layoutFolder = report.type === "mid_term" ? "mid-term-header/" : "";
+    const stored = report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh ? await getObjectBytes(report.pdfKey) : null;
     const bytes = stored ?? (await storePdf(report)).bytes;
     const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");
     const label2 = report.type === "check_in" ? "Check-In" : report.type === "check_out" ? "Check-Out" : "Mid-Term";

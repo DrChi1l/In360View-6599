@@ -5,6 +5,7 @@ import {
   PDFImage,
   PDFPage,
   PDFString,
+  appendBezierCurve,
   clip,
   closePath,
   endPath,
@@ -1088,20 +1089,31 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument) {
 /* ------------------------------------------------------------------ build */
 
 function drawMidTermHeader(d: Doc, data: PdfReportData, logo: PDFImage | null, front: PDFImage | null) {
-  if (logo) {
-    const size = logo.scaleToFit(150, 48);
-    d.page.drawImage(logo, { x: M.left, y: d.y - size.height, ...size });
-    d.y -= size.height + 16;
-  }
-  d.text("Mid-Term Inspection Report", { size: 20, font: d.bold, gapAfter: 5 });
-  const address = [data.property.addressLine1, data.property.addressLine2, data.property.city, data.property.postcode];
-  d.text(address.filter(Boolean).join(", "), { size: 12, gapAfter: 4 });
-  d.text([shortDate(data.report.inspectionDate), data.report.reference, data.report.clerkName].filter(Boolean).join("  ·  "), { size: 9, gapAfter: 12 });
+  const radius = 110;
+  const top = A4.h;
+  const cx = A4.w - radius;
   if (front) {
-    const size = front.scaleToFit(CONTENT_W, 210);
-    d.page.drawImage(front, { x: M.left + (CONTENT_W - size.width) / 2, y: d.y - size.height, ...size });
+    // Flat edge along the top margin, curved edge facing into the page.
+    const k = 0.55228475 * radius;
+    d.page.pushOperators(pushGraphicsState(), moveTo(cx - radius, top),
+      appendBezierCurve(cx - radius, top - k, cx - k, top - radius, cx, top - radius),
+      appendBezierCurve(cx + k, top - radius, cx + radius, top - k, cx + radius, top),
+      closePath(), clip(), endPath());
+    drawImageFill(d.page, front, { x: cx - radius, y: top - radius, w: radius * 2, h: radius });
+    d.page.pushOperators(popGraphicsState());
+  }
+  d.y = top - 32;
+  if (logo) {
+    const size = logo.scaleToFit(150, 54);
+    d.page.drawImage(logo, { x: M.left, y: d.y - size.height, ...size });
     d.y -= size.height + 12;
   }
+  const width = front ? cx - radius - M.left - 18 : CONTENT_W;
+  const address = [data.property.addressLine1, data.property.addressLine2, data.property.city, data.property.postcode];
+  d.text(address.filter(Boolean).join(", "), { width, size: 12, gapAfter: 6 });
+  d.text("Mid-Term Inspection Report", { width, size: 19, font: d.bold, gapAfter: 5 });
+  d.text(shortDate(data.report.inspectionDate), { width, size: 10, gapAfter: 14 });
+  if (front) d.y = Math.min(d.y, top - radius - 14);
 }
 
 export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {

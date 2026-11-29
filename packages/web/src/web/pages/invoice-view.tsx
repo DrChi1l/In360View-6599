@@ -22,6 +22,7 @@ export default function InvoiceView({ id }: { id: string }) {
   const download = useDownloadInvoicePdf();
   const inv = q.data;
   const isAdmin = useMe().data?.role === "admin";
+  const canManage = inv?.canManage === true;
 
   return (
     <AppShell
@@ -31,7 +32,7 @@ export default function InvoiceView({ id }: { id: string }) {
       actions={
         inv && (
           <div className="flex gap-2 print:hidden">
-            {isAdmin && <select
+            {canManage && <select
               aria-label="Status"
               className="rounded-lg border border-ink-200 px-2 text-sm"
               value={inv.status}
@@ -47,7 +48,7 @@ export default function InvoiceView({ id }: { id: string }) {
             <Button size="sm" variant="outline" onClick={() => window.print()}>
               <Printer className="size-4" /> Print
             </Button>
-            {isAdmin && <Button
+            {canManage && (isAdmin || inv.status === "draft") && <Button
               size="sm"
               variant="outline"
               onClick={() => {
@@ -64,6 +65,7 @@ export default function InvoiceView({ id }: { id: string }) {
       {q.isLoading && <Loading />}
       {q.error && <ErrorNote error={q.error} />}
       {download.error && <ErrorNote error={download.error} />}
+      <ErrorNote error={status.error ?? remove.error} />
       {inv && (
         <div
           id="invoice-sheet"

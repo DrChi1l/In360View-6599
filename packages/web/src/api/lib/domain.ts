@@ -300,3 +300,14 @@ export function chooseReportLogo(mode: "saved" | "default" | "custom", saved: st
   }
   return saved || DEFAULT_REPORT_LOGO;
 }
+
+export function canIssueInvoices(role: string | null | undefined) {
+  return role === "admin" || role === "clerk";
+}
+export function canManageInvoice(role: string | null | undefined, userId: string, createdBy: string | null | undefined) {
+  return role === "admin" || (role === "clerk" && createdBy === userId);
+}
+/** Separate series so independent clerk invoices never inherit operator payment instructions. */
+export function isClerkInvoice(number: string) {
+  return /^CL-\d+$/.test(number);
+}

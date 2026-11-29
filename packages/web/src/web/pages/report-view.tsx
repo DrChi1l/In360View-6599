@@ -15,7 +15,7 @@ import {
   BookOpen,
   Expand,
 } from "lucide-react";
-import { Logo } from "../components/logo";
+import { CircularReportLogo } from "../components/circular-report-logo";
 import { Button } from "../components/ui/button";
 import { ErrorNote, Loading } from "../components/empty-state";
 import { PhotoLightbox, type LightboxPhoto } from "../components/photo-lightbox";
@@ -261,7 +261,7 @@ export default function ReportView({ id }: { id?: string }) {
               type="button"
               onClick={() => openPhoto(coverPhoto.id)}
               title="Open photograph"
-              className="group absolute -top-6 -right-6 z-20 hidden size-[300px] overflow-hidden rounded-bl-[999px] ring-6 ring-white shadow-[0_18px_50px_-20px_rgba(18,6,92,0.5)] sm:block print:shadow-none"
+              className="group absolute -top-6 -right-6 z-20 hidden size-[300px] overflow-hidden rounded-bl-[999px] ring-6 ring-white shadow-[0_18px_50px_-20px_rgba(18,6,92,0.5)] lg:block print:shadow-none"
             >
               <img
                 src={coverPhoto.thumbUrl}
@@ -278,14 +278,14 @@ export default function ReportView({ id }: { id?: string }) {
 
           <div className="relative z-10 px-6 py-7 sm:px-9 sm:py-9">
             <div className="flex flex-wrap items-start justify-between gap-4">
-              {data.logoUrl ? <img src={data.logoUrl} alt="Report company logo" className="h-14 max-w-52 object-contain object-left" /> : <Logo size={26} withTagline />}
+              <CircularReportLogo url={data.logoUrl} />
               <div className="rounded-[10px] bg-white/80 px-3 py-2 text-right ring-1 ring-ink-100 sm:hidden">
                 <p className="text-[10px] font-medium tracking-[0.12em] text-ink-500 uppercase">Reference</p>
                 <p className="font-mono text-[13px] font-semibold text-brand-800">{report.reference ?? report.id}</p>
               </div>
             </div>
 
-            <p className="mt-7 text-[11px] font-semibold tracking-[0.18em] text-brand-800 uppercase sm:mt-[190px]">
+            <p className="mt-7 text-[11px] font-semibold tracking-[0.18em] text-brand-800 uppercase sm:mt-7">
               {typeLabel} inventory report
             </p>
             <h1 className="mt-2 text-[26px] leading-[1.14] font-bold tracking-tight text-ink-900 sm:text-[32px]">
@@ -307,7 +307,7 @@ export default function ReportView({ id }: { id?: string }) {
               <button
                 type="button"
                 onClick={() => openPhoto(coverPhoto.id)}
-                className="mt-5 block w-full overflow-hidden rounded-[12px] ring-1 ring-brand-100 sm:hidden"
+                className="mt-5 block w-full overflow-hidden rounded-[12px] ring-1 ring-brand-100 lg:hidden"
               >
                 <img
                   src={coverPhoto.thumbUrl}
@@ -647,7 +647,7 @@ export default function ReportView({ id }: { id?: string }) {
 
         {/* footer */}
         <footer className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-[16px] bg-white px-6 py-5 text-[12px] text-ink-500 ring-1 ring-ink-100 shadow-[0_1px_3px_rgba(20,18,31,0.07),0_16px_40px_-20px_rgba(18,6,92,0.30)] sm:px-8 print:shadow-none">
-          {data.logoUrl ? <img src={data.logoUrl} alt="Report company logo" className="h-8 max-w-36 object-contain object-left" /> : <Logo size={18} />}
+          <CircularReportLogo url={data.logoUrl} footer />
           <span>{report.reference ?? report.id}</span>
           <span>
             {typeLabel} · {formatDate(report.inspectionDate)}

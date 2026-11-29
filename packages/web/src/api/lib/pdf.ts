@@ -1,3 +1,4 @@
+import { circularLogoSize, COVER_LOGO_DIAMETER, FOOTER_LOGO_DIAMETER } from "./logo-layout";
 import { PNG } from "pngjs";
 import { checklistRoomType } from "./mid-term";
 import {
@@ -478,6 +479,19 @@ function gradeSegments(d: Doc, condition?: string | null, cleanliness?: string |
 
 /* ------------------------------------------------------------------- cover */
 
+function drawCircularLogo(page: PDFPage, logo: PDFImage | null, font: PDFFont, cx: number, cy: number, diameter: number) {
+  page.drawCircle({ x: cx, y: cy, size: diameter / 2, color: WHITE, borderColor: RULE, borderWidth: 0.6 });
+  if (logo) {
+    const size = circularLogoSize(logo.width, logo.height, diameter);
+    page.drawImage(logo, { x: cx - size.width / 2, y: cy - size.height / 2, ...size });
+  } else {
+    const label = "In360View";
+    const size = diameter * 0.11;
+    page.drawText(label, { x: cx - font.widthOfTextAtSize(label, size) / 2, y: cy - size * 0.3, size, font, color: BRAND });
+  }
+}
+
+
 function drawCover(
   d: Doc,
   data: PdfReportData,
@@ -492,11 +506,7 @@ function drawCover(
     drawImageFill(page, images.cover, photoBox);
   } else {
     page.drawRectangle({ x: 0, y: bandH, width: A4.w, height: A4.h - bandH, color: TINT });
-    if (images.logo) {
-      const w = Math.min(260, 220 * images.logo.width / images.logo.height);
-      const h = (images.logo.height / images.logo.width) * w;
-      page.drawImage(images.logo, { x: (A4.w - w) / 2, y: bandH + (A4.h - bandH - h) / 2, width: w, height: h, opacity: 0.9 });
-    }
+    // The circular cover mark below also serves as the no-photo fallback.
   }
 
   /* Reference box, top left over the photograph. */
@@ -512,17 +522,9 @@ function drawCover(
   page.drawRectangle({ x: 0, y: bandH - 4, width: A4.w, height: 4, color: BRAND_500 });
 
   const left = M.left;
-  let y = bandH - 52;
-  if (images.logoLight) {
-    const { width: w, height: h } = images.logoLight.scaleToFit(168, 38);
-    const ly = y - h + 12;
-    if (data.customLogo) page.drawRectangle({ x: left - 4, y: ly - 3, width: w + 8, height: h + 6, color: WHITE });
-    page.drawImage(images.logoLight, { x: left, y: ly, width: w, height: h });
-    y -= h + 4;
-  } else {
-    page.drawText("In360View", { x: left, y: y - 18, size: 26, font: d.bold, color: WHITE });
-    y -= 34;
-  }
+  // Keep the large logo above the information band so the address and parties never overlap it.
+  drawCircularLogo(page, images.logo, d.bold, left + COVER_LOGO_DIAMETER / 2, bandH + COVER_LOGO_DIAMETER / 2 + 14, COVER_LOGO_DIAMETER);
+  let y = bandH - 94;
   page.drawText("INVENTORIES  ·  INSPECTIONS  ·  REPORTS", { x: left, y: y - 4, size: 7.5, font: d.bold, color: rgb(0.72, 0.7, 0.86) });
 
   /* Title and address. */
@@ -602,12 +604,7 @@ function drawFrames(d: Doc, data: PdfReportData, logo: PDFImage | null) {
     /* footer */
     page.drawRectangle({ x: M.left, y: 48, width: CONTENT_W, height: 2.2, color: BRAND_900 });
     page.drawText(`Page ${n} of ${total}`, { x: M.left, y: 28, size: 8.5, font: d.regular, color: INK });
-    if (logo) {
-      const { width: w, height: h } = logo.scaleToFit(105, 24);
-      page.drawImage(logo, { x: (A4.w - w) / 2, y: 33 - h / 2, width: w, height: h });
-    } else {
-      page.drawText("In360View", { x: (A4.w - d.bold.widthOfTextAtSize("In360View", 9))/2, y: 28, size: 9, font: d.bold, color: INK });
-    }
+    drawCircularLogo(page, logo, d.bold, A4.w / 2, 27, FOOTER_LOGO_DIAMETER);
     const p1 = "Produced";
     page.drawText(p1, { x: A4.w - M.right - d.regular.widthOfTextAtSize(p1, 8.5), y: 34, size: 8.5, font: d.regular, color: INK });
     page.drawText(produced, {
@@ -1091,7 +1088,7 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument) {
 
 /* ------------------------------------------------------------------ build */
 
-async function drawMidTermHeader(d: Doc, data: PdfReportData, front: PDFImage | null) {
+async function drawMidTermHeader(d: Doc, data: PdfReportData, front: PDFImage | null, logo: PDFImage | null) {
   const side = 170;
   const top = A4.h;
   const left = A4.w - side;
@@ -1109,8 +1106,9 @@ async function drawMidTermHeader(d: Doc, data: PdfReportData, front: PDFImage | 
     const overlay = await d.doc.embedPng(PNG.sync.write(fade));
     d.page.drawImage(overlay, { x: left, y: bottom, width: side * 0.48, height: side });
   }
-  d.y = top - 32;
-  const width = front ? left - M.left - 12 : CONTENT_W;
+  drawCircularLogo(d.page, logo, d.bold, M.left + COVER_LOGO_DIAMETER / 2, top - 32 - COVER_LOGO_DIAMETER / 2, COVER_LOGO_DIAMETER);
+  d.y = top - 32 - COVER_LOGO_DIAMETER - 16;
+  const width = CONTENT_W;
   const address = [data.property.addressLine1, data.property.addressLine2, data.property.city, data.property.postcode];
   d.text(address.filter(Boolean).join(", "), { width, size: 12, gapAfter: 6 });
   d.text("Mid-Term Inspection Report", { width, size: 19, font: d.bold, gapAfter: 5 });
@@ -1151,7 +1149,7 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   }
 
   d.newPage();
-  if (midTerm) await drawMidTermHeader(d, data, cover);
+  if (midTerm) await drawMidTermHeader(d, data, cover, logo);
   else drawCover(d, data, { cover, logo, logoLight });
 
   const checklist = data.report.type === "mid_term" && data.rooms.some(room => room.roomType === checklistRoomType);
@@ -1291,12 +1289,7 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   if (contentsPage) drawContentsPage(d, contentsPage, d.outline);
   if (midTerm) {
     d.pages.forEach((page, index) => {
-      if (logo) {
-        const size = logo.scaleToFit(144, 38);
-        page.drawImage(logo, { x: M.left, y: 33 - size.height / 2, ...size });
-      } else {
-        page.drawText("In360View", { x: M.left, y: 26, size: 12, font: d.bold, color: INK });
-      }
+      drawCircularLogo(page, logo, d.bold, M.left + FOOTER_LOGO_DIAMETER / 2, 27, FOOTER_LOGO_DIAMETER);
       const label = `Page ${index + 1} of ${d.pages.length}`;
       page.drawText(label, { x: A4.w - M.right - d.regular.widthOfTextAtSize(label, 8), y: 26, size: 8, font: d.regular, color: INK_SOFT });
     });

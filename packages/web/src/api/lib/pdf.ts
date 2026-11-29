@@ -361,12 +361,13 @@ async function embedPhoto(doc: PDFDocument, bytes: Uint8Array, contentType?: str
       return null;
     }
   }
+  // Older uploads may have the wrong MIME type. Try both supported formats.
+  const pngFirst = bytes[0] === 0x89 && bytes[1] === 0x50 || Boolean(contentType?.includes("png") && bytes[0] !== 0xff);
   try {
-    if (contentType?.includes("png")) return await doc.embedPng(bytes);
-    return await doc.embedJpg(bytes);
+    return pngFirst ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
   } catch {
     try {
-      return await doc.embedPng(bytes);
+      return pngFirst ? await doc.embedJpg(bytes) : await doc.embedPng(bytes);
     } catch {
       return null;
     }
@@ -769,16 +770,23 @@ function meterName(type: string) {
 
 /* ------------------------------------------------------------------ rooms */
 
-type GridImage = { image: PDFImage; caption: string; sub?: string | null; url?: string | null; recordedAt?: Date | null };
+type GridImage = { image: PDFImage | null; caption: string; sub?: string | null; url?: string | null; recordedAt?: Date | null };
+
+function drawEvidenceImage(d: Doc,image: PDFImage|null,x:number,y:number,width:number,height:number) {
+  if(image) {d.page.drawImage(image,{x,y,width,height});return;}
+  d.page.drawRectangle({x,y,width,height,color:TINT,borderColor:RULE,borderWidth:0.7});
+  const label="Image unavailable";
+  d.page.drawText(label,{x:x+(width-d.bold.widthOfTextAtSize(label,9))/2,y:y+height/2-4,size:9,font:d.bold,color:INK_SOFT});
+}
 
 /** Evidence images are contained, not cropped. Wrap captions inside their own cells. */
 function drawPhotoPairs(d: Doc, images: GridImage[]) {
   const gap=16, cellW=(CONTENT_W-gap)/2, maxH=210;
   for(let i=0;i<images.length;i+=2) {
     const pair=images.slice(i,i+2).map(p=>{
-      const size=p.image.scaleToFit(cellW-12,maxH);
+      const size=p.image ? p.image.scaleToFit(cellW-12,maxH) : { width:cellW-12,height:76 };
       const captions=d.wrap(p.caption,d.bold,9,cellW-12);
-      const sub=d.wrap([p.sub,p.recordedAt?"Recorded "+ukDateTime(p.recordedAt):null].filter(Boolean).join(" · "),d.regular,8,cellW-12);
+      const sub=d.wrap([p.sub,p.recordedAt?"Recorded "+ukDateTime(p.recordedAt):null,!p.image?"Image unavailable in this export; verify the original record.":null].filter(Boolean).join(" · "),d.regular,8,cellW-12);
       return {...p,...size,captions,sub};
     });
     const rowH=Math.max(...pair.map(p=>p.height+p.captions.length*12+p.sub.length*11))+18;
@@ -788,11 +796,11 @@ function drawPhotoPairs(d: Doc, images: GridImage[]) {
       for(const p of pair){
         d.ensure(p.height+30);
         const x=(A4.w-p.width)/2,y=d.y-p.height;
-        d.page.drawImage(p.image,{x,y,width:p.width,height:p.height});
+        drawEvidenceImage(d,p.image,x,y,p.width,p.height);
         if(p.url)drawLink(d,p.url,{x,y,width:p.width,height:p.height});
         d.y=y-8;
         d.text(p.caption,{size:9,font:d.bold,gapAfter:3});
-        d.text([p.sub,p.recordedAt?"Recorded "+ukDateTime(p.recordedAt):null].filter(Boolean).join(" · "),{size:8,gapAfter:12});
+        d.text([p.sub,p.recordedAt?"Recorded "+ukDateTime(p.recordedAt):null,!p.image?"Image unavailable in this export; verify the original record.":null].filter(Boolean).join(" · "),{size:8,gapAfter:12});
       }
       continue;
     }
@@ -800,7 +808,7 @@ function drawPhotoPairs(d: Doc, images: GridImage[]) {
     const top=d.y;
     pair.forEach((p,n)=>{
       const left=M.left+n*(cellW+gap),x=left+(cellW-p.width)/2,y=top-6-p.height;
-      d.page.drawImage(p.image,{x,y,width:p.width,height:p.height});
+      drawEvidenceImage(d,p.image,x,y,p.width,p.height);
       if(p.url)drawLink(d,p.url,{x,y,width:p.width,height:p.height});
       let cy=y-13;
       for(const line of p.captions){d.page.drawText(line,{x:left+6,y:cy,size:9,font:d.bold,color:BRAND_900});cy-=12;}
@@ -840,7 +848,7 @@ function itemEntry(d: Doc, number: string, item: PdfReportData["rooms"][number][
 
 /* ------------------------------------------------------------- signatures */
 
-async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument) {
+async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, readObject: typeof getObjectBytes) {
   sectionHeading(d,"Declaration & signatures",{space:100});
   d.text(SIGNATURE_GUIDE,{size:9.5,gapAfter:10});
   if(!data.signatures.length) d.text("No signatures recorded.",{size:10,font:d.bold,gapAfter:10});
@@ -849,13 +857,16 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument) {
     d.text((ROLE_LABELS[sig.signerRole]??sig.signerRole)+" — "+sig.signerName,{size:11,font:d.bold,colour:BRAND_900,gapAfter:4});
     d.text([sig.signerEmail,"Signed "+ukDateTime(sig.signedAt)].filter(Boolean).join(" · "),{size:9,gapAfter:6});
     if(sig.statement) d.text(sig.statement,{size:9,gapAfter:6});
-    const bytes=await getObjectBytes(sig.storageKey);
+    const bytes=await readObject(sig.storageKey);
     const image=bytes?await embedPhoto(doc,bytes,"image/png"):null;
-    if(!image) throw new Error("A recorded signature image could not be embedded. Please retry.");
-    const size=image.scaleToFit(180,60);
-    d.ensure(size.height+12);
-    d.page.drawImage(image,{x:M.left,y:d.y-size.height,...size});
-    d.y-=size.height+10;
+    if(!image) {
+      d.text("Signature image unavailable in this export. The signing record above is retained; verify the original signature before relying on it.",{size:9,font:d.bold,colour:DANGER,gapAfter:12});
+    } else {
+      const size=image.scaleToFit(180,60);
+      d.ensure(size.height+12);
+      d.page.drawImage(image,{x:M.left,y:d.y-size.height,...size});
+      d.y-=size.height+10;
+    }
   }
   const signedRoles=new Set(data.signatures.map(s=>s.signerRole));
   const pending=["clerk","tenant","landlord"].filter(role=>!signedRoles.has(role)).map(role=>ROLE_LABELS[role]);
@@ -883,7 +894,7 @@ async function drawMidTermHeader(d: Doc, data: PdfReportData, front: PDFImage | 
   d.y = y - 12;
 }
 
-export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
+export async function buildReportPdf(data: PdfReportData, readObject: typeof getObjectBytes = getObjectBytes): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`${REPORT_TYPE_LABELS[data.report.type as ReportType] ?? "Report"} — ${data.property.addressLine1}`);
   doc.setAuthor("In360View");
@@ -909,8 +920,8 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   let cover: PDFImage | null = null;
   if (coverChoice) {
     const bytes =
-      (await getObjectBytes(coverChoice.storageKey)) ??
-      (coverChoice.thumbKey ? await getObjectBytes(coverChoice.thumbKey) : null);
+      (await readObject(coverChoice.storageKey)) ??
+      (coverChoice.thumbKey ? await readObject(coverChoice.thumbKey) : null);
     if (bytes) cover = await embedPhoto(doc, bytes);
   }
 
@@ -937,9 +948,8 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   const loadImage = async (photo: PdfPhoto) => {
     if (cache.has(photo.storageKey)) return cache.get(photo.storageKey) ?? null;
     if (embedded >= MAX_PHOTOS) throw new Error("This report exceeds the 700-image PDF limit. Export cannot silently omit evidence.");
-    const bytes = (await getObjectBytes(photo.storageKey)) ?? (photo.thumbKey ? await getObjectBytes(photo.thumbKey) : null);
+    const bytes = (await readObject(photo.storageKey)) ?? (photo.thumbKey ? await readObject(photo.thumbKey) : null);
     const image = bytes ? await embedPhoto(doc, bytes) : null;
-    if (!image) throw new Error("A report photograph could not be embedded. Check the upload and retry.");
     if (image) embedded++;
     cache.set(photo.storageKey, image);
     return image;
@@ -971,7 +981,7 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
     const images:GridImage[]=[];
     for(const section of sections) for(const p of section.photos){
       const image=await loadImage(p);
-      if(image) images.push({image,caption:"E"+String(images.length+1).padStart(2,"0"),sub:[section.title,p.caption].filter(Boolean).join(" · "),recordedAt:p.createdAt,url:photoOpenUrl(p.id)});
+      images.push({image,caption:"E"+String(images.length+1).padStart(2,"0"),sub:[section.title,p.caption].filter(Boolean).join(" · "),recordedAt:p.createdAt,url:photoOpenUrl(p.id)});
     }
     drawPhotoPairs(d,images);
   }
@@ -1013,27 +1023,31 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
       const images:GridImage[]=[];
       for(const p of roomPhotos){
         const image=await loadImage(p);
-        if(image) images.push({image,caption:refs.get(p.id)!,sub:[p.itemId?"Item "+itemRefs.get(p.itemId):room.name+" overview",p.caption].filter(Boolean).join(" · "),recordedAt:p.createdAt,url:photoOpenUrl(p.id)});
+        images.push({image,caption:refs.get(p.id)!,sub:[p.itemId?"Item "+itemRefs.get(p.itemId):room.name+" overview",p.caption].filter(Boolean).join(" · "),recordedAt:p.createdAt,url:photoOpenUrl(p.id)});
       }
-      d.ensure(40+Math.min(210,images[0]?.image.scaleToFit((CONTENT_W-16)/2-12,210).height??0));
+      d.ensure(40+Math.min(210,images[0]?.image?.scaleToFit((CONTENT_W-16)/2-12,210).height??0));
       d.text(room.name+" — photographic evidence",{size:10,font:d.bold,colour:BRAND_900,gapAfter:6});
       drawPhotoPairs(d,images);
     }
   }
 
   /* Unattached photographs */
-  const loose = data.photos.filter((p) => !p.roomId && !p.itemId && !p.meterId && !p.keyId && !p.alarmId);
+  // Include orphaned evidence instead of silently dropping references to removed items.
+  const linkedRooms=new Set(data.rooms.map(r=>r.id));
+  const linkedItems=new Set(data.rooms.flatMap(r=>r.items.map(i=>i.id)));
+  const linkedServices=new Set(sections.flatMap(s=>s.photos.map(p=>p.id)));
+  const loose = data.photos.filter(p=>!linkedServices.has(p.id) && !(p.itemId?linkedItems.has(p.itemId):p.roomId&&linkedRooms.has(p.roomId)&&!p.meterId&&!p.keyId&&!p.alarmId));
   if (loose.length) {
     sectionHeading(d, "Additional photographs");
     const images: GridImage[] = [];
     for (const p of loose) {
       const image = await loadImage(p);
-      if (image) images.push({ image, caption: `A${images.length + 1}`, sub: p.caption, recordedAt: p.createdAt, url: photoOpenUrl(p.id) });
+      images.push({ image, caption: `A${images.length + 1}`, sub: p.caption, recordedAt: p.createdAt, url: photoOpenUrl(p.id) });
     }
     drawPhotoPairs(d, images);
   }
 
-  if (!midTerm || data.signatures.length || data.report.lockedAt) await drawSignatures(d, data, doc);
+  if (!midTerm || data.signatures.length || data.report.lockedAt) await drawSignatures(d, data, doc, readObject);
 
   if (!midTerm) {
     d.newPage();

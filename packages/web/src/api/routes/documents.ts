@@ -108,9 +108,24 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
 }
 
 async function storePdf(report: typeof schema.reports.$inferSelect) {
-  const data = await collectReportData(report.id);
-  const bytes = await buildReportPdf(data);
-  const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v6/" : "branding-v6/";
+  let data: Awaited<ReturnType<typeof collectReportData>>;
+  let bytes: Uint8Array;
+  try {
+    data = await collectReportData(report.id);
+    bytes = await buildReportPdf(data);
+  } catch (cause) {
+    if (cause instanceof ORPCError) throw cause;
+    const message = cause instanceof Error ? cause.message : "";
+    // Do not expose report text, storage credentials or paths in error responses.
+    console.error("PDF generation failed", { name: cause instanceof Error ? cause.name : "Unknown", category: /encode|WinAnsi/i.test(message) ? "unsupported-text" : /700-image/i.test(message) ? "photo-limit" : /logo/i.test(message) ? "branding" : "render" });
+    throw new ORPCError("PRECONDITION_FAILED", { message:
+      /700-image/i.test(message) ? "This inspection exceeds the 700-photo PDF limit. No evidence has been removed."
+      : /logo/i.test(message) ? "The report logo could not be rendered. Check the saved logo and try again."
+      : /encode|WinAnsi/i.test(message) ? "Some report text contains characters the PDF font cannot display. Check the notes and descriptions for unsupported symbols."
+      : "The PDF could not be generated. The inspection data has not been changed. Please retry or contact support.",
+      cause });
+  }
+  const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v7/" : "branding-v7/";
   const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
   try {
     await putObject(key, bytes, "application/pdf");
@@ -179,7 +194,7 @@ export const documents = {
         message: "Email is not configured for this deployment. Add RESEND_API_KEY in Vercel and redeploy.",
       });
       const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
-      const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v6/" : "branding-v6/";
+      const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v7/" : "branding-v7/";
       const useStored = reportPdfBrandingCurrent(report, await resolveReportLogo(report)) && (report.lockedAt || (report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh));
       const key = useStored && report.pdfKey ? report.pdfKey : (await storePdf(report)).key;
       const attachmentUrl = await presignGet(key, 3600);

@@ -52,7 +52,7 @@ test("mid-term selections and locked reports retain branding",()=>{
  expect(resolveReportBranding({type:"check_in",reportLogo:"branding/old.png",lockedAt:new Date()},"branding/new.png")).toBe("branding/old.png");
 });
 test("outdated unsigned PDFs are not offered after logo changes",()=>{
- const report={reportLogo:"branding/old.png",lockedAt:null,pdfKey:"reports/branding-v6/example.pdf"};
+ const report={reportLogo:"branding/old.png",lockedAt:null,pdfKey:"reports/branding-v7/example.pdf"};
  expect(reportPdfBrandingCurrent(report,"branding/new.png")).toBe(false);
  expect(reportPdfBrandingCurrent(report,"branding/old.png")).toBe(true);
  expect(reportPdfBrandingCurrent({...report,pdfKey:"reports/branding-v2/example.pdf"},"branding/old.png")).toBe(false);

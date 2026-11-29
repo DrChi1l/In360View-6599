@@ -89,11 +89,12 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>(() =>
     Object.fromEntries(initial.tenant.photos.filter((p) => p.url).map((p) => [p.assetId, p.url!])),
   );
-  const [target, setTarget] = useState("");
+  const [activeUpload,setActiveUpload]=useState<string|null>(null);
+  const [uploadError,setUploadError]=useState<unknown>(null);
   const locked = review.status === "submitted";
   const disabled = locked || Boolean(busy);
   const report = review.report;
-  const allItems = report.rooms.flatMap((r) => r.items.map((i) => ({ ...i, room: r.name })));
+
 
   useEffect(() => {
     if (!dirty || locked) return;
@@ -143,10 +144,12 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
     return client.tenantReport.verifyUpload({ token, assetId: reservation.assetId });
   }
 
-  async function addPhotos(files: FileList | null, attachment = target) {
+  async function addPhotos(files: FileList | null, attachment: string) {
     if (!files?.length) return;
+    setActiveUpload(attachment);
+    setUploadError(null);
     if (files.length + draft.photos.length > 20) {
-      setError(new Error("Maximum 20 tenant photographs."));
+      setUploadError(new Error("Maximum 20 tenant photographs."));
       return;
     }
     setBusy("Uploading photographs…");
@@ -167,7 +170,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
       }
       setNotice("Photographs uploaded. Save your response to keep them attached.");
     } catch (e) {
-      setError(e);
+      setUploadError(e);
     } finally {
       setBusy("");
     }
@@ -180,8 +183,11 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
     try {
       let next = { ...draft };
       if (signatureCleared) next.signatureAssetId = null;
+      if (submit && (!accepted || !next.name.trim())) throw new Error("Enter your name and accept the declaration before submitting.");
       if (signature) {
-        const asset = await upload(signature, "signature");
+        setBusy("Saving your signature…");
+        const png=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]??"");reader.onerror=()=>reject(new Error("Unable to read signature."));reader.readAsDataURL(signature);});
+        const asset = await client.tenantReport.saveSignature({token,png});
         next.signatureAssetId = asset.assetId;
         setSignature(null);
         setSignatureCleared(false);
@@ -190,6 +196,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
       if (submit) next.approval = next.comments.length || next.photos.length ? "with_observations" : (next.approval ?? "approved");
       if (submit && (!accepted || !next.signatureAssetId || !next.name.trim()))
         throw new Error("Enter your name, draw a signature and accept the declaration.");
+      setBusy(submit ? "Submitting signed response…" : "Saving your response…");
       const result = submit
         ? await client.tenantReport.submit({ token, revision, response: next, accepted: true })
         : await client.tenantReport.save({ token, revision, response: next });
@@ -227,10 +234,21 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
         );
       }
     } catch (e) {
+      if(submit){try{const fresh=await client.tenantReport.get({token});if(fresh.status==="submitted"){setReview(fresh);setDirty(false);setNotice("A signed response has been recorded. Reload to view the submitted details.");return;}}catch{/* retain the draft and original error */}}
       setError(e);
     } finally {
       setBusy("");
     }
+  }
+
+  function photoArea(itemId:string|null,roomId:string|null,label:string){
+    const attachment=itemId??(roomId?"room:"+roomId:"");
+    const photos=draft.photos.filter(p=>p.itemId===itemId&&(p.roomId??null)===roomId);
+    return <div className="mt-3 space-y-2">
+      {!locked&&<label className={`relative inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-brand-800 px-3 py-2 text-sm font-medium text-brand-800 ${disabled?"opacity-50":""}`}><Camera className="size-4"/>Upload photos<input aria-label={"Upload photos for "+label} type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={disabled} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" onChange={e=>{void addPhotos(e.target.files,attachment);e.target.value="";}}/></label>}
+      {activeUpload===attachment&&<><ErrorNote error={uploadError}/>{busy==="Uploading photographs…"&&<p role="status" className="text-xs">Uploading photos…</p>}</>}
+      {photos.length>0&&<div className="grid grid-cols-2 gap-2">{photos.map(photo=><div key={photo.assetId} className="rounded-lg border border-ink-200 bg-white p-2">{photoUrls[photo.assetId]?<a href={photoUrls[photo.assetId]} target="_blank" rel="noreferrer"><img src={photoUrls[photo.assetId]} alt={photo.caption||"Tenant photograph"} className="h-32 w-full object-contain" referrerPolicy="no-referrer"/></a>:<p className="text-xs">Photo unavailable. Reload to refresh.</p>}<Input aria-label={"Caption for "+label} value={photo.caption} maxLength={500} disabled={disabled} onChange={e=>update({...draft,photos:draft.photos.map(p=>p.assetId===photo.assetId?{...p,caption:e.target.value}:p)})}/>{!locked&&<button type="button" disabled={disabled} className="mt-1 text-xs text-danger" onClick={()=>update({...draft,photos:draft.photos.filter(p=>p.assetId!==photo.assetId)})}>Remove photo</button>}</div>)}</div>}
+    </div>;
   }
 
   return (
@@ -292,6 +310,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
       )}
 
       <Images urls={report.photoUrls ?? []} label="Property" />
+      <Card className="space-y-2 p-4"><h2 className="font-semibold">General property observations</h2><Textarea aria-label="General property observations" maxLength={5000} value={currentComment(null)} disabled={disabled} onChange={e=>comment(null,e.target.value)} placeholder="Add a property-wide observation"/>{photoArea(null,null,"property")}</Card>
 
       <nav aria-label="Rooms" className="flex flex-wrap gap-2">
         {report.rooms.map((r, n) => (
@@ -313,7 +332,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
             <p className="mb-4 whitespace-pre-wrap text-sm text-ink-700">{room.notes}</p>
           )}
           <Images urls={room.photoUrls} label={room.name} />
-          <Card className="mb-4 space-y-2 p-4"><label className="text-sm font-semibold">Room observation</label><Textarea disabled={disabled} maxLength={5000} value={currentComment(null,room.id)} onChange={e=>comment(null,e.target.value,room.id)} placeholder="Add a comment about this room"/>{!locked&&<label className="block text-sm text-brand-800">Add room photographs<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={disabled} onChange={e=>{void addPhotos(e.target.files,"room:"+room.id);e.target.value="";}} /></label>}</Card>
+          <Card className="mb-4 space-y-2 p-4"><label className="text-sm font-semibold">Room observation</label><Textarea disabled={disabled} maxLength={5000} value={currentComment(null,room.id)} onChange={e=>comment(null,e.target.value,room.id)} placeholder="Add a comment about this room"/>{photoArea(null,room.id,room.name)}</Card>
           <div className="space-y-4">
             {room.items.map((item) => (
               <Card key={item.id} className="overflow-hidden">
@@ -357,7 +376,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
                     onChange={(e) => comment(item.id, e.target.value)}
                     placeholder="Anything you would like to add about this item?"
                   />
-                  {!locked&&<label className="mt-2 block text-xs text-brand-800">Add item photographs<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={disabled} onChange={e=>{void addPhotos(e.target.files,item.id);e.target.value="";}} /></label>}
+                  {photoArea(item.id,null,item.name)}
                 </div>
               </Card>
             ))}
@@ -404,119 +423,9 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
       )}
 
       <section className="border-t-2 border-brand-800 pt-6">
-        <h2 className="text-xl font-semibold">Your response</h2>
-        <p className="mt-2 text-sm text-ink-500">
-          General comments, supporting photos and your signature.
-        </p>
+        <h2 className="text-xl font-semibold">Review & sign</h2>
+        <p className="mt-2 text-sm text-ink-500">{draft.comments.length} observations · {draft.photos.length}/20 supporting photographs. Your uploads are shown against the relevant rooms or items above.</p>
         <div className="mt-5 space-y-6">
-          <div>
-            <label htmlFor="general-comment" className="mb-2 block text-sm font-medium">
-              General comments
-            </label>
-            <Textarea
-              id="general-comment"
-              rows={4}
-              maxLength={5000}
-              disabled={disabled}
-              value={currentComment(null)}
-              onChange={(e) => comment(null, e.target.value)}
-              placeholder="Anything else the inspector should know…"
-            />
-          </div>
-          <div>
-            <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-              <Camera className="size-4" />
-              Your photographs ({draft.photos.length}/20)
-            </h3>
-            {!locked && (
-              <div className="mb-4 flex flex-wrap items-end gap-3">
-                <label className="grid gap-1 text-xs text-ink-500">
-                  Attach to
-                  <select
-                    aria-label="Photograph item"
-                    disabled={disabled}
-                    className="max-w-full rounded-lg border border-ink-200 bg-white p-2 text-sm text-ink-900"
-                    value={target}
-                    onChange={(e) => setTarget(e.target.value)}
-                  >
-                    <option value="">General response</option>
-                    {report.rooms.map(r=><option key={r.id} value={"room:"+r.id}>{r.name} — room overview</option>)}
-                    {allItems.map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.room} — {i.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label
-                  className={`inline-block cursor-pointer rounded-lg bg-brand-800 px-4 py-2 text-sm font-medium text-white ${disabled ? "opacity-50" : ""}`}
-                >
-                  Add photos
-                  <input
-                    aria-label="Upload photographs"
-                    type="file"
-                    multiple
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={disabled}
-                    className="sr-only"
-                    onChange={(e) => {
-                      void addPhotos(e.target.files);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                <span className="text-xs text-ink-500">JPEG, PNG or WebP · up to 8 MB each</span>
-              </div>
-            )}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {draft.photos.map((photo) => (
-                <div key={photo.assetId} className="rounded-xl border border-ink-200 bg-white p-3">
-                  <img
-                    src={photoUrls[photo.assetId]}
-                    referrerPolicy="no-referrer"
-                    alt={photo.caption || "Tenant photograph"}
-                    className="h-44 w-full rounded-lg object-contain"
-                  />
-                  <Input
-                    aria-label="Photo caption"
-                    className="mt-2"
-                    maxLength={500}
-                    disabled={disabled}
-                    value={photo.caption}
-                    onChange={(e) =>
-                      update({
-                        ...draft,
-                        photos: draft.photos.map((p) =>
-                          p.assetId === photo.assetId ? { ...p, caption: e.target.value } : p,
-                        ),
-                      })
-                    }
-                  />
-                  {photo.roomId && <p className="text-xs text-ink-500">{report.rooms.find(r=>r.id===photo.roomId)?.name} — room overview</p>}
-                  {photo.itemId && (
-                    <p className="mt-1 text-xs text-ink-500">
-                      {allItems.find((i) => i.id === photo.itemId)?.name}
-                    </p>
-                  )}
-                  {!locked && (
-                    <button
-                      disabled={disabled}
-                      type="button"
-                      className="mt-2 text-xs text-danger"
-                      onClick={() =>
-                        update({
-                          ...draft,
-                          photos: draft.photos.filter((p) => p.assetId !== photo.assetId),
-                        })
-                      }
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
           <Card className="p-5 sm:p-6">
             <h3 className="mb-4 font-semibold">Declaration & signature</h3>
             <p className="mb-5 text-sm leading-relaxed text-ink-700">{review.tenant.declaration}</p>

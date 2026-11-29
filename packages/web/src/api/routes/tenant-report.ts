@@ -1,3 +1,4 @@
+import { tenantInvitation } from "../lib/tenant-invitation";
 import { buildReviewedPdf } from "../lib/tenant-review-pdf";
 import { tenantReviewRecord } from "../lib/tenant-review";
 import { getObjectBytes,putObject,presignGet } from "../lib/s3";
@@ -27,6 +28,7 @@ import {
   saveTenantResponse,
   tenantLimit,
   verifyTenantUpload,
+  saveTenantSignature,
 } from "../lib/tenant-store";
 import { collectReportData } from "./documents";
 import { loadReport } from "./reports";
@@ -237,13 +239,7 @@ export async function appSendTenantLink(c: Context) {
       const who = escapeHtml(report.clerkName ?? "Your inspector");
       const url = issued.url;
       try {
-        await sendEmail({
-          to: email,
-          replyTo: user.email,
-          subject: `Please review and sign your inspection report - ${plainAddress}`,
-          text: `${report.clerkName ?? "Your inspector"} has sent you the inspection report for ${plainAddress}.\n\nPlease read it, add any comments or photographs, and sign:\n${url}\n\nThis link is private. Please do not share it.`,
-          html: `<p>${who} has sent you the inspection report for <strong>${address}</strong>.</p><p>Please read it, add any comments or photographs, and sign:</p><p><a href="${url}">Review and sign the report</a></p><p style="color:#666;font-size:13px">This link is private. Please do not share it.</p>`,
-        });
+        await sendEmail({to:email,replyTo:user.email,...tenantInvitation(url,plainAddress)});
         emailed = true;
       } catch (error) {
         console.error("Tenant link email failed", error instanceof Error ? error.message : "Unknown error");
@@ -304,6 +300,10 @@ export const tenantReport = {
       await tenantLimit(context.headers, "upload", 40, input.token);
       return reserveTenantUpload(input.token, input.kind, input.contentType, input.bytes);
     }),
+  saveSignature: base.input(tokenInput.extend({png:z.string().min(1).max(1_400_000)})).handler(async({input,context})=>{
+    await tenantLimit(context.headers,"signature",20,input.token);
+    return saveTenantSignature(input.token,input.png);
+  }),
   verifyUpload: base
     .input(tokenInput.extend({ assetId: z.string().max(100) }))
     .handler(async ({ input, context }) => {
@@ -321,7 +321,7 @@ export const tenantReport = {
     if(input.email){
       if(!emailConfigured())emailError="Email is not configured. Copy and send the private link instead.";
       else try{
-        await sendEmail({to:input.email,replyTo:context.user.email,subject:"Please review and sign your inspection report",html:`<p>Please review your inspection, add any observations and photographs, then sign and submit.</p><p><a href="${escapeHtml(issued.url)}">Open private tenant review</a></p><p>Do not forward this confidential link.</p>`});
+        await sendEmail({to:input.email,replyTo:context.user.email,...tenantInvitation(issued.url)});
         emailed=true;
       }catch{emailError="Email could not be sent. Copy the private link or resend.";}
     }

@@ -264,6 +264,7 @@ export async function saveTenantResponse(
       and(
         eq(tenantReports.id, share.id),
         eq(tenantReports.revision, revision),
+        eq(tenantReports.tokenHash, digest(token)),
         isNull(tenantReports.submittedAt),
       ),
     )
@@ -361,4 +362,32 @@ export async function verifyTenantUpload(token: string, assetId: string) {
     .where(eq(tenantAssets.id, asset.id));
   await deleteObject(asset.storageKey);
   return { assetId, url: await presignGet(key, 900) };
+}
+
+/** Small signature PNGs go through the same-origin API, avoiding cross-origin PUT
+ * restrictions in mobile email browsers. Never accept an unverified signature. */
+export async function saveTenantSignature(token:string,png:string){
+ const share=await tenantShare(token,true);
+ let cleaned:Buffer;
+ try {
+   if(png.length>1_400_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(png))throw Error("Invalid PNG");
+   const bytes=Buffer.from(png,"base64");
+   if(bytes.length>1024*1024||bytes.length<33||bytes.readUInt32BE(16)>1200||bytes.readUInt32BE(20)>600)throw Error("Invalid dimensions");
+   cleaned=await cleanTenantImage(bytes,"signature");
+ }catch{throw new ORPCError("BAD_REQUEST",{message:"Your signature is blank or unreadable. Draw it again using your finger or mouse."});}
+ const id=randomBytes(16).toString("hex");
+ const key=`tenant-reports/${share.id}/verified/${id}.png`;
+ try {
+   await putObject(key,cleaned,"image/png");
+   const inserted=await db.execute(sql`INSERT INTO tenant_assets (id,share_id,kind,content_type,storage_key,ready,created_at)
+     SELECT ${id},${share.id},'signature','image/png',${key},true,now()
+     WHERE EXISTS (SELECT 1 FROM tenant_reports WHERE id=${share.id} AND token_hash=${digest(token)} AND submitted_at IS NULL)
+     AND (SELECT count(*) FROM tenant_assets WHERE share_id=${share.id}) < 40 RETURNING id`);
+   if(!inserted.length){await deleteObject(key);throw new ORPCError("CONFLICT",{message:"This link has been replaced, submitted or reached its upload limit."});}
+ }catch(cause){
+   if(cause instanceof ORPCError)throw cause;
+   console.error("TENANT_SIGNATURE_SAVE_FAILED",{kind:cause instanceof Error?cause.name:"Unknown"});
+   throw new ORPCError("PRECONDITION_FAILED",{message:"Your signature could not be saved. Please retry; your comments remain on screen."});
+ }
+ return {assetId:id};
 }

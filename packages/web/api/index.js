@@ -3326,10 +3326,10 @@ var loadLogoBytes = () => loadImage("logo-wordmark.png");
 var loadLogoLightBytes = () => loadImage("logo-wordmark-light.png");
 
 // src/api/lib/pdf.ts
+import { PNG as PNG3 } from "pngjs";
 import {
   PDFDocument,
   PDFString,
-  appendBezierCurve,
   clip,
   closePath,
   endPath,
@@ -4298,31 +4298,29 @@ async function drawSignatures(d, data, doc) {
     d.text("This report has not yet been signed.", { size: 8.5, font: d.italic, colour: INK_SOFT });
   }
 }
-function drawMidTermHeader(d, data, front) {
-  const radius = 110;
+async function drawMidTermHeader(d, data, front) {
+  const side = 170;
   const top = A4.h;
-  const cx = A4.w - radius;
+  const left = A4.w - side;
   if (front) {
-    const k = 0.55228475 * radius;
-    d.page.pushOperators(
-      pushGraphicsState(),
-      moveTo(cx - radius, top),
-      appendBezierCurve(cx - radius, top - k, cx - k, top - radius, cx, top - radius),
-      appendBezierCurve(cx + k, top - radius, cx + radius, top - k, cx + radius, top),
-      closePath(),
-      clip(),
-      endPath()
-    );
-    drawImageFill(d.page, front, { x: cx - radius, y: top - radius, w: radius * 2, h: radius });
-    d.page.pushOperators(popGraphicsState());
+    const bottom = top - side;
+    drawImageFill(d.page, front, { x: left, y: bottom, w: side, h: side });
+    const fade = new PNG3({ width: 256, height: 1 });
+    fade.data.fill(255);
+    for (let x = 0; x < fade.width; x++) {
+      const t = x / (fade.width - 1);
+      fade.data[4 * x + 3] = Math.round(255 * (1 - t * t * (3 - 2 * t)));
+    }
+    const overlay = await d.doc.embedPng(PNG3.sync.write(fade));
+    d.page.drawImage(overlay, { x: left, y: bottom, width: side * 0.48, height: side });
   }
   d.y = top - 32;
-  const width = front ? cx - radius - M.left - 18 : CONTENT_W;
+  const width = front ? left - M.left - 12 : CONTENT_W;
   const address = [data.property.addressLine1, data.property.addressLine2, data.property.city, data.property.postcode];
   d.text(address.filter(Boolean).join(", "), { width, size: 12, gapAfter: 6 });
   d.text("Mid-Term Inspection Report", { width, size: 19, font: d.bold, gapAfter: 5 });
   d.text(shortDate(data.report.inspectionDate), { width, size: 10, gapAfter: 14 });
-  if (front) d.y = Math.min(d.y, top - radius - 14);
+  if (front) d.y = Math.min(d.y, top - side - 14);
 }
 async function buildReportPdf(data) {
   const doc = await PDFDocument.create();
@@ -4347,7 +4345,7 @@ async function buildReportPdf(data) {
     if (bytes) cover = await embedPhoto(doc, bytes);
   }
   d.newPage();
-  if (midTerm) drawMidTermHeader(d, data, cover);
+  if (midTerm) await drawMidTermHeader(d, data, cover);
   else drawCover(d, data, { cover, logo, logoLight });
   const checklist = data.report.type === "mid_term" && data.rooms.some((room) => room.roomType === checklistRoomType);
   let contentsPage;
@@ -4551,7 +4549,7 @@ async function collectReportData(reportId) {
 async function storePdf(report) {
   const data = await collectReportData(report.id);
   const bytes = await buildReportPdf(data);
-  const layoutFolder = report.type === "mid_term" ? "mid-term-footer/" : "";
+  const layoutFolder = report.type === "mid_term" ? "mid-term-square/" : "";
   const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
   try {
     await putObject(key, bytes, "application/pdf");
@@ -4601,7 +4599,7 @@ var documents = {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
     const [property] = await db.select().from(properties).where(eq8(properties.id, report.propertyId));
     const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
-    const layoutFolder = report.type === "mid_term" ? "mid-term-footer/" : "";
+    const layoutFolder = report.type === "mid_term" ? "mid-term-square/" : "";
     const stored = report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh && (report.type !== "mid_term" || report.reportLogo) ? await getObjectBytes(report.pdfKey) : null;
     const bytes = stored ?? (await storePdf(report)).bytes;
     const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");

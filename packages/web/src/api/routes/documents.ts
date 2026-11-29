@@ -110,7 +110,7 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
 async function storePdf(report: typeof schema.reports.$inferSelect) {
   const data = await collectReportData(report.id);
   const bytes = await buildReportPdf(data);
-  const layoutFolder = report.type === "mid_term" ? "mid-term-footer/" : "";
+  const layoutFolder = report.type === "mid_term" ? "mid-term-square/" : "";
   const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
   try {
     await putObject(key, bytes, "application/pdf");
@@ -176,7 +176,7 @@ export const documents = {
         .where(eq(schema.properties.id, report.propertyId));
 
       const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
-      const layoutFolder = report.type === "mid_term" ? "mid-term-footer/" : "";
+      const layoutFolder = report.type === "mid_term" ? "mid-term-square/" : "";
       const stored = report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh && (report.type !== "mid_term" || report.reportLogo) ? await getObjectBytes(report.pdfKey) : null;
       const bytes = stored ?? (await storePdf(report)).bytes;
       const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");

@@ -13,3 +13,10 @@ This is an independent, experimental model adapter, not a production web endpoin
 Use synthetic notes and non-confidential test photos at first. Output is an unverified draft, not a report, and must never be automatically applied. CLI output may remain in terminal scrollback; no persistent logging is implemented by this adapter. Check Ollama's own logging and host security before using sensitive information.
 
 Evaluate on at least 30 varied, independently annotated photographs and text cases (including blur, reflections, ambiguous marks, measurements and negations). Track unsupported observations, missed defects and meaning changes, plus latency. The model is not trained on In360View data; instructions are not fine-tuning. Do not enable customer use until evaluation, authorisation, data isolation, and a secure deployment design have been reviewed. A live website needs an online machine to run the model even though inference needs no external AI provider.
+
+
+## Local visual Studio
+
+After installing Ollama and downloading the model, run `node tools/guru-local/studio.mjs` from the repository root, then open http://127.0.0.1:8765. Choose rewrite or vision, use synthetic data, inspect the draft and verification prompts, and copy the draft package. The Studio binds to loopback only, checks Host and Origin, rejects oversized inputs, does not log evidence, and does not call In360View.
+
+The report editor has an experimental draft importer available **only in Vite development mode**, not in a deployed preview or production. Use a locally configured, isolated test backend and an unsigned synthetic report, open a room/item and paste the package. Confirm every observation before appending. The importer preserves existing notes and never changes ratings or signed reports. This is a manual transfer, not automatic online inference. No sensitive information should be tested until privacy and infrastructure checks are completed.

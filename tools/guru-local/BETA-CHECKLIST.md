@@ -25,3 +25,11 @@ These commands do not require customer data for the isolated Guru tests. The loc
 3. Invite 5–10 pilot clerks, measure time saved and corrections per report.
 4. Publish only implemented features. Do not advertise photo analysis as available until evaluated and connected.
 5. Keep the rule-based fallback independent from any future model service.
+
+
+## Local intelligence experiment
+- Start Studio on loopback; verify it is unreachable from another device and that non-local origins are refused.
+- Test synthetic rewrite and photo cases, unsupported image formats, and unavailable Ollama.
+- In an isolated Vite development instance, paste a valid draft package into an unsigned item, review verification prompts, and confirm explicit approval is necessary. Check that invalid packages and oversized notes cannot be applied.
+- Confirm the importer is not present in a Vercel preview or signed report.
+- Test the live model against labelled evidence before promoting anything to production.

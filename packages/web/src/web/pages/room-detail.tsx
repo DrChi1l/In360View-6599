@@ -1,3 +1,4 @@
+import { GuruImport } from "../components/guru-import";
 import { GuruCompare } from "../components/guru-compare";
 import { GuruReport } from "../components/guru-report";
 import { useEffect, useMemo, useState } from "react";
@@ -385,6 +386,9 @@ export default function RoomDetail({ reportId, roomId }: { reportId?: string; ro
                           notes={draft?.notes ?? null}
                           onApply={(notes) => patchItem(item.id, { notes })}
                         />}
+
+                        {!locked && import.meta.env.DEV && <GuruImport notes={draft?.notes ?? null}
+                          onApply={(notes) => patchItem(item.id, { notes })} />}
 
                         {!locked && isCheckOut && previous && <GuruCompare
                           previous={previous}

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Guru Studio — In360View</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f5;color:#172c26;font:16px/1.5 system-ui,sans-serif}main{max-width:760px;margin:32px auto;padding:0 16px}section{background:white;border:1px solid #dbe4df;border-radius:16px;padding:24px;margin:16px 0}h1{margin:0;font-size:30px}h2{font-size:19px}p{color:#40574f}label{display:block;font-weight:600;margin:14px 0 6px}textarea,select,input{font:inherit;width:100%;padding:10px;border:1px solid #a9bbb3;border-radius:8px;background:white}textarea{min-height:120px}button{font:inherit;background:#183b35;color:white;border:0;border-radius:8px;padding:10px 16px;margin:12px 8px 0 0;cursor:pointer}button:disabled{opacity:.5;cursor:default}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef4f0;padding:16px;border-radius:8px;font:inherit}small{color:#40574f} [hidden]{display:none!important}
+</style></head><body><main>
+<h1>Guru Studio</h1><p>In360View · Independent local AI laboratory</p>
+<section><strong>Experimental — synthetic data only</strong><p>Drafts are produced on this computer using Ollama. No report or booking is accessed. Verify every observation. Do not use confidential customer information until the model and host have been evaluated.</p>
+<form id="form"><label for="mode">Task</label><select id="mode"><option value="rewrite">Rewrite clerk notes</option><option value="vision">Analyse a photograph</option></select>
+<label for="evidence" id="input-label">Clerk notes</label><textarea id="evidence" maxlength="6000" required placeholder="Enter synthetic test notes…"></textarea>
+<div id="photo-field" hidden><label for="photo">JPEG or PNG, maximum 8 MB</label><input type="file" id="photo" accept="image/jpeg,image/png"></div>
+<button id="run" type="submit">Generate draft</button></form><p id="status" role="status"></p></section>
+<section id="result" hidden><h2>Unverified draft</h2><pre id="draft"></pre><h2>Check before using</h2><ul id="checks"></ul><button type="button" id="copy">Copy draft package</button><button type="button" id="clear">Clear session</button><p id="copied" role="status"></p><small>Paste the draft package into the experimental import in an unsigned test report. It will not be applied automatically.</small></section>
+</main><script src="/studio.js" defer></script></body></html>

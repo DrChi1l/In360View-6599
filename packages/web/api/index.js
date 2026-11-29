@@ -3570,7 +3570,7 @@ async function drawSignatures(d, data, doc) {
     d.text("This report has not yet been signed.", { size: 8.5, font: d.italic, colour: INK_SOFT });
   }
 }
-function drawMidTermHeader(d, data, logo, front) {
+function drawMidTermHeader(d, data, front) {
   const radius = 110;
   const top = A4.h;
   const cx = A4.w - radius;
@@ -3589,11 +3589,6 @@ function drawMidTermHeader(d, data, logo, front) {
     d.page.pushOperators(popGraphicsState());
   }
   d.y = top - 32;
-  if (logo) {
-    const size = logo.scaleToFit(150, 54);
-    d.page.drawImage(logo, { x: M.left, y: d.y - size.height, ...size });
-    d.y -= size.height + 12;
-  }
   const width = front ? cx - radius - M.left - 18 : CONTENT_W;
   const address = [data.property.addressLine1, data.property.addressLine2, data.property.city, data.property.postcode];
   d.text(address.filter(Boolean).join(", "), { width, size: 12, gapAfter: 6 });
@@ -3624,7 +3619,7 @@ async function buildReportPdf(data) {
     if (bytes) cover = await embedPhoto(doc, bytes);
   }
   d.newPage();
-  if (midTerm) drawMidTermHeader(d, data, logo, cover);
+  if (midTerm) drawMidTermHeader(d, data, cover);
   else drawCover(d, data, { cover, logo, logoLight });
   const checklist = data.report.type === "mid_term" && data.rooms.some((room) => room.roomType === checklistRoomType);
   let contentsPage;
@@ -3746,6 +3741,12 @@ async function buildReportPdf(data) {
   if (contentsPage) drawContentsPage(d, contentsPage, d.outline);
   if (midTerm) {
     d.pages.forEach((page, index2) => {
+      if (logo) {
+        const size = logo.scaleToFit(144, 38);
+        page.drawImage(logo, { x: M.left, y: 33 - size.height / 2, ...size });
+      } else {
+        page.drawText("In360View", { x: M.left, y: 26, size: 12, font: d.bold, color: INK });
+      }
       const label2 = `Page ${index2 + 1} of ${d.pages.length}`;
       page.drawText(label2, { x: A4.w - M.right - d.regular.widthOfTextAtSize(label2, 8), y: 26, size: 8, font: d.regular, color: INK_SOFT });
     });
@@ -4476,10 +4477,18 @@ async function collectReportData(reportId) {
     );
   }
   const cover = report.type === "mid_term" ? photoRows.find((p2) => p2.clientId === "mid-term-cover") : void 0;
-  const customLogo = report.reportLogo ? await getObjectBytes(report.reportLogo) : null;
-  if (report.reportLogo && !customLogo) throw new Error("The saved report logo could not be loaded. Please retry.");
+  let resolvedLogoKey = report.reportLogo;
+  if (report.type === "mid_term" && !resolvedLogoKey) {
+    const [owner] = await db.select({ logo: profiles.reportLogo }).from(profiles).where(eq8(profiles.id, report.userId));
+    resolvedLogoKey = owner?.logo ?? null;
+  }
+  const customLogo = resolvedLogoKey ? await getObjectBytes(resolvedLogoKey) : null;
+  if (resolvedLogoKey && !customLogo) {
+    throw new ORPCError6("PRECONDITION_FAILED", { message: "The saved report logo could not be loaded. Please retry." });
+  }
   return {
     report,
+    resolvedLogoKey,
     property: cover ? { ...property, frontPhotoKey: cover.storageKey, frontPhotoThumbKey: cover.thumbKey } : property,
     rooms: roomRows.map((room) => ({
       id: room.id,
@@ -4511,8 +4520,9 @@ async function collectReportData(reportId) {
   };
 }
 async function storePdf(report) {
-  const bytes = await buildReportPdf(await collectReportData(report.id));
-  const layoutFolder = report.type === "mid_term" ? "mid-term-header/" : "";
+  const data = await collectReportData(report.id);
+  const bytes = await buildReportPdf(data);
+  const layoutFolder = report.type === "mid_term" ? "mid-term-footer/" : "";
   const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
   try {
     await putObject(key, bytes, "application/pdf");
@@ -4521,7 +4531,7 @@ async function storePdf(report) {
     const message = /mime|content.?type|media.?type/i.test(detail) ? "PDF storage rejected the file type. Allow application/pdf on the inspection storage bucket." : /too.?large|size.?limit|EntityTooLarge/i.test(detail) ? "The PDF exceeds the storage bucket's file size limit." : "The PDF was generated but storage could not save it. Check the report bucket configuration.";
     throw new ORPCError6("PRECONDITION_FAILED", { message, cause: error });
   }
-  const saved = await db.update(reports).set({ pdfKey: key, pdfGeneratedAt: sql5`now() at time zone 'utc'` }).where(and7(eq8(reports.id, report.id), eq8(reports.updatedAt, report.updatedAt))).returning({ generatedAt: reports.pdfGeneratedAt });
+  const saved = await db.update(reports).set({ ...data.resolvedLogoKey ? { reportLogo: data.resolvedLogoKey } : {}, pdfKey: key, pdfGeneratedAt: sql5`now() at time zone 'utc'` }).where(and7(eq8(reports.id, report.id), eq8(reports.updatedAt, report.updatedAt))).returning({ generatedAt: reports.pdfGeneratedAt });
   if (!saved.length) throw new ORPCError6("CONFLICT", { message: "The inspection changed during export. Please retry." });
   return { key, generatedAt: saved[0].generatedAt, bytes };
 }
@@ -4562,8 +4572,8 @@ var documents = {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
     const [property] = await db.select().from(properties).where(eq8(properties.id, report.propertyId));
     const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
-    const layoutFolder = report.type === "mid_term" ? "mid-term-header/" : "";
-    const stored = report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh ? await getObjectBytes(report.pdfKey) : null;
+    const layoutFolder = report.type === "mid_term" ? "mid-term-footer/" : "";
+    const stored = report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh && (report.type !== "mid_term" || report.reportLogo) ? await getObjectBytes(report.pdfKey) : null;
     const bytes = stored ?? (await storePdf(report)).bytes;
     const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");
     const label2 = report.type === "check_in" ? "Check-In" : report.type === "check_out" ? "Check-Out" : "Mid-Term";

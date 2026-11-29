@@ -1088,7 +1088,7 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument) {
 
 /* ------------------------------------------------------------------ build */
 
-function drawMidTermHeader(d: Doc, data: PdfReportData, logo: PDFImage | null, front: PDFImage | null) {
+function drawMidTermHeader(d: Doc, data: PdfReportData, front: PDFImage | null) {
   const radius = 110;
   const top = A4.h;
   const cx = A4.w - radius;
@@ -1103,11 +1103,6 @@ function drawMidTermHeader(d: Doc, data: PdfReportData, logo: PDFImage | null, f
     d.page.pushOperators(popGraphicsState());
   }
   d.y = top - 32;
-  if (logo) {
-    const size = logo.scaleToFit(150, 54);
-    d.page.drawImage(logo, { x: M.left, y: d.y - size.height, ...size });
-    d.y -= size.height + 12;
-  }
   const width = front ? cx - radius - M.left - 18 : CONTENT_W;
   const address = [data.property.addressLine1, data.property.addressLine2, data.property.city, data.property.postcode];
   d.text(address.filter(Boolean).join(", "), { width, size: 12, gapAfter: 6 });
@@ -1148,7 +1143,7 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   }
 
   d.newPage();
-  if (midTerm) drawMidTermHeader(d, data, logo, cover);
+  if (midTerm) drawMidTermHeader(d, data, cover);
   else drawCover(d, data, { cover, logo, logoLight });
 
   const checklist = data.report.type === "mid_term" && data.rooms.some(room => room.roomType === checklistRoomType);
@@ -1288,6 +1283,12 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   if (contentsPage) drawContentsPage(d, contentsPage, d.outline);
   if (midTerm) {
     d.pages.forEach((page, index) => {
+      if (logo) {
+        const size = logo.scaleToFit(144, 38);
+        page.drawImage(logo, { x: M.left, y: 33 - size.height / 2, ...size });
+      } else {
+        page.drawText("In360View", { x: M.left, y: 26, size: 12, font: d.bold, color: INK });
+      }
       const label = `Page ${index + 1} of ${d.pages.length}`;
       page.drawText(label, { x: A4.w - M.right - d.regular.widthOfTextAtSize(label, 8), y: 26, size: 8, font: d.regular, color: INK_SOFT });
     });

@@ -12,7 +12,7 @@ import { authed } from "../middleware/auth";
 import { loadReport } from "./reports";
 
 /** Collects everything the PDF builder needs for one report. */
-export async function collectReportData(reportId: string): Promise<PdfReportData> {
+export async function collectReportData(reportId: string): Promise<PdfReportData & { resolvedLogoKey: string | null }> {
   const [report] = await db.select().from(schema.reports).where(eq(schema.reports.id, reportId));
   const [property] = await db
     .select()
@@ -63,10 +63,19 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
   }
 
   const cover = report.type === "mid_term" ? photoRows.find(p => p.clientId === "mid-term-cover") : undefined;
-  const customLogo = report.reportLogo ? await getObjectBytes(report.reportLogo) : null;
-  if (report.reportLogo && !customLogo) throw new Error("The saved report logo could not be loaded. Please retry.");
+  let resolvedLogoKey = report.reportLogo;
+  if (report.type === "mid_term" && !resolvedLogoKey) {
+    const [owner] = await db.select({ logo: schema.profiles.reportLogo }).from(schema.profiles)
+      .where(eq(schema.profiles.id, report.userId));
+    resolvedLogoKey = owner?.logo ?? null;
+  }
+  const customLogo = resolvedLogoKey ? await getObjectBytes(resolvedLogoKey) : null;
+  if (resolvedLogoKey && !customLogo) {
+    throw new ORPCError("PRECONDITION_FAILED", { message: "The saved report logo could not be loaded. Please retry." });
+  }
   return {
     report,
+    resolvedLogoKey,
     property: cover ? { ...property, frontPhotoKey: cover.storageKey, frontPhotoThumbKey: cover.thumbKey } : property,
     rooms: roomRows.map((room) => ({
       id: room.id,
@@ -99,8 +108,9 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
 }
 
 async function storePdf(report: typeof schema.reports.$inferSelect) {
-  const bytes = await buildReportPdf(await collectReportData(report.id));
-  const layoutFolder = report.type === "mid_term" ? "mid-term-header/" : "";
+  const data = await collectReportData(report.id);
+  const bytes = await buildReportPdf(data);
+  const layoutFolder = report.type === "mid_term" ? "mid-term-footer/" : "";
   const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
   try {
     await putObject(key, bytes, "application/pdf");
@@ -113,7 +123,7 @@ async function storePdf(report: typeof schema.reports.$inferSelect) {
         : "The PDF was generated but storage could not save it. Check the report bucket configuration.";
     throw new ORPCError("PRECONDITION_FAILED", { message, cause: error });
   }
-  const saved = await db.update(schema.reports).set({ pdfKey: key, pdfGeneratedAt: sql`now() at time zone 'utc'` })
+  const saved = await db.update(schema.reports).set({ ...(data.resolvedLogoKey ? { reportLogo: data.resolvedLogoKey } : {}), pdfKey: key, pdfGeneratedAt: sql`now() at time zone 'utc'` })
     .where(and(eq(schema.reports.id, report.id), eq(schema.reports.updatedAt, report.updatedAt)))
     .returning({ generatedAt: schema.reports.pdfGeneratedAt });
   if (!saved.length) throw new ORPCError("CONFLICT", { message: "The inspection changed during export. Please retry." });
@@ -166,8 +176,8 @@ export const documents = {
         .where(eq(schema.properties.id, report.propertyId));
 
       const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
-      const layoutFolder = report.type === "mid_term" ? "mid-term-header/" : "";
-      const stored = report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh ? await getObjectBytes(report.pdfKey) : null;
+      const layoutFolder = report.type === "mid_term" ? "mid-term-footer/" : "";
+      const stored = report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh && (report.type !== "mid_term" || report.reportLogo) ? await getObjectBytes(report.pdfKey) : null;
       const bytes = stored ?? (await storePdf(report)).bytes;
       const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");
       const label = report.type === "check_in" ? "Check-In" : report.type === "check_out" ? "Check-Out" : "Mid-Term";

@@ -98,12 +98,13 @@ export const tenantTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/, "Invali
 export const tokenInput = z.object({ token: tenantTokenSchema });
 export const tenantResponseSchema = z.object({
   name: z.string().max(150).default(""),
+  approval: z.enum(["approved","with_observations"]).optional(),
   comments: z
-    .array(z.object({ itemId: id.nullable(), text: z.string().min(1).max(5000) }))
+    .array(z.object({ itemId: id.nullable(), roomId: id.nullish(), text: z.string().min(1).max(5000) }))
     .max(100)
     .default([]),
   photos: z
-    .array(z.object({ assetId: id, itemId: id.nullable(), caption: z.string().max(500) }))
+    .array(z.object({ assetId: id, itemId: id.nullable(), roomId: id.nullish(), caption: z.string().max(500) }))
     .max(20)
     .default([]),
   signatureAssetId: id.nullable().default(null),
@@ -119,3 +120,20 @@ export const TENANT_DECLARATION =
 export type TenantSnapshot = z.infer<typeof tenantSnapshotSchema>;
 export type TenantResponse = z.infer<typeof tenantResponseSchema>;
 export type TenantCreate = z.input<typeof tenantCreateSchema>;
+
+export type TenantDecision = { key:string; decision:"accepted"|"not_accepted"; comment:string; reviewer:string; at:string };
+export function tenantFeedbackGroups(snapshot:TenantSnapshot,response:TenantResponse) {
+ const groups=new Map<string,{key:string;label:string;comments:string[];photos:TenantResponse["photos"]}>();
+ const rooms=new Map(snapshot.rooms.map(r=>[r.id,r]));
+ const items=new Map(snapshot.rooms.flatMap(r=>r.items.map(i=>[i.id,{room:r,item:i}] as const)));
+ function target(v:{itemId:string|null;roomId?:string|null}){
+   const item=v.itemId?items.get(v.itemId):undefined;
+   const room=v.roomId?rooms.get(v.roomId):undefined;
+   const key=v.itemId?"item:"+v.itemId:v.roomId?"room:"+v.roomId:"general";
+   if(!groups.has(key))groups.set(key,{key,label:item?item.room.name+" — "+item.item.name:room?room.name:"General response",comments:[],photos:[]});
+   return groups.get(key)!;
+ }
+ for(const c of response.comments)target(c).comments.push(c.text);
+ for(const p of response.photos)target(p).photos.push(p);
+ return [...groups.values()];
+}

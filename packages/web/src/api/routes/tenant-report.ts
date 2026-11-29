@@ -1,3 +1,4 @@
+import { tenantReviewForStaff, recordTenantDecision } from "../lib/tenant-review";
 import type { Context } from "hono";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
@@ -218,8 +219,7 @@ export async function appSendTenantLink(c: Context) {
     await tenantLimit(c.req.raw.headers, "app-send", 60, user.id);
     if (report.status === "draft")
       throw new ORPCError("CONFLICT", { message: "Complete this inspection before sharing it with the tenant." });
-    if (report.lockedAt)
-      throw new ORPCError("CONFLICT", { message: "This report is signed and locked, so it can no longer be sent." });
+    // A locked inspection can be shared as a read-only snapshot.
 
     const email = body.data.email?.trim().toLowerCase();
     const issued = await issueTenantLink(await buildTenantSnapshot(report), report.id, email);
@@ -306,13 +306,30 @@ export const tenantReport = {
       await tenantLimit(context.headers, "verify", 80, input.token);
       return verifyTenantUpload(input.token, input.assetId);
     }),
-  /** Staff shortcut: publishes a snapshot, without altering/locking the staff report. */
-  publish: authed.input(z.object({ reportId: z.string() })).handler(async ({ input, context }) => {
-    const report = await loadReport(input.reportId, context.user.id, context.user.role);
-    if (report.status === "draft")
-      throw new ORPCError("CONFLICT", {
-        message: "Complete this inspection before sharing it with the tenant.",
-      });
-    return createTenantReport(await buildTenantSnapshot(report), report.id);
+  /** Owner/admin only. The signed original is never modified. */
+  publish: authed.input(z.object({ reportId: z.string(), email:z.string().email().max(254).optional() })).handler(async ({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    if(report.status==="draft")throw new ORPCError("CONFLICT",{message:"Complete the inspection before sharing."});
+    await tenantLimit(context.headers,"staff-send",60,context.user.id);
+    const issued=await issueTenantLink(await buildTenantSnapshot(report),report.id,input.email);
+    let emailed=false;
+    let emailError:string|null=null;
+    if(input.email){
+      if(!emailConfigured())emailError="Email is not configured. Copy and send the private link instead.";
+      else try{
+        await sendEmail({to:input.email,replyTo:context.user.email,subject:"Please review and sign your inspection report",html:`<p>Please review your inspection, add any observations and photographs, then sign and submit.</p><p><a href="${escapeHtml(issued.url)}">Open private tenant review</a></p><p>Do not forward this confidential link.</p>`});
+        emailed=true;
+      }catch{emailError="Email could not be sent. Copy the private link or resend.";}
+    }
+    return {...issued,emailed,emailError};
   }),
+  staffReview: authed.input(z.object({reportId:z.string()})).handler(async({input,context})=>{
+    await loadReport(input.reportId,context.user.id,context.user.role);
+    return tenantReviewForStaff(input.reportId);
+  }),
+  decide: authed.input(z.object({reportId:z.string(),shareId:z.string(),key:z.string().max(110),decision:z.enum(["accepted","not_accepted"]),comment:z.string().max(5000)})).handler(async({input,context})=>{
+    await loadReport(input.reportId,context.user.id,context.user.role);
+    return recordTenantDecision(input.reportId,input.shareId,context.user,{key:input.key,decision:input.decision,comment:input.comment.trim()});
+  }),
+
 };

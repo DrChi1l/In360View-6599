@@ -78,7 +78,7 @@ export async function createTenantReport(input: TenantCreate, sourceReportId?: s
   return { token, url: tenantLinkUrl(token) };
 }
 
-const latestShare = async (sourceReportId: string) =>
+export const latestShare = async (sourceReportId: string) =>
   (
     await db
       .select()
@@ -102,7 +102,7 @@ export async function issueTenantLink(input: TenantCreate, sourceReportId: strin
     });
   const token = randomBytes(32).toString("base64url");
   const fresh = existing.revision === 0 ? serialiseSnapshot(input) : null;
-  await db
+  const renewed = await db
     .update(tenantReports)
     .set({
       tokenHash: digest(token),
@@ -110,7 +110,8 @@ export async function issueTenantLink(input: TenantCreate, sourceReportId: strin
       sentTo: sentTo ?? existing.sentTo,
       sentAt: sentTo ? new Date() : existing.sentAt,
     })
-    .where(and(eq(tenantReports.id, existing.id), isNull(tenantReports.submittedAt)));
+    .where(and(eq(tenantReports.id, existing.id), eq(tenantReports.revision, existing.revision), isNull(tenantReports.submittedAt))).returning({id:tenantReports.id});
+  if(!renewed.length) throw new ORPCError("CONFLICT",{message:"The tenant response changed. Refresh before resending."});
   return { token, url: tenantLinkUrl(token) };
 }
 
@@ -223,10 +224,11 @@ export async function saveTenantResponse(
   const parsed = tenantResponseSchema.parse(response);
   const snapshot = JSON.parse(share.snapshot) as TenantSnapshot;
   const itemIds = new Set(snapshot.rooms.flatMap((r) => r.items.map((i) => i.id)));
+  const roomIds = new Set(snapshot.rooms.map(r=>r.id));
   for (const c of [...parsed.comments, ...parsed.photos]) {
-    if (c.itemId && !itemIds.has(c.itemId))
+    if ((c.itemId && !itemIds.has(c.itemId)) || (c.roomId && !roomIds.has(c.roomId)) || (c.itemId && c.roomId))
       throw new ORPCError("BAD_REQUEST", {
-        message: "Comment or photograph references an unknown item.",
+        message: "Comment or photograph references an invalid room or item.",
       });
   }
   if (new Set(parsed.photos.map((p) => p.assetId)).size !== parsed.photos.length)
@@ -246,6 +248,7 @@ export async function saveTenantResponse(
     !assets.some((a) => a.id === parsed.signatureAssetId && a.kind === "signature")
   )
     throw new ORPCError("BAD_REQUEST", { message: "Signature is not verified for this report." });
+  if (submit && parsed.approval === "approved" && (parsed.comments.length || parsed.photos.length)) throw new ORPCError("BAD_REQUEST", { message: "Choose approval with observations when adding comments or photos." });
   if (submit && (!parsed.name.trim() || !parsed.signatureAssetId))
     throw new ORPCError("BAD_REQUEST", {
       message: "Enter your name and draw your signature before submitting.",

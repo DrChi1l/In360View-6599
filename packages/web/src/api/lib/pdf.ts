@@ -1,3 +1,5 @@
+import { PNG } from "pngjs";
+import { checklistRoomType } from "./mid-term";
 import {
   PDFDocument,
   PDFFont,
@@ -134,6 +136,7 @@ export type PdfReportData = {
     notes: string | null;
   };
   rooms: {
+    roomType?: string;
     id: string;
     name: string;
     condition: string | null;
@@ -489,7 +492,7 @@ function drawCover(
   } else {
     page.drawRectangle({ x: 0, y: bandH, width: A4.w, height: A4.h - bandH, color: TINT });
     if (images.logo) {
-      const w = 260;
+      const w = Math.min(260, 220 * images.logo.width / images.logo.height);
       const h = (images.logo.height / images.logo.width) * w;
       page.drawImage(images.logo, { x: (A4.w - w) / 2, y: bandH + (A4.h - bandH - h) / 2, width: w, height: h, opacity: 0.9 });
     }
@@ -510,7 +513,7 @@ function drawCover(
   const left = M.left;
   let y = bandH - 52;
   if (images.logoLight) {
-    const w = 168;
+    const w = Math.min(168, 38 * images.logoLight.width / images.logoLight.height);
     const h = (images.logoLight.height / images.logoLight.width) * w;
     page.drawImage(images.logoLight, { x: left, y: y - h + 12, width: w, height: h });
     y -= h + 4;
@@ -598,7 +601,7 @@ function drawFrames(d: Doc, data: PdfReportData, logo: PDFImage | null) {
     page.drawRectangle({ x: M.left, y: 48, width: CONTENT_W, height: 2.2, color: BRAND_900 });
     page.drawText(`Page ${n} of ${total}`, { x: M.left, y: 28, size: 8.5, font: d.regular, color: INK });
     if (logo) {
-      const w = 74;
+      const w = Math.min(74, 24 * logo.width / logo.height);
       const h = (logo.height / logo.width) * w;
       page.drawImage(logo, { x: (A4.w - w) / 2, y: 33 - h / 2, width: w, height: h });
     }
@@ -1085,6 +1088,33 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument) {
 
 /* ------------------------------------------------------------------ build */
 
+async function drawMidTermHeader(d: Doc, data: PdfReportData, front: PDFImage | null) {
+  const side = 170;
+  const top = A4.h;
+  const left = A4.w - side;
+  if (front) {
+    const bottom = top - side;
+    drawImageFill(d.page, front, { x: left, y: bottom, w: side, h: side });
+
+    // A narrow white alpha gradient softens the text-facing edge of the photo.
+    const fade = new PNG({ width: 256, height: 1 });
+    fade.data.fill(255);
+    for (let x = 0; x < fade.width; x++) {
+      const t = x / (fade.width - 1);
+      fade.data[4 * x + 3] = Math.round(255 * (1 - t * t * (3 - 2 * t)));
+    }
+    const overlay = await d.doc.embedPng(PNG.sync.write(fade));
+    d.page.drawImage(overlay, { x: left, y: bottom, width: side * 0.48, height: side });
+  }
+  d.y = top - 32;
+  const width = front ? left - M.left - 12 : CONTENT_W;
+  const address = [data.property.addressLine1, data.property.addressLine2, data.property.city, data.property.postcode];
+  d.text(address.filter(Boolean).join(", "), { width, size: 12, gapAfter: 6 });
+  d.text("Mid-Term Inspection Report", { width, size: 19, font: d.bold, gapAfter: 5 });
+  d.text(shortDate(data.report.inspectionDate), { width, size: 10, gapAfter: 14 });
+  if (front) d.y = Math.min(d.y, top - side - 14);
+}
+
 export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`${REPORT_TYPE_LABELS[data.report.type as ReportType] ?? "Report"} — ${data.property.addressLine1}`);
@@ -1100,13 +1130,14 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   });
 
   const logo = data.logoBytes ? await embedPhoto(doc, data.logoBytes, "image/png") : null;
-  const logoLight = data.logoLightBytes ? await embedPhoto(doc, data.logoLightBytes, "image/png") : null;
+  const midTerm = data.report.type === "mid_term";
+  const logoLight = !midTerm && data.logoLightBytes ? await embedPhoto(doc, data.logoLightBytes, "image/png") : null;
 
   /* Cover photograph: the uploaded front elevation wins over a guess. */
   const roomNameById = (roomId: string) => data.rooms.find((r) => r.id === roomId)?.name;
   const coverChoice = data.property.frontPhotoKey
     ? { storageKey: data.property.frontPhotoKey, thumbKey: data.property.frontPhotoThumbKey }
-    : pickCoverPhoto(data.photos, roomNameById);
+    : midTerm ? null : pickCoverPhoto(data.photos, roomNameById);
   let cover: PDFImage | null = null;
   if (coverChoice) {
     const bytes =
@@ -1116,27 +1147,34 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   }
 
   d.newPage();
-  drawCover(d, data, { cover, logo, logoLight });
+  if (midTerm) await drawMidTermHeader(d, data, cover);
+  else drawCover(d, data, { cover, logo, logoLight });
 
-  /* Legal notices, guidance and terms up front, as adjudicators expect. */
-  d.newPage();
-  drawFrontMatter(d);
+  const checklist = data.report.type === "mid_term" && data.rooms.some(room => room.roomType === checklistRoomType);
+  let contentsPage: PDFPage | undefined;
+  if (midTerm) {
+    if (!checklist) drawSummary(d, data);
+  } else {
+    /* Legal notices, guidance and terms up front, as adjudicators expect. */
+    d.newPage();
+    drawFrontMatter(d);
 
-  /* Contents is reserved here and filled once every page number is known. */
-  d.newPage();
-  const contentsPage = d.page;
+    /* Contents is reserved here and filled once every page number is known. */
+    d.newPage();
+    contentsPage = d.page;
 
-  d.newPage();
-  drawSummary(d, data);
+    d.newPage();
+    drawSummary(d, data);
 
-  if (data.photos.length) {
-    d.y -= 4;
-    d.text(
-      "Photographs in this report are linked — select any photograph to open the original full-resolution image in your browser.",
-      { size: 7.8, font: d.italic, colour: INK_SOFT, gapAfter: 4 },
-    );
+    if (data.photos.length) {
+      d.y -= 4;
+      d.text(
+        "Photographs in this report are linked — select any photograph to open the original full-resolution image in your browser.",
+        { size: 7.8, font: d.italic, colour: INK_SOFT, gapAfter: 4 },
+      );
+    }
+
   }
-
   /* Rooms */
   const isCheckOut = data.report.type === "check_out";
   const MAX_PHOTOS = 700;
@@ -1183,17 +1221,29 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
   let entryNumber = 0;
   for (const room of data.rooms) {
     d.y -= 6;
-    sectionHeading(d, room.name, { right: gradeSegments(d, room.condition, room.cleanliness), space: 90 });
+    if (checklist) {
+      d.ensure(64);
+      if (room.name === "Reception Rooms & Bedrooms") d.text("4. INTERIOR CONDITION", { size: 13, font: d.bold, gapAfter: 5 });
+      d.text(room.name, { size: 12, font: d.bold, gapAfter: 5 });
+    } else {
+      sectionHeading(d, room.name, { right: gradeSegments(d, room.condition, room.cleanliness), space: 90 });
+    }
     if (room.notes?.trim()) d.text(sentence(room.notes), { size: 9, font: d.italic, colour: INK_MID, gapAfter: 6 });
 
     const inspected = room.items.filter(
       (i) => i.condition || i.cleanliness || i.description || i.notes || data.photos.some((p) => p.itemId === i.id),
     );
-    const listed = inspected.length ? inspected : room.items;
+    const listed = !checklist && inspected.length ? inspected : room.items;
     const numberOf = new Map<string, number>();
     for (const item of listed) {
       entryNumber++;
       numberOf.set(item.id, entryNumber);
+      if (room.roomType === checklistRoomType) {
+        const answer = item.name === "Repairs Needed" ? item.notes : item.description;
+        d.text(`${item.name}: ${answer || "—"}`, { size: 10, gapAfter: 4 });
+        if (item.description === "Observed" && item.notes) d.text(`Details: ${item.notes}`, { size: 9, gapAfter: 4 });
+        continue;
+      }
       itemEntry(d, entryNumber, item, item.previousItemId ? data.previousItems[item.previousItemId] : undefined, isCheckOut);
     }
 
@@ -1205,6 +1255,7 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
       const images: GridImage[] = [];
       for (const p of roomPhotos) {
         const image = await loadImage(p);
+        if (!image && checklist) throw new Error("A section photograph could not be embedded. Check the upload and retry.");
         if (!image) continue;
         const item = p.itemId ? room.items.find((i) => i.id === p.itemId) : undefined;
         const ref = item && numberOf.has(item.id) ? `Entry ${numberOf.get(item.id)} — ${item.name}` : null;
@@ -1231,9 +1282,22 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
     drawPhotoPairs(d, images);
   }
 
-  await drawSignatures(d, data, doc);
+  if (!midTerm || data.signatures.length || data.report.lockedAt) await drawSignatures(d, data, doc);
 
-  drawContentsPage(d, contentsPage, d.outline);
-  drawFrames(d, data, logo);
+  if (contentsPage) drawContentsPage(d, contentsPage, d.outline);
+  if (midTerm) {
+    d.pages.forEach((page, index) => {
+      if (logo) {
+        const size = logo.scaleToFit(144, 38);
+        page.drawImage(logo, { x: M.left, y: 33 - size.height / 2, ...size });
+      } else {
+        page.drawText("In360View", { x: M.left, y: 26, size: 12, font: d.bold, color: INK });
+      }
+      const label = `Page ${index + 1} of ${d.pages.length}`;
+      page.drawText(label, { x: A4.w - M.right - d.regular.widthOfTextAtSize(label, 8), y: 26, size: 8, font: d.regular, color: INK_SOFT });
+    });
+  } else {
+    drawFrames(d, data, logo);
+  }
   return doc.save();
 }

@@ -10,6 +10,7 @@ export const profiles = pgTable("profiles", {
   id: uuid("id").primaryKey(),
   email: text("email").notNull().default(""),
   name: text("name").notNull().default(""),
+  reportLogo: text("report_logo"),
   companyName: text("company_name"),
   phone: text("phone"),
   role: text("role").notNull().default("clerk"),

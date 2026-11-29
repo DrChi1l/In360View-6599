@@ -69,6 +69,8 @@ export default function Account() {
           </div>
         </Card>
 
+
+
         <Card className="flex flex-col gap-4 p-4">
           <div>
             <SectionTitle>Profile</SectionTitle>

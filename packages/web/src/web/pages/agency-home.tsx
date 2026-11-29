@@ -77,6 +77,7 @@ export default function AgencyHome() {
 
       {data && (
         <div className="space-y-6">
+          <Link href="/mid-term/new"><Button>Create Mid-Term Inspection</Button></Link>
           <section>
             <h2 className="mb-2 text-[15px] font-semibold text-ink-900">Latest invoice</h2>
             {invoice ? (
@@ -146,6 +147,7 @@ export default function AgencyHome() {
                       {REPORT_TYPE_LABELS[r.type as ReportType] ?? r.type} · {formatDate(r.inspectionDate)}
                       {r.reference ? ` · ${r.reference}` : ""}
                     </div>
+                    {r.ownReport && <Link className="text-sm underline" href={`/reports/${r.id}`}>Open report</Link>}
                     <Steps steps={reportSteps(r.status, Number(r.completedRooms), Number(r.roomCount))} />
                   </Card>
                 ))}

@@ -1,10 +1,16 @@
+import { Link } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { orpc } from "../lib/api";
+import { useMe } from "../queries/account";
+import { ReportLogo } from "../components/report-logo";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { ArrowRight, Check, LogIn, LogOut, Minus, Plus, RotateCw } from "lucide-react";
 import { AppShell } from "../components/app-shell";
 import { Button } from "../components/ui/button";
-import { Card, Field, Input, SectionTitle } from "../components/ui/field";
+import { Card, Field, Input, Select, SectionTitle } from "../components/ui/field";
 import { ErrorNote, Loading, Spinner } from "../components/empty-state";
+import { prepareImage } from "../lib/images";
 import { useProperty } from "../queries/properties";
 import { useBaseCandidates, useCreateReport } from "../queries/reports";
 import { formatDate, formatDateInput, shortAddress } from "../lib/format";
@@ -23,16 +29,44 @@ const TYPE_META: Record<ReportType, { icon: typeof LogIn; blurb: string }> = {
 
 type Draft = { type: string; name: string };
 
-export default function NewReport({ propertyId }: { propertyId?: string }) {
+export default function NewReport({ propertyId: initialId, midTermOnly = false }: { propertyId?: string; midTermOnly?: boolean }) {
   const [, navigate] = useLocation();
-  const property = useProperty(propertyId);
-  const candidates = useBaseCandidates(propertyId);
+  const [selected, setSelected] = useState("");
+  const [logoBusy, setLogoBusy] = useState(false);
+  const me = useMe();
+  const choices = useQuery(orpc.reports.midTermProperties.queryOptions({ enabled: midTermOnly }));
+  const propertyId = midTermOnly ? selected : initialId;
+  const property = useProperty(initialId);
+  const candidates = useBaseCandidates(initialId);
   const create = useCreateReport();
 
-  const [type, setType] = useState<ReportType>("check_in");
+  const [type, setType] = useState<ReportType>(midTermOnly ? "mid_term" : "check_in");
   const [baseReportId, setBaseReportId] = useState<string | null>(null);
   const [date, setDate] = useState(formatDateInput(new Date()));
   const [tenantPresent, setTenantPresent] = useState(false);
+  const [cover, setCover] = useState("");
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverError, setCoverError] = useState("");
+  async function chooseCover(file: File) {
+    setCoverBusy(true);
+    setCoverError("");
+    setCover("");
+    try {
+      const { full } = await prepareImage(file);
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("The image could not be read."));
+        reader.readAsDataURL(full);
+      });
+      if (dataUrl.length > 3_000_000) throw new Error("Choose a smaller photo.");
+      setCover(dataUrl);
+    } catch (error) {
+      setCoverError(error instanceof Error ? error.message : "Choose another property photo.");
+    } finally {
+      setCoverBusy(false);
+    }
+  }
   const [rooms, setRooms] = useState<Draft[]>([]);
 
   const suggested = useMemo(() => {
@@ -50,17 +84,17 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
     else if (!baseReportId && candidates.data?.length) setBaseReportId(candidates.data[0]!.id);
   }, [type, candidates.data, baseReportId]);
 
-  if (property.isLoading) {
+  if (midTermOnly ? choices.isLoading : property.isLoading) {
     return (
       <AppShell title="New inspection" back={`/properties/${propertyId}`}>
         <Loading />
       </AppShell>
     );
   }
-  if (!property.data) {
+  if (midTermOnly ? choices.error : !property.data) {
     return (
       <AppShell title="New inspection" back="/properties">
-        <ErrorNote error={property.error ?? new Error("Property not found.")} />
+        <ErrorNote error={choices.error ?? property.error ?? new Error("Property not found.")} />
       </AppShell>
     );
   }
@@ -79,29 +113,40 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
 
   return (
     <AppShell
-      title="New inspection"
-      subtitle={shortAddress(property.data.property)}
-      back={`/properties/${propertyId}`}
+      title={midTermOnly ? "Create Mid-Term Inspection" : "New inspection"}
+      subtitle={midTermOnly ? undefined : shortAddress(property.data?.property)}
+      back={midTermOnly ? "/" : `/properties/${propertyId}`}
     >
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!propertyId) return;
+          if (!propertyId || (type === "mid_term" && (coverBusy || logoBusy))) return;
           create.mutate(
             {
               propertyId,
+              coverJpeg: type === "mid_term" && cover ? cover.split(",")[1] : undefined,
               type,
               baseReportId: type === "check_out" ? baseReportId : null,
               inspectionDate: date ? new Date(`${date}T09:00:00`).getTime() : undefined,
               tenantPresent,
-              rooms: copyingStructure ? undefined : rooms.filter((r) => r.name.trim()),
+              rooms: type === "mid_term" || copyingStructure ? undefined : rooms.filter((r) => r.name.trim()),
             },
             { onSuccess: (row) => row && navigate(`/reports/${row.id}`) },
           );
         }}
       >
-        <Card className="p-4">
+        {midTermOnly ? (
+          <Card className="space-y-2 p-4">
+            <Field label="Property">
+              <Select required value={selected} onChange={event => setSelected(event.target.value)}>
+                <option value="">Choose a property</option>
+                {choices.data?.map(p => <option key={p.id} value={p.id}>{p.addressLine1}, {p.postcode}</option>)}
+              </Select>
+            </Field>
+            <Link href="/properties/new" className="text-sm underline">Add a property</Link>
+          </Card>
+        ) : <Card className="p-4">
           <SectionTitle className="mb-3 text-[15px]">Inspection type</SectionTitle>
           <div className="grid gap-2 sm:grid-cols-3">
             {(Object.keys(TYPE_META) as ReportType[]).map((key) => {
@@ -129,7 +174,24 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
               );
             })}
           </div>
-        </Card>
+        </Card>}
+
+        {type === "mid_term" && <ReportLogo currentUrl={me.data?.logoUrl} onBusy={setLogoBusy} />}
+        {type === "mid_term" && (
+          <Card className="space-y-2 p-4">
+            <Field label="Property photo for this report" hint="Choose a front photo for the PDF. Leave blank to use the property's saved photo.">
+              <Input type="file" accept="image/*" disabled={coverBusy || create.isPending} onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void chooseCover(file);
+              }} />
+            </Field>
+            {coverBusy && <p role="status">Preparing photo…</p>}
+            {cover && <><img src={cover} alt="Selected property front" className="h-24 max-w-full rounded object-contain" />
+              <Button type="button" variant="ghost" onClick={() => setCover("")}>Remove photo</Button></>}
+            <ErrorNote error={coverError} />
+          </Card>
+        )}
 
         {type === "check_out" && (
           <Card className="p-4">
@@ -195,7 +257,7 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
           </div>
         </Card>
 
-        {!copyingStructure && (
+        {type !== "mid_term" && !copyingStructure && (
           <Card className="p-4">
             <SectionTitle className="mb-1 text-[15px]">Rooms</SectionTitle>
             <p className="mb-3 text-[12px] text-ink-500">
@@ -251,7 +313,7 @@ export default function NewReport({ propertyId }: { propertyId?: string }) {
         <ErrorNote error={create.error} />
 
         <div className="flex justify-end gap-2 pb-2">
-          <Button type="submit" size="lg" disabled={create.isPending}>
+          <Button type="submit" size="lg" disabled={!propertyId || create.isPending || (type === "mid_term" && (coverBusy || logoBusy))}>
             {create.isPending ? <Spinner /> : <ArrowRight className="size-4" />}
             Start inspection
           </Button>

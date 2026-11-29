@@ -1,17 +1,18 @@
 import { ORPCError } from "@orpc/server";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { loadLogoBytes, loadLogoLightBytes } from "../lib/brand";
 import { newId } from "../lib/ids";
 import { buildReportPdf, type PdfReportData } from "../lib/pdf";
-import { presignGet, putObject } from "../lib/s3";
+import { emailConfigured, sendEmail, escapeHtml } from "../lib/email";
+import { getObjectBytes, presignGet, putObject } from "../lib/s3";
 import { authed } from "../middleware/auth";
 import { loadReport } from "./reports";
 
 /** Collects everything the PDF builder needs for one report. */
-export async function collectReportData(reportId: string): Promise<PdfReportData> {
+export async function collectReportData(reportId: string): Promise<PdfReportData & { resolvedLogoKey: string | null }> {
   const [report] = await db.select().from(schema.reports).where(eq(schema.reports.id, reportId));
   const [property] = await db
     .select()
@@ -61,18 +62,31 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
     );
   }
 
+  const cover = report.type === "mid_term" ? photoRows.find(p => p.clientId === "mid-term-cover") : undefined;
+  let resolvedLogoKey = report.reportLogo;
+  if (report.type === "mid_term" && !resolvedLogoKey) {
+    const [owner] = await db.select({ logo: schema.profiles.reportLogo }).from(schema.profiles)
+      .where(eq(schema.profiles.id, report.userId));
+    resolvedLogoKey = owner?.logo ?? null;
+  }
+  const customLogo = resolvedLogoKey ? await getObjectBytes(resolvedLogoKey) : null;
+  if (resolvedLogoKey && !customLogo) {
+    throw new ORPCError("PRECONDITION_FAILED", { message: "The saved report logo could not be loaded. Please retry." });
+  }
   return {
     report,
-    property,
+    resolvedLogoKey,
+    property: cover ? { ...property, frontPhotoKey: cover.storageKey, frontPhotoThumbKey: cover.thumbKey } : property,
     rooms: roomRows.map((room) => ({
       id: room.id,
+      roomType: room.roomType,
       name: room.name,
       condition: room.condition,
       cleanliness: room.cleanliness,
       notes: room.notes,
       items: itemRows.filter((i) => i.roomId === room.id),
     })),
-    photos: photoRows.map((p) => ({
+    photos: photoRows.filter(p => p.id !== cover?.id).map((p) => ({
       id: p.id,
       roomId: p.roomId,
       itemId: p.itemId,
@@ -88,25 +102,39 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
     keys,
     alarms,
     previousItems,
-    logoBytes: await loadLogoBytes(),
-    logoLightBytes: await loadLogoLightBytes(),
+    logoBytes: customLogo ?? await loadLogoBytes(),
+    logoLightBytes: customLogo ?? await loadLogoLightBytes(),
   };
+}
+
+async function storePdf(report: typeof schema.reports.$inferSelect) {
+  const data = await collectReportData(report.id);
+  const bytes = await buildReportPdf(data);
+  const layoutFolder = report.type === "mid_term" ? "mid-term-square/" : "";
+  const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
+  try {
+    await putObject(key, bytes, "application/pdf");
+  } catch (error) {
+    const detail = error instanceof Error ? error.name + " " + error.message : "";
+    const message = /mime|content.?type|media.?type/i.test(detail)
+      ? "PDF storage rejected the file type. Allow application/pdf on the inspection storage bucket."
+      : /too.?large|size.?limit|EntityTooLarge/i.test(detail)
+        ? "The PDF exceeds the storage bucket's file size limit."
+        : "The PDF was generated but storage could not save it. Check the report bucket configuration.";
+    throw new ORPCError("PRECONDITION_FAILED", { message, cause: error });
+  }
+  const saved = await db.update(schema.reports).set({ ...(data.resolvedLogoKey ? { reportLogo: data.resolvedLogoKey } : {}), pdfKey: key, pdfGeneratedAt: sql`now() at time zone 'utc'` })
+    .where(and(eq(schema.reports.id, report.id), eq(schema.reports.updatedAt, report.updatedAt)))
+    .returning({ generatedAt: schema.reports.pdfGeneratedAt });
+  if (!saved.length) throw new ORPCError("CONFLICT", { message: "The inspection changed during export. Please retry." });
+  return { key, generatedAt: saved[0].generatedAt, bytes };
 }
 
 export const documents = {
   /** Renders (or re-renders) the report PDF, stores it and returns a signed URL. */
   generate: authed.input(z.object({ reportId: z.string() })).handler(async ({ input, context }) => {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
-    const data = await collectReportData(report.id);
-    const bytes = await buildReportPdf(data);
-
-    const key = `properties/${report.propertyId}/reports/${report.id}/${report.reference ?? report.id}.pdf`;
-    await putObject(key, bytes, "application/pdf");
-    const generatedAt = new Date();
-    await db
-      .update(schema.reports)
-      .set({ pdfKey: key, pdfGeneratedAt: generatedAt, updatedAt: generatedAt })
-      .where(eq(schema.reports.id, report.id));
+    const { key, generatedAt, bytes } = await storePdf(report);
     await db.insert(schema.auditLog).values({
       id: newId("aud"),
       userId: context.user.id,
@@ -118,6 +146,7 @@ export const documents = {
     return {
       key,
       url: await presignGet(key),
+      downloadUrl: await presignGet(key, 3600, true),
       generatedAt,
       sizeBytes: bytes.byteLength,
     };
@@ -146,57 +175,38 @@ export const documents = {
         .from(schema.properties)
         .where(eq(schema.properties.id, report.propertyId));
 
-      let key = report.pdfKey;
-      if (!key) {
-        const data = await collectReportData(report.id);
-        const bytes = await buildReportPdf(data);
-        key = `properties/${report.propertyId}/reports/${report.id}/${report.reference ?? report.id}.pdf`;
-        await putObject(key, bytes, "application/pdf");
-        await db
-          .update(schema.reports)
-          .set({ pdfKey: key, pdfGeneratedAt: new Date() })
-          .where(eq(schema.reports.id, report.id));
-      }
-
-      const url = await presignGet(key, 60 * 60 * 24 * 7);
-      const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");
-      const typeLabel =
-        report.type === "check_in" ? "Check-In" : report.type === "check_out" ? "Check-Out" : "Mid-Term";
-      const apiKey = process.env.RESEND_API_KEY;
-      if (!apiKey) throw new ORPCError("PRECONDITION_FAILED", { message: "Email is not configured yet." });
-
-      const html = `<div style="font-family:Helvetica,Arial,sans-serif;color:#141220;line-height:1.6">
-  <p style="margin:0 0 16px">Hello,</p>
-  <p style="margin:0 0 16px">Please find the ${typeLabel} inventory report for <strong>${address}</strong> attached below.</p>
-  ${input.message ? `<p style="margin:0 0 16px;white-space:pre-wrap">${input.message}</p>` : ""}
-  <p style="margin:0 0 24px"><a href="${url}" style="background:#12065C;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">Download the report (PDF)</a></p>
-  <p style="margin:0 0 4px;font-size:13px;color:#5C5A6B">Report reference: ${report.reference ?? report.id}</p>
-  <p style="margin:0;font-size:13px;color:#5C5A6B">${context.user.name} &middot; In360View &middot; Inventories, Inspections, Reports</p>
-</div>`;
-
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          from: process.env.RESEND_FROM_EMAIL ?? "In360View <onboarding@resend.dev>",
-          to: input.to,
-          reply_to: context.user.email,
-          subject: `${typeLabel} report — ${address}`,
-          html,
-        }),
+      if (!emailConfigured()) throw new ORPCError("PRECONDITION_FAILED", {
+        message: "Email is not configured for this deployment. Add RESEND_API_KEY in Vercel and redeploy.",
       });
-      if (!res.ok) {
-        throw new ORPCError("INTERNAL_SERVER_ERROR", { message: `Email failed: ${await res.text()}` });
+      const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
+      const layoutFolder = report.type === "mid_term" ? "mid-term-square/" : "";
+      const useStored = report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh && (report.type !== "mid_term" || report.reportLogo);
+      const key = useStored && report.pdfKey ? report.pdfKey : (await storePdf(report)).key;
+      const attachmentUrl = await presignGet(key, 3600);
+      const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");
+      const label = report.type === "check_in" ? "Check-In" : report.type === "check_out" ? "Check-Out" : "Mid-Term";
+      let providerId: string | undefined;
+      try {
+        const result = await sendEmail({
+          to: input.to, replyTo: context.user.email,
+          subject: `${label} report — ${address}`,
+          html: `<p>Please find the ${label} report for ${escapeHtml(address)} attached.</p><p style="white-space:pre-wrap">${escapeHtml(input.message ?? "")}</p>`,
+          attachments: [{ filename: `${report.reference ?? report.id}.pdf`, contentType: "application/pdf", path: attachmentUrl }],
+        });
+        providerId = result.id;
+      } catch (cause) {
+        throw new ORPCError("BAD_GATEWAY", { message: cause instanceof TypeError
+          ? "Could not confirm submission with Resend. Check the sending logs before retrying."
+          : cause instanceof Error ? cause.message : "The email provider could not accept the message.", cause });
       }
-
       await db.insert(schema.auditLog).values({
         id: newId("aud"),
         userId: context.user.id,
         entityType: "report",
         entityId: report.id,
         action: "emailed",
-        detail: input.to.join(", "),
-      });
-      return { ok: true, sentTo: input.to };
+        detail: input.to.join(", ") + (providerId ? " · " + providerId : ""),
+      }).catch(() => console.error("Could not log accepted report email", providerId));
+      return { ok: true, sentTo: input.to, providerId };
     }),
 };

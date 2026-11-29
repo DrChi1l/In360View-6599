@@ -196,6 +196,7 @@ export const photos = {
         .set({ caption: input.caption })
         .where(eq(schema.photos.id, input.id))
         .returning();
+      if (photo.reportId) await db.update(schema.reports).set({ updatedAt: new Date() }).where(eq(schema.reports.id, photo.reportId));
       return row;
     }),
 
@@ -207,6 +208,7 @@ export const photos = {
       assertEditable(report);
     }
     await db.delete(schema.photos).where(eq(schema.photos.id, input.id));
+    if (photo.reportId) await db.update(schema.reports).set({ updatedAt: new Date() }).where(eq(schema.reports.id, photo.reportId));
     await deleteObject(photo.storageKey);
     if (photo.thumbKey) await deleteObject(photo.thumbKey);
     return { ok: true };

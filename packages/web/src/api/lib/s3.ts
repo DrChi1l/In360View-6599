@@ -23,8 +23,8 @@ export function presignPut(key: string, contentType: string, expiresIn = 900) {
   );
 }
 
-export function presignGet(key: string, expiresIn = 60 * 60 * 6) {
-  return getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn });
+export function presignGet(key: string, expiresIn = 60 * 60 * 6, attachment = false) {
+  return getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key, ResponseContentDisposition: attachment ? "attachment" : undefined }), { expiresIn });
 }
 
 export async function putObject(key: string, body: Uint8Array | string, contentType: string) {

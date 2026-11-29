@@ -19,7 +19,7 @@ export type SendEmailOptions = {
   text?: string;
   replyTo?: string;
   /** Base64 `content`, e.g. a calendar invite. */
-  attachments?: { filename: string; content: string; contentType?: string }[];
+  attachments?: ({ filename: string; contentType?: string } & ({ content: string; path?: never } | { path: string; content?: never }))[];
 };
 
 export function emailConfigured() {
@@ -40,10 +40,20 @@ export async function sendEmail({ to, subject, html, text, replyTo, attachments 
       subject,
       html,
       text,
-      attachments: attachments?.map((a) => ({ filename: a.filename, content: a.content, content_type: a.contentType })),
+      attachments: attachments?.map((a) => ({ filename: a.filename, content: a.content, path: a.path, content_type: a.contentType })),
     }),
   });
-  if (!res.ok) throw new Error(`Email failed: ${await res.text()}`);
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({})) as { name?: string; message?: string };
+    const info = (detail.name ?? "") + " " + (detail.message ?? "");
+    let reason = "Resend rejected the email (HTTP " + res.status + "). Check the sending logs in Resend.";
+    if (/testing emails|domain.*not verified|verify a domain/i.test(info)) reason = "Resend requires a verified sender. Check RESEND_FROM_EMAIL for this Vercel deployment.";
+    else if (/quota|rate.limit/i.test(info) || res.status === 429) reason = "Resend has reached its sending limit. Check the account quota before retrying.";
+    else if (/api.key|permission/i.test(info) || res.status === 401) reason = "Resend rejected the API key. Check RESEND_API_KEY for this Vercel deployment.";
+    else if (/size|too large/i.test(info) || res.status === 413) reason = "The PDF exceeds the email attachment size limit.";
+    else if (/attachment/i.test(info)) reason = "Resend could not attach the report PDF. Download the PDF to check it opens.";
+    throw new Error(reason);
+  }
   return (await res.json()) as { id?: string };
 }
 

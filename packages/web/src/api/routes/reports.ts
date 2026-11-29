@@ -1,11 +1,13 @@
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, or, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
+import { midTermSections, checklistRoomType } from "../lib/mid-term";
 import { suggestedRooms, templateFor } from "../lib/domain";
 import { newId, newReference } from "../lib/ids";
-import { deleteObject, presignGet } from "../lib/s3";
+import { cleanTenantImage } from "../lib/tenant-image";
+import { deleteObject, presignGet, putObject } from "../lib/s3";
 import { authed } from "../middleware/auth";
 import { assertPropertyAccess } from "./properties";
 
@@ -141,7 +143,22 @@ async function copyStructureFromReport(sourceReportId: string, targetReportId: s
   }
 }
 
+function midTermAccess(user: { id: string; role?: string | null; email: string }) {
+  if (user.role === "admin") return undefined;
+  const owns = eq(schema.properties.userId, user.id);
+  if (user.role === "agency") return or(owns, eq(schema.properties.agencyUserId, user.id));
+  if (user.role === "landlord" && user.email.trim()) {
+    return or(owns, sql`lower(trim(${schema.properties.landlordEmail})) = ${user.email.trim().toLowerCase()}`);
+  }
+  return owns;
+}
+
 export const reports = {
+  midTermProperties: authed.handler(async ({ context }) =>
+    db.select({ id: schema.properties.id, addressLine1: schema.properties.addressLine1, postcode: schema.properties.postcode })
+      .from(schema.properties).where(and(midTermAccess(context.user), eq(schema.properties.archived, false)))
+      .orderBy(asc(schema.properties.addressLine1), asc(schema.properties.id))
+  ),
   list: authed
     .input(
       z
@@ -311,6 +328,7 @@ export const reports = {
             fullUrl: await presignGet(property.frontPhotoKey),
           }
         : null,
+      logoUrl: report.reportLogo ? await presignGet(report.reportLogo) : null,
       pdfUrl: report.pdfKey ? await presignGet(report.pdfKey) : null,
     };
   }),
@@ -323,15 +341,20 @@ export const reports = {
         baseReportId: z.string().optional().nullable(),
         inspectionDate: z.number().optional(),
         tenantPresent: z.boolean().default(false),
+        coverJpeg: z.string().max(3_000_000).optional(),
         /** Seed rooms: template keys + names. Omitted, they are derived from the property. */
         rooms: z.array(z.object({ type: z.string(), name: z.string().min(1).max(120) })).optional(),
       }),
     )
     .handler(async ({ input, context }) => {
-      const property = await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
+      const property = input.type === "mid_term"
+        ? (await db.select().from(schema.properties).where(and(eq(schema.properties.id, input.propertyId),
+            midTermAccess(context.user), eq(schema.properties.archived, false))))[0]
+        : await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
+      if (!property) throw new ORPCError("NOT_FOUND", { message: "Property unavailable for this inspection." });
       const id = newId("rep");
 
-      await db.insert(schema.reports).values({
+      const values = {
         id,
         propertyId: input.propertyId,
         userId: context.user.id,
@@ -342,20 +365,61 @@ export const reports = {
         clerkName: context.user.name,
         clerkEmail: context.user.email,
         tenantPresent: input.tenantPresent,
-      });
+      };
 
-      if (input.type === "check_out" && input.baseReportId) {
-        await copyStructureFromReport(input.baseReportId, id);
-      } else {
-        const roomDefs =
-          input.rooms?.length
-            ? input.rooms
-            : suggestedRooms({
-                bedrooms: property.bedrooms,
-                bathrooms: property.bathrooms,
-                otherRooms: property.otherRooms,
+      if (input.type === "mid_term") {
+        let coverKey: string | undefined;
+        if (input.coverJpeg) {
+          let bytes: Buffer;
+          try {
+            bytes = await cleanTenantImage(Buffer.from(input.coverJpeg, "base64"), "photo");
+          } catch {
+            throw new ORPCError("BAD_REQUEST", { message: "Choose a readable property photo and try again." });
+          }
+          coverKey = `${context.user.id}/properties/${property.id}/reports/${id}/cover.jpg`;
+          await putObject(coverKey, bytes, "image/jpeg");
+        }
+        try {
+          await db.transaction(async tx => {
+            const [profile] = await tx.select({ logo: schema.profiles.reportLogo }).from(schema.profiles)
+              .where(eq(schema.profiles.id, context.user.id));
+            await tx.insert(schema.reports).values({ ...values, reportLogo: profile?.logo });
+            if (coverKey) {
+              await tx.insert(schema.photos).values({
+                id: newId("pho"), reportId: id, propertyId: property.id, storageKey: coverKey,
+                contentType: "image/jpeg", caption: "Front of the property", clientId: "mid-term-cover",
               });
-        await seedRoomsFromTemplates(id, roomDefs);
+            }
+            const rooms = midTermSections.map((section, sortOrder) => ({
+              id: newId("rm"), reportId: id, name: section.name, sortOrder, roomType: checklistRoomType,
+            }));
+            await tx.insert(schema.rooms).values(rooms);
+            await tx.insert(schema.items).values(rooms.flatMap((room, index) =>
+              midTermSections[index].rows.map((row, sortOrder) => ({
+                id: newId("itm"), reportId: id, roomId: room.id, name: row.name, sortOrder,
+              }))
+            ));
+          });
+        } catch (error) {
+          if (coverKey) await deleteObject(coverKey);
+          throw error;
+        }
+      } else {
+        await db.insert(schema.reports).values(values);
+
+        if (input.type === "check_out" && input.baseReportId) {
+          await copyStructureFromReport(input.baseReportId, id);
+        } else {
+          const roomDefs =
+            input.rooms?.length
+              ? input.rooms
+              : suggestedRooms({
+                  bedrooms: property.bedrooms,
+                  bathrooms: property.bathrooms,
+                  otherRooms: property.otherRooms,
+                });
+          await seedRoomsFromTemplates(id, roomDefs);
+        }
       }
 
       await db.insert(schema.auditLog).values({
@@ -465,6 +529,7 @@ export const reports = {
           and(
             eq(schema.reports.propertyId, input.propertyId),
             inArray(schema.reports.type, ["check_in", "mid_term"]),
+            sql`not exists (select 1 from ${schema.rooms} where ${schema.rooms.reportId} = ${schema.reports.id} and ${schema.rooms.roomType} = ${checklistRoomType})`,
           ),
         )
         .orderBy(desc(schema.reports.inspectionDate));

@@ -319,5 +319,5 @@ export function resolveReportBranding(report: { type: string; reportLogo: string
   return report.reportLogo ?? accountLogo ?? DEFAULT_REPORT_LOGO;
 }
 export function reportPdfBrandingCurrent(report: { reportLogo: string | null; lockedAt: unknown; pdfKey: string | null }, resolved: string) {
-  return Boolean(report.pdfKey && (report.lockedAt || (report.reportLogo === resolved && report.pdfKey.includes("/branding-v4/"))));
+  return Boolean(report.pdfKey && (report.lockedAt || (report.reportLogo === resolved && report.pdfKey.includes("/branding-v5/"))));
 }

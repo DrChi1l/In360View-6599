@@ -239,6 +239,7 @@ export const reports = {
     const photoRows = await db
       .select({
         id: schema.photos.id,
+        clientId: schema.photos.clientId,
         roomId: schema.photos.roomId,
         itemId: schema.photos.itemId,
         meterId: schema.photos.meterId,
@@ -285,8 +286,9 @@ export const reports = {
       );
     }
 
+    const coverRow = report.type === "mid_term" ? photoRows.find(p => p.clientId === "mid-term-cover") : undefined;
     const photos = await Promise.all(
-      photoRows.map(async (p) => ({
+      photoRows.filter(p => p.id !== coverRow?.id).map(async (p) => ({
         id: p.id,
         roomId: p.roomId,
         itemId: p.itemId,
@@ -324,7 +326,10 @@ export const reports = {
        * The property's uploaded front elevation, when there is one. The report
        * view prefers it over guessing a cover photograph from the inspection.
        */
-      frontPhoto: property.frontPhotoKey
+      frontPhoto: coverRow ? {
+        id: coverRow.id, caption: "Front of the property", width: coverRow.width, height: coverRow.height,
+        thumbUrl: await presignGet(coverRow.thumbKey ?? coverRow.storageKey), fullUrl: await presignGet(coverRow.storageKey),
+      } : property.frontPhotoKey
         ? {
             id: `front-${property.id}`,
             caption: "Front of the property",

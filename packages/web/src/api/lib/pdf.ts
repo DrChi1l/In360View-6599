@@ -492,86 +492,69 @@ function drawCircularLogo(page: PDFPage, logo: PDFImage | null, font: PDFFont, c
 }
 
 
-function drawCover(
+/** Keep the original image proportions and fade only the lower edge, not the whole photograph. */
+async function drawFadedCoverPhoto(d: Doc, image: PDFImage, top: number, maxHeight: number, maxWidth = A4.w) {
+  const size = image.scaleToFit(maxWidth, maxHeight);
+  const x = (A4.w - size.width) / 2;
+  const y = top - size.height;
+  d.page.drawImage(image, { x, y, ...size });
+  const fadeHeight = Math.min(120, size.height * 0.32);
+  const fade = new PNG({ width: 1, height: 256 });
+  fade.data.fill(255);
+  for (let row = 0; row < fade.height; row++) {
+    const t = row / (fade.height - 1);
+    fade.data[row * 4 + 3] = Math.round(255 * t * t * (3 - 2 * t));
+  }
+  const overlay = await d.doc.embedPng(PNG.sync.write(fade));
+  d.page.drawImage(overlay, { x, y, width: size.width, height: fadeHeight });
+}
+
+async function drawCover(
   d: Doc,
   data: PdfReportData,
-  images: { cover: PDFImage | null; logo: PDFImage | null; logoLight: PDFImage | null },
+  images: { cover: PDFImage | null; logo: PDFImage | null },
 ) {
   const page = d.page;
-  const bandH = 330;
-
-  /* Front elevation, full bleed across the top of the page. */
-  const photoBox = { x: 0, y: bandH, w: A4.w, h: A4.h - bandH };
-  if (images.cover) {
-    drawImageFill(page, images.cover, photoBox);
-  } else {
-    page.drawRectangle({ x: 0, y: bandH, width: A4.w, height: A4.h - bandH, color: TINT });
-    // The circular cover mark below also serves as the no-photo fallback.
-  }
-
-  /* Reference box, top left over the photograph. */
-  const ref = `Report Ref: ${data.report.reference ?? data.report.id.slice(0, 8).toUpperCase()}`;
-  const date = `Date: ${shortDate(data.report.inspectionDate)}`;
-  const boxW = Math.max(d.bold.widthOfTextAtSize(ref, 11), d.bold.widthOfTextAtSize(date, 11)) + 28;
-  page.drawRectangle({ x: 34, y: A4.h - 34 - 50, width: boxW, height: 50, color: WHITE });
-  page.drawText(ref, { x: 48, y: A4.h - 54, size: 11, font: d.bold, color: INK });
-  page.drawText(date, { x: 48, y: A4.h - 72, size: 11, font: d.bold, color: INK });
-
-  /* Brand band. */
-  page.drawRectangle({ x: 0, y: 0, width: A4.w, height: bandH, color: BRAND_900 });
-  page.drawRectangle({ x: 0, y: bandH - 4, width: A4.w, height: 4, color: BRAND_500 });
-
   const left = M.left;
-  // Keep the large logo above the information band so the address and parties never overlap it.
-  drawCircularLogo(page, images.logo, d.bold, left + COVER_LOGO_DIAMETER / 2, bandH + COVER_LOGO_DIAMETER / 2 + 14, COVER_LOGO_DIAMETER);
-  let y = bandH - 94;
-  page.drawText("INVENTORIES  ·  INSPECTIONS  ·  REPORTS", { x: left, y: y - 4, size: 7.5, font: d.bold, color: rgb(0.72, 0.7, 0.86) });
-
-  /* Title and address. */
-  y -= 40;
-  const titleSize = 15;
-  for (const line of d.wrap(documentTitle(data.report.type), d.bold, titleSize, CONTENT_W)) {
-    page.drawText(line, { x: left, y, size: titleSize, font: d.bold, color: WHITE });
-    y -= titleSize * 1.25;
+  const center = (text: string, y: number, size: number, font: PDFFont = d.bold) => {
+    page.drawText(text, { x: (A4.w - font.widthOfTextAtSize(text, size)) / 2, y, size, font, color: BRAND_900 });
+  };
+  page.drawRectangle({ x: 0, y: 0, width: A4.w, height: A4.h, color: WHITE });
+  if (images.cover) await drawFadedCoverPhoto(d, images.cover, A4.h, 430);
+  // Center the logo at the transition from the photo to the white information area.
+  drawCircularLogo(page, images.logo, d.bold, A4.w / 2, 414, COVER_LOGO_DIAMETER);
+  center("INVENTORIES  ·  INSPECTIONS  ·  REPORTS", 297, 8.5);
+  let y = 269;
+  for (const line of d.wrap(documentTitle(data.report.type), d.bold, 20, CONTENT_W)) {
+    center(line, y, 20);
+    y -= 25;
   }
-  const address = [data.property.addressLine1, data.property.addressLine2, data.property.city, data.property.postcode]
-    .filter(Boolean)
-    .map((s) => String(s).toUpperCase());
-  for (const line of address.slice(0, 4)) {
-    page.drawText(line, { x: left, y, size: titleSize, font: d.bold, color: WHITE });
-    y -= titleSize * 1.25;
+  const address = [data.property.addressLine1, data.property.addressLine2, data.property.city, data.property.postcode].filter(Boolean).join(", ");
+  for (const line of d.wrap(address, d.regular, 13, CONTENT_W - 24).slice(0, 4)) {
+    center(line, y, 13, d.regular);
+    y -= 17;
   }
-
-  /* Parties. */
-  const partyTop = 92;
+  const ref = data.report.reference ?? data.report.id.slice(0, 8).toUpperCase();
+  center("Report Ref: " + ref, 153, 9.5);
+  center("Inspection date: " + shortDate(data.report.inspectionDate), 138, 9.5, d.regular);
+  page.drawLine({ start: { x: left, y: 122 }, end: { x: A4.w - M.right, y: 122 }, thickness: 0.6, color: RULE });
   const parties: [string, string[]][] = [
     ["Landlord:", [data.property.landlordName ?? "—", data.property.landlordEmail ?? ""].filter(Boolean)],
     ["Tenant:", [data.property.tenantName ?? "—", data.property.tenantEmail ?? ""].filter(Boolean)],
-    [
-      "Inspected by:",
-      [data.report.clerkName ?? "In360View", REPORT_TYPE_LABELS[data.report.type as ReportType] ?? data.report.type],
-    ],
+    ["Inspected by:", [data.report.clerkName ?? "In360View", REPORT_TYPE_LABELS[data.report.type as ReportType] ?? data.report.type]],
   ];
   const colW = CONTENT_W / 3;
   parties.forEach(([head, lines], i) => {
     const x = left + i * colW;
-    page.drawText(head, { x, y: partyTop, size: 8.5, font: d.bold, color: WHITE });
-    lines.forEach((line, n) => {
-      const clipped = d.wrap(line, d.regular, 8.5, colW - 12)[0] ?? "";
-      page.drawText(clipped, { x, y: partyTop - 13 - n * 12, size: 8.5, font: d.regular, color: rgb(0.85, 0.84, 0.94) });
-    });
+    page.drawText(head, { x, y: 105, size: 9, font: d.bold, color: BRAND_900 });
+    let py = 91;
+    for (const line of lines.flatMap(value => d.wrap(value, d.regular, 8.5, colW - 12)).slice(0, 4)) {
+      page.drawText(line, { x, y: py, size: 8.5, font: d.regular, color: BRAND_900 });
+      py -= 11;
+    }
   });
-
-  /* Produced-by line. */
-  page.drawLine({ start: { x: left, y: 40 }, end: { x: A4.w - M.right, y: 40 }, thickness: 0.5, color: rgb(0.3, 0.26, 0.5) });
-  const produced = "Produced by In360View  ·  Inventories, Inspections & Reports";
-  page.drawText(produced, {
-    x: (A4.w - d.bold.widthOfTextAtSize(produced, 8.5)) / 2,
-    y: 24,
-    size: 8.5,
-    font: d.bold,
-    color: WHITE,
-  });
+  page.drawLine({ start: { x: left, y: 40 }, end: { x: A4.w - M.right, y: 40 }, thickness: 0.5, color: RULE });
+  center("Produced by In360View  ·  Inventories, Inspections & Reports", 24, 8.5);
 }
 
 /* ------------------------------------------------------------- page frame */
@@ -1089,31 +1072,21 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument) {
 /* ------------------------------------------------------------------ build */
 
 async function drawMidTermHeader(d: Doc, data: PdfReportData, front: PDFImage | null, logo: PDFImage | null) {
-  const side = 170;
   const top = A4.h;
-  const left = A4.w - side;
-  if (front) {
-    const bottom = top - side;
-    drawImageFill(d.page, front, { x: left, y: bottom, w: side, h: side });
-
-    // A narrow white alpha gradient softens the text-facing edge of the photo.
-    const fade = new PNG({ width: 256, height: 1 });
-    fade.data.fill(255);
-    for (let x = 0; x < fade.width; x++) {
-      const t = x / (fade.width - 1);
-      fade.data[4 * x + 3] = Math.round(255 * (1 - t * t * (3 - 2 * t)));
+  if (front) await drawFadedCoverPhoto(d, front, top, 195);
+  const cy = top - (front ? 194 : 115);
+  drawCircularLogo(d.page, logo, d.bold, A4.w / 2, cy, COVER_LOGO_DIAMETER);
+  let y = cy - COVER_LOGO_DIAMETER / 2 - 24;
+  const centered = (text: string, font: PDFFont, size: number) => {
+    for (const line of d.wrap(text, font, size, CONTENT_W)) {
+      d.page.drawText(line, { x: (A4.w - font.widthOfTextAtSize(line, size)) / 2, y, size, font, color: BRAND_900 });
+      y -= size + 5;
     }
-    const overlay = await d.doc.embedPng(PNG.sync.write(fade));
-    d.page.drawImage(overlay, { x: left, y: bottom, width: side * 0.48, height: side });
-  }
-  drawCircularLogo(d.page, logo, d.bold, M.left + COVER_LOGO_DIAMETER / 2, top - 32 - COVER_LOGO_DIAMETER / 2, COVER_LOGO_DIAMETER);
-  d.y = top - 32 - COVER_LOGO_DIAMETER - 16;
-  const width = CONTENT_W;
-  const address = [data.property.addressLine1, data.property.addressLine2, data.property.city, data.property.postcode];
-  d.text(address.filter(Boolean).join(", "), { width, size: 12, gapAfter: 6 });
-  d.text("Mid-Term Inspection Report", { width, size: 19, font: d.bold, gapAfter: 5 });
-  d.text(shortDate(data.report.inspectionDate), { width, size: 10, gapAfter: 14 });
-  if (front) d.y = Math.min(d.y, top - side - 14);
+  };
+  centered("Mid-Term Inspection Report", d.bold, 19);
+  centered([data.property.addressLine1, data.property.addressLine2, data.property.city, data.property.postcode].filter(Boolean).join(", "), d.regular, 12);
+  centered(shortDate(data.report.inspectionDate), d.regular, 10);
+  d.y = y - 12;
 }
 
 export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
@@ -1132,8 +1105,7 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
 
   const logo = data.logoBytes ? await embedPhoto(doc, data.logoBytes, "image/png") : null;
   const midTerm = data.report.type === "mid_term";
-  const logoLight = !midTerm && data.logoLightBytes ? await embedPhoto(doc, data.logoLightBytes, "image/png") : null;
-  if (data.customLogo && (!logo || (!midTerm && !logoLight))) throw new Error("The report logo could not be embedded. Please re-upload the logo in Account.");
+  if (data.customLogo && !logo) throw new Error("The report logo could not be embedded. Please re-upload the logo in Account.");
 
   /* Cover photograph: the uploaded front elevation wins over a guess. */
   const roomNameById = (roomId: string) => data.rooms.find((r) => r.id === roomId)?.name;
@@ -1150,7 +1122,7 @@ export async function buildReportPdf(data: PdfReportData): Promise<Uint8Array> {
 
   d.newPage();
   if (midTerm) await drawMidTermHeader(d, data, cover, logo);
-  else drawCover(d, data, { cover, logo, logoLight });
+  else await drawCover(d, data, { cover, logo });
 
   const checklist = data.report.type === "mid_term" && data.rooms.some(room => room.roomType === checklistRoomType);
   let contentsPage: PDFPage | undefined;

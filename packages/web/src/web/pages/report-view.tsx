@@ -251,80 +251,36 @@ export default function ReportView({ id }: { id?: string }) {
       {/* the document */}
       <article className="mx-auto mt-6 max-w-[980px] space-y-5 px-3 sm:px-5 print:mt-0 print:max-w-none print:space-y-3 print:px-0">
         {/* ------------------------------------------------------------ cover */}
-        <header
-          className={`relative overflow-hidden bg-gradient-to-br from-white via-brand-50 to-brand-100/70 ${CARD} print:break-after-page`}
-        >
-          {/* front-of-property photograph, quarter disc in the top-right corner
-              — the same motif the PDF cover and the property screen use */}
+        <header className={`relative overflow-hidden bg-white ${CARD} print:break-after-page`}>
           {coverPhoto && (
-            <button
-              type="button"
-              onClick={() => openPhoto(coverPhoto.id)}
-              title="Open photograph"
-              className="group absolute -top-6 -right-6 z-20 hidden size-[300px] overflow-hidden rounded-bl-[999px] ring-6 ring-white shadow-[0_18px_50px_-20px_rgba(18,6,92,0.5)] lg:block print:shadow-none"
-            >
-              <img
-                src={coverPhoto.thumbUrl}
-                alt="Front of the property"
-                className="size-full object-cover transition duration-500 group-hover:scale-[1.05]"
-              />
-              <span className="absolute inset-0 bg-brand-900/0 transition group-hover:bg-brand-900/15" />
-              <span className="absolute bottom-10 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-semibold tracking-[0.08em] text-brand-800 uppercase opacity-0 transition group-hover:opacity-100 print:hidden">
-                <Expand className="size-3" />
-                Enlarge
-              </span>
+            <button type="button" onClick={() => openPhoto(coverPhoto.id)} title="Open photograph"
+              className="group relative block w-full overflow-hidden bg-white">
+              <img src={coverPhoto.fullUrl || coverPhoto.thumbUrl} alt="Front of the property"
+                className="mx-auto block max-h-[450px] w-auto max-w-full object-contain print:max-h-[320px]"
+                onError={e => { if(e.currentTarget.src !== coverPhoto.thumbUrl) e.currentTarget.src = coverPhoto.thumbUrl; }} />
+              <span className="pointer-events-none absolute inset-x-0 bottom-0 h-[32%] bg-gradient-to-t from-white via-white/50 to-transparent" />
+              <span className="absolute top-4 right-4 flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-xs text-brand-800 opacity-0 transition group-hover:opacity-100 print:hidden"><Expand className="size-3" /> Enlarge</span>
             </button>
           )}
-
-          <div className="relative z-10 px-6 py-7 sm:px-9 sm:py-9">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <CircularReportLogo url={data.logoUrl} />
-              <div className="rounded-[10px] bg-white/80 px-3 py-2 text-right ring-1 ring-ink-100 sm:hidden">
-                <p className="text-[10px] font-medium tracking-[0.12em] text-ink-500 uppercase">Reference</p>
-                <p className="font-mono text-[13px] font-semibold text-brand-800">{report.reference ?? report.id}</p>
-              </div>
+          <div className="relative z-10 px-6 pb-8 text-center sm:px-9">
+            <div className={`mx-auto flex justify-center ${coverPhoto ? "-mt-12 sm:-mt-16" : "pt-8"}`}>
+              <CircularReportLogo key={data.logoUrl ?? "default"} url={data.logoUrl} />
             </div>
-
-            <p className="mt-7 text-[11px] font-semibold tracking-[0.18em] text-brand-800 uppercase sm:mt-7">
-              {typeLabel} inventory report
-            </p>
-            <h1 className="mt-2 text-[26px] leading-[1.14] font-bold tracking-tight text-ink-900 sm:text-[32px]">
-              {property.addressLine1}
-            </h1>
-            <p className="mt-1 text-[15px] text-ink-500">
-              {[property.addressLine2, property.city, property.postcode].filter(Boolean).join(", ")}
-            </p>
-
-            <div className="mt-3 hidden items-baseline gap-2 sm:flex">
-              <span className="text-[11px] font-medium tracking-[0.12em] text-ink-500 uppercase">Reference</span>
-              <span className="font-mono text-[14px] font-semibold text-brand-800">
-                {report.reference ?? report.id}
-              </span>
+            <p className="mt-5 text-[10px] font-semibold tracking-[0.18em] text-brand-800 uppercase">Inventories · Inspections · Reports</p>
+            <p className="mt-5 text-xl font-bold text-brand-900 sm:text-2xl">{typeLabel}{report.type === "mid_term" ? " report" : " inventory report"}</p>
+            <h1 className="mt-2 text-lg font-semibold text-brand-900 sm:text-xl">{property.addressLine1}</h1>
+            <p className="mt-1 text-sm text-brand-800">{[property.addressLine2, property.city, property.postcode].filter(Boolean).join(", ")}</p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-brand-800">
+              <span className="text-xs uppercase tracking-wide">Reference</span>
+              <span className="font-mono text-sm font-semibold">{report.reference ?? report.id}</span>
             </div>
-
-            {/* mobile cover photo */}
-            {coverPhoto && (
-              <button
-                type="button"
-                onClick={() => openPhoto(coverPhoto.id)}
-                className="mt-5 block w-full overflow-hidden rounded-[12px] ring-1 ring-brand-100 lg:hidden"
-              >
-                <img
-                  src={coverPhoto.thumbUrl}
-                  alt="Front of the property"
-                  className="aspect-16/9 w-full object-cover"
-                />
-              </button>
-            )}
-
-            <div className="mt-6 grid grid-cols-2 gap-2.5 sm:max-w-[420px] sm:grid-cols-4">
+            <div className="mx-auto mt-6 grid max-w-xl grid-cols-2 gap-2.5 text-left sm:grid-cols-4">
               <Stat label="Inspected" value={formatDate(report.inspectionDate)} />
               <Stat label="Clerk" value={report.clerkName ?? "—"} />
               <Stat label="Rooms" value={rooms.length} />
               <Stat label="Items" value={itemTotal} />
             </div>
-
-            <div className="mt-5 flex flex-wrap items-center gap-2">
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
               <StatusPill status={report.status} locked={locked} />
               <ConditionPill value={report.generalCondition} />
               <CleanlinessPill value={report.generalCleanliness} />

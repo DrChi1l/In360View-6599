@@ -109,7 +109,7 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
 async function storePdf(report: typeof schema.reports.$inferSelect) {
   const data = await collectReportData(report.id);
   const bytes = await buildReportPdf(data);
-  const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v4/" : "branding-v4/";
+  const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v5/" : "branding-v5/";
   const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
   try {
     await putObject(key, bytes, "application/pdf");
@@ -178,7 +178,7 @@ export const documents = {
         message: "Email is not configured for this deployment. Add RESEND_API_KEY in Vercel and redeploy.",
       });
       const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
-      const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v4/" : "branding-v4/";
+      const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v5/" : "branding-v5/";
       const useStored = reportPdfBrandingCurrent(report, await resolveReportLogo(report)) && (report.lockedAt || (report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh));
       const key = useStored && report.pdfKey ? report.pdfKey : (await storePdf(report)).key;
       const attachmentUrl = await presignGet(key, 3600);

@@ -38,10 +38,10 @@ export function ReportLogo({
         alt={logo.data?.url || currentUrl ? "Saved document logo" : "Default In360View logo"}
       />
       <p className="text-sm text-ink-600">{accountScope === "all"
-        ? "Upload your company logo for new inspection reports and invoices you issue (where permitted). Without an uploaded logo, In360View is used."
+        ? "Upload your company logo for new inspection reports and invoices you issue (where permitted). Without an uploaded logo, In360View is used. Custom branding is currently free."
         : accountScope === "mid_term"
-          ? "Your uploaded logo applies only to mid-term inspections. Without an uploaded logo, In360View is used."
-          : "Choose a PNG or JPEG for the mid-term PDF footer."}</p>
+          ? "Your uploaded logo is available for the mid-term inspections you create. Without an uploaded logo, In360View is used. Custom branding is currently free."
+          : "Choose a PNG or JPEG for this mid-term PDF footer. This changes this report only."}</p>
       <label className="inline-flex cursor-pointer items-center self-start rounded-lg bg-brand-800 px-4 py-2 text-sm font-medium text-white focus-within:ring-2">
         Upload logo
         <input

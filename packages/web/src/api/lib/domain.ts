@@ -276,7 +276,27 @@ export function describeItem(name: string, condition?: string | null, cleanlines
   return `${name} — ${parts.join(", ")}.`;
 }
 
-/** Manual check-in/out creation is limited to operator and agency accounts. */
+/** Admin and inventory clerks may create all inspection types. */
 export function midTermOnlyRole(role: string | null | undefined) {
-  return role !== "admin" && role !== "agency";
+  return role !== "admin" && role !== "clerk";
+}
+
+/** Existing restricted accounts cannot grant themselves clerk access. */
+export function canSelfChangeRole(current: string | null | undefined, next: string) {
+  if (next === current) return true;
+  return current !== "admin" && (next === "agency" || next === "landlord");
+}
+
+/** An explicit default logo is a snapshot, not a storage object key. */
+export const DEFAULT_REPORT_LOGO = "in360view:default";
+export function customReportLogoKey(value: string | null | undefined) {
+  return value && value !== DEFAULT_REPORT_LOGO ? value : null;
+}
+export function chooseReportLogo(mode: "saved" | "default" | "custom", saved: string | null | undefined, uploaded?: string) {
+  if (mode === "default") return DEFAULT_REPORT_LOGO;
+  if (mode === "custom") {
+    if (!uploaded) throw new Error("Custom logo required");
+    return uploaded;
+  }
+  return saved || DEFAULT_REPORT_LOGO;
 }

@@ -1,5 +1,5 @@
 import { ReportLogo } from "../components/report-logo";
-import { midTermOnlyRole } from "../../api/lib/domain";
+import { midTermOnlyRole, canSelfChangeRole } from "../../api/lib/domain";
 import { Link } from "wouter";
 import { useEffect, useState } from "react";
 import { Check, LogOut, Save } from "lucide-react";
@@ -117,9 +117,9 @@ export default function Account() {
                   placeholder="e.g. 07700 900123"
                 />
               </Field>
-              <Field label="I work as">
+              <Field label="I work as" hint={midTermOnlyRole(profile.role) ? "Contact the administrator to change to an inventory clerk account." : undefined}>
                 <Select value={role} onChange={(event) => setRole(event.target.value as UserRole)}>
-                  {USER_ROLES.filter((value) => value !== "admin" || profile.role === "admin").map((value) => (
+                  {USER_ROLES.filter((value) => canSelfChangeRole(profile.role, value)).map((value) => (
                     <option key={value} value={value}>
                       {USER_ROLE_LABELS[value]}
                     </option>

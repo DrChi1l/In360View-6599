@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { orpc } from "../lib/api";
 import { useMe } from "../queries/account";
-import { ReportLogo } from "../components/report-logo";
+import { MidTermBranding, type MidTermLogoMode } from "../components/mid-term-branding";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { ArrowRight, Check, LogIn, LogOut, Minus, Plus, RotateCw } from "lucide-react";
@@ -34,6 +34,8 @@ export default function NewReport({ propertyId: initialId, midTermOnly = false }
   const [, navigate] = useLocation();
   const [selected, setSelected] = useState("");
   const [logoBusy, setLogoBusy] = useState(false);
+  const [logoMode, setLogoMode] = useState<MidTermLogoMode>("saved");
+  const [logoPng, setLogoPng] = useState("");
   const me = useMe();
   const choices = useQuery(orpc.reports.midTermProperties.queryOptions({ enabled: midTermOnly }));
   const propertyId = midTermOnly ? selected : initialId;
@@ -87,8 +89,8 @@ export default function NewReport({ propertyId: initialId, midTermOnly = false }
   }, [type, candidates.data, baseReportId]);
 
   useEffect(() => {
-    if (restricted || midTermOnly) setType("mid_term");
-  }, [restricted, midTermOnly]);
+    if (midTermOnly || (me.data && restricted)) setType("mid_term");
+  }, [restricted, midTermOnly, me.data]);
 
   if (me.isPending || (midTermOnly ? choices.isLoading : property.isLoading)) {
     return (
@@ -97,15 +99,16 @@ export default function NewReport({ propertyId: initialId, midTermOnly = false }
       </AppShell>
     );
   }
-  if (midTermOnly ? choices.error : !property.data) {
+  if (!me.data || (midTermOnly ? choices.error : !property.data)) {
     return (
       <AppShell title="New inspection" back="/properties">
-        <ErrorNote error={choices.error ?? property.error ?? new Error("Property not found.")} />
+        <ErrorNote error={me.error ?? choices.error ?? property.error ?? new Error("Property or account not found.")} />
       </AppShell>
     );
   }
 
   const copyingStructure = type === "check_out" && Boolean(baseReportId);
+  const brandingIncomplete = type === "mid_term" && (logoBusy || (logoMode === "custom" && !logoPng));
 
   function addRoom(templateType: string) {
     const template = ROOM_TEMPLATES.find((t) => t.type === templateType);
@@ -127,11 +130,13 @@ export default function NewReport({ propertyId: initialId, midTermOnly = false }
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!propertyId || (restricted && type !== "mid_term") || (type === "mid_term" && (coverBusy || logoBusy))) return;
+          if (!propertyId || (restricted && type !== "mid_term") || (type === "mid_term" && coverBusy) || brandingIncomplete) return;
           create.mutate(
             {
               propertyId,
               coverJpeg: type === "mid_term" && cover ? cover.split(",")[1] : undefined,
+              logoMode: type === "mid_term" ? logoMode : undefined,
+              logoPng: type === "mid_term" && logoMode === "custom" ? logoPng : undefined,
               type,
               baseReportId: type === "check_out" ? baseReportId : null,
               inspectionDate: date ? new Date(`${date}T09:00:00`).getTime() : undefined,
@@ -182,7 +187,7 @@ export default function NewReport({ propertyId: initialId, midTermOnly = false }
           </div>
         </Card>}
 
-        {type === "mid_term" && <ReportLogo currentUrl={me.data?.logoUrl} onBusy={setLogoBusy} />}
+        {type === "mid_term" && <MidTermBranding savedUrl={me.data?.logoUrl} mode={logoMode} png={logoPng} onChange={(mode,png)=>{setLogoMode(mode);setLogoPng(png);}} onBusy={setLogoBusy} disabled={create.isPending} />}
         {type === "mid_term" && (
           <Card className="space-y-2 p-4">
             <Field label="Property photo for this report" hint="Choose a front photo for the PDF. Leave blank to use the property's saved photo.">
@@ -319,7 +324,7 @@ export default function NewReport({ propertyId: initialId, midTermOnly = false }
         <ErrorNote error={create.error} />
 
         <div className="flex justify-end gap-2 pb-2">
-          <Button type="submit" size="lg" disabled={!propertyId || create.isPending || (restricted && type !== "mid_term") || (type === "mid_term" && (coverBusy || logoBusy))}>
+          <Button type="submit" size="lg" disabled={!propertyId || create.isPending || (restricted && type !== "mid_term") || (type === "mid_term" && coverBusy) || brandingIncomplete}>
             {create.isPending ? <Spinner /> : <ArrowRight className="size-4" />}
             Start inspection
           </Button>

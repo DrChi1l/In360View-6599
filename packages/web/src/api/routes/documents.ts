@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { loadLogoBytes, loadLogoLightBytes } from "../lib/brand";
-import { midTermOnlyRole } from "../lib/domain";
+import { midTermOnlyRole, customReportLogoKey } from "../lib/domain";
 import { newId } from "../lib/ids";
 import { buildReportPdf, type PdfReportData } from "../lib/pdf";
 import { emailConfigured, sendEmail, escapeHtml } from "../lib/email";
@@ -70,8 +70,9 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
       .where(eq(schema.profiles.id, report.userId));
     if (report.type === "mid_term" || (owner && !midTermOnlyRole(owner.role))) resolvedLogoKey = owner?.logo ?? null;
   }
-  const customLogo = resolvedLogoKey ? await getObjectBytes(resolvedLogoKey) : null;
-  if (resolvedLogoKey && !customLogo) {
+  const storageLogoKey = customReportLogoKey(resolvedLogoKey);
+  const customLogo = storageLogoKey ? await getObjectBytes(storageLogoKey) : null;
+  if (storageLogoKey && !customLogo) {
     throw new ORPCError("PRECONDITION_FAILED", { message: "The saved report logo could not be loaded. Please retry." });
   }
   return {

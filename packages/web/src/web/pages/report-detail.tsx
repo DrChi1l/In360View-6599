@@ -1005,12 +1005,17 @@ function Pdf({ reportId, contact, checklist }: { reportId: string; contact: stri
                 .split(/[,\s]+/)
                 .map((s) => s.trim())
                 .filter(Boolean);
-              if (!recipients.length || !await readyToExport()) return;
+              if (!recipients.length || recipients.length > 5) {
+                setExportError("Enter between one and five recipient email addresses.");
+                return;
+              }
+              if (!await readyToExport()) return;
               email.mutate({ reportId, to: recipients, message }, { onSuccess: () => setSent(true) });
             }}
           >
             <Field label="Recipients" hint="Separate several addresses with commas.">
               <Input
+                required
                 type="text"
                 value={to}
                 placeholder="tenant@example.com, landlord@example.com"
@@ -1019,7 +1024,7 @@ function Pdf({ reportId, contact, checklist }: { reportId: string; contact: stri
             </Field>
             <Field label="Message"><Textarea value={message} maxLength={2000} onChange={e => setMessage(e.target.value)} /></Field>
             <ErrorNote error={email.error} />
-            {sent && <p className="text-[13px] text-ok">Sent.</p>}
+            {sent && <p className="text-[13px] text-ok" role="status">Accepted by Resend for delivery.{email.data?.providerId ? " Reference: " + email.data.providerId : ""}</p>}
             <Button type="submit" size="sm" disabled={email.isPending}>
               {email.isPending ? <Spinner /> : <Mail className="size-4" />}
               Send

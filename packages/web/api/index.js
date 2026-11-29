@@ -2600,10 +2600,20 @@ async function sendEmail({ to, subject, html, text: text3, replyTo, attachments 
       subject,
       html,
       text: text3,
-      attachments: attachments?.map((a) => ({ filename: a.filename, content: a.content, content_type: a.contentType }))
+      attachments: attachments?.map((a) => ({ filename: a.filename, content: a.content, path: a.path, content_type: a.contentType }))
     })
   });
-  if (!res.ok) throw new Error(`Email failed: ${await res.text()}`);
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}));
+    const info = (detail.name ?? "") + " " + (detail.message ?? "");
+    let reason = "Resend rejected the email (HTTP " + res.status + "). Check the sending logs in Resend.";
+    if (/testing emails|domain.*not verified|verify a domain/i.test(info)) reason = "Resend requires a verified sender. Check RESEND_FROM_EMAIL for this Vercel deployment.";
+    else if (/quota|rate.limit/i.test(info) || res.status === 429) reason = "Resend has reached its sending limit. Check the account quota before retrying.";
+    else if (/api.key|permission/i.test(info) || res.status === 401) reason = "Resend rejected the API key. Check RESEND_API_KEY for this Vercel deployment.";
+    else if (/size|too large/i.test(info) || res.status === 413) reason = "The PDF exceeds the email attachment size limit.";
+    else if (/attachment/i.test(info)) reason = "Resend could not attach the report PDF. Download the PDF to check it opens.";
+    throw new Error(reason);
+  }
   return await res.json();
 }
 async function notify(options) {
@@ -4598,28 +4608,38 @@ var documents = {
   ).handler(async ({ input, context }) => {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
     const [property] = await db.select().from(properties).where(eq8(properties.id, report.propertyId));
+    if (!emailConfigured()) throw new ORPCError6("PRECONDITION_FAILED", {
+      message: "Email is not configured for this deployment. Add RESEND_API_KEY in Vercel and redeploy."
+    });
     const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
     const layoutFolder = report.type === "mid_term" ? "mid-term-square/" : "";
-    const stored = report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh && (report.type !== "mid_term" || report.reportLogo) ? await getObjectBytes(report.pdfKey) : null;
-    const bytes = stored ?? (await storePdf(report)).bytes;
+    const useStored = report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh && (report.type !== "mid_term" || report.reportLogo);
+    const key = useStored && report.pdfKey ? report.pdfKey : (await storePdf(report)).key;
+    const attachmentUrl = await presignGet(key, 3600);
     const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");
     const label2 = report.type === "check_in" ? "Check-In" : report.type === "check_out" ? "Check-Out" : "Mid-Term";
-    await sendEmail({
-      to: input.to,
-      replyTo: context.user.email,
-      subject: `${label2} report \u2014 ${address}`,
-      html: `<p>Please find the ${label2} report for ${escapeHtml(address)} attached.</p><p style="white-space:pre-wrap">${escapeHtml(input.message ?? "")}</p>`,
-      attachments: [{ filename: `${report.reference ?? report.id}.pdf`, contentType: "application/pdf", content: Buffer.from(bytes).toString("base64") }]
-    });
+    let providerId;
+    try {
+      const result = await sendEmail({
+        to: input.to,
+        replyTo: context.user.email,
+        subject: `${label2} report \u2014 ${address}`,
+        html: `<p>Please find the ${label2} report for ${escapeHtml(address)} attached.</p><p style="white-space:pre-wrap">${escapeHtml(input.message ?? "")}</p>`,
+        attachments: [{ filename: `${report.reference ?? report.id}.pdf`, contentType: "application/pdf", path: attachmentUrl }]
+      });
+      providerId = result.id;
+    } catch (cause) {
+      throw new ORPCError6("BAD_GATEWAY", { message: cause instanceof TypeError ? "Could not confirm submission with Resend. Check the sending logs before retrying." : cause instanceof Error ? cause.message : "The email provider could not accept the message.", cause });
+    }
     await db.insert(auditLog).values({
       id: newId("aud"),
       userId: context.user.id,
       entityType: "report",
       entityId: report.id,
       action: "emailed",
-      detail: input.to.join(", ")
-    });
-    return { ok: true, sentTo: input.to };
+      detail: input.to.join(", ") + (providerId ? " \xB7 " + providerId : "")
+    }).catch(() => console.error("Could not log accepted report email", providerId));
+    return { ok: true, sentTo: input.to, providerId };
   })
 };
 

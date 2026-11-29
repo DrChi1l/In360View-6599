@@ -6,7 +6,7 @@ import * as schema from "../database/schema";
 import { loadLogoBytes, loadLogoLightBytes } from "../lib/brand";
 import { newId } from "../lib/ids";
 import { buildReportPdf, type PdfReportData } from "../lib/pdf";
-import { sendEmail, escapeHtml } from "../lib/email";
+import { emailConfigured, sendEmail, escapeHtml } from "../lib/email";
 import { getObjectBytes, presignGet, putObject } from "../lib/s3";
 import { authed } from "../middleware/auth";
 import { loadReport } from "./reports";
@@ -175,27 +175,38 @@ export const documents = {
         .from(schema.properties)
         .where(eq(schema.properties.id, report.propertyId));
 
+      if (!emailConfigured()) throw new ORPCError("PRECONDITION_FAILED", {
+        message: "Email is not configured for this deployment. Add RESEND_API_KEY in Vercel and redeploy.",
+      });
       const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
       const layoutFolder = report.type === "mid_term" ? "mid-term-square/" : "";
-      const stored = report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh && (report.type !== "mid_term" || report.reportLogo) ? await getObjectBytes(report.pdfKey) : null;
-      const bytes = stored ?? (await storePdf(report)).bytes;
+      const useStored = report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh && (report.type !== "mid_term" || report.reportLogo);
+      const key = useStored && report.pdfKey ? report.pdfKey : (await storePdf(report)).key;
+      const attachmentUrl = await presignGet(key, 3600);
       const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");
       const label = report.type === "check_in" ? "Check-In" : report.type === "check_out" ? "Check-Out" : "Mid-Term";
-      await sendEmail({
-        to: input.to, replyTo: context.user.email,
-        subject: `${label} report — ${address}`,
-        html: `<p>Please find the ${label} report for ${escapeHtml(address)} attached.</p><p style="white-space:pre-wrap">${escapeHtml(input.message ?? "")}</p>`,
-        attachments: [{ filename: `${report.reference ?? report.id}.pdf`, contentType: "application/pdf", content: Buffer.from(bytes).toString("base64") }],
-      });
-
+      let providerId: string | undefined;
+      try {
+        const result = await sendEmail({
+          to: input.to, replyTo: context.user.email,
+          subject: `${label} report — ${address}`,
+          html: `<p>Please find the ${label} report for ${escapeHtml(address)} attached.</p><p style="white-space:pre-wrap">${escapeHtml(input.message ?? "")}</p>`,
+          attachments: [{ filename: `${report.reference ?? report.id}.pdf`, contentType: "application/pdf", path: attachmentUrl }],
+        });
+        providerId = result.id;
+      } catch (cause) {
+        throw new ORPCError("BAD_GATEWAY", { message: cause instanceof TypeError
+          ? "Could not confirm submission with Resend. Check the sending logs before retrying."
+          : cause instanceof Error ? cause.message : "The email provider could not accept the message.", cause });
+      }
       await db.insert(schema.auditLog).values({
         id: newId("aud"),
         userId: context.user.id,
         entityType: "report",
         entityId: report.id,
         action: "emailed",
-        detail: input.to.join(", "),
-      });
-      return { ok: true, sentTo: input.to };
+        detail: input.to.join(", ") + (providerId ? " · " + providerId : ""),
+      }).catch(() => console.error("Could not log accepted report email", providerId));
+      return { ok: true, sentTo: input.to, providerId };
     }),
 };

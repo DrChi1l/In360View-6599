@@ -1,0 +1,15 @@
+# Guru local intelligence lab
+
+This is an independent, experimental model adapter, not a production web endpoint. It uses Node.js 20+ and Ollama on the same machine; no external inference APIs, database credentials or API keys are needed. The website's rule-based Guru remains available if the local model is off.
+
+1. Install Ollama from https://ollama.com/download.
+2. Set OLLAMA_NO_CLOUD=1 for the Ollama process and restart it. Keep OLLAMA_HOST bound to loopback (127.0.0.1). Do not expose port 11434 publicly.
+3. Download the model once: `ollama pull qwen3-vl:4b`. Check the model's licence and hardware requirements before commercial use.
+4. In the repository root, run:
+   - `node --test tools/guru-local/guru.test.mjs` (mocked local-model tests)
+   - `echo "Minor scuffs on lower wall; no testing undertaken" | node tools/guru-local/guru.mjs rewrite`
+   - `node tools/guru-local/guru.mjs vision /path/to/sample.jpg "Kitchen worktop"`
+
+Use synthetic notes and non-confidential test photos at first. Output is an unverified draft, not a report, and must never be automatically applied. CLI output may remain in terminal scrollback; no persistent logging is implemented by this adapter. Check Ollama's own logging and host security before using sensitive information.
+
+Evaluate on at least 30 varied, independently annotated photographs and text cases (including blur, reflections, ambiguous marks, measurements and negations). Track unsupported observations, missed defects and meaning changes, plus latency. The model is not trained on In360View data; instructions are not fine-tuning. Do not enable customer use until evaluation, authorisation, data isolation, and a secure deployment design have been reviewed. A live website needs an online machine to run the model even though inference needs no external AI provider.

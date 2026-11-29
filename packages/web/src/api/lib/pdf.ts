@@ -948,8 +948,12 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   const loadImage = async (photo: PdfPhoto) => {
     if (cache.has(photo.storageKey)) return cache.get(photo.storageKey) ?? null;
     if (embedded >= MAX_PHOTOS) throw new Error("This report exceeds the 700-image PDF limit. Export cannot silently omit evidence.");
-    const bytes = (await readObject(photo.storageKey)) ?? (photo.thumbKey ? await readObject(photo.thumbKey) : null);
-    const image = bytes ? await embedPhoto(doc, bytes) : null;
+    const bytes = await readObject(photo.storageKey);
+    let image = bytes ? await embedPhoto(doc, bytes) : null;
+    if (!image && photo.thumbKey && photo.thumbKey !== photo.storageKey) {
+      const thumbnail = await readObject(photo.thumbKey);
+      if (thumbnail) image = await embedPhoto(doc, thumbnail);
+    }
     if (image) embedded++;
     cache.set(photo.storageKey, image);
     return image;

@@ -16,10 +16,12 @@ import { loadReport } from "./reports";
 /** Collects everything the PDF builder needs for one report. */
 export async function collectReportData(reportId: string): Promise<PdfReportData & { resolvedLogoKey: string | null }> {
   const [report] = await db.select().from(schema.reports).where(eq(schema.reports.id, reportId));
+  if (!report) throw new ORPCError("NOT_FOUND", { message: "Inspection not found." });
   const [property] = await db
     .select()
     .from(schema.properties)
     .where(eq(schema.properties.id, report.propertyId));
+  if (!property) throw new ORPCError("PRECONDITION_FAILED", { message: "The inspection property record is unavailable." });
 
   const roomRows = await db
     .select()
@@ -107,61 +109,65 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
   };
 }
 
+function pdfFailure(stage: string, reference: string, cause: unknown, hint: string) {
+  if (cause instanceof ORPCError) return cause;
+  console.error("PDF_EXPORT_FAILURE", { reference, stage, kind: cause instanceof Error ? cause.name : "Unknown" });
+  return new ORPCError("PRECONDITION_FAILED", { message: hint + " (PDF-" + stage + " / " + reference + ").", cause });
+}
+
 async function storePdf(report: typeof schema.reports.$inferSelect) {
+  const reference = crypto.randomUUID().slice(0,8);
+  console.info("PDF_EXPORT_START", { reference, type: report.type });
   let data: Awaited<ReturnType<typeof collectReportData>>;
+  try { data = await collectReportData(report.id); }
+  catch(cause) { throw pdfFailure("DATA",reference,cause,"Inspection data could not be loaded"); }
   let bytes: Uint8Array;
-  try {
-    data = await collectReportData(report.id);
-    bytes = await buildReportPdf(data);
-  } catch (cause) {
-    if (cause instanceof ORPCError) throw cause;
+  try { bytes = await buildReportPdf(data); }
+  catch(cause) {
     const message = cause instanceof Error ? cause.message : "";
-    // Do not expose report text, storage credentials or paths in error responses.
-    console.error("PDF generation failed", { name: cause instanceof Error ? cause.name : "Unknown", category: /encode|WinAnsi/i.test(message) ? "unsupported-text" : /700-image/i.test(message) ? "photo-limit" : /logo/i.test(message) ? "branding" : "render" });
-    throw new ORPCError("PRECONDITION_FAILED", { message:
-      /700-image/i.test(message) ? "This inspection exceeds the 700-photo PDF limit. No evidence has been removed."
-      : /logo/i.test(message) ? "The report logo could not be rendered. Check the saved logo and try again."
-      : /encode|WinAnsi/i.test(message) ? "Some report text contains characters the PDF font cannot display. Check the notes and descriptions for unsupported symbols."
-      : "The PDF could not be generated. The inspection data has not been changed. Please retry or contact support.",
-      cause });
+    const hint = /700-image/i.test(message) ? "The inspection exceeds the 700-photo PDF limit"
+      : /logo/i.test(message) ? "The report logo could not be rendered"
+      : /encode|WinAnsi/i.test(message) ? "Report text contains characters unsupported by the PDF font"
+      : "The PDF layout could not be rendered";
+    throw pdfFailure("RENDER",reference,cause,hint);
   }
+  console.info("PDF_EXPORT_RENDERED",{reference,bytes:bytes.byteLength});
   const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v7/" : "branding-v7/";
   const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
+  try { await putObject(key, bytes, "application/pdf"); }
+  catch(cause) { throw pdfFailure("STORAGE",reference,cause,"The PDF was rendered but storage could not save it"); }
+  console.info("PDF_EXPORT_STORED",{reference});
+  let url: string, downloadUrl: string;
+  try { [url,downloadUrl] = await Promise.all([presignGet(key),presignGet(key,3600,true)]); }
+  catch(cause) { throw pdfFailure("LINK",reference,cause,"The PDF was created but a secure download link could not be issued"); }
+  let saved: {generatedAt: Date | null}[];
   try {
-    await putObject(key, bytes, "application/pdf");
-  } catch (error) {
-    const detail = error instanceof Error ? error.name + " " + error.message : "";
-    const message = /mime|content.?type|media.?type/i.test(detail)
-      ? "PDF storage rejected the file type. Allow application/pdf on the inspection storage bucket."
-      : /too.?large|size.?limit|EntityTooLarge/i.test(detail)
-        ? "The PDF exceeds the storage bucket's file size limit."
-        : "The PDF was generated but storage could not save it. Check the report bucket configuration.";
-    throw new ORPCError("PRECONDITION_FAILED", { message, cause: error });
-  }
-  const saved = await db.update(schema.reports).set({ ...(data.resolvedLogoKey ? { reportLogo: data.resolvedLogoKey } : {}), pdfKey: key, pdfGeneratedAt: sql`now() at time zone 'utc'` })
-    .where(and(eq(schema.reports.id, report.id), eq(schema.reports.updatedAt, report.updatedAt)))
-    .returning({ generatedAt: schema.reports.pdfGeneratedAt });
-  if (!saved.length) throw new ORPCError("CONFLICT", { message: "The inspection changed during export. Please retry." });
-  return { key, generatedAt: saved[0].generatedAt, bytes };
+    saved = await db.update(schema.reports).set({ ...(data.resolvedLogoKey ? { reportLogo: data.resolvedLogoKey } : {}), pdfKey: key, pdfGeneratedAt: sql`now() at time zone 'utc'` })
+      .where(and(eq(schema.reports.id, report.id), eq(schema.reports.updatedAt, report.updatedAt)))
+      .returning({ generatedAt: schema.reports.pdfGeneratedAt });
+  } catch(cause) { throw pdfFailure("SAVE",reference,cause,"The PDF was created but the report record could not be updated"); }
+  if(!saved.length) throw new ORPCError("CONFLICT",{message:"The inspection changed during export. Please retry."});
+  console.info("PDF_EXPORT_COMPLETE",{reference});
+  return {key,generatedAt:saved[0].generatedAt,bytes,url,downloadUrl};
 }
 
 export const documents = {
   /** Renders (or re-renders) the report PDF, stores it and returns a signed URL. */
   generate: authed.input(z.object({ reportId: z.string() })).handler(async ({ input, context }) => {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
-    const { key, generatedAt, bytes } = await storePdf(report);
+    const { key, generatedAt, bytes, url, downloadUrl } = await storePdf(report);
     await db.insert(schema.auditLog).values({
       id: newId("aud"),
       userId: context.user.id,
       entityType: "report",
       entityId: report.id,
       action: "pdf_generated",
-    });
+    }).catch(() => console.warn("PDF_EXPORT_AUDIT_FAILED"));
 
     return {
       key,
-      url: await presignGet(key),
-      downloadUrl: await presignGet(key, 3600, true),
+      url,
+      downloadUrl,
       generatedAt,
       sizeBytes: bytes.byteLength,
     };

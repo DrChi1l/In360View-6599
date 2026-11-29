@@ -1,3 +1,4 @@
+import GuruManagement from "./pages/guru-management";
 import { Redirect, Route, Switch } from "wouter";
 import { Provider } from "./components/provider";
 import { GuestOnly, Protected } from "./components/protected";
@@ -178,6 +179,10 @@ function App() {
           <Protected>
             <SearchPage />
           </Protected>
+        </Route>
+
+        <Route path="/guru-management">
+          <Protected><GuruManagement /></Protected>
         </Route>
 
         <Route path="/account">

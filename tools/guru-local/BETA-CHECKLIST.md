@@ -1,0 +1,27 @@
+# Guru Beta: acceptance checklist
+
+Use a test account and synthetic property information in the preview. Do not add real tenant data or modify live reports. A preview may share the production backend: confirm isolation first.
+
+## Browser checks
+- Public homepage and price page: open/close Guru on desktop and mobile, ask a known question in English and Spanish, ask an unknown question, follow prices and booking links.
+- Clerk report: create a new synthetic check-in; select ratings, inspect category-specific comments, confirm that no defects are preselected, apply a draft, save and reopen. Confirm existing notes are retained and rejected if the 4,000-character limit would be exceeded.
+- Compare: create a linked check-out, record changed ratings, review the comparison, explicitly add it to notes. Confirm no inference for missing or N/A values.
+- Review: confirm incomplete rooms and missing notes/photos appear; check that a fully assessed report is not described as legally compliant.
+- Locked reports: verify that Guru editing actions are unavailable after signing a synthetic report and that API-level authorisation still rejects edits.
+- Admin: open Account > Guru Management. Verify a non-admin cannot view the page. This is a read-only overview; it is not a global settings or usage system.
+- Check existing PDF, signature, booking and tenant-link workflows for regressions.
+
+## Automated tests
+From the repository root, with dependencies installed:
+- bun test packages/web/tests/guru.test.ts packages/web/tests/guru-faq.test.ts
+- node --test tools/guru-local/guru.test.mjs
+- cd packages/web && bun run build
+
+These commands do not require customer data for the isolated Guru tests. The local model tests use mocked responses, not live inference. Do not use a production database for other integration tests.
+
+## Customer launch gates
+1. Test preview and confirm its backend isolation.
+2. Confirm permissions and signed-report handling.
+3. Invite 5–10 pilot clerks, measure time saved and corrections per report.
+4. Publish only implemented features. Do not advertise photo analysis as available until evaluated and connected.
+5. Keep the rule-based fallback independent from any future model service.

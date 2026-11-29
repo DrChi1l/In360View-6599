@@ -33,3 +33,7 @@ These commands do not require customer data for the isolated Guru tests. The loc
 - In an isolated Vite development instance, paste a valid draft package into an unsigned item, review verification prompts, and confirm explicit approval is necessary. Check that invalid packages and oversized notes cannot be applied.
 - Confirm the importer is not present in a Vercel preview or signed report.
 - Test the live model against labelled evidence before promoting anything to production.
+
+## Public demo and model evaluation
+- Open /guru-demo without signing in. Test selection, approval, comparison and reset. Confirm no reports, data submissions or AI API calls occur.
+- Run the synthetic text evaluation and record human review results. See EVALUATION.md for photo evaluation and proposed quality gates.

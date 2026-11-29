@@ -1,3 +1,4 @@
+import GuruDemo from "./pages/guru-demo";
 import GuruManagement from "./pages/guru-management";
 import { Redirect, Route, Switch } from "wouter";
 import { Provider } from "./components/provider";
@@ -108,6 +109,8 @@ function App() {
             </Protected>
           )}
         </Route>
+
+        <Route path="/guru-demo"><GuruDemo /></Route>
 
         <Route path="/prices">
           <Prices />

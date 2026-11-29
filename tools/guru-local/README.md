@@ -20,3 +20,6 @@ Evaluate on at least 30 varied, independently annotated photographs and text cas
 After installing Ollama and downloading the model, run `node tools/guru-local/studio.mjs` from the repository root, then open http://127.0.0.1:8765. Choose rewrite or vision, use synthetic data, inspect the draft and verification prompts, and copy the draft package. The Studio binds to loopback only, checks Host and Origin, rejects oversized inputs, does not log evidence, and does not call In360View.
 
 The report editor has an experimental draft importer available **only in Vite development mode**, not in a deployed preview or production. Use a locally configured, isolated test backend and an unsigned synthetic report, open a room/item and paste the package. Confirm every observation before appending. The importer preserves existing notes and never changes ratings or signed reports. This is a manual transfer, not automatic online inference. No sensitive information should be tested until privacy and infrastructure checks are completed.
+
+## Quality evaluation
+See [EVALUATION.md](./EVALUATION.md) for the 30 synthetic text cases, local evaluation runner, human correction process and photo-testing requirements. No customer data is necessary.

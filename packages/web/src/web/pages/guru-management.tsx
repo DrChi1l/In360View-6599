@@ -44,6 +44,7 @@ export default function GuruManagement() {
         <p className="mt-2 text-sm">Advanced rewriting and photograph analysis are not enabled on this website.</p>
         <p className="mt-1 text-xs text-ink-700">The independent local prototype must be evaluated before customer use. This page does not expose report data, configure an AI provider or track usage.</p>
       </Card>
+      <Link href="/guru-demo" className="block text-center text-sm text-brand-800 underline">Open synthetic Guru demo</Link>
       <Link href="/account" className="block text-center text-sm text-brand-800 underline">Back to account</Link>
     </div>
   </AppShell>;

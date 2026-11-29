@@ -75,3 +75,7 @@ packages/mobile/scripts/*
 
 # Local Vercel import file (contains settings)
 vercel-import.env
+
+# Local Guru evaluation outputs (may contain generated observations)
+guru-smoke.json
+guru-evaluation.json

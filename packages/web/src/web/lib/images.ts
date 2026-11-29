@@ -33,8 +33,12 @@ function fit(width: number, height: number, maxEdge: number) {
 
 async function decode(file: Blob): Promise<{ source: ImageBitmap | HTMLImageElement; width: number; height: number }> {
   if (typeof createImageBitmap === "function") {
-    const bitmap = await createImageBitmap(file);
-    return { source: bitmap, width: bitmap.width, height: bitmap.height };
+    try {
+      const bitmap = await createImageBitmap(file);
+      return { source: bitmap, width: bitmap.width, height: bitmap.height };
+    } catch {
+      // Some camera formats can be decoded by an image element only.
+    }
   }
   const url = URL.createObjectURL(file);
   try {
@@ -135,13 +139,15 @@ function spawn(): Slot {
     poolBroken = true;
     const job = slot.job;
     slot.job = null;
-    job?.reject(new Error("The image worker could not start."));
+    const error = new Error("The image worker could not start.");
+    job?.reject(error);
+    for (const pending of waiting.splice(0)) pending.reject(error);
   };
   return slot;
 }
 
 function pump() {
-  if (!slots) return;
+  if (!slots || poolBroken) return;
   for (const slot of slots) {
     if (slot.job) continue;
     const job = waiting.shift();
@@ -179,9 +185,8 @@ export async function prepareImage(file: Blob): Promise<PreparedImage> {
   if (!poolBroken && workersSupported()) {
     try {
       return await prepareInWorker(file);
-    } catch (error) {
-      if (!poolBroken) throw error instanceof Error ? error : new Error("The image could not be compressed.");
-      // Worker died on load — fall through to the main thread for good.
+    } catch {
+      // Retry this file with the browser's image element and regular canvas.
     }
   }
   return prepareOnMainThread(file);

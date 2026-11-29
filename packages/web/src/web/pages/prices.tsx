@@ -1,3 +1,4 @@
+import { GuruChat } from "../components/guru-chat";
 import { Link } from "wouter";
 import { ArrowLeft, CalendarClock, Download } from "lucide-react";
 import { Logo } from "../components/logo";
@@ -66,6 +67,7 @@ export default function Prices() {
   return (
     <div className="min-h-screen bg-white">
       <BookingDialog open={booking.open} onClose={booking.hide} />
+      {!booking.open && <GuruChat onBook={booking.show} />}
       <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">
           <Link href="/" className="shrink-0">

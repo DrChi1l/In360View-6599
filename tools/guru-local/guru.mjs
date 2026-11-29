@@ -1,6 +1,7 @@
 // Local-only model experiments. No hosted endpoint, database or application credentials.
 import { readFile, stat } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+import { guidanceFor } from "./knowledge.mjs";
 
 const ENDPOINT = "http://127.0.0.1:11434/api/chat";
 const MODEL = "qwen3-vl:4b";
@@ -31,7 +32,7 @@ export async function runGuru(mode, input, image, fetcher = fetch) {
       model: MODEL, stream: false, format: schema, think: false,
       options: { temperature: 0.1, num_ctx: 4096, num_predict: 512 },
       messages: [
-        { role: "system", content: common + " " + instruction },
+        { role: "system", content: common + " " + instruction + "\nRelevant drafting guidance (not evidence):\n" + guidanceFor(input) },
         { role: "user", content: JSON.stringify({ evidence: input }), ...(mode === "vision" ? { images: [image.toString("base64")] } : {}) }
       ]
     })

@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 let output = null;
+let source = null;
 const mode = $("mode"), form = $("form"), photo = $("photo"), evidence = $("evidence");
 function updateMode() {
   const vision = mode.value === "vision";
@@ -10,6 +11,11 @@ function updateMode() {
 }
 function clearResult() {
   output = null;
+  source = null;
+  $("correction").value = "";
+  $("synthetic").checked = false;
+  $("export").disabled = true;
+  $("feedback-status").textContent = "";
   $("draft").textContent = "";
   $("checks").replaceChildren();
   $("result").hidden = true;
@@ -40,6 +46,8 @@ form.addEventListener("submit", async event => {
     const data = await response.json();
     if (!response.ok) throw Error(data.error || "Local inference failed.");
     output = data;
+    source = { mode: body.mode, input: body.input };
+    $("correction").value = data.draft;
     $("draft").textContent = data.draft;
     const checks = data.verification.length ? data.verification : ["No specific checks returned. Verify the entire draft yourself."];
     for (const check of checks) { const li = document.createElement("li"); li.textContent = check; $("checks").append(li); }
@@ -55,3 +63,17 @@ $("copy").addEventListener("click", async () => {
 });
 $("clear").addEventListener("click", () => { form.reset(); clearResult(); updateMode(); $("status").textContent = ""; });
 updateMode();
+
+function updateExport() {
+ $("export").disabled = !output || !source || !$("synthetic").checked || !$("correction").value.trim();
+}
+$("correction").addEventListener("input", () => { $("synthetic").checked=false; updateExport(); });
+$("synthetic").addEventListener("change", updateExport);
+$("export").addEventListener("click", async () => {
+ if ($("export").disabled || !source || !output) return;
+ const example = { schemaVersion:1, syntheticOnly:true, reviewed:true, mode:source.mode, input:source.input,
+  originalDraft:output.draft, correctedDraft:$("correction").value.trim(), createdAt:new Date().toISOString(),
+  imageIncluded:false };
+ try { await navigator.clipboard.writeText(JSON.stringify(example)); $("feedback-status").textContent="Reviewed example copied. Keep it in your private synthetic dataset."; }
+ catch { $("feedback-status").textContent="Clipboard unavailable; no example exported."; }
+});

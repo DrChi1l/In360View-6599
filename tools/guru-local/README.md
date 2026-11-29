@@ -23,3 +23,6 @@ The report editor has an experimental draft importer available **only in Vite de
 
 ## Quality evaluation
 See [EVALUATION.md](./EVALUATION.md) for the 30 synthetic text cases, local evaluation runner, human correction process and photo-testing requirements. No customer data is necessary.
+
+## Specialist knowledge and reviewed examples
+The local adapter adds curated drafting rules for seven item categories (see knowledge.mjs). These are guidance, not evidence or model fine-tuning. In Studio, a reviewer can correct a draft, explicitly confirm that it is a non-identifiable synthetic example, and manually copy a structured record for future evaluation or dataset preparation. No images, automatic uploads, database writes or model training occur. Keep approved examples private and separate from held-out tests.

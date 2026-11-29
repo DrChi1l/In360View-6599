@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Sparkles } from "lucide-react";
 import { Button } from "./ui/button";
-import { appendGuruNote, guruNote, OBSERVATIONS } from "../lib/guru";
+import { appendGuruNote, guruNote, OBSERVATIONS, tidyGuruNote } from "../lib/guru";
 
 type Props = {
   condition: string | null;
@@ -15,11 +15,21 @@ export function GuruReport({ condition, cleanliness, notes, onApply }: Props) {
   const [show, setShow] = useState(false);
   const suggestion = guruNote(condition, cleanliness, observed);
   const combined = appendGuruNote(notes, suggestion);
+  const tidied = tidyGuruNote(notes ?? "");
+  const [showTidy, setShowTidy] = useState(false);
   return (
     <div className="rounded-xl border border-brand-200 bg-brand-50 p-3">
       <Button type="button" variant="outline" size="sm" aria-expanded={show} onClick={() => setShow(!show)}>
         <Sparkles className="size-4" /> Guru Smart Fill
       </Button>
+      <Button type="button" variant="outline" size="sm" className="ml-2" aria-expanded={showTidy}
+        disabled={!notes?.trim()} onClick={() => setShowTidy(!showTidy)}>Tidy wording</Button>
+      {showTidy && <div className="mt-3 space-y-2">
+        <p className="text-xs text-ink-700">Formatting only. Guru keeps the original words, numbers and punctuation.</p>
+        <div className="whitespace-pre-wrap rounded-lg bg-white p-3 text-sm">{tidied || "No notes entered."}</div>
+        <Button type="button" size="sm" disabled={tidied === (notes ?? "")}
+          onClick={() => { onApply(tidied); setShowTidy(false); }}>Apply formatting</Button>
+      </div>}
       {show && <div className="mt-3 flex flex-col gap-3">
         <p className="text-[12px] text-ink-700">Select only defects you have personally observed. Guru uses your selections, not photo analysis.</p>
         <div className="flex flex-wrap gap-2">

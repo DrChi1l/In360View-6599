@@ -1,3 +1,4 @@
+import { GuruReview } from "../components/guru-review";
 import { useMe } from "../queries/account";
 import { pendingFor } from "../lib/photo-queue";
 import { ReportLogo } from "../components/report-logo";
@@ -158,6 +159,8 @@ export default function ReportDetail({ id }: { id?: string }) {
 
         <div className="flex min-w-0 flex-col gap-4">
           <TenantShare reportId={report.id} completed={report.status !== "draft"} />
+          {!locked && !checklist && <GuruReview reportId={report.id} reportType={report.type}
+            rooms={rooms} photos={query.data.photos} unsaved={dirty.length > 0} />}
           <Card className="p-4">
             <SectionTitle className="mb-3 text-[15px]">Report</SectionTitle>
             <div className="flex flex-col gap-2">

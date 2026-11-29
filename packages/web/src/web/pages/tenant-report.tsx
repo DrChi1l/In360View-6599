@@ -432,7 +432,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
         <div className="mt-5 space-y-6">
           <Card className="p-5 sm:p-6">
             <h3 className="mb-4 font-semibold">Declaration & signature</h3>
-            <p className="mb-5 text-sm leading-relaxed text-ink-700">{review.tenant.declaration}</p>
+            <p className="mb-5 text-sm leading-relaxed text-ink-700">{locked ? review.tenant.declaration : TENANT_DECLARATION}</p>
             <p className="mb-3 text-sm font-medium">{draft.comments.length || draft.photos.length || draft.approval==="with_observations" ? "Signing with observations" : "Approval without additional observations"}</p>
             {!locked&&!draft.comments.length&&!draft.photos.length&&<label className="block mb-3 text-sm"><input type="checkbox" checked={draft.approval==="with_observations"} onChange={e=>update({...draft,approval:e.target.checked?"with_observations":"approved"})}/> I have reservations about the report</label>}
             <label htmlFor="tenant-name" className="mb-2 block text-sm font-medium">
@@ -490,8 +490,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
                     disabled={disabled}
                     onChange={(e) => setAccepted(e.target.checked)}
                   />
-                  I have reviewed the report and accept the declaration above. I understand my
-                  response will be locked after submission.
+                  I confirm the declaration above and understand that my signed response cannot be changed unless the inspector issues a new review.
                 </label>
               </div>
             )}

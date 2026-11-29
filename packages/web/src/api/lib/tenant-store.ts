@@ -54,7 +54,7 @@ export async function tenantLimit(headers: Headers, action: string, max: number,
   void headers;
 }
 
-function serialiseSnapshot(input: TenantCreate) {
+export function serialiseSnapshot(input: TenantCreate) {
   const parsed = tenantCreateSchema.parse(input);
   const snapshot = JSON.stringify(parsed.report);
   if (Buffer.byteLength(snapshot) > 2 * 1024 * 1024)
@@ -390,4 +390,31 @@ export async function saveTenantSignature(token:string,png:string){
    throw new ORPCError("PRECONDITION_FAILED",{message:"Your signature could not be saved. Please retry; your comments remain on screen."});
  }
  return {assetId:id};
+}
+
+/** Redraft is a new version; the old signed response, evidence and decisions are retained. */
+export async function redraftTenantReview(reportId:string,shareId:string,input:TenantCreate){
+ const snapshot=serialiseSnapshot(input);
+ const token=randomBytes(32).toString("base64url"),id=randomBytes(16).toString("hex");
+ await db.transaction(async tx=>{
+   const [old]=await tx.select().from(tenantReports).where(and(eq(tenantReports.id,shareId),eq(tenantReports.sourceReportId,reportId))).for("update");
+   const [latest]=await tx.select({id:tenantReports.id}).from(tenantReports).where(eq(tenantReports.sourceReportId,reportId)).orderBy(desc(tenantReports.createdAt)).limit(1);
+   if(!old?.submittedAt||latest?.id!==shareId)throw new ORPCError("CONFLICT",{message:"This review is no longer the current submitted version."});
+   const previous=tenantResponseSchema.parse(JSON.parse(old.response));
+   const same=old.snapshotHash===digest(snapshot);
+   const response:TenantResponse={...emptyResponse,name:previous.name,comments:same?previous.comments:[],photos:[]};
+   await tx.insert(tenantReports).values({id,sourceReportId:reportId,tokenHash:digest(token),snapshot,snapshotHash:digest(snapshot),response:JSON.stringify(response),sentTo:null,sentAt:null,revision: same?1:0});
+   if(same){
+     const assets=await tx.select().from(tenantAssets).where(and(eq(tenantAssets.shareId,old.id),eq(tenantAssets.ready,true)));
+     for(const p of previous.photos){
+       const asset=assets.find(a=>a.id===p.assetId&&a.kind==="photo");
+       if(!asset)throw new ORPCError("CONFLICT",{message:"An earlier photograph is unavailable. Contact support before redrafting."});
+       const assetId=randomBytes(16).toString("hex");
+       await tx.insert(tenantAssets).values({id:assetId,shareId:id,kind:"photo",contentType:asset.contentType,storageKey:asset.storageKey,ready:true});
+       response.photos.push({...p,assetId});
+     }
+     await tx.update(tenantReports).set({response:JSON.stringify(response)}).where(eq(tenantReports.id,id));
+   }
+ });
+ return {token,url:tenantLinkUrl(token)};
 }

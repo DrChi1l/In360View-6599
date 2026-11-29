@@ -116,7 +116,7 @@ export const tenantSaveSchema = z.object({
 });
 export const tenantSubmitSchema = tenantSaveSchema.extend({ accepted: z.literal(true) });
 export const TENANT_DECLARATION =
-  "I confirm that I have reviewed this inspection report. My comments and photographs are recorded alongside the inspector’s original report. I submit this response with any reservations stated in my comments. My response will be locked after submission.";
+  "I confirm that I have reviewed this inspection report and submitted my response, including any comments and photographs provided. My signature acknowledges my review of the report. It does not imply agreement with any entries I have disputed.";
 export type TenantSnapshot = z.infer<typeof tenantSnapshotSchema>;
 export type TenantResponse = z.infer<typeof tenantResponseSchema>;
 export type TenantCreate = z.input<typeof tenantCreateSchema>;

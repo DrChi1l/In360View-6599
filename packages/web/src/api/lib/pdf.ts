@@ -1,3 +1,4 @@
+import type { SubmittedTenantReview } from "./tenant-review";
 import { splitInventoryItems, distinctDescription, cleanAddress, REPORT_READING_NOTE, GRADE_GUIDE, SIGNATURE_GUIDE, reportPurpose } from "./report-presentation";
 import { circularLogoSize, COVER_LOGO_DIAMETER, FOOTER_LOGO_DIAMETER } from "./logo-layout";
 import { PNG } from "pngjs";
@@ -187,6 +188,8 @@ export type PdfReportData = {
   /** White wordmark for the dark cover band. */
   logoLightBytes?: Uint8Array | null;
   customLogo?: boolean;
+  tenantReview?: SubmittedTenantReview;
+  finalReview?: boolean;
 };
 
 /* -------------------------------------------------------------- utilities */
@@ -860,6 +863,7 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
     const bytes=await readObject(sig.storageKey);
     const image=bytes?await embedPhoto(doc,bytes,"image/png"):null;
     if(!image) {
+      if(data.finalReview && ["clerk","tenant"].includes(sig.signerRole))throw new Error("A required signature image is unavailable. Do not send an incomplete final report.");
       d.text("Signature image unavailable in this export. The signing record above is retained; verify the original signature before relying on it.",{size:9,font:d.bold,colour:DANGER,gapAfter:12});
     } else {
       const size=image.scaleToFit(180,60);
@@ -869,9 +873,10 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
     }
   }
   const signedRoles=new Set(data.signatures.map(s=>s.signerRole));
-  const pending=["clerk","tenant","landlord"].filter(role=>!signedRoles.has(role)).map(role=>ROLE_LABELS[role]);
+  const pending=["clerk","tenant"].filter(role=>!signedRoles.has(role)).map(role=>ROLE_LABELS[role]);
   if(pending.length) d.text("No signature recorded for: "+pending.join(", ")+".",{size:9,colour:INK_SOFT,gapAfter:7});
-  d.text(data.report.lockedAt?"Finalised and locked "+ukDateTime(data.report.lockedAt):"Not finalised; the report is not locked.",{size:9,font:d.bold,colour:BRAND_900,gapAfter:8});
+  if(data.tenantReview) d.text(data.finalReview?"Final review completed. Both required signatures are recorded.":"Tenant response locked on submission. Staff review is "+(data.tenantReview.groups.some(g=>!g.history.length)?"in progress.":"complete; awaiting final issue."),{size:9,font:d.bold,colour:BRAND_900,gapAfter:8});
+  else d.text(data.report.lockedAt?"Finalised and locked "+ukDateTime(data.report.lockedAt):"Not finalised; the report is not locked.",{size:9,font:d.bold,colour:BRAND_900,gapAfter:8});
 }
 
 /* ------------------------------------------------------------------ build */
@@ -1051,7 +1056,34 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     drawPhotoPairs(d, images);
   }
 
-  if (!midTerm || data.signatures.length || data.report.lockedAt) await drawSignatures(d, data, doc, readObject);
+  if(data.tenantReview){
+    const review=data.tenantReview;
+    sectionHeading(d,"Tenant feedback & review",{space:100});
+    d.text("Tenant response: "+(review.approval==="approved"?"Approved without additional observations":review.approval==="with_observations"?"Signed with observations":"Signed response"),{size:10,font:d.bold,gapAfter:6});
+    d.text("Submitted "+ukDateTime(new Date(review.submittedAt!))+". Tenant evidence and staff decisions are recorded separately from the original inspection.",{size:9,gapAfter:8});
+    if(!review.groups.length)d.text("No additional comments or photographs submitted.",{size:10,gapAfter:9});
+    for(const g of review.groups){
+      d.ensure(70);
+      d.text(g.label,{size:11,font:d.bold,colour:BRAND_900,gapAfter:5});
+      for(const comment of g.comments)d.text("Tenant observation: "+comment,{size:10,gapAfter:4});
+      const images:GridImage[]=[];
+      for(const p of g.photos){
+        const bytes=p.storageKey?await readObject(p.storageKey):null;
+        const image=bytes?await embedPhoto(doc,bytes):null;
+        if(data.finalReview&&!image)throw new Error("A tenant photograph is unavailable. The final report has not been issued.");
+        images.push({image,caption:"Tenant evidence",sub:p.caption||null});
+      }
+      drawPhotoPairs(d,images);
+      if(!g.history.length)d.text("Staff decision: awaiting review",{size:9,font:d.bold,gapAfter:8});
+      for(const decision of g.history){
+        d.text("Staff decision: "+(decision.decision==="accepted"?"Accepted":"Not accepted")+" — "+decision.reviewer+" · "+ukDateTime(new Date(decision.at)),{size:9,font:d.bold,gapAfter:4});
+        if(decision.comment)d.text(decision.comment,{size:10,gapAfter:6});
+      }
+    }
+    d.text("Reviewed snapshot reference (SHA-256): "+review.snapshotHash,{size:8,colour:INK_SOFT,gapAfter:10});
+    d.newPage();
+  }
+  if (!midTerm || data.signatures.length || data.report.lockedAt || data.tenantReview) await drawSignatures(d, data, doc, readObject);
 
   if (!midTerm) {
     d.newPage();

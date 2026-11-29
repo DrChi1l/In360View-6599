@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { CheckCircle2, Camera, MessageSquare, Lock, Save, Send } from "lucide-react";
 import { Logo } from "../components/logo";
 import { Button } from "../components/ui/button";
@@ -58,7 +58,7 @@ export default function TenantReport({ token }: { token: string }) {
         )}
       </main>
       <footer className="border-t border-ink-100 px-5 py-6 text-center text-xs text-ink-500">
-        In360View · This link is confidential. Only share it with the intended tenant.
+        In360View · This link is confidential. Only share it with the intended tenant. · Tenant review v3
       </footer>
     </div>
   );
@@ -90,6 +90,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
     Object.fromEntries(initial.tenant.photos.filter((p) => p.url).map((p) => [p.assetId, p.url!])),
   );
   const [activeUpload,setActiveUpload]=useState<string|null>(null);
+  const saving=useRef(false);
   const [uploadError,setUploadError]=useState<unknown>(null);
   const locked = review.status === "submitted";
   const disabled = locked || Boolean(busy);
@@ -177,6 +178,8 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
   }
 
   async function persist(submit: boolean) {
+    if(saving.current)return;
+    saving.current=true;
     setBusy(submit ? "Submitting your response…" : "Saving your response…");
     setError(null);
     setNotice("");
@@ -237,6 +240,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
       if(submit){try{const fresh=await client.tenantReport.get({token});if(fresh.status==="submitted"){setReview(fresh);setDirty(false);setNotice("A signed response has been recorded. Reload to view the submitted details.");return;}}catch{/* retain the draft and original error */}}
       setError(e);
     } finally {
+      saving.current=false;
       setBusy("");
     }
   }
@@ -245,7 +249,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
     const attachment=itemId??(roomId?"room:"+roomId:"");
     const photos=draft.photos.filter(p=>p.itemId===itemId&&(p.roomId??null)===roomId);
     return <div className="mt-3 space-y-2">
-      {!locked&&<label className={`relative inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-brand-800 px-3 py-2 text-sm font-medium text-brand-800 ${disabled?"opacity-50":""}`}><Camera className="size-4"/>Upload photos<input aria-label={"Upload photos for "+label} type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={disabled} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" onChange={e=>{void addPhotos(e.target.files,attachment);e.target.value="";}}/></label>}
+      {!locked&&<TenantPhotoButton label={label} disabled={disabled} onFiles={files=>void addPhotos(files,attachment)}/>}
       {activeUpload===attachment&&<><ErrorNote error={uploadError}/>{busy==="Uploading photographs…"&&<p role="status" className="text-xs">Uploading photos…</p>}</>}
       {photos.length>0&&<div className="grid grid-cols-2 gap-2">{photos.map(photo=><div key={photo.assetId} className="rounded-lg border border-ink-200 bg-white p-2">{photoUrls[photo.assetId]?<a href={photoUrls[photo.assetId]} target="_blank" rel="noreferrer"><img src={photoUrls[photo.assetId]} alt={photo.caption||"Tenant photograph"} className="h-32 w-full object-contain" referrerPolicy="no-referrer"/></a>:<p className="text-xs">Photo unavailable. Reload to refresh.</p>}<Input aria-label={"Caption for "+label} value={photo.caption} maxLength={500} disabled={disabled} onChange={e=>update({...draft,photos:draft.photos.map(p=>p.assetId===photo.assetId?{...p,caption:e.target.value}:p)})}/>{!locked&&<button type="button" disabled={disabled} className="mt-1 text-xs text-danger" onClick={()=>update({...draft,photos:draft.photos.filter(p=>p.assetId!==photo.assetId)})}>Remove photo</button>}</div>)}</div>}
     </div>;
@@ -555,4 +559,13 @@ function Images({ urls, label }: { urls: string[]; label: string }) {
       ))}
     </div>
   );
+}
+
+function TenantPhotoButton({label,disabled,onFiles}:{label:string;disabled:boolean;onFiles:(files:FileList)=>void}){
+ const input=useRef<HTMLInputElement>(null);
+ return <div className="space-y-1">
+ <Button type="button" variant="outline" className="min-h-12 w-full justify-center sm:w-auto" disabled={disabled} onClick={()=>input.current?.click()}><Camera className="size-4"/>Upload photos — {label}</Button>
+ <input ref={input} type="file" multiple accept="image/*" aria-label={"Upload photos for "+label} disabled={disabled} className="sr-only" onChange={e=>{if(e.currentTarget.files?.length)onFiles(e.currentTarget.files);e.currentTarget.value="";}}/>
+ <p className="text-xs text-ink-500">Photos will be attached to this section.</p>
+ </div>;
 }

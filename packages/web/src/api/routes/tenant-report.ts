@@ -32,7 +32,7 @@ import {
 } from "../lib/tenant-store";
 import { collectReportData } from "./documents";
 import { loadReport } from "./reports";
-import { photoOpenUrl } from "../lib/links";
+import { photoOpenUrl, tenantInvitationUrl } from "../lib/links";
 import type { Condition, Cleanliness, ReportType } from "../lib/domain";
 import type { TenantCreate } from "../lib/tenant-contract";
 
@@ -266,6 +266,16 @@ export async function appTenantLinkStatus(c: Context) {
   }
 }
 
+async function tenantAction<T>(stage:string,action:()=>Promise<T>):Promise<T>{
+ try{return await action();}catch(cause){
+   if(cause instanceof ORPCError)throw cause;
+   const ref=crypto.randomUUID().slice(0,8);
+   const err=cause as {name?:string;code?:string;cause?:{code?:string}};
+   const code=err?.cause?.code??err?.code;
+   console.error("TENANT_REVIEW_FAILURE",{stage,ref,kind:err?.name??"Unknown",databaseCode:typeof code==="string"&&/^[A-Z0-9]{5}$/.test(code)?code:undefined});
+   throw new ORPCError("PRECONDITION_FAILED",{message:"Your response could not be processed ("+stage+" / "+ref+"). Keep this page open and contact your inspector if retrying fails."});
+ }
+}
 /** Typed, token-authorised tenant actions. None require a login/session. */
 export const tenantReport = {
   create: base.input(tenantCreateSchema).handler(async ({ input, context }) => {
@@ -277,12 +287,10 @@ export const tenantReport = {
     return getTenantReport(input.token);
   }),
   save: base.input(tenantSaveSchema).handler(async ({ input, context }) => {
-    await tenantLimit(context.headers, "write", 120, input.token);
-    return saveTenantResponse(input.token, input.revision, input.response);
+    return tenantAction("SAVE",async()=>{await tenantLimit(context.headers,"write",120,input.token);return saveTenantResponse(input.token,input.revision,input.response);});
   }),
   submit: base.input(tenantSubmitSchema).handler(async ({ input, context }) => {
-    await tenantLimit(context.headers, "write", 120, input.token);
-    return saveTenantResponse(input.token, input.revision, input.response, true);
+    return tenantAction("SUBMIT",async()=>{await tenantLimit(context.headers,"write",120,input.token);return saveTenantResponse(input.token,input.revision,input.response,true);});
   }),
   upload: base
     .input(
@@ -301,8 +309,7 @@ export const tenantReport = {
       return reserveTenantUpload(input.token, input.kind, input.contentType, input.bytes);
     }),
   saveSignature: base.input(tokenInput.extend({png:z.string().min(1).max(1_400_000)})).handler(async({input,context})=>{
-    await tenantLimit(context.headers,"signature",20,input.token);
-    return saveTenantSignature(input.token,input.png);
+    return tenantAction("SIGNATURE",async()=>{await tenantLimit(context.headers,"signature",20,input.token);return saveTenantSignature(input.token,input.png);});
   }),
   verifyUpload: base
     .input(tokenInput.extend({ assetId: z.string().max(100) }))
@@ -311,11 +318,12 @@ export const tenantReport = {
       return verifyTenantUpload(input.token, input.assetId);
     }),
   /** Owner/admin only. The signed original is never modified. */
-  publish: authed.input(z.object({ reportId: z.string(), email:z.string().email().max(254).optional() })).handler(async ({input,context})=>{
+  publish: authed.input(z.object({ reportId: z.string(), email:z.string().email().max(254).optional(), origin:z.string().max(300).optional() })).handler(async ({input,context})=>{
     const report=await loadReport(input.reportId,context.user.id,context.user.role);
     if(report.status==="draft")throw new ORPCError("CONFLICT",{message:"Complete the inspection before sharing."});
     await tenantLimit(context.headers,"staff-send",60,context.user.id);
     const issued=await issueTenantLink(await buildTenantSnapshot(report),report.id,input.email);
+    issued.url=tenantInvitationUrl(issued.token,input.origin);
     let emailed=false;
     let emailError:string|null=null;
     if(input.email){

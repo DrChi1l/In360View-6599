@@ -68,10 +68,12 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
   const [review, setReview] = useState(initial);
   const [draft, setDraft] = useState<TenantResponse>(() => ({
     name: initial.tenant.name,
+    approval: initial.tenant.approval,
     comments: initial.tenant.comments,
-    photos: initial.tenant.photos.map(({ assetId, itemId, caption }) => ({
+    photos: initial.tenant.photos.map(({ assetId, itemId, roomId, caption }) => ({
       assetId,
       itemId,
+      roomId,
       caption,
     })),
     signatureAssetId: initial.tenant.signatureAssetId,
@@ -107,18 +109,18 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
     setDirty(true);
     setNotice("");
   }
-  function comment(itemId: string | null, text: string) {
+  function comment(itemId: string | null, text: string, roomId: string | null = null) {
     update({
       ...draft,
       comments: [
-        ...draft.comments.filter((c) => c.itemId !== itemId),
-        ...(text.trim() ? [{ itemId, text }] : []),
+        ...draft.comments.filter((c) => c.itemId !== itemId || (c.roomId ?? null) !== roomId),
+        ...(text.trim() ? [{ itemId, roomId, text }] : []),
       ],
     });
   }
-  const currentComment = (id: string | null) =>
+  const currentComment = (id: string | null, roomId: string | null = null) =>
     draft.comments
-      .filter((c) => c.itemId === id)
+      .filter((c) => c.itemId === id && (c.roomId ?? null) === roomId)
       .map((c) => c.text)
       .join("\n");
 
@@ -141,7 +143,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
     return client.tenantReport.verifyUpload({ token, assetId: reservation.assetId });
   }
 
-  async function addPhotos(files: FileList | null) {
+  async function addPhotos(files: FileList | null, attachment = target) {
     if (!files?.length) return;
     if (files.length + draft.photos.length > 20) {
       setError(new Error("Maximum 20 tenant photographs."));
@@ -158,7 +160,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
           ...next,
           photos: [
             ...next.photos,
-            { assetId: asset.assetId, itemId: target || null, caption: file.name.slice(0, 500) },
+            { assetId: asset.assetId, itemId: attachment.startsWith("room:") ? null : attachment || null, roomId: attachment.startsWith("room:") ? attachment.slice(5) : null, caption: file.name.slice(0, 500) },
           ],
         };
         update(next);
@@ -185,6 +187,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
         setSignatureCleared(false);
         setDraft(next);
       }
+      if (submit) next.approval = next.comments.length || next.photos.length ? "with_observations" : (next.approval ?? "approved");
       if (submit && (!accepted || !next.signatureAssetId || !next.name.trim()))
         throw new Error("Enter your name, draw a signature and accept the declaration.");
       const result = submit
@@ -310,6 +313,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
             <p className="mb-4 whitespace-pre-wrap text-sm text-ink-700">{room.notes}</p>
           )}
           <Images urls={room.photoUrls} label={room.name} />
+          <Card className="mb-4 space-y-2 p-4"><label className="text-sm font-semibold">Room observation</label><Textarea disabled={disabled} maxLength={5000} value={currentComment(null,room.id)} onChange={e=>comment(null,e.target.value,room.id)} placeholder="Add a comment about this room"/>{!locked&&<label className="block text-sm text-brand-800">Add room photographs<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={disabled} onChange={e=>{void addPhotos(e.target.files,"room:"+room.id);e.target.value="";}} /></label>}</Card>
           <div className="space-y-4">
             {room.items.map((item) => (
               <Card key={item.id} className="overflow-hidden">
@@ -353,6 +357,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
                     onChange={(e) => comment(item.id, e.target.value)}
                     placeholder="Anything you would like to add about this item?"
                   />
+                  {!locked&&<label className="mt-2 block text-xs text-brand-800">Add item photographs<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={disabled} onChange={e=>{void addPhotos(e.target.files,item.id);e.target.value="";}} /></label>}
                 </div>
               </Card>
             ))}
@@ -435,6 +440,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
                     onChange={(e) => setTarget(e.target.value)}
                   >
                     <option value="">General response</option>
+                    {report.rooms.map(r=><option key={r.id} value={"room:"+r.id}>{r.name} — room overview</option>)}
                     {allItems.map((i) => (
                       <option key={i.id} value={i.id}>
                         {i.room} — {i.name}
@@ -486,6 +492,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
                       })
                     }
                   />
+                  {photo.roomId && <p className="text-xs text-ink-500">{report.rooms.find(r=>r.id===photo.roomId)?.name} — room overview</p>}
                   {photo.itemId && (
                     <p className="mt-1 text-xs text-ink-500">
                       {allItems.find((i) => i.id === photo.itemId)?.name}
@@ -512,7 +519,9 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
           </div>
           <Card className="p-5 sm:p-6">
             <h3 className="mb-4 font-semibold">Declaration & signature</h3>
-            <p className="mb-5 text-sm leading-relaxed text-ink-700">{TENANT_DECLARATION}</p>
+            <p className="mb-5 text-sm leading-relaxed text-ink-700">{review.tenant.declaration}</p>
+            <p className="mb-3 text-sm font-medium">{draft.comments.length || draft.photos.length || draft.approval==="with_observations" ? "Signing with observations" : "Approval without additional observations"}</p>
+            {!locked&&!draft.comments.length&&!draft.photos.length&&<label className="block mb-3 text-sm"><input type="checkbox" checked={draft.approval==="with_observations"} onChange={e=>update({...draft,approval:e.target.checked?"with_observations":"approved"})}/> I have reservations about the report</label>}
             <label htmlFor="tenant-name" className="mb-2 block text-sm font-medium">
               Your full name
             </label>

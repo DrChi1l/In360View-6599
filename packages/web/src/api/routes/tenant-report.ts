@@ -1,3 +1,7 @@
+import { buildReviewedPdf } from "../lib/tenant-review-pdf";
+import { tenantReviewRecord } from "../lib/tenant-review";
+import { getObjectBytes,putObject,presignGet } from "../lib/s3";
+import { newId } from "../lib/ids";
 import { tenantReviewForStaff, recordTenantDecision } from "../lib/tenant-review";
 import type { Context } from "hono";
 import { ORPCError } from "@orpc/server";
@@ -322,6 +326,18 @@ export const tenantReport = {
       }catch{emailError="Email could not be sent. Copy the private link or resend.";}
     }
     return {...issued,emailed,emailError};
+  }),
+  reviewedPdf: authed.input(z.object({reportId:z.string()})).handler(async({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    const review=await tenantReviewRecord(report.id);
+    if(!review||review.status!=="submitted"||review.groups.some(g=>!g.history.length))throw new ORPCError("CONFLICT",{message:"Review all submitted observations first."});
+    if(!report.pdfKey)throw new ORPCError("PRECONDITION_FAILED",{message:"Generate the original inspection PDF first."});
+    const original=await getObjectBytes(report.pdfKey);
+    if(!original)throw new ORPCError("PRECONDITION_FAILED",{message:"The original PDF is unavailable."});
+    const bytes=await buildReviewedPdf(original,review);
+    const key="properties/"+report.propertyId+"/reports/"+report.id+"/tenant-reviewed/"+newId("pdf")+".pdf";
+    await putObject(key,bytes,"application/pdf");
+    return {url:await presignGet(key,3600,true)};
   }),
   staffReview: authed.input(z.object({reportId:z.string()})).handler(async({input,context})=>{
     await loadReport(input.reportId,context.user.id,context.user.role);

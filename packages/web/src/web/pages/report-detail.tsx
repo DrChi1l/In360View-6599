@@ -160,7 +160,7 @@ export default function ReportDetail({ id }: { id?: string }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <TenantShare reportId={report.id} completed={report.status !== "draft"} />
+          <TenantShare reportId={report.id} completed={report.status !== "draft" && !dirty.length} email={property.tenantEmail} />
           {!locked && !checklist && <GuruReview reportId={report.id} reportType={report.type}
             rooms={rooms} photos={query.data.photos} unsaved={dirty.length > 0} />}
           <Card className="p-4">

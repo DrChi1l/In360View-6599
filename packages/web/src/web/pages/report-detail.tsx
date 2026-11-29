@@ -1,4 +1,6 @@
+import { useMe } from "../queries/account";
 import { pendingFor } from "../lib/photo-queue";
+import { ReportLogo } from "../components/report-logo";
 import { MidTermSection } from "../components/mid-term-section";
 import { checklistRoomType } from "../../api/lib/mid-term";
 import { useEffect, useState } from "react";
@@ -48,6 +50,7 @@ import { TenantShare } from "../components/tenant-share";
 
 export default function ReportDetail({ id }: { id?: string }) {
   const [, navigate] = useLocation();
+  const me = useMe();
   const query = useReport(id);
   const complete = useCompleteReport();
   const reopen = useReopenReport();
@@ -80,7 +83,7 @@ export default function ReportDetail({ id }: { id?: string }) {
     <AppShell
       title={shortAddress(property)}
       subtitle={`${report.reference ?? report.id} · ${formatDate(report.inspectionDate)}`}
-      back={`/properties/${property.id}`}
+      back={me.data?.role === "admin" || me.data?.id === property.userId ? `/properties/${property.id}` : "/"}
       wide
       actions={!dirty.length &&
         <Link href={`/reports/${report.id}/sign`}>
@@ -130,6 +133,7 @@ export default function ReportDetail({ id }: { id?: string }) {
             </div>}
           </Card>
 
+          {report.type === "mid_term" && !locked && <ReportLogo key={report.id} reportId={report.id} currentUrl={query.data.logoUrl} />}
           {checklist ? rooms.map(room => <MidTermSection key={room.id} room={room} reportId={report.id} locked={locked}
             onDirty={(id, changed) => setDirty(previous => changed ? [...new Set([...previous, id])] : previous.filter(key => key !== id))} />) : <>
           <Rooms reportId={report.id} rooms={rooms} locked={locked} />

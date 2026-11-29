@@ -70,6 +70,8 @@ function App() {
           <HomeRoute />
         </Route>
 
+        <Route path="/mid-term/new"><Protected><NewReport midTermOnly /></Protected></Route>
+
         <Route path="/properties">
           <Protected>
             <Properties />

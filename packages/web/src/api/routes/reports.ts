@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, or, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
@@ -143,7 +143,22 @@ async function copyStructureFromReport(sourceReportId: string, targetReportId: s
   }
 }
 
+function midTermAccess(user: { id: string; role?: string | null; email: string }) {
+  if (user.role === "admin") return undefined;
+  const owns = eq(schema.properties.userId, user.id);
+  if (user.role === "agency") return or(owns, eq(schema.properties.agencyUserId, user.id));
+  if (user.role === "landlord" && user.email.trim()) {
+    return or(owns, sql`lower(trim(${schema.properties.landlordEmail})) = ${user.email.trim().toLowerCase()}`);
+  }
+  return owns;
+}
+
 export const reports = {
+  midTermProperties: authed.handler(async ({ context }) =>
+    db.select({ id: schema.properties.id, addressLine1: schema.properties.addressLine1, postcode: schema.properties.postcode })
+      .from(schema.properties).where(and(midTermAccess(context.user), eq(schema.properties.archived, false)))
+      .orderBy(asc(schema.properties.addressLine1), asc(schema.properties.id))
+  ),
   list: authed
     .input(
       z
@@ -313,6 +328,7 @@ export const reports = {
             fullUrl: await presignGet(property.frontPhotoKey),
           }
         : null,
+      logoUrl: report.reportLogo ? await presignGet(report.reportLogo) : null,
       pdfUrl: report.pdfKey ? await presignGet(report.pdfKey) : null,
     };
   }),
@@ -331,7 +347,11 @@ export const reports = {
       }),
     )
     .handler(async ({ input, context }) => {
-      const property = await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
+      const property = input.type === "mid_term"
+        ? (await db.select().from(schema.properties).where(and(eq(schema.properties.id, input.propertyId),
+            midTermAccess(context.user), eq(schema.properties.archived, false))))[0]
+        : await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
+      if (!property) throw new ORPCError("NOT_FOUND", { message: "Property unavailable for this inspection." });
       const id = newId("rep");
 
       const values = {

@@ -1,4 +1,4 @@
-import { desc, eq, ne, and, sql } from "drizzle-orm";
+import { desc, eq, or, ne, and, sql } from "drizzle-orm";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { authed } from "../middleware/auth";
@@ -33,6 +33,7 @@ export const portal = {
     const reports = await db
       .select({
         id: schema.reports.id,
+        ownReport: sql<boolean>`${schema.reports.userId} = ${context.user.id}`,
         type: schema.reports.type,
         status: schema.reports.status,
         reference: schema.reports.reference,
@@ -46,7 +47,7 @@ export const portal = {
       })
       .from(schema.reports)
       .innerJoin(schema.properties, eq(schema.properties.id, schema.reports.propertyId))
-      .where(eq(schema.properties.agencyUserId, context.user.id))
+      .where(or(eq(schema.properties.agencyUserId, context.user.id), eq(schema.reports.userId, context.user.id)))
       .orderBy(desc(schema.reports.inspectionDate))
       .limit(100);
 

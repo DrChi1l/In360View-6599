@@ -35,8 +35,8 @@ function createApp(router2) {
 }
 
 // src/api/routes/account.ts
-import { ORPCError as ORPCError2 } from "@orpc/server";
-import { PNG } from "pngjs";
+import { ORPCError as ORPCError4 } from "@orpc/server";
+import { PNG as PNG2 } from "pngjs";
 
 // src/api/lib/s3.ts
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
@@ -96,9 +96,10 @@ function newReference(type) {
   return `${code}-${tail}`;
 }
 
-// src/api/routes/account.ts
-import { eq as eq2 } from "drizzle-orm";
-import { z } from "zod";
+// src/api/routes/reports.ts
+import { ORPCError as ORPCError3 } from "@orpc/server";
+import { and as and2, or as or2, asc, desc as desc2, eq as eq3, gte, inArray, lte, sql as sql2 } from "drizzle-orm";
+import { z as z2 } from "zod";
 
 // src/api/database/__client.ts
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -536,6 +537,73 @@ var invoices = pgTable2(
 var client = postgres(process.env.DATABASE_URL, { prepare: false });
 var db = drizzle(client, { schema: schema_exports });
 
+// src/api/lib/mid-term.ts
+var condition = ["Good", "Satisfactory", "Needs Maintenance"];
+var attention = ["Satisfactory", "Needs Attention"];
+var cleanliness = ["Good", ...attention];
+var damp = ["Satisfactory", "Needs Maintenance"];
+var observed = ["None", "Observed"];
+var row = (name, options = condition) => ({ name, options });
+var sharedInterior = ["Walls & Ceilings", "Decorative Condition", "Flooring", "Windows & Doors"];
+var signs = row("Signs of Damp, Mold, or Leaks", damp);
+var clean = row("General Cleanliness", cleanliness);
+var midTermSections = [
+  {
+    name: "1. SAFETY & SECURITY",
+    rows: [
+      row("Smoke Alarms Working", attention),
+      row("CO Alarms Working", attention),
+      row("External Doors/Locks Working")
+    ]
+  },
+  {
+    name: "2. EXTERIOR CONDITION",
+    rows: [
+      "Roof & Guttering",
+      "Walls & Paintwork",
+      "Windows & Doors",
+      "Garden/Outside Areas",
+      "Lawn/Patio",
+      "Fence/Walls",
+      "Shed/Garage"
+    ].map((name) => row(name))
+  },
+  { name: "3. ENTRANCE/HALLWAY/STAIRS/LANDING", rows: [row("Condition of Carpet & Flooring")] },
+  {
+    name: "Reception Rooms & Bedrooms",
+    rows: [...sharedInterior, "Furniture (if furnished)"].map((name) => row(name)).concat(clean, signs)
+  },
+  {
+    name: "Kitchen",
+    rows: [
+      ...sharedInterior,
+      "Cabinets & Countertops",
+      "Sink/Taps",
+      "Cooker/Oven/Hob",
+      "Washing Machine/Fridge Freezer",
+      "Extractor Fan"
+    ].map((name) => row(name)).concat(clean, signs)
+  },
+  {
+    name: "Bathroom",
+    rows: ["Basin/Taps", "Shower/Bath", "Toilet Flushing Properly", "Extractor Fan Working"].map((name) => row(name)).concat(signs, row("General Cleanliness", attention))
+  },
+  {
+    name: "5. UTILITIES & SAFETY CHECKS",
+    rows: [
+      "Water Supply & Plumbing",
+      "Visual checks of Electrical Sockets, Switches & Lighting",
+      "Heating Systems"
+    ].map((name) => row(name))
+  },
+  {
+    name: "6. PEST CONTROL & DAMAGE",
+    rows: [row("Signs of Pests", observed), row("Any Tenant-Caused Damage", observed)]
+  },
+  { name: "7. ADDITIONAL NOTES & ACTIONS", rows: [row("Repairs Needed", [])] }
+];
+var checklistRoomType = "mid_term_checklist";
+
 // src/api/lib/domain.ts
 var REPORT_TYPE_LABELS = {
   check_in: "Check-In",
@@ -713,6 +781,203 @@ function suggestedRooms(input) {
   return rooms2;
 }
 
+// src/api/lib/tenant-image.ts
+import jpeg from "jpeg-js";
+import { PNG } from "pngjs";
+import decodeWebp, { init as initWebp } from "@jsquash/webp/decode.js";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+var MAX_PIXELS = 4e7;
+var webpReady;
+function dimensions(width, height) {
+  if (!width || !height || width * height > MAX_PIXELS)
+    throw new Error("Image dimensions exceed limit");
+}
+async function prepareWebp() {
+  const cwd = "cwd" in process && typeof process.cwd === "function" ? process.cwd() : "";
+  const paths = [
+    resolve(import.meta.dirname, "../dist/wasm/webp-decoder.wasm"),
+    resolve(cwd, "dist/wasm/webp-decoder.wasm"),
+    resolve(cwd, "public/wasm/webp-decoder.wasm"),
+    resolve(cwd, "packages/web/public/wasm/webp-decoder.wasm")
+  ];
+  for (const path2 of paths) {
+    let bytes;
+    try {
+      bytes = await readFile(path2);
+    } catch {
+      continue;
+    }
+    await initWebp({ wasmBinary: new Uint8Array(bytes) });
+    return;
+  }
+  throw new Error("WebP decoder asset unavailable");
+}
+function isWebp(bytes) {
+  return bytes.length > 12 && String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF" && String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP";
+}
+async function webpToJpeg(bytes) {
+  webpReady ??= prepareWebp().catch((error) => {
+    webpReady = void 0;
+    throw error;
+  });
+  await webpReady;
+  const pixels = await decodeWebp(Uint8Array.from(bytes).buffer);
+  dimensions(pixels.width, pixels.height);
+  return jpeg.encode({ width: pixels.width, height: pixels.height, data: pixels.data }, 85).data;
+}
+function webpDimensions(bytes) {
+  for (let offset = 12; offset + 8 <= bytes.length; ) {
+    const type = bytes.toString("ascii", offset, offset + 4);
+    const length = bytes.readUInt32LE(offset + 4);
+    const start = offset + 8;
+    if (start + length > bytes.length) throw new Error("Truncated WebP");
+    if (type === "VP8X" && length >= 10) {
+      if (bytes[start] & 2) throw new Error("Animated WebP is not supported");
+      return [1 + bytes.readUIntLE(start + 4, 3), 1 + bytes.readUIntLE(start + 7, 3)];
+    }
+    if (type === "VP8 " && length >= 10 && bytes.subarray(start + 3, start + 6).equals(Buffer.from([157, 1, 42])))
+      return [bytes.readUInt16LE(start + 6) & 16383, bytes.readUInt16LE(start + 8) & 16383];
+    if (type === "VP8L" && length >= 5 && bytes[start] === 47) {
+      const bits = bytes.readUInt32LE(start + 1);
+      return [(bits & 16383) + 1, (bits >>> 14 & 16383) + 1];
+    }
+    offset = start + length + length % 2;
+  }
+  throw new Error("Invalid WebP header");
+}
+function orientation(bytes) {
+  try {
+    for (let offset = 2; offset + 4 < bytes.length; ) {
+      if (bytes[offset] !== 255) break;
+      const marker = bytes[offset + 1];
+      if (marker === 218 || marker === 217) break;
+      const length = bytes.readUInt16BE(offset + 2);
+      if (length < 2 || offset + 2 + length > bytes.length) break;
+      if (marker === 225 && bytes.toString("ascii", offset + 4, offset + 10) === "Exif\0\0") {
+        const tiff = bytes.subarray(offset + 10, offset + 2 + length);
+        const little = tiff.toString("ascii", 0, 2) === "II";
+        const u16 = (o) => little ? tiff.readUInt16LE(o) : tiff.readUInt16BE(o);
+        const u32 = (o) => little ? tiff.readUInt32LE(o) : tiff.readUInt32BE(o);
+        if (u16(2) !== 42) break;
+        const ifd = u32(4), count = u16(ifd);
+        for (let n = 0; n < count; n++) {
+          const pos = ifd + 2 + n * 12;
+          if (u16(pos) === 274 && u16(pos + 2) === 3 && u32(pos + 4) === 1) {
+            const value = u16(pos + 8);
+            return value >= 1 && value <= 8 ? value : 1;
+          }
+        }
+      }
+      offset += 2 + length;
+    }
+  } catch {
+  }
+  return 1;
+}
+function transform(image, rotation, flatten) {
+  const swap = rotation >= 5;
+  const ow = swap ? image.height : image.width, oh = swap ? image.width : image.height;
+  const scale = Math.min(1, 2400 / ow, 2400 / oh);
+  const width = Math.max(1, Math.round(ow * scale)), height = Math.max(1, Math.round(oh * scale));
+  const data = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const ox = Math.min(ow - 1, Math.max(0, (x + 0.5) * ow / width - 0.5));
+      const oy = Math.min(oh - 1, Math.max(0, (y + 0.5) * oh / height - 0.5));
+      let sx = ox, sy = oy;
+      if (rotation === 2) sx = image.width - 1 - ox;
+      if (rotation === 3) {
+        sx = image.width - 1 - ox;
+        sy = image.height - 1 - oy;
+      }
+      if (rotation === 4) sy = image.height - 1 - oy;
+      if (rotation === 5) {
+        sx = oy;
+        sy = ox;
+      }
+      if (rotation === 6) {
+        sx = oy;
+        sy = image.height - 1 - ox;
+      }
+      if (rotation === 7) {
+        sx = image.width - 1 - oy;
+        sy = image.height - 1 - ox;
+      }
+      if (rotation === 8) {
+        sx = image.width - 1 - oy;
+        sy = ox;
+      }
+      const x0 = Math.floor(sx), y0 = Math.floor(sy);
+      const x1 = Math.min(image.width - 1, x0 + 1), y1 = Math.min(image.height - 1, y0 + 1);
+      const fx = sx - x0, fy = sy - y0, out = (y * width + x) * 4;
+      for (let c = 0; c < 4; c++) {
+        const a = image.data[(y0 * image.width + x0) * 4 + c];
+        const b = image.data[(y0 * image.width + x1) * 4 + c];
+        const d = image.data[(y1 * image.width + x0) * 4 + c];
+        const e = image.data[(y1 * image.width + x1) * 4 + c];
+        data[out + c] = Math.round(
+          (a * (1 - fx) + b * fx) * (1 - fy) + (d * (1 - fx) + e * fx) * fy
+        );
+      }
+      if (flatten) {
+        const alpha = data[out + 3] / 255;
+        for (let c = 0; c < 3; c++)
+          data[out + c] = Math.round(data[out + c] * alpha + 255 * (1 - alpha));
+        data[out + 3] = 255;
+      }
+    }
+  return { width, height, data };
+}
+function hasSignatureInk(image) {
+  let sum = 0, squares = 0;
+  const count = image.width * image.height;
+  for (let i = 0; i < image.data.length; i += 4) {
+    const alpha = image.data[i + 3] / 255;
+    const brightness = (image.data[i] + image.data[i + 1] + image.data[i + 2]) / 3;
+    const visible = brightness * alpha + 255 * (1 - alpha);
+    sum += visible;
+    squares += visible * visible;
+  }
+  return Math.sqrt(Math.max(0, squares / count - (sum / count) ** 2)) >= 0.5;
+}
+async function cleanTenantImage(bytes, kind) {
+  let pixels, rotation = 1;
+  const png = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  if (kind === "signature" && !png) throw new Error("Signature must be PNG");
+  if (png) {
+    dimensions(bytes.readUInt32BE(16), bytes.readUInt32BE(20));
+    pixels = PNG.sync.read(bytes, { checkCRC: true });
+  } else if (bytes[0] === 255 && bytes[1] === 216) {
+    pixels = jpeg.decode(bytes, {
+      useTArray: true,
+      maxResolutionInMP: 40,
+      maxMemoryUsageInMB: 192,
+      tolerantDecoding: false
+    });
+    rotation = orientation(bytes);
+  } else if (bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") {
+    const [width, height] = webpDimensions(bytes);
+    dimensions(width, height);
+    webpReady ??= prepareWebp().catch((error) => {
+      webpReady = void 0;
+      throw error;
+    });
+    await webpReady;
+    pixels = await decodeWebp(Uint8Array.from(bytes).buffer);
+  } else throw new Error("Unsupported image");
+  dimensions(pixels.width, pixels.height);
+  if (pixels.data.length !== pixels.width * pixels.height * 4) throw new Error("Invalid pixels");
+  if (kind === "signature" && !hasSignatureInk(pixels)) throw new Error("Empty signature");
+  const output = transform(pixels, rotation, kind === "photo");
+  if (kind === "signature") {
+    const result = new PNG({ width: output.width, height: output.height });
+    result.data = Buffer.from(output.data);
+    return PNG.sync.write(result);
+  }
+  return Buffer.from(jpeg.encode(output, 85).data);
+}
+
 // src/api/middleware/auth.ts
 import { eq } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
@@ -805,25 +1070,752 @@ var adminOnly = authed.use(async ({ context, next }) => {
   return next({ context });
 });
 
+// src/api/routes/properties.ts
+import { ORPCError as ORPCError2 } from "@orpc/server";
+import { and, desc, eq as eq2, ilike, or, sql } from "drizzle-orm";
+import { z } from "zod";
+var propertyInput = z.object({
+  reference: z.string().max(60).optional().nullable(),
+  addressLine1: z.string().min(1, "Address is required").max(200),
+  addressLine2: z.string().max(200).optional().nullable(),
+  city: z.string().max(120).optional().nullable(),
+  // min 1: a property made from a booking without a recognisable postcode is saved with "—".
+  postcode: z.string().min(1, "Postcode is required").max(12),
+  propertyType: z.string().max(80).optional().nullable(),
+  furnishing: z.string().max(60).optional().nullable(),
+  bedrooms: z.number().int().min(0).max(30).default(0),
+  bathrooms: z.number().int().min(0).max(30).default(0),
+  otherRooms: z.number().int().min(0).max(60).default(0),
+  landlordName: z.string().max(160).optional().nullable(),
+  landlordEmail: z.string().max(200).optional().nullable(),
+  tenantName: z.string().max(160).optional().nullable(),
+  tenantEmail: z.string().max(200).optional().nullable(),
+  notes: z.string().max(4e3).optional().nullable()
+});
+function ownershipFilter(userId, role) {
+  return role === "admin" ? void 0 : eq2(properties.userId, userId);
+}
+async function frontPhotoUrls(property) {
+  if (!property.frontPhotoKey) return { frontPhotoUrl: null, frontPhotoThumbUrl: null };
+  return {
+    frontPhotoUrl: await presignGet(property.frontPhotoKey),
+    frontPhotoThumbUrl: await presignGet(property.frontPhotoThumbKey ?? property.frontPhotoKey)
+  };
+}
+async function assertPropertyAccess(propertyId, userId, role) {
+  const [property] = await db.select().from(properties).where(eq2(properties.id, propertyId));
+  if (!property) throw new ORPCError2("NOT_FOUND", { message: "Property not found" });
+  if (property.userId !== userId && role !== "admin") throw new ORPCError2("FORBIDDEN");
+  return property;
+}
+var properties2 = {
+  list: authed.input(
+    z.object({
+      search: z.string().max(120).optional(),
+      includeArchived: z.boolean().default(false),
+      limit: z.number().int().min(1).max(200).default(100)
+    }).default({ includeArchived: false, limit: 100 })
+  ).handler(async ({ input, context }) => {
+    const where = [ownershipFilter(context.user.id, context.user.role)];
+    if (!input.includeArchived) where.push(eq2(properties.archived, false));
+    if (input.search?.trim()) {
+      const q = `%${input.search.trim()}%`;
+      where.push(
+        or(
+          ilike(properties.addressLine1, q),
+          ilike(properties.postcode, q),
+          ilike(properties.city, q),
+          ilike(properties.reference, q),
+          ilike(properties.tenantName, q),
+          ilike(properties.landlordName, q)
+        )
+      );
+    }
+    const rows = await db.select({
+      property: properties,
+      reportCount: sql`(select count(*) from reports where reports.property_id = properties.id)`,
+      lastReportAt: sql`(select max(reports.inspection_date) from reports where reports.property_id = properties.id)`
+    }).from(properties).where(and(...where.filter(Boolean))).orderBy(desc(properties.updatedAt)).limit(input.limit);
+    return Promise.all(
+      rows.map(async (r) => ({
+        ...r.property,
+        ...await frontPhotoUrls(r.property),
+        reportCount: Number(r.reportCount ?? 0),
+        lastReportAt: r.lastReportAt ? new Date(r.lastReportAt) : null
+      }))
+    );
+  }),
+  get: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
+    const property = await assertPropertyAccess(input.id, context.user.id, context.user.role);
+    const reports3 = await db.select({
+      id: reports.id,
+      type: reports.type,
+      status: reports.status,
+      reference: reports.reference,
+      inspectionDate: reports.inspectionDate,
+      completedAt: reports.completedAt,
+      lockedAt: reports.lockedAt,
+      pdfKey: reports.pdfKey,
+      roomCount: sql`(select count(*) from rooms where rooms.report_id = reports.id)`,
+      photoCount: sql`(select count(*) from photos where photos.report_id = reports.id)`
+    }).from(reports).where(eq2(reports.propertyId, input.id)).orderBy(desc(reports.inspectionDate));
+    const recentPhotos = await db.select().from(photos).where(eq2(photos.propertyId, input.id)).orderBy(desc(photos.createdAt)).limit(24);
+    const upcoming = await db.select().from(scheduledInspections).where(
+      and(
+        eq2(scheduledInspections.propertyId, input.id),
+        eq2(scheduledInspections.status, "scheduled")
+      )
+    ).orderBy(scheduledInspections.scheduledFor);
+    return {
+      property: { ...property, ...await frontPhotoUrls(property) },
+      reports: reports3.map((r) => ({ ...r, roomCount: Number(r.roomCount ?? 0), photoCount: Number(r.photoCount ?? 0) })),
+      recentPhotos: await Promise.all(
+        recentPhotos.map(async (p2) => ({
+          id: p2.id,
+          reportId: p2.reportId,
+          url: await presignGet(p2.thumbKey ?? p2.storageKey)
+        }))
+      ),
+      upcoming
+    };
+  }),
+  create: authed.input(propertyInput).handler(async ({ input, context }) => {
+    const id2 = newId("prp");
+    const [row2] = await db.insert(properties).values({ id: id2, userId: context.user.id, ...input }).returning();
+    return row2;
+  }),
+  /** Admin only: which agency account this property is managed for (null clears it). */
+  setAgency: adminOnly.input(z.object({ propertyId: z.string(), agencyUserId: z.string().nullable() })).handler(async ({ input }) => {
+    const [row2] = await db.update(properties).set({ agencyUserId: input.agencyUserId, updatedAt: /* @__PURE__ */ new Date() }).where(eq2(properties.id, input.propertyId)).returning({ id: properties.id, agencyUserId: properties.agencyUserId });
+    if (!row2) throw new ORPCError2("NOT_FOUND");
+    return row2;
+  }),
+  update: authed.input(propertyInput.partial().extend({ id: z.string() })).handler(async ({ input, context }) => {
+    await assertPropertyAccess(input.id, context.user.id, context.user.role);
+    const { id: id2, ...values } = input;
+    const [row2] = await db.update(properties).set({ ...values, updatedAt: /* @__PURE__ */ new Date() }).where(eq2(properties.id, id2)).returning();
+    return row2;
+  }),
+  /**
+   * Front elevation, step 1: presigned PUT URLs for the full-size image and its
+   * thumbnail. The browser downscales both locally and uploads straight to
+   * storage, so the bytes never pass through the API.
+   */
+  frontPhotoPresign: authed.input(z.object({ propertyId: z.string(), contentType: z.string().max(120).default("image/jpeg") })).handler(async ({ input, context }) => {
+    const property = await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
+    const ext = input.contentType === "image/png" ? "png" : input.contentType === "image/webp" ? "webp" : "jpg";
+    const base2 = `${property.userId}/properties/${input.propertyId}/front/${newId("fr")}`;
+    const storageKey = `${base2}.${ext}`;
+    const thumbKey = `${base2}_thumb.${ext}`;
+    return {
+      storageKey,
+      thumbKey,
+      uploadUrl: await presignPut(storageKey, input.contentType),
+      thumbUploadUrl: await presignPut(thumbKey, input.contentType)
+    };
+  }),
+  /** Front elevation, step 2: point the property at the uploaded image. */
+  frontPhotoSet: authed.input(
+    z.object({
+      propertyId: z.string(),
+      storageKey: z.string(),
+      thumbKey: z.string().optional().nullable(),
+      width: z.number().int().optional().nullable(),
+      height: z.number().int().optional().nullable()
+    })
+  ).handler(async ({ input, context }) => {
+    const property = await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
+    const [row2] = await db.update(properties).set({
+      frontPhotoKey: input.storageKey,
+      frontPhotoThumbKey: input.thumbKey ?? null,
+      frontPhotoWidth: input.width ?? null,
+      frontPhotoHeight: input.height ?? null,
+      frontPhotoUpdatedAt: /* @__PURE__ */ new Date(),
+      updatedAt: /* @__PURE__ */ new Date()
+    }).where(eq2(properties.id, input.propertyId)).returning();
+    if (property.frontPhotoKey && property.frontPhotoKey !== input.storageKey) {
+      await deleteObject(property.frontPhotoKey);
+      if (property.frontPhotoThumbKey) await deleteObject(property.frontPhotoThumbKey);
+    }
+    return { ...row2, ...await frontPhotoUrls(row2) };
+  }),
+  frontPhotoRemove: authed.input(z.object({ propertyId: z.string() })).handler(async ({ input, context }) => {
+    const property = await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
+    await db.update(properties).set({
+      frontPhotoKey: null,
+      frontPhotoThumbKey: null,
+      frontPhotoWidth: null,
+      frontPhotoHeight: null,
+      frontPhotoUpdatedAt: null,
+      updatedAt: /* @__PURE__ */ new Date()
+    }).where(eq2(properties.id, input.propertyId));
+    if (property.frontPhotoKey) await deleteObject(property.frontPhotoKey);
+    if (property.frontPhotoThumbKey) await deleteObject(property.frontPhotoThumbKey);
+    return { ok: true };
+  }),
+  setArchived: authed.input(z.object({ id: z.string(), archived: z.boolean() })).handler(async ({ input, context }) => {
+    await assertPropertyAccess(input.id, context.user.id, context.user.role);
+    const [row2] = await db.update(properties).set({ archived: input.archived, updatedAt: /* @__PURE__ */ new Date() }).where(eq2(properties.id, input.id)).returning();
+    return row2;
+  }),
+  remove: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
+    const property = await assertPropertyAccess(input.id, context.user.id, context.user.role);
+    if (property.frontPhotoKey) await deleteObject(property.frontPhotoKey);
+    if (property.frontPhotoThumbKey) await deleteObject(property.frontPhotoThumbKey);
+    const reportRows = await db.select({ id: reports.id }).from(reports).where(eq2(reports.propertyId, input.id));
+    for (const r of reportRows) {
+      await db.delete(items).where(eq2(items.reportId, r.id));
+      await db.delete(rooms).where(eq2(rooms.reportId, r.id));
+      await db.delete(signatures).where(eq2(signatures.reportId, r.id));
+      await db.delete(meterReadings).where(eq2(meterReadings.reportId, r.id));
+      await db.delete(keySets).where(eq2(keySets.reportId, r.id));
+    }
+    await db.delete(photos).where(eq2(photos.propertyId, input.id));
+    await db.delete(reports).where(eq2(reports.propertyId, input.id));
+    await db.delete(scheduledInspections).where(eq2(scheduledInspections.propertyId, input.id));
+    await db.delete(properties).where(eq2(properties.id, input.id));
+    return { ok: true };
+  }),
+  schedule: authed.input(
+    z.object({
+      propertyId: z.string(),
+      type: z.enum(["check_in", "check_out", "mid_term"]),
+      scheduledFor: z.number(),
+      notes: z.string().max(1e3).optional().nullable()
+    })
+  ).handler(async ({ input, context }) => {
+    await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
+    const [row2] = await db.insert(scheduledInspections).values({
+      id: newId("sch"),
+      propertyId: input.propertyId,
+      userId: context.user.id,
+      type: input.type,
+      scheduledFor: new Date(input.scheduledFor),
+      notes: input.notes ?? null
+    }).returning();
+    return row2;
+  }),
+  cancelSchedule: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
+    const [row2] = await db.select().from(scheduledInspections).where(eq2(scheduledInspections.id, input.id));
+    if (!row2) throw new ORPCError2("NOT_FOUND");
+    if (row2.userId !== context.user.id && context.user.role !== "admin") throw new ORPCError2("FORBIDDEN");
+    await db.update(scheduledInspections).set({ status: "cancelled" }).where(eq2(scheduledInspections.id, input.id));
+    return { ok: true };
+  })
+};
+
+// src/api/routes/reports.ts
+async function loadReport(reportId, userId, role) {
+  const [report] = await db.select().from(reports).where(eq3(reports.id, reportId));
+  if (!report) throw new ORPCError3("NOT_FOUND", { message: "Report not found" });
+  if (report.userId !== userId && role !== "admin") throw new ORPCError3("FORBIDDEN");
+  return report;
+}
+function assertEditable(report) {
+  if (report.lockedAt) {
+    throw new ORPCError3("CONFLICT", { message: "This report is signed and locked. Changes are not allowed." });
+  }
+}
+var rowId = z2.string().regex(/^[a-z]{3}_[A-Za-z0-9]{8,40}$/);
+async function syncRows(reportId, table, photoColumn, prefix, rows) {
+  const existing = await db.select({ id: table.id }).from(table).where(eq3(table.reportId, reportId));
+  const existingIds = new Set(existing.map((r) => r.id));
+  const keep = /* @__PURE__ */ new Set();
+  const prepared = rows.map((row2) => {
+    const { id: id2, ...values } = row2;
+    const finalId = id2 && !keep.has(id2) ? id2 : newId(prefix);
+    keep.add(finalId);
+    return { id: finalId, values };
+  });
+  const removed = existing.filter((r) => !keep.has(r.id)).map((r) => r.id);
+  if (removed.length) {
+    const gone = await db.select().from(photos).where(and2(eq3(photos.reportId, reportId), inArray(photos[photoColumn], removed)));
+    await db.delete(photos).where(inArray(photos.id, gone.map((p2) => p2.id).concat("none")));
+    for (const p2 of gone) {
+      await deleteObject(p2.storageKey);
+      if (p2.thumbKey) await deleteObject(p2.thumbKey);
+    }
+    await db.delete(table).where(and2(eq3(table.reportId, reportId), inArray(table.id, removed)));
+  }
+  for (const { id: id2, values } of prepared) {
+    if (existingIds.has(id2)) {
+      await db.update(table).set(values).where(and2(eq3(table.reportId, reportId), eq3(table.id, id2)));
+    } else {
+      await db.insert(table).values({ id: id2, reportId, ...values });
+    }
+  }
+}
+async function seedRoomsFromTemplates(reportId, roomDefs) {
+  let roomOrder = 0;
+  for (const def of roomDefs) {
+    const roomId = newId("rm");
+    await db.insert(rooms).values({
+      id: roomId,
+      reportId,
+      name: def.name,
+      roomType: def.type,
+      sortOrder: roomOrder++
+    });
+    const template = templateFor(def.type);
+    const itemNames = template?.items ?? [];
+    if (itemNames.length) {
+      await db.insert(items).values(
+        itemNames.map((name, i) => ({
+          id: newId("itm"),
+          roomId,
+          reportId,
+          name,
+          sortOrder: i
+        }))
+      );
+    }
+  }
+}
+async function copyStructureFromReport(sourceReportId, targetReportId) {
+  const sourceRooms = await db.select().from(rooms).where(eq3(rooms.reportId, sourceReportId)).orderBy(rooms.sortOrder);
+  const sourceItems = await db.select().from(items).where(eq3(items.reportId, sourceReportId)).orderBy(items.sortOrder);
+  for (const room of sourceRooms) {
+    const roomId = newId("rm");
+    await db.insert(rooms).values({
+      id: roomId,
+      reportId: targetReportId,
+      name: room.name,
+      roomType: room.roomType,
+      sortOrder: room.sortOrder
+    });
+    const roomItems = sourceItems.filter((i) => i.roomId === room.id);
+    if (roomItems.length) {
+      await db.insert(items).values(
+        roomItems.map((item) => ({
+          id: newId("itm"),
+          roomId,
+          reportId: targetReportId,
+          name: item.name,
+          sortOrder: item.sortOrder,
+          quantity: item.quantity,
+          previousItemId: item.id,
+          changeStatus: "unchanged"
+        }))
+      );
+    }
+  }
+}
+function midTermAccess(user) {
+  if (user.role === "admin") return void 0;
+  const owns = eq3(properties.userId, user.id);
+  if (user.role === "agency") return or2(owns, eq3(properties.agencyUserId, user.id));
+  if (user.role === "landlord" && user.email.trim()) {
+    return or2(owns, sql2`lower(trim(${properties.landlordEmail})) = ${user.email.trim().toLowerCase()}`);
+  }
+  return owns;
+}
+var reports2 = {
+  midTermProperties: authed.handler(
+    async ({ context }) => db.select({ id: properties.id, addressLine1: properties.addressLine1, postcode: properties.postcode }).from(properties).where(and2(midTermAccess(context.user), eq3(properties.archived, false))).orderBy(asc(properties.addressLine1), asc(properties.id))
+  ),
+  list: authed.input(
+    z2.object({
+      propertyId: z2.string().optional(),
+      type: z2.enum(["check_in", "check_out", "mid_term"]).optional(),
+      status: z2.enum(["draft", "completed", "signed"]).optional(),
+      from: z2.number().optional(),
+      to: z2.number().optional(),
+      limit: z2.number().int().min(1).max(200).default(100)
+    }).default({ limit: 100 })
+  ).handler(async ({ input, context }) => {
+    const where = [];
+    if (context.user.role !== "admin") where.push(eq3(reports.userId, context.user.id));
+    if (input.propertyId) where.push(eq3(reports.propertyId, input.propertyId));
+    if (input.type) where.push(eq3(reports.type, input.type));
+    if (input.status) where.push(eq3(reports.status, input.status));
+    if (input.from) where.push(gte(reports.inspectionDate, new Date(input.from)));
+    if (input.to) where.push(lte(reports.inspectionDate, new Date(input.to)));
+    const rows = await db.select({
+      report: reports,
+      property: properties,
+      photoCount: sql2`(select count(*) from photos where photos.report_id = reports.id)`,
+      roomCount: sql2`(select count(*) from rooms where rooms.report_id = reports.id)`,
+      completedRooms: sql2`(select count(*) from rooms where rooms.report_id = reports.id and rooms.completed = true)`,
+      signatureCount: sql2`(select count(*) from signatures where signatures.report_id = reports.id)`
+    }).from(reports).innerJoin(properties, eq3(properties.id, reports.propertyId)).where(where.length ? and2(...where) : void 0).orderBy(desc2(reports.updatedAt)).limit(input.limit);
+    return rows.map((r) => ({
+      ...r.report,
+      photoCount: Number(r.photoCount ?? 0),
+      roomCount: Number(r.roomCount ?? 0),
+      completedRooms: Number(r.completedRooms ?? 0),
+      signatureCount: Number(r.signatureCount ?? 0),
+      property: {
+        id: r.property.id,
+        addressLine1: r.property.addressLine1,
+        postcode: r.property.postcode,
+        reference: r.property.reference,
+        city: r.property.city,
+        tenantName: r.property.tenantName,
+        landlordName: r.property.landlordName
+      }
+    }));
+  }),
+  /** Full report tree — rooms, items and photo metadata (thumbnails presigned). */
+  get: authed.input(z2.object({ id: z2.string() })).handler(async ({ input, context }) => {
+    const report = await loadReport(input.id, context.user.id, context.user.role);
+    const [property] = await db.select().from(properties).where(eq3(properties.id, report.propertyId));
+    const roomRows = await db.select().from(rooms).where(eq3(rooms.reportId, report.id)).orderBy(rooms.sortOrder);
+    const itemRows = await db.select().from(items).where(eq3(items.reportId, report.id)).orderBy(items.sortOrder);
+    const photoRows = await db.select({
+      id: photos.id,
+      roomId: photos.roomId,
+      itemId: photos.itemId,
+      meterId: photos.meterId,
+      keyId: photos.keyId,
+      alarmId: photos.alarmId,
+      thumbKey: photos.thumbKey,
+      storageKey: photos.storageKey,
+      caption: photos.caption,
+      sortOrder: photos.sortOrder,
+      width: photos.width,
+      height: photos.height,
+      createdAt: photos.createdAt
+    }).from(photos).where(eq3(photos.reportId, report.id)).orderBy(photos.sortOrder);
+    const signatureRows = await db.select().from(signatures).where(eq3(signatures.reportId, report.id));
+    const meters = await db.select().from(meterReadings).where(eq3(meterReadings.reportId, report.id));
+    const keys2 = await db.select().from(keySets).where(eq3(keySets.reportId, report.id));
+    const alarms = await db.select().from(alarmChecks).where(eq3(alarmChecks.reportId, report.id));
+    let previousItems = {};
+    if (report.baseReportId) {
+      const baseItems = await db.select().from(items).where(eq3(items.reportId, report.baseReportId));
+      previousItems = Object.fromEntries(
+        baseItems.map((i) => [
+          i.id,
+          { condition: i.condition, cleanliness: i.cleanliness, description: i.description }
+        ])
+      );
+    }
+    const photos4 = await Promise.all(
+      photoRows.map(async (p2) => ({
+        id: p2.id,
+        roomId: p2.roomId,
+        itemId: p2.itemId,
+        meterId: p2.meterId,
+        keyId: p2.keyId,
+        alarmId: p2.alarmId,
+        caption: p2.caption,
+        sortOrder: p2.sortOrder,
+        width: p2.width,
+        height: p2.height,
+        thumbUrl: await presignGet(p2.thumbKey ?? p2.storageKey),
+        fullUrl: await presignGet(p2.storageKey)
+      }))
+    );
+    return {
+      report,
+      property,
+      rooms: roomRows.map((room) => ({
+        ...room,
+        items: itemRows.filter((i) => i.roomId === room.id),
+        photoCount: photos4.filter((p2) => p2.roomId === room.id).length
+      })),
+      photos: photos4,
+      signatures: await Promise.all(
+        signatureRows.map(async (s) => ({ ...s, url: await presignGet(s.storageKey) }))
+      ),
+      meters,
+      keys: keys2,
+      alarms,
+      previousItems,
+      /**
+       * The property's uploaded front elevation, when there is one. The report
+       * view prefers it over guessing a cover photograph from the inspection.
+       */
+      frontPhoto: property.frontPhotoKey ? {
+        id: `front-${property.id}`,
+        caption: "Front of the property",
+        width: property.frontPhotoWidth,
+        height: property.frontPhotoHeight,
+        thumbUrl: await presignGet(property.frontPhotoThumbKey ?? property.frontPhotoKey),
+        fullUrl: await presignGet(property.frontPhotoKey)
+      } : null,
+      logoUrl: report.reportLogo ? await presignGet(report.reportLogo) : null,
+      pdfUrl: report.pdfKey ? await presignGet(report.pdfKey) : null
+    };
+  }),
+  create: authed.input(
+    z2.object({
+      propertyId: z2.string(),
+      type: z2.enum(["check_in", "check_out", "mid_term"]),
+      baseReportId: z2.string().optional().nullable(),
+      inspectionDate: z2.number().optional(),
+      tenantPresent: z2.boolean().default(false),
+      coverJpeg: z2.string().max(3e6).optional(),
+      /** Seed rooms: template keys + names. Omitted, they are derived from the property. */
+      rooms: z2.array(z2.object({ type: z2.string(), name: z2.string().min(1).max(120) })).optional()
+    })
+  ).handler(async ({ input, context }) => {
+    const property = input.type === "mid_term" ? (await db.select().from(properties).where(and2(
+      eq3(properties.id, input.propertyId),
+      midTermAccess(context.user),
+      eq3(properties.archived, false)
+    )))[0] : await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
+    if (!property) throw new ORPCError3("NOT_FOUND", { message: "Property unavailable for this inspection." });
+    const id2 = newId("rep");
+    const values = {
+      id: id2,
+      propertyId: input.propertyId,
+      userId: context.user.id,
+      type: input.type,
+      reference: newReference(input.type),
+      baseReportId: input.baseReportId ?? null,
+      inspectionDate: input.inspectionDate ? new Date(input.inspectionDate) : /* @__PURE__ */ new Date(),
+      clerkName: context.user.name,
+      clerkEmail: context.user.email,
+      tenantPresent: input.tenantPresent
+    };
+    if (input.type === "mid_term") {
+      let coverKey;
+      if (input.coverJpeg) {
+        let bytes;
+        try {
+          bytes = await cleanTenantImage(Buffer.from(input.coverJpeg, "base64"), "photo");
+        } catch {
+          throw new ORPCError3("BAD_REQUEST", { message: "Choose a readable property photo and try again." });
+        }
+        coverKey = `${context.user.id}/properties/${property.id}/reports/${id2}/cover.jpg`;
+        await putObject(coverKey, bytes, "image/jpeg");
+      }
+      try {
+        await db.transaction(async (tx) => {
+          const [profile] = await tx.select({ logo: profiles.reportLogo }).from(profiles).where(eq3(profiles.id, context.user.id));
+          await tx.insert(reports).values({ ...values, reportLogo: profile?.logo });
+          if (coverKey) {
+            await tx.insert(photos).values({
+              id: newId("pho"),
+              reportId: id2,
+              propertyId: property.id,
+              storageKey: coverKey,
+              contentType: "image/jpeg",
+              caption: "Front of the property",
+              clientId: "mid-term-cover"
+            });
+          }
+          const rooms2 = midTermSections.map((section, sortOrder) => ({
+            id: newId("rm"),
+            reportId: id2,
+            name: section.name,
+            sortOrder,
+            roomType: checklistRoomType
+          }));
+          await tx.insert(rooms).values(rooms2);
+          await tx.insert(items).values(rooms2.flatMap(
+            (room, index2) => midTermSections[index2].rows.map((row3, sortOrder) => ({
+              id: newId("itm"),
+              reportId: id2,
+              roomId: room.id,
+              name: row3.name,
+              sortOrder
+            }))
+          ));
+        });
+      } catch (error) {
+        if (coverKey) await deleteObject(coverKey);
+        throw error;
+      }
+    } else {
+      await db.insert(reports).values(values);
+      if (input.type === "check_out" && input.baseReportId) {
+        await copyStructureFromReport(input.baseReportId, id2);
+      } else {
+        const roomDefs = input.rooms?.length ? input.rooms : suggestedRooms({
+          bedrooms: property.bedrooms,
+          bathrooms: property.bathrooms,
+          otherRooms: property.otherRooms
+        });
+        await seedRoomsFromTemplates(id2, roomDefs);
+      }
+    }
+    await db.insert(auditLog).values({
+      id: newId("aud"),
+      userId: context.user.id,
+      entityType: "report",
+      entityId: id2,
+      action: "created",
+      detail: input.type
+    });
+    const [row2] = await db.select().from(reports).where(eq3(reports.id, id2));
+    return row2;
+  }),
+  update: authed.input(
+    z2.object({
+      id: z2.string(),
+      inspectionDate: z2.number().optional(),
+      tenantPresent: z2.boolean().optional(),
+      weather: z2.string().max(120).optional().nullable(),
+      generalCondition: z2.string().max(60).optional().nullable(),
+      generalCleanliness: z2.string().max(60).optional().nullable(),
+      maintenanceIssues: z2.string().max(6e3).optional().nullable(),
+      tenantObservations: z2.string().max(6e3).optional().nullable(),
+      summaryNotes: z2.string().max(6e3).optional().nullable()
+    })
+  ).handler(async ({ input, context }) => {
+    const report = await loadReport(input.id, context.user.id, context.user.role);
+    assertEditable(report);
+    const { id: id2, inspectionDate, ...rest } = input;
+    const [row2] = await db.update(reports).set({
+      ...rest,
+      ...inspectionDate ? { inspectionDate: new Date(inspectionDate) } : {},
+      updatedAt: /* @__PURE__ */ new Date()
+    }).where(eq3(reports.id, id2)).returning();
+    return row2;
+  }),
+  /** Marks the report completed — still editable until it is signed and locked. */
+  complete: authed.input(z2.object({ id: z2.string() })).handler(async ({ input, context }) => {
+    const report = await loadReport(input.id, context.user.id, context.user.role);
+    assertEditable(report);
+    const [row2] = await db.update(reports).set({ status: "completed", completedAt: /* @__PURE__ */ new Date(), updatedAt: /* @__PURE__ */ new Date() }).where(eq3(reports.id, input.id)).returning();
+    await db.insert(auditLog).values({
+      id: newId("aud"),
+      userId: context.user.id,
+      entityType: "report",
+      entityId: input.id,
+      action: "completed"
+    });
+    return row2;
+  }),
+  reopen: authed.input(z2.object({ id: z2.string() })).handler(async ({ input, context }) => {
+    const report = await loadReport(input.id, context.user.id, context.user.role);
+    if (report.lockedAt) {
+      throw new ORPCError3("CONFLICT", { message: "Signed reports cannot be reopened." });
+    }
+    const [row2] = await db.update(reports).set({ status: "draft", completedAt: null, updatedAt: /* @__PURE__ */ new Date() }).where(eq3(reports.id, input.id)).returning();
+    return row2;
+  }),
+  remove: authed.input(z2.object({ id: z2.string() })).handler(async ({ input, context }) => {
+    const report = await loadReport(input.id, context.user.id, context.user.role);
+    if (report.lockedAt) throw new ORPCError3("CONFLICT", { message: "Signed reports cannot be deleted." });
+    await db.delete(items).where(eq3(items.reportId, report.id));
+    await db.delete(rooms).where(eq3(rooms.reportId, report.id));
+    await db.delete(photos).where(eq3(photos.reportId, report.id));
+    await db.delete(signatures).where(eq3(signatures.reportId, report.id));
+    await db.delete(meterReadings).where(eq3(meterReadings.reportId, report.id));
+    await db.delete(keySets).where(eq3(keySets.reportId, report.id));
+    await db.delete(alarmChecks).where(eq3(alarmChecks.reportId, report.id));
+    await db.delete(reports).where(eq3(reports.id, report.id));
+    return { ok: true };
+  }),
+  /** Check-in reports available as the basis for a check-out. */
+  baseCandidates: authed.input(z2.object({ propertyId: z2.string() })).handler(async ({ input, context }) => {
+    await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
+    return db.select({
+      id: reports.id,
+      reference: reports.reference,
+      inspectionDate: reports.inspectionDate,
+      status: reports.status,
+      type: reports.type
+    }).from(reports).where(
+      and2(
+        eq3(reports.propertyId, input.propertyId),
+        inArray(reports.type, ["check_in", "mid_term"]),
+        sql2`not exists (select 1 from ${rooms} where ${rooms.reportId} = ${reports.id} and ${rooms.roomType} = ${checklistRoomType})`
+      )
+    ).orderBy(desc2(reports.inspectionDate));
+  }),
+  meters: {
+    save: authed.input(
+      z2.object({
+        reportId: z2.string(),
+        readings: z2.array(
+          z2.object({
+            id: rowId.optional(),
+            meterType: z2.string().max(40),
+            serialNumber: z2.string().max(80).optional().nullable(),
+            reading: z2.string().max(80).optional().nullable(),
+            location: z2.string().max(160).optional().nullable(),
+            notes: z2.string().max(500).optional().nullable()
+          })
+        )
+      })
+    ).handler(async ({ input, context }) => {
+      const report = await loadReport(input.reportId, context.user.id, context.user.role);
+      assertEditable(report);
+      await syncRows(report.id, meterReadings, "meterId", "mtr", input.readings);
+      return db.select().from(meterReadings).where(eq3(meterReadings.reportId, report.id));
+    })
+  },
+  keys: {
+    save: authed.input(
+      z2.object({
+        reportId: z2.string(),
+        keys: z2.array(
+          z2.object({
+            id: rowId.optional(),
+            description: z2.string().min(1).max(160),
+            quantity: z2.number().int().min(0).max(99).default(1),
+            notes: z2.string().max(500).optional().nullable()
+          })
+        )
+      })
+    ).handler(async ({ input, context }) => {
+      const report = await loadReport(input.reportId, context.user.id, context.user.role);
+      assertEditable(report);
+      await syncRows(report.id, keySets, "keyId", "key", input.keys);
+      return db.select().from(keySets).where(eq3(keySets.reportId, report.id));
+    })
+  },
+  alarms: {
+    save: authed.input(
+      z2.object({
+        reportId: z2.string(),
+        alarms: z2.array(
+          z2.object({
+            id: rowId.optional(),
+            alarmType: z2.string().min(1).max(40),
+            location: z2.string().max(160).optional().nullable(),
+            status: z2.enum(["working", "not_working", "missing", "not_tested"]).optional().nullable(),
+            notes: z2.string().max(500).optional().nullable()
+          })
+        )
+      })
+    ).handler(async ({ input, context }) => {
+      const report = await loadReport(input.reportId, context.user.id, context.user.role);
+      assertEditable(report);
+      await syncRows(report.id, alarmChecks, "alarmId", "alm", input.alarms);
+      return db.select().from(alarmChecks).where(eq3(alarmChecks.reportId, report.id));
+    })
+  }
+};
+
 // src/api/routes/account.ts
+import { and as and3, eq as eq4, isNull } from "drizzle-orm";
+import { z as z3 } from "zod";
 var account = {
-  saveLogo: authed.input(z.object({ png: z.string().max(24e5) })).handler(async ({ input, context }) => {
+  saveLogo: authed.input(z3.object({ reportId: z3.string().optional(), png: z3.string().max(24e5) })).handler(async ({ input, context }) => {
+    const report = input.reportId ? await loadReport(input.reportId, context.user.id, context.user.role) : null;
+    if (report) {
+      assertEditable(report);
+      if (report.type !== "mid_term") throw new ORPCError4("BAD_REQUEST");
+    }
     const bytes = Buffer.from(input.png, "base64");
     if (bytes.length < 33 || !bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) || bytes.readUInt32BE(16) > 640 || bytes.readUInt32BE(20) > 640) {
-      throw new ORPCError2("BAD_REQUEST", { message: "Choose a valid logo image." });
+      throw new ORPCError4("BAD_REQUEST", { message: "Choose a valid logo image." });
     }
-    const image = PNG.sync.read(bytes);
-    const key = `branding/${context.user.id}/${newId("logo")}.png`;
-    await putObject(key, PNG.sync.write(image), "image/png");
-    await db.update(profiles).set({ reportLogo: key }).where(eq2(profiles.id, context.user.id));
+    const image = PNG2.sync.read(bytes);
+    const key = `branding/${report?.userId ?? context.user.id}/${newId("logo")}.png`;
+    await putObject(key, PNG2.sync.write(image), "image/png");
+    await db.transaction(async (tx) => {
+      if (report) {
+        const changed = await tx.update(reports).set({ reportLogo: key, pdfKey: null, pdfGeneratedAt: null, updatedAt: /* @__PURE__ */ new Date() }).where(and3(eq4(reports.id, report.id), isNull(reports.lockedAt))).returning({ id: reports.id });
+        if (!changed.length) throw new ORPCError4("CONFLICT", { message: "This report is locked." });
+      }
+      if (!report || report.userId === context.user.id) {
+        await tx.update(profiles).set({ reportLogo: key }).where(eq4(profiles.id, context.user.id));
+      }
+    });
     return { url: await presignGet(key) };
   }),
   /** The signed-in user, or null — used to gate the UI. */
   me: withUser.handler(async ({ context }) => {
     if (!context.user) return null;
-    const [row2] = await db.select().from(profiles).where(eq2(profiles.id, context.user.id));
+    const [row2] = await db.select().from(profiles).where(eq4(profiles.id, context.user.id));
     if (!row2) return null;
-    const [subscription] = await db.select().from(subscriptions).where(eq2(subscriptions.userId, row2.id));
+    const [subscription] = await db.select().from(subscriptions).where(eq4(subscriptions.userId, row2.id));
     return {
       id: row2.id,
       name: row2.name,
@@ -839,15 +1831,15 @@ var account = {
     };
   }),
   updateProfile: authed.input(
-    z.object({
-      name: z.string().min(1).max(160).optional(),
-      companyName: z.string().max(160).optional().nullable(),
-      phone: z.string().max(40).optional().nullable(),
+    z3.object({
+      name: z3.string().min(1).max(160).optional(),
+      companyName: z3.string().max(160).optional().nullable(),
+      phone: z3.string().max(40).optional().nullable(),
       // "admin" is deliberately not selectable: it would let anyone read every account's data.
-      role: z.enum(SELF_ASSIGNABLE_ROLES).optional()
+      role: z3.enum(SELF_ASSIGNABLE_ROLES).optional()
     })
   ).handler(async ({ input, context }) => {
-    const [row2] = await db.update(profiles).set({ ...input, updatedAt: /* @__PURE__ */ new Date() }).where(eq2(profiles.id, context.user.id)).returning();
+    const [row2] = await db.update(profiles).set({ ...input, updatedAt: /* @__PURE__ */ new Date() }).where(eq4(profiles.id, context.user.id)).returning();
     return {
       id: row2.id,
       name: row2.name,
@@ -860,10 +1852,10 @@ var account = {
 };
 
 // src/api/routes/addresses.ts
-import { z as z3 } from "zod";
+import { z as z5 } from "zod";
 
 // src/api/lib/spain-address.ts
-import { z as z2 } from "zod";
+import { z as z4 } from "zod";
 var SPANISH_PROVINCES = [
   { code: "01", name: "Araba/\xC1lava" },
   { code: "02", name: "Albacete" },
@@ -923,23 +1915,23 @@ function provinceName(code) {
   return PROVINCE_BY_CODE.get(code) ?? null;
 }
 var PROPERTY_COUNTRIES = ["GB", "ES"];
-var spanishAddressSchema = z2.object({
+var spanishAddressSchema = z4.object({
   /** Street type + name, e.g. "Calle Mayor", "Avinguda Diagonal". */
-  street: z2.string().trim().min(2, "Enter the street").max(160),
+  street: z4.string().trim().min(2, "Enter the street").max(160),
   /** Building number, or "s/n" (sin número). */
-  number: z2.string().trim().min(1, "Enter the building number, or s/n").max(20),
+  number: z4.string().trim().min(1, "Enter the building number, or s/n").max(20),
   /** Block / staircase / floor / door, e.g. "Esc. 2, 3º B". */
-  unit: z2.string().trim().max(60).optional().nullable(),
+  unit: z4.string().trim().max(60).optional().nullable(),
   /** Village, urbanisation or district when it differs from the municipality. */
-  locality: z2.string().trim().max(120).optional().nullable(),
-  municipality: z2.string().trim().min(2, "Enter the municipality").max(120),
-  provinceCode: z2.string().refine((c) => PROVINCE_BY_CODE.has(c), "Choose the province"),
+  locality: z4.string().trim().max(120).optional().nullable(),
+  municipality: z4.string().trim().min(2, "Enter the municipality").max(120),
+  provinceCode: z4.string().refine((c) => PROVINCE_BY_CODE.has(c), "Choose the province"),
   /** Optional in Spain — many people booking won't know it. */
-  postalCode: z2.string().trim().regex(/^\d{5}$/, "A Spanish postcode has 5 digits").optional().nullable().or(z2.literal("")),
+  postalCode: z4.string().trim().regex(/^\d{5}$/, "A Spanish postcode has 5 digits").optional().nullable().or(z4.literal("")),
   /** Building-level catastral reference (14 characters) when picked from the search. */
-  catastralRef: z2.string().trim().max(20).optional().nullable(),
-  lat: z2.number().min(27).max(44).optional().nullable(),
-  lng: z2.number().min(-19).max(5).optional().nullable()
+  catastralRef: z4.string().trim().max(20).optional().nullable(),
+  lat: z4.number().min(27).max(44).optional().nullable(),
+  lng: z4.number().min(-19).max(5).optional().nullable()
 }).refine((a) => !a.postalCode || a.postalCode.slice(0, 2) === a.provinceCode, {
   message: "That postcode belongs to a different province",
   path: ["postalCode"]
@@ -1149,7 +2141,7 @@ async function searchSpain(q) {
 }
 var addresses = {
   /** Public — used by the booking form when the property is in Spain. */
-  searchEs: base.input(z3.object({ q: z3.string().trim().min(3).max(120) })).handler(async ({ input }) => {
+  searchEs: base.input(z5.object({ q: z5.string().trim().min(3).max(120) })).handler(async ({ input }) => {
     try {
       return { results: await searchSpain(input.q), available: true };
     } catch (error) {
@@ -1160,9 +2152,9 @@ var addresses = {
 };
 
 // src/api/routes/bookings.ts
-import { ORPCError as ORPCError3 } from "@orpc/server";
-import { and as and3, desc as desc2, eq as eq4, sql } from "drizzle-orm";
-import { z as z4 } from "zod";
+import { ORPCError as ORPCError5 } from "@orpc/server";
+import { and as and6, desc as desc4, eq as eq6, sql as sql3 } from "drizzle-orm";
+import { z as z6 } from "zod";
 
 // src/api/lib/booking-terms.ts
 var BOOKING_TERMS_VERSION = "booking-terms-2026-10-v1";
@@ -1540,7 +2532,7 @@ var PRIVACY_NOTICE = [
 ];
 
 // src/api/lib/booking-retention.ts
-import { and, inArray, lt } from "drizzle-orm";
+import { and as and4, inArray as inArray2, lt } from "drizzle-orm";
 var UNCONFIRMED = ["new", "declined"];
 var COMPLETED = ["confirmed", "done"];
 function retentionCutoffs(at = /* @__PURE__ */ new Date()) {
@@ -1553,14 +2545,14 @@ function retentionCutoffs(at = /* @__PURE__ */ new Date()) {
 async function purgeExpiredBookings(at = /* @__PURE__ */ new Date()) {
   const cut = retentionCutoffs(at);
   const stale = await db.delete(bookingRequests).where(
-    and(
-      inArray(bookingRequests.status, UNCONFIRMED),
+    and4(
+      inArray2(bookingRequests.status, UNCONFIRMED),
       lt(bookingRequests.createdAt, cut.unconfirmed)
     )
   ).returning({ id: bookingRequests.id });
   const old = await db.delete(bookingRequests).where(
-    and(
-      inArray(bookingRequests.status, COMPLETED),
+    and4(
+      inArray2(bookingRequests.status, COMPLETED),
       lt(bookingRequests.updatedAt, cut.completed)
     )
   ).returning({ id: bookingRequests.id });
@@ -1669,7 +2661,7 @@ function roomsSummary(r, lang = "en") {
 
 // src/api/lib/booking-customer.ts
 import { createHash, randomBytes } from "node:crypto";
-import { and as and2, desc, eq as eq3, gt, lt as lt2 } from "drizzle-orm";
+import { and as and5, desc as desc3, eq as eq5, gt, lt as lt2 } from "drizzle-orm";
 var CANONICAL_ORIGIN = "https://in360view.co.uk";
 var LINK_DAYS = 60;
 var OFFICE_PHONE = { en: "07990 060618", es: "+44 7990 060618" };
@@ -1699,11 +2691,11 @@ async function issueBookingLink(email, origin) {
 }
 async function emailForToken(token) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
-  const [link] = await db.select().from(bookingAccessLinks).where(and2(eq3(bookingAccessLinks.tokenHash, digest(token)), gt(bookingAccessLinks.expiresAt, /* @__PURE__ */ new Date())));
+  const [link] = await db.select().from(bookingAccessLinks).where(and5(eq5(bookingAccessLinks.tokenHash, digest(token)), gt(bookingAccessLinks.expiresAt, /* @__PURE__ */ new Date())));
   return link?.email ?? null;
 }
 async function bookingsForEmail(email) {
-  return db.select().from(bookingRequests).where(eq3(bookingRequests.contactEmail, normaliseEmail(email))).orderBy(desc(bookingRequests.requestedDate), desc(bookingRequests.createdAt));
+  return db.select().from(bookingRequests).where(eq5(bookingRequests.contactEmail, normaliseEmail(email))).orderBy(desc3(bookingRequests.requestedDate), desc3(bookingRequests.createdAt));
 }
 function customerView(b) {
   return {
@@ -1956,34 +2948,34 @@ function bookingIcs(b, lang = "en") {
 
 // src/api/routes/bookings.ts
 var BOOKING_STATUSES = ["new", "confirmed", "declined", "done"];
-var createInput = z4.object({
-  requestedDate: z4.string().min(8).max(10),
-  requestedTime: z4.string().min(4).max(5),
-  contactName: z4.string().min(1, "Your name is required").max(160),
-  contactEmail: z4.string().email("Enter a valid email address").max(200),
-  contactPhone: z4.string().min(5, "A contact number is required").max(40),
+var createInput = z6.object({
+  requestedDate: z6.string().min(8).max(10),
+  requestedTime: z6.string().min(4).max(5),
+  contactName: z6.string().min(1, "Your name is required").max(160),
+  contactEmail: z6.string().email("Enter a valid email address").max(200),
+  contactPhone: z6.string().min(5, "A contact number is required").max(40),
   /** UK: one free-text line including the postcode. Spain: composed on the server from `propertyAddressEs`. */
-  propertyAddress: z4.string().max(300).optional().default(""),
-  propertyCountry: z4.enum(PROPERTY_COUNTRIES).optional().default("GB"),
+  propertyAddress: z6.string().max(300).optional().default(""),
+  propertyCountry: z6.enum(PROPERTY_COUNTRIES).optional().default("GB"),
   propertyAddressEs: spanishAddressSchema.optional().nullable(),
-  bedrooms: z4.number().int().min(0).max(MAX_BEDROOMS).optional().nullable(),
-  bathrooms: z4.number().int().min(0).max(MAX_BATHROOMS).optional().nullable(),
-  receptionRooms: z4.number().int().min(0).max(MAX_RECEPTION).optional().nullable(),
-  furnishing: z4.string().max(60).optional().nullable(),
-  inspectionType: z4.string().max(60).optional().nullable(),
-  tenantName: z4.string().max(160).optional().nullable(),
-  tenantEmail: z4.string().max(200).optional().nullable(),
-  tenantPhone: z4.string().max(40).optional().nullable(),
-  accessNotes: z4.string().max(2e3).optional().nullable(),
+  bedrooms: z6.number().int().min(0).max(MAX_BEDROOMS).optional().nullable(),
+  bathrooms: z6.number().int().min(0).max(MAX_BATHROOMS).optional().nullable(),
+  receptionRooms: z6.number().int().min(0).max(MAX_RECEPTION).optional().nullable(),
+  furnishing: z6.string().max(60).optional().nullable(),
+  inspectionType: z6.string().max(60).optional().nullable(),
+  tenantName: z6.string().max(160).optional().nullable(),
+  tenantEmail: z6.string().max(200).optional().nullable(),
+  tenantPhone: z6.string().max(40).optional().nullable(),
+  accessNotes: z6.string().max(2e3).optional().nullable(),
   /** Explicit agreement captured in the booking pop-up — checked here, not just in the browser. */
-  acceptTerms: z4.literal(true, { message: "Please agree to the booking terms to continue." }),
-  acceptPrivacy: z4.literal(true, {
+  acceptTerms: z6.literal(true, { message: "Please agree to the booking terms to continue." }),
+  acceptPrivacy: z6.literal(true, {
     message: "Please confirm you have read the privacy and data retention notice."
   }),
-  termsVersion: z4.string().max(60),
-  privacyNoticeVersion: z4.string().max(60),
+  termsVersion: z6.string().max(60),
+  privacyNoticeVersion: z6.string().max(60),
   /** Language the requester saw the form and terms in. */
-  locale: z4.enum(["en", "es"]).optional().default("en")
+  locale: z6.enum(["en", "es"]).optional().default("en")
 }).superRefine((v, ctx) => {
   if (v.propertyCountry === "ES" && !v.propertyAddressEs) {
     ctx.addIssue({ code: "custom", path: ["propertyAddressEs"], message: "The property address is required" });
@@ -1994,20 +2986,20 @@ var createInput = z4.object({
 });
 scheduleBookingRetention();
 var slotInput = {
-  confirmedDate: z4.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a valid date").optional(),
-  confirmedTime: z4.string().regex(/^\d{2}:\d{2}$/, "Use a valid time").optional(),
+  confirmedDate: z6.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a valid date").optional(),
+  confirmedTime: z6.string().regex(/^\d{2}:\d{2}$/, "Use a valid time").optional(),
   /** Email the requester about the change (booked in / declined). */
-  notifyCustomer: z4.boolean().optional().default(true)
+  notifyCustomer: z6.boolean().optional().default(true)
 };
 async function findBooking(id2) {
-  const [row2] = await db.select().from(bookingRequests).where(eq4(bookingRequests.id, id2));
-  if (!row2) throw new ORPCError3("NOT_FOUND", { message: "Booking not found" });
+  const [row2] = await db.select().from(bookingRequests).where(eq6(bookingRequests.id, id2));
+  if (!row2) throw new ORPCError5("NOT_FOUND", { message: "Booking not found" });
   return row2;
 }
 async function confirmAndEmail(row2, headers) {
   const res = await sendConfirmedEmail(row2, siteOrigin(headers));
   if (!res.sent) return { ...row2, emailed: false };
-  const [updated] = await db.update(bookingRequests).set({ confirmationSentAt: /* @__PURE__ */ new Date() }).where(eq4(bookingRequests.id, row2.id)).returning();
+  const [updated] = await db.update(bookingRequests).set({ confirmationSentAt: /* @__PURE__ */ new Date() }).where(eq6(bookingRequests.id, row2.id)).returning();
   return { ...updated, emailed: true };
 }
 async function createPropertyFromBooking(booking, userId) {
@@ -2020,16 +3012,16 @@ async function createPropertyFromBooking(booking, userId) {
   const addressLine1 = parts.shift() ?? booking.propertyAddress;
   const addressLine2 = parts.length ? parts.join(", ") : null;
   const split = esAddress ? spanishAddressToProperty(esAddress) : { addressLine1, addressLine2, city, postcode: postcode.toUpperCase() || "\u2014" };
-  const [madeBefore] = await db.select({ id: properties.id }).from(properties).where(eq4(properties.reference, booking.reference));
+  const [madeBefore] = await db.select({ id: properties.id }).from(properties).where(eq6(properties.reference, booking.reference));
   if (madeBefore) return { propertyId: madeBefore.id, created: false };
   const existing = await db.select({ id: properties.id }).from(properties).where(
-    and3(
-      eq4(properties.userId, userId),
-      eq4(properties.addressLine1, split.addressLine1)
+    and6(
+      eq6(properties.userId, userId),
+      eq6(properties.addressLine1, split.addressLine1)
     )
   );
   if (existing.length) return { propertyId: existing[0].id, created: false };
-  const [agency] = await db.select({ id: profiles.id }).from(profiles).where(and3(eq4(profiles.role, "agency"), sql`lower(${profiles.email}) = ${booking.contactEmail.trim().toLowerCase()}`));
+  const [agency] = await db.select({ id: profiles.id }).from(profiles).where(and6(eq6(profiles.role, "agency"), sql3`lower(${profiles.email}) = ${booking.contactEmail.trim().toLowerCase()}`));
   const property = {
     id: newId("prp"),
     userId,
@@ -2060,10 +3052,10 @@ async function createPropertyFromBooking(booking, userId) {
 async function bookingOwnerId() {
   const named = [process.env.BOOKING_OWNER_EMAIL, ...(process.env.ADMIN_EMAILS ?? "").split(",")].map((e) => e?.trim().toLowerCase()).filter((e) => Boolean(e));
   for (const email of named) {
-    const [row2] = await db.select({ id: profiles.id }).from(profiles).where(sql`lower(${profiles.email}) = ${email}`);
+    const [row2] = await db.select({ id: profiles.id }).from(profiles).where(sql3`lower(${profiles.email}) = ${email}`);
     if (row2) return row2.id;
   }
-  const [admin] = await db.select({ id: profiles.id }).from(profiles).where(eq4(profiles.role, "admin")).limit(1);
+  const [admin] = await db.select({ id: profiles.id }).from(profiles).where(eq6(profiles.role, "admin")).limit(1);
   return admin?.id ?? null;
 }
 function bookingReference() {
@@ -2074,7 +3066,7 @@ var bookings = {
   request: base.input(createInput).handler(async ({ input, context }) => {
     const { acceptTerms: _t, acceptPrivacy: _p, termsVersion, privacyNoticeVersion, ...fields } = input;
     if (termsVersion !== BOOKING_TERMS_VERSION || privacyNoticeVersion !== PRIVACY_NOTICE_VERSION) {
-      throw new ORPCError3("CONFLICT", {
+      throw new ORPCError5("CONFLICT", {
         message: "Our booking terms have been updated. Please reload the page and review them before booking."
       });
     }
@@ -2144,15 +3136,15 @@ var bookings = {
     return { id: row2.id, reference: row2.reference, emailed: ack.sent };
   }),
   list: adminOnly.input(
-    z4.object({
-      status: z4.enum(["all", ...BOOKING_STATUSES]).default("all"),
-      limit: z4.number().int().min(1).max(200).default(100)
+    z6.object({
+      status: z6.enum(["all", ...BOOKING_STATUSES]).default("all"),
+      limit: z6.number().int().min(1).max(200).default(100)
     }).default({ status: "all", limit: 100 })
   ).handler(async ({ input }) => {
     purgeExpiredBookingsSoon();
-    const where = input.status === "all" ? void 0 : eq4(bookingRequests.status, input.status);
-    const rows = await db.select().from(bookingRequests).where(where).orderBy(desc2(bookingRequests.createdAt)).limit(input.limit);
-    const counts = await db.select({ status: bookingRequests.status, n: sql`count(*)` }).from(bookingRequests).groupBy(bookingRequests.status);
+    const where = input.status === "all" ? void 0 : eq6(bookingRequests.status, input.status);
+    const rows = await db.select().from(bookingRequests).where(where).orderBy(desc4(bookingRequests.createdAt)).limit(input.limit);
+    const counts = await db.select({ status: bookingRequests.status, n: sql3`count(*)` }).from(bookingRequests).groupBy(bookingRequests.status);
     const byStatus = { all: 0 };
     for (const s of BOOKING_STATUSES) byStatus[s] = 0;
     for (const c of counts) {
@@ -2161,23 +3153,23 @@ var bookings = {
     }
     return { bookings: rows, counts: byStatus };
   }),
-  get: adminOnly.input(z4.object({ id: z4.string() })).handler(async ({ input }) => {
-    const [row2] = await db.select().from(bookingRequests).where(eq4(bookingRequests.id, input.id));
-    if (!row2) throw new ORPCError3("NOT_FOUND", { message: "Booking not found" });
+  get: adminOnly.input(z6.object({ id: z6.string() })).handler(async ({ input }) => {
+    const [row2] = await db.select().from(bookingRequests).where(eq6(bookingRequests.id, input.id));
+    if (!row2) throw new ORPCError5("NOT_FOUND", { message: "Booking not found" });
     return row2;
   }),
   update: adminOnly.input(
-    z4.object({
-      id: z4.string(),
-      status: z4.enum(BOOKING_STATUSES).optional(),
-      internalNotes: z4.string().max(2e3).optional().nullable(),
+    z6.object({
+      id: z6.string(),
+      status: z6.enum(BOOKING_STATUSES).optional(),
+      internalNotes: z6.string().max(2e3).optional().nullable(),
       ...slotInput
     })
   ).handler(async ({ input, context }) => {
     const { id: id2, notifyCustomer, ...patch } = input;
     const before = await findBooking(id2);
-    const [row2] = await db.update(bookingRequests).set({ ...patch, updatedAt: /* @__PURE__ */ new Date() }).where(eq4(bookingRequests.id, id2)).returning();
-    if (!row2) throw new ORPCError3("NOT_FOUND", { message: "Booking not found" });
+    const [row2] = await db.update(bookingRequests).set({ ...patch, updatedAt: /* @__PURE__ */ new Date() }).where(eq6(bookingRequests.id, id2)).returning();
+    if (!row2) throw new ORPCError5("NOT_FOUND", { message: "Booking not found" });
     let emailed = null;
     if (notifyCustomer && patch.status && patch.status !== before.status) {
       if (patch.status === "confirmed") return { ...await confirmAndEmail(row2, context.headers) };
@@ -2186,15 +3178,15 @@ var bookings = {
     return { ...row2, emailed };
   }),
   /** Re-sends the "you're booked in" email, e.g. after the customer lost it. */
-  resendConfirmation: adminOnly.input(z4.object({ id: z4.string() })).handler(async ({ input, context }) => {
+  resendConfirmation: adminOnly.input(z6.object({ id: z6.string() })).handler(async ({ input, context }) => {
     const row2 = await findBooking(input.id);
     if (row2.status !== "confirmed") {
-      throw new ORPCError3("BAD_REQUEST", { message: "Only confirmed bookings have a confirmation to send." });
+      throw new ORPCError5("BAD_REQUEST", { message: "Only confirmed bookings have a confirmation to send." });
     }
     return confirmAndEmail(row2, context.headers);
   }),
-  remove: adminOnly.input(z4.object({ id: z4.string() })).handler(async ({ input }) => {
-    await db.delete(bookingRequests).where(eq4(bookingRequests.id, input.id));
+  remove: adminOnly.input(z6.object({ id: z6.string() })).handler(async ({ input }) => {
+    await db.delete(bookingRequests).where(eq6(bookingRequests.id, input.id));
     return { ok: true };
   }),
   /**
@@ -2202,14 +3194,14 @@ var bookings = {
    * inspection from it. Address is stored as one line by the public form, so the
    * trailing comma-separated parts become the town and postcode where possible.
    */
-  convert: adminOnly.input(z4.object({ id: z4.string(), ...slotInput })).handler(async ({ input, context }) => {
+  convert: adminOnly.input(z6.object({ id: z6.string(), ...slotInput })).handler(async ({ input, context }) => {
     const found = await findBooking(input.id);
     const [booking] = await db.update(bookingRequests).set({
       status: "confirmed",
       confirmedDate: input.confirmedDate ?? found.confirmedDate ?? found.requestedDate,
       confirmedTime: input.confirmedTime ?? found.confirmedTime ?? found.requestedTime,
       updatedAt: /* @__PURE__ */ new Date()
-    }).where(eq4(bookingRequests.id, found.id)).returning();
+    }).where(eq6(bookingRequests.id, found.id)).returning();
     const alreadyConfirmed = found.status === "confirmed" && found.confirmationSentAt;
     const emailed = input.notifyCustomer && !alreadyConfirmed ? (await confirmAndEmail(booking, context.headers)).emailed : null;
     const made = await createPropertyFromBooking(booking, context.user.id);
@@ -2218,22 +3210,22 @@ var bookings = {
 };
 
 // src/api/routes/dashboard.ts
-import { and as and4, asc, desc as desc3, eq as eq5, gte, sql as sql2 } from "drizzle-orm";
+import { and as and7, asc as asc2, desc as desc5, eq as eq7, gte as gte2, sql as sql4 } from "drizzle-orm";
 var dashboard = {
   summary: authed.handler(async ({ context }) => {
     const isAdmin = context.user.role === "admin";
-    const mineProperties = isAdmin ? void 0 : eq5(properties.userId, context.user.id);
-    const mineReports = isAdmin ? void 0 : eq5(reports.userId, context.user.id);
+    const mineProperties = isAdmin ? void 0 : eq7(properties.userId, context.user.id);
+    const mineReports = isAdmin ? void 0 : eq7(reports.userId, context.user.id);
     const [[propertyCounts], [reportCounts]] = await Promise.all([
       db.select({
-        total: sql2`count(*)`,
-        active: sql2`sum(case when ${properties.archived} = false then 1 else 0 end)`
+        total: sql4`count(*)`,
+        active: sql4`sum(case when ${properties.archived} = false then 1 else 0 end)`
       }).from(properties).where(mineProperties),
       db.select({
-        total: sql2`count(*)`,
-        drafts: sql2`sum(case when ${reports.status} = 'draft' then 1 else 0 end)`,
-        completed: sql2`sum(case when ${reports.status} = 'completed' then 1 else 0 end)`,
-        signed: sql2`sum(case when ${reports.status} = 'signed' then 1 else 0 end)`
+        total: sql4`count(*)`,
+        drafts: sql4`sum(case when ${reports.status} = 'draft' then 1 else 0 end)`,
+        completed: sql4`sum(case when ${reports.status} = 'completed' then 1 else 0 end)`,
+        signed: sql4`sum(case when ${reports.status} = 'signed' then 1 else 0 end)`
       }).from(reports).where(mineReports)
     ]);
     const recentReports = await db.select({
@@ -2246,10 +3238,10 @@ var dashboard = {
       propertyId: properties.id,
       addressLine1: properties.addressLine1,
       postcode: properties.postcode,
-      roomCount: sql2`(select count(*) from rooms where rooms.report_id = reports.id)`,
-      completedRooms: sql2`(select count(*) from rooms where rooms.report_id = reports.id and rooms.completed = true)`,
-      photoCount: sql2`(select count(*) from photos where photos.report_id = reports.id)`
-    }).from(reports).innerJoin(properties, eq5(properties.id, reports.propertyId)).where(mineReports).orderBy(desc3(reports.updatedAt)).limit(6);
+      roomCount: sql4`(select count(*) from rooms where rooms.report_id = reports.id)`,
+      completedRooms: sql4`(select count(*) from rooms where rooms.report_id = reports.id and rooms.completed = true)`,
+      photoCount: sql4`(select count(*) from photos where photos.report_id = reports.id)`
+    }).from(reports).innerJoin(properties, eq7(properties.id, reports.propertyId)).where(mineReports).orderBy(desc5(reports.updatedAt)).limit(6);
     const upcoming = await db.select({
       id: scheduledInspections.id,
       type: scheduledInspections.type,
@@ -2258,15 +3250,15 @@ var dashboard = {
       propertyId: properties.id,
       addressLine1: properties.addressLine1,
       postcode: properties.postcode
-    }).from(scheduledInspections).innerJoin(properties, eq5(properties.id, scheduledInspections.propertyId)).where(
-      and4(
-        eq5(scheduledInspections.status, "scheduled"),
-        gte(scheduledInspections.scheduledFor, new Date(Date.now() - 864e5)),
-        isAdmin ? void 0 : eq5(scheduledInspections.userId, context.user.id)
+    }).from(scheduledInspections).innerJoin(properties, eq7(properties.id, scheduledInspections.propertyId)).where(
+      and7(
+        eq7(scheduledInspections.status, "scheduled"),
+        gte2(scheduledInspections.scheduledFor, new Date(Date.now() - 864e5)),
+        isAdmin ? void 0 : eq7(scheduledInspections.userId, context.user.id)
       )
-    ).orderBy(asc(scheduledInspections.scheduledFor)).limit(6);
-    const photoTotal = await db.select({ total: sql2`count(*)` }).from(photos).where(
-      isAdmin ? void 0 : sql2`${photos.propertyId} in (select ${properties.id} from ${properties} where ${properties.userId} = ${context.user.id})`
+    ).orderBy(asc2(scheduledInspections.scheduledFor)).limit(6);
+    const photoTotal = await db.select({ total: sql4`count(*)` }).from(photos).where(
+      isAdmin ? void 0 : sql4`${photos.propertyId} in (select ${properties.id} from ${properties} where ${properties.userId} = ${context.user.id})`
     );
     return {
       user: {
@@ -2300,11 +3292,11 @@ var dashboard = {
 
 // src/api/routes/documents.ts
 import { ORPCError as ORPCError6 } from "@orpc/server";
-import { and as and7, eq as eq8, sql as sql5 } from "drizzle-orm";
+import { and as and8, eq as eq8, sql as sql5 } from "drizzle-orm";
 import { z as z7 } from "zod";
 
 // src/api/lib/brand.ts
-import { readFile } from "node:fs/promises";
+import { readFile as readFile2 } from "node:fs/promises";
 import path from "node:path";
 var cache2 = /* @__PURE__ */ new Map();
 async function loadImage(file) {
@@ -2320,7 +3312,7 @@ async function loadImage(file) {
   for (const root of roots) {
     for (const candidate of candidates) {
       try {
-        const bytes = new Uint8Array(await readFile(path.resolve(root, candidate)));
+        const bytes = new Uint8Array(await readFile2(path.resolve(root, candidate)));
         cache2.set(file, bytes);
         return bytes;
       } catch {
@@ -2332,73 +3324,6 @@ async function loadImage(file) {
 }
 var loadLogoBytes = () => loadImage("logo-wordmark.png");
 var loadLogoLightBytes = () => loadImage("logo-wordmark-light.png");
-
-// src/api/lib/mid-term.ts
-var condition = ["Good", "Satisfactory", "Needs Maintenance"];
-var attention = ["Satisfactory", "Needs Attention"];
-var cleanliness = ["Good", ...attention];
-var damp = ["Satisfactory", "Needs Maintenance"];
-var observed = ["None", "Observed"];
-var row = (name, options = condition) => ({ name, options });
-var sharedInterior = ["Walls & Ceilings", "Decorative Condition", "Flooring", "Windows & Doors"];
-var signs = row("Signs of Damp, Mold, or Leaks", damp);
-var clean = row("General Cleanliness", cleanliness);
-var midTermSections = [
-  {
-    name: "1. SAFETY & SECURITY",
-    rows: [
-      row("Smoke Alarms Working", attention),
-      row("CO Alarms Working", attention),
-      row("External Doors/Locks Working")
-    ]
-  },
-  {
-    name: "2. EXTERIOR CONDITION",
-    rows: [
-      "Roof & Guttering",
-      "Walls & Paintwork",
-      "Windows & Doors",
-      "Garden/Outside Areas",
-      "Lawn/Patio",
-      "Fence/Walls",
-      "Shed/Garage"
-    ].map((name) => row(name))
-  },
-  { name: "3. ENTRANCE/HALLWAY/STAIRS/LANDING", rows: [row("Condition of Carpet & Flooring")] },
-  {
-    name: "Reception Rooms & Bedrooms",
-    rows: [...sharedInterior, "Furniture (if furnished)"].map((name) => row(name)).concat(clean, signs)
-  },
-  {
-    name: "Kitchen",
-    rows: [
-      ...sharedInterior,
-      "Cabinets & Countertops",
-      "Sink/Taps",
-      "Cooker/Oven/Hob",
-      "Washing Machine/Fridge Freezer",
-      "Extractor Fan"
-    ].map((name) => row(name)).concat(clean, signs)
-  },
-  {
-    name: "Bathroom",
-    rows: ["Basin/Taps", "Shower/Bath", "Toilet Flushing Properly", "Extractor Fan Working"].map((name) => row(name)).concat(signs, row("General Cleanliness", attention))
-  },
-  {
-    name: "5. UTILITIES & SAFETY CHECKS",
-    rows: [
-      "Water Supply & Plumbing",
-      "Visual checks of Electrical Sockets, Switches & Lighting",
-      "Heating Systems"
-    ].map((name) => row(name))
-  },
-  {
-    name: "6. PEST CONTROL & DAMAGE",
-    rows: [row("Signs of Pests", observed), row("Any Tenant-Caused Damage", observed)]
-  },
-  { name: "7. ADDITIONAL NOTES & ACTIONS", rows: [row("Repairs Needed", [])] }
-];
-var checklistRoomType = "mid_term_checklist";
 
 // src/api/lib/pdf.ts
 import {
@@ -2589,203 +3514,6 @@ function photoOpenUrl(photoId) {
 }
 function tenantLinkUrl(token) {
   return `${siteBase() || "https://in360view.co.uk"}/t/${token}`;
-}
-
-// src/api/lib/tenant-image.ts
-import jpeg from "jpeg-js";
-import { PNG as PNG2 } from "pngjs";
-import decodeWebp, { init as initWebp } from "@jsquash/webp/decode.js";
-import { readFile as readFile2 } from "node:fs/promises";
-import { resolve } from "node:path";
-var MAX_PIXELS = 4e7;
-var webpReady;
-function dimensions(width, height) {
-  if (!width || !height || width * height > MAX_PIXELS)
-    throw new Error("Image dimensions exceed limit");
-}
-async function prepareWebp() {
-  const cwd = "cwd" in process && typeof process.cwd === "function" ? process.cwd() : "";
-  const paths = [
-    resolve(import.meta.dirname, "../dist/wasm/webp-decoder.wasm"),
-    resolve(cwd, "dist/wasm/webp-decoder.wasm"),
-    resolve(cwd, "public/wasm/webp-decoder.wasm"),
-    resolve(cwd, "packages/web/public/wasm/webp-decoder.wasm")
-  ];
-  for (const path2 of paths) {
-    let bytes;
-    try {
-      bytes = await readFile2(path2);
-    } catch {
-      continue;
-    }
-    await initWebp({ wasmBinary: new Uint8Array(bytes) });
-    return;
-  }
-  throw new Error("WebP decoder asset unavailable");
-}
-function isWebp(bytes) {
-  return bytes.length > 12 && String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF" && String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP";
-}
-async function webpToJpeg(bytes) {
-  webpReady ??= prepareWebp().catch((error) => {
-    webpReady = void 0;
-    throw error;
-  });
-  await webpReady;
-  const pixels = await decodeWebp(Uint8Array.from(bytes).buffer);
-  dimensions(pixels.width, pixels.height);
-  return jpeg.encode({ width: pixels.width, height: pixels.height, data: pixels.data }, 85).data;
-}
-function webpDimensions(bytes) {
-  for (let offset = 12; offset + 8 <= bytes.length; ) {
-    const type = bytes.toString("ascii", offset, offset + 4);
-    const length = bytes.readUInt32LE(offset + 4);
-    const start = offset + 8;
-    if (start + length > bytes.length) throw new Error("Truncated WebP");
-    if (type === "VP8X" && length >= 10) {
-      if (bytes[start] & 2) throw new Error("Animated WebP is not supported");
-      return [1 + bytes.readUIntLE(start + 4, 3), 1 + bytes.readUIntLE(start + 7, 3)];
-    }
-    if (type === "VP8 " && length >= 10 && bytes.subarray(start + 3, start + 6).equals(Buffer.from([157, 1, 42])))
-      return [bytes.readUInt16LE(start + 6) & 16383, bytes.readUInt16LE(start + 8) & 16383];
-    if (type === "VP8L" && length >= 5 && bytes[start] === 47) {
-      const bits = bytes.readUInt32LE(start + 1);
-      return [(bits & 16383) + 1, (bits >>> 14 & 16383) + 1];
-    }
-    offset = start + length + length % 2;
-  }
-  throw new Error("Invalid WebP header");
-}
-function orientation(bytes) {
-  try {
-    for (let offset = 2; offset + 4 < bytes.length; ) {
-      if (bytes[offset] !== 255) break;
-      const marker = bytes[offset + 1];
-      if (marker === 218 || marker === 217) break;
-      const length = bytes.readUInt16BE(offset + 2);
-      if (length < 2 || offset + 2 + length > bytes.length) break;
-      if (marker === 225 && bytes.toString("ascii", offset + 4, offset + 10) === "Exif\0\0") {
-        const tiff = bytes.subarray(offset + 10, offset + 2 + length);
-        const little = tiff.toString("ascii", 0, 2) === "II";
-        const u16 = (o) => little ? tiff.readUInt16LE(o) : tiff.readUInt16BE(o);
-        const u32 = (o) => little ? tiff.readUInt32LE(o) : tiff.readUInt32BE(o);
-        if (u16(2) !== 42) break;
-        const ifd = u32(4), count = u16(ifd);
-        for (let n = 0; n < count; n++) {
-          const pos = ifd + 2 + n * 12;
-          if (u16(pos) === 274 && u16(pos + 2) === 3 && u32(pos + 4) === 1) {
-            const value = u16(pos + 8);
-            return value >= 1 && value <= 8 ? value : 1;
-          }
-        }
-      }
-      offset += 2 + length;
-    }
-  } catch {
-  }
-  return 1;
-}
-function transform(image, rotation, flatten) {
-  const swap = rotation >= 5;
-  const ow = swap ? image.height : image.width, oh = swap ? image.width : image.height;
-  const scale = Math.min(1, 2400 / ow, 2400 / oh);
-  const width = Math.max(1, Math.round(ow * scale)), height = Math.max(1, Math.round(oh * scale));
-  const data = Buffer.alloc(width * height * 4);
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++) {
-      const ox = Math.min(ow - 1, Math.max(0, (x + 0.5) * ow / width - 0.5));
-      const oy = Math.min(oh - 1, Math.max(0, (y + 0.5) * oh / height - 0.5));
-      let sx = ox, sy = oy;
-      if (rotation === 2) sx = image.width - 1 - ox;
-      if (rotation === 3) {
-        sx = image.width - 1 - ox;
-        sy = image.height - 1 - oy;
-      }
-      if (rotation === 4) sy = image.height - 1 - oy;
-      if (rotation === 5) {
-        sx = oy;
-        sy = ox;
-      }
-      if (rotation === 6) {
-        sx = oy;
-        sy = image.height - 1 - ox;
-      }
-      if (rotation === 7) {
-        sx = image.width - 1 - oy;
-        sy = image.height - 1 - ox;
-      }
-      if (rotation === 8) {
-        sx = image.width - 1 - oy;
-        sy = ox;
-      }
-      const x0 = Math.floor(sx), y0 = Math.floor(sy);
-      const x1 = Math.min(image.width - 1, x0 + 1), y1 = Math.min(image.height - 1, y0 + 1);
-      const fx = sx - x0, fy = sy - y0, out = (y * width + x) * 4;
-      for (let c = 0; c < 4; c++) {
-        const a = image.data[(y0 * image.width + x0) * 4 + c];
-        const b = image.data[(y0 * image.width + x1) * 4 + c];
-        const d = image.data[(y1 * image.width + x0) * 4 + c];
-        const e = image.data[(y1 * image.width + x1) * 4 + c];
-        data[out + c] = Math.round(
-          (a * (1 - fx) + b * fx) * (1 - fy) + (d * (1 - fx) + e * fx) * fy
-        );
-      }
-      if (flatten) {
-        const alpha = data[out + 3] / 255;
-        for (let c = 0; c < 3; c++)
-          data[out + c] = Math.round(data[out + c] * alpha + 255 * (1 - alpha));
-        data[out + 3] = 255;
-      }
-    }
-  return { width, height, data };
-}
-function hasSignatureInk(image) {
-  let sum = 0, squares = 0;
-  const count = image.width * image.height;
-  for (let i = 0; i < image.data.length; i += 4) {
-    const alpha = image.data[i + 3] / 255;
-    const brightness = (image.data[i] + image.data[i + 1] + image.data[i + 2]) / 3;
-    const visible = brightness * alpha + 255 * (1 - alpha);
-    sum += visible;
-    squares += visible * visible;
-  }
-  return Math.sqrt(Math.max(0, squares / count - (sum / count) ** 2)) >= 0.5;
-}
-async function cleanTenantImage(bytes, kind) {
-  let pixels, rotation = 1;
-  const png = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-  if (kind === "signature" && !png) throw new Error("Signature must be PNG");
-  if (png) {
-    dimensions(bytes.readUInt32BE(16), bytes.readUInt32BE(20));
-    pixels = PNG2.sync.read(bytes, { checkCRC: true });
-  } else if (bytes[0] === 255 && bytes[1] === 216) {
-    pixels = jpeg.decode(bytes, {
-      useTArray: true,
-      maxResolutionInMP: 40,
-      maxMemoryUsageInMB: 192,
-      tolerantDecoding: false
-    });
-    rotation = orientation(bytes);
-  } else if (bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") {
-    const [width, height] = webpDimensions(bytes);
-    dimensions(width, height);
-    webpReady ??= prepareWebp().catch((error) => {
-      webpReady = void 0;
-      throw error;
-    });
-    await webpReady;
-    pixels = await decodeWebp(Uint8Array.from(bytes).buffer);
-  } else throw new Error("Unsupported image");
-  dimensions(pixels.width, pixels.height);
-  if (pixels.data.length !== pixels.width * pixels.height * 4) throw new Error("Invalid pixels");
-  if (kind === "signature" && !hasSignatureInk(pixels)) throw new Error("Empty signature");
-  const output = transform(pixels, rotation, kind === "photo");
-  if (kind === "signature") {
-    const result = new PNG2({ width: output.width, height: output.height });
-    result.data = Buffer.from(output.data);
-    return PNG2.sync.write(result);
-  }
-  return Buffer.from(jpeg.encode(output, 85).data);
 }
 
 // src/api/lib/pdf.ts
@@ -3756,705 +4484,6 @@ async function buildReportPdf(data) {
   return doc.save();
 }
 
-// src/api/routes/reports.ts
-import { ORPCError as ORPCError5 } from "@orpc/server";
-import { and as and6, desc as desc5, eq as eq7, gte as gte2, inArray as inArray2, lte, sql as sql4 } from "drizzle-orm";
-import { z as z6 } from "zod";
-
-// src/api/routes/properties.ts
-import { ORPCError as ORPCError4 } from "@orpc/server";
-import { and as and5, desc as desc4, eq as eq6, ilike, or, sql as sql3 } from "drizzle-orm";
-import { z as z5 } from "zod";
-var propertyInput = z5.object({
-  reference: z5.string().max(60).optional().nullable(),
-  addressLine1: z5.string().min(1, "Address is required").max(200),
-  addressLine2: z5.string().max(200).optional().nullable(),
-  city: z5.string().max(120).optional().nullable(),
-  // min 1: a property made from a booking without a recognisable postcode is saved with "—".
-  postcode: z5.string().min(1, "Postcode is required").max(12),
-  propertyType: z5.string().max(80).optional().nullable(),
-  furnishing: z5.string().max(60).optional().nullable(),
-  bedrooms: z5.number().int().min(0).max(30).default(0),
-  bathrooms: z5.number().int().min(0).max(30).default(0),
-  otherRooms: z5.number().int().min(0).max(60).default(0),
-  landlordName: z5.string().max(160).optional().nullable(),
-  landlordEmail: z5.string().max(200).optional().nullable(),
-  tenantName: z5.string().max(160).optional().nullable(),
-  tenantEmail: z5.string().max(200).optional().nullable(),
-  notes: z5.string().max(4e3).optional().nullable()
-});
-function ownershipFilter(userId, role) {
-  return role === "admin" ? void 0 : eq6(properties.userId, userId);
-}
-async function frontPhotoUrls(property) {
-  if (!property.frontPhotoKey) return { frontPhotoUrl: null, frontPhotoThumbUrl: null };
-  return {
-    frontPhotoUrl: await presignGet(property.frontPhotoKey),
-    frontPhotoThumbUrl: await presignGet(property.frontPhotoThumbKey ?? property.frontPhotoKey)
-  };
-}
-async function assertPropertyAccess(propertyId, userId, role) {
-  const [property] = await db.select().from(properties).where(eq6(properties.id, propertyId));
-  if (!property) throw new ORPCError4("NOT_FOUND", { message: "Property not found" });
-  if (property.userId !== userId && role !== "admin") throw new ORPCError4("FORBIDDEN");
-  return property;
-}
-var properties2 = {
-  list: authed.input(
-    z5.object({
-      search: z5.string().max(120).optional(),
-      includeArchived: z5.boolean().default(false),
-      limit: z5.number().int().min(1).max(200).default(100)
-    }).default({ includeArchived: false, limit: 100 })
-  ).handler(async ({ input, context }) => {
-    const where = [ownershipFilter(context.user.id, context.user.role)];
-    if (!input.includeArchived) where.push(eq6(properties.archived, false));
-    if (input.search?.trim()) {
-      const q = `%${input.search.trim()}%`;
-      where.push(
-        or(
-          ilike(properties.addressLine1, q),
-          ilike(properties.postcode, q),
-          ilike(properties.city, q),
-          ilike(properties.reference, q),
-          ilike(properties.tenantName, q),
-          ilike(properties.landlordName, q)
-        )
-      );
-    }
-    const rows = await db.select({
-      property: properties,
-      reportCount: sql3`(select count(*) from reports where reports.property_id = properties.id)`,
-      lastReportAt: sql3`(select max(reports.inspection_date) from reports where reports.property_id = properties.id)`
-    }).from(properties).where(and5(...where.filter(Boolean))).orderBy(desc4(properties.updatedAt)).limit(input.limit);
-    return Promise.all(
-      rows.map(async (r) => ({
-        ...r.property,
-        ...await frontPhotoUrls(r.property),
-        reportCount: Number(r.reportCount ?? 0),
-        lastReportAt: r.lastReportAt ? new Date(r.lastReportAt) : null
-      }))
-    );
-  }),
-  get: authed.input(z5.object({ id: z5.string() })).handler(async ({ input, context }) => {
-    const property = await assertPropertyAccess(input.id, context.user.id, context.user.role);
-    const reports3 = await db.select({
-      id: reports.id,
-      type: reports.type,
-      status: reports.status,
-      reference: reports.reference,
-      inspectionDate: reports.inspectionDate,
-      completedAt: reports.completedAt,
-      lockedAt: reports.lockedAt,
-      pdfKey: reports.pdfKey,
-      roomCount: sql3`(select count(*) from rooms where rooms.report_id = reports.id)`,
-      photoCount: sql3`(select count(*) from photos where photos.report_id = reports.id)`
-    }).from(reports).where(eq6(reports.propertyId, input.id)).orderBy(desc4(reports.inspectionDate));
-    const recentPhotos = await db.select().from(photos).where(eq6(photos.propertyId, input.id)).orderBy(desc4(photos.createdAt)).limit(24);
-    const upcoming = await db.select().from(scheduledInspections).where(
-      and5(
-        eq6(scheduledInspections.propertyId, input.id),
-        eq6(scheduledInspections.status, "scheduled")
-      )
-    ).orderBy(scheduledInspections.scheduledFor);
-    return {
-      property: { ...property, ...await frontPhotoUrls(property) },
-      reports: reports3.map((r) => ({ ...r, roomCount: Number(r.roomCount ?? 0), photoCount: Number(r.photoCount ?? 0) })),
-      recentPhotos: await Promise.all(
-        recentPhotos.map(async (p2) => ({
-          id: p2.id,
-          reportId: p2.reportId,
-          url: await presignGet(p2.thumbKey ?? p2.storageKey)
-        }))
-      ),
-      upcoming
-    };
-  }),
-  create: authed.input(propertyInput).handler(async ({ input, context }) => {
-    const id2 = newId("prp");
-    const [row2] = await db.insert(properties).values({ id: id2, userId: context.user.id, ...input }).returning();
-    return row2;
-  }),
-  /** Admin only: which agency account this property is managed for (null clears it). */
-  setAgency: adminOnly.input(z5.object({ propertyId: z5.string(), agencyUserId: z5.string().nullable() })).handler(async ({ input }) => {
-    const [row2] = await db.update(properties).set({ agencyUserId: input.agencyUserId, updatedAt: /* @__PURE__ */ new Date() }).where(eq6(properties.id, input.propertyId)).returning({ id: properties.id, agencyUserId: properties.agencyUserId });
-    if (!row2) throw new ORPCError4("NOT_FOUND");
-    return row2;
-  }),
-  update: authed.input(propertyInput.partial().extend({ id: z5.string() })).handler(async ({ input, context }) => {
-    await assertPropertyAccess(input.id, context.user.id, context.user.role);
-    const { id: id2, ...values } = input;
-    const [row2] = await db.update(properties).set({ ...values, updatedAt: /* @__PURE__ */ new Date() }).where(eq6(properties.id, id2)).returning();
-    return row2;
-  }),
-  /**
-   * Front elevation, step 1: presigned PUT URLs for the full-size image and its
-   * thumbnail. The browser downscales both locally and uploads straight to
-   * storage, so the bytes never pass through the API.
-   */
-  frontPhotoPresign: authed.input(z5.object({ propertyId: z5.string(), contentType: z5.string().max(120).default("image/jpeg") })).handler(async ({ input, context }) => {
-    const property = await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
-    const ext = input.contentType === "image/png" ? "png" : input.contentType === "image/webp" ? "webp" : "jpg";
-    const base2 = `${property.userId}/properties/${input.propertyId}/front/${newId("fr")}`;
-    const storageKey = `${base2}.${ext}`;
-    const thumbKey = `${base2}_thumb.${ext}`;
-    return {
-      storageKey,
-      thumbKey,
-      uploadUrl: await presignPut(storageKey, input.contentType),
-      thumbUploadUrl: await presignPut(thumbKey, input.contentType)
-    };
-  }),
-  /** Front elevation, step 2: point the property at the uploaded image. */
-  frontPhotoSet: authed.input(
-    z5.object({
-      propertyId: z5.string(),
-      storageKey: z5.string(),
-      thumbKey: z5.string().optional().nullable(),
-      width: z5.number().int().optional().nullable(),
-      height: z5.number().int().optional().nullable()
-    })
-  ).handler(async ({ input, context }) => {
-    const property = await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
-    const [row2] = await db.update(properties).set({
-      frontPhotoKey: input.storageKey,
-      frontPhotoThumbKey: input.thumbKey ?? null,
-      frontPhotoWidth: input.width ?? null,
-      frontPhotoHeight: input.height ?? null,
-      frontPhotoUpdatedAt: /* @__PURE__ */ new Date(),
-      updatedAt: /* @__PURE__ */ new Date()
-    }).where(eq6(properties.id, input.propertyId)).returning();
-    if (property.frontPhotoKey && property.frontPhotoKey !== input.storageKey) {
-      await deleteObject(property.frontPhotoKey);
-      if (property.frontPhotoThumbKey) await deleteObject(property.frontPhotoThumbKey);
-    }
-    return { ...row2, ...await frontPhotoUrls(row2) };
-  }),
-  frontPhotoRemove: authed.input(z5.object({ propertyId: z5.string() })).handler(async ({ input, context }) => {
-    const property = await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
-    await db.update(properties).set({
-      frontPhotoKey: null,
-      frontPhotoThumbKey: null,
-      frontPhotoWidth: null,
-      frontPhotoHeight: null,
-      frontPhotoUpdatedAt: null,
-      updatedAt: /* @__PURE__ */ new Date()
-    }).where(eq6(properties.id, input.propertyId));
-    if (property.frontPhotoKey) await deleteObject(property.frontPhotoKey);
-    if (property.frontPhotoThumbKey) await deleteObject(property.frontPhotoThumbKey);
-    return { ok: true };
-  }),
-  setArchived: authed.input(z5.object({ id: z5.string(), archived: z5.boolean() })).handler(async ({ input, context }) => {
-    await assertPropertyAccess(input.id, context.user.id, context.user.role);
-    const [row2] = await db.update(properties).set({ archived: input.archived, updatedAt: /* @__PURE__ */ new Date() }).where(eq6(properties.id, input.id)).returning();
-    return row2;
-  }),
-  remove: authed.input(z5.object({ id: z5.string() })).handler(async ({ input, context }) => {
-    const property = await assertPropertyAccess(input.id, context.user.id, context.user.role);
-    if (property.frontPhotoKey) await deleteObject(property.frontPhotoKey);
-    if (property.frontPhotoThumbKey) await deleteObject(property.frontPhotoThumbKey);
-    const reportRows = await db.select({ id: reports.id }).from(reports).where(eq6(reports.propertyId, input.id));
-    for (const r of reportRows) {
-      await db.delete(items).where(eq6(items.reportId, r.id));
-      await db.delete(rooms).where(eq6(rooms.reportId, r.id));
-      await db.delete(signatures).where(eq6(signatures.reportId, r.id));
-      await db.delete(meterReadings).where(eq6(meterReadings.reportId, r.id));
-      await db.delete(keySets).where(eq6(keySets.reportId, r.id));
-    }
-    await db.delete(photos).where(eq6(photos.propertyId, input.id));
-    await db.delete(reports).where(eq6(reports.propertyId, input.id));
-    await db.delete(scheduledInspections).where(eq6(scheduledInspections.propertyId, input.id));
-    await db.delete(properties).where(eq6(properties.id, input.id));
-    return { ok: true };
-  }),
-  schedule: authed.input(
-    z5.object({
-      propertyId: z5.string(),
-      type: z5.enum(["check_in", "check_out", "mid_term"]),
-      scheduledFor: z5.number(),
-      notes: z5.string().max(1e3).optional().nullable()
-    })
-  ).handler(async ({ input, context }) => {
-    await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
-    const [row2] = await db.insert(scheduledInspections).values({
-      id: newId("sch"),
-      propertyId: input.propertyId,
-      userId: context.user.id,
-      type: input.type,
-      scheduledFor: new Date(input.scheduledFor),
-      notes: input.notes ?? null
-    }).returning();
-    return row2;
-  }),
-  cancelSchedule: authed.input(z5.object({ id: z5.string() })).handler(async ({ input, context }) => {
-    const [row2] = await db.select().from(scheduledInspections).where(eq6(scheduledInspections.id, input.id));
-    if (!row2) throw new ORPCError4("NOT_FOUND");
-    if (row2.userId !== context.user.id && context.user.role !== "admin") throw new ORPCError4("FORBIDDEN");
-    await db.update(scheduledInspections).set({ status: "cancelled" }).where(eq6(scheduledInspections.id, input.id));
-    return { ok: true };
-  })
-};
-
-// src/api/routes/reports.ts
-async function loadReport(reportId, userId, role) {
-  const [report] = await db.select().from(reports).where(eq7(reports.id, reportId));
-  if (!report) throw new ORPCError5("NOT_FOUND", { message: "Report not found" });
-  if (report.userId !== userId && role !== "admin") throw new ORPCError5("FORBIDDEN");
-  return report;
-}
-function assertEditable(report) {
-  if (report.lockedAt) {
-    throw new ORPCError5("CONFLICT", { message: "This report is signed and locked. Changes are not allowed." });
-  }
-}
-var rowId = z6.string().regex(/^[a-z]{3}_[A-Za-z0-9]{8,40}$/);
-async function syncRows(reportId, table, photoColumn, prefix, rows) {
-  const existing = await db.select({ id: table.id }).from(table).where(eq7(table.reportId, reportId));
-  const existingIds = new Set(existing.map((r) => r.id));
-  const keep = /* @__PURE__ */ new Set();
-  const prepared = rows.map((row2) => {
-    const { id: id2, ...values } = row2;
-    const finalId = id2 && !keep.has(id2) ? id2 : newId(prefix);
-    keep.add(finalId);
-    return { id: finalId, values };
-  });
-  const removed = existing.filter((r) => !keep.has(r.id)).map((r) => r.id);
-  if (removed.length) {
-    const gone = await db.select().from(photos).where(and6(eq7(photos.reportId, reportId), inArray2(photos[photoColumn], removed)));
-    await db.delete(photos).where(inArray2(photos.id, gone.map((p2) => p2.id).concat("none")));
-    for (const p2 of gone) {
-      await deleteObject(p2.storageKey);
-      if (p2.thumbKey) await deleteObject(p2.thumbKey);
-    }
-    await db.delete(table).where(and6(eq7(table.reportId, reportId), inArray2(table.id, removed)));
-  }
-  for (const { id: id2, values } of prepared) {
-    if (existingIds.has(id2)) {
-      await db.update(table).set(values).where(and6(eq7(table.reportId, reportId), eq7(table.id, id2)));
-    } else {
-      await db.insert(table).values({ id: id2, reportId, ...values });
-    }
-  }
-}
-async function seedRoomsFromTemplates(reportId, roomDefs) {
-  let roomOrder = 0;
-  for (const def of roomDefs) {
-    const roomId = newId("rm");
-    await db.insert(rooms).values({
-      id: roomId,
-      reportId,
-      name: def.name,
-      roomType: def.type,
-      sortOrder: roomOrder++
-    });
-    const template = templateFor(def.type);
-    const itemNames = template?.items ?? [];
-    if (itemNames.length) {
-      await db.insert(items).values(
-        itemNames.map((name, i) => ({
-          id: newId("itm"),
-          roomId,
-          reportId,
-          name,
-          sortOrder: i
-        }))
-      );
-    }
-  }
-}
-async function copyStructureFromReport(sourceReportId, targetReportId) {
-  const sourceRooms = await db.select().from(rooms).where(eq7(rooms.reportId, sourceReportId)).orderBy(rooms.sortOrder);
-  const sourceItems = await db.select().from(items).where(eq7(items.reportId, sourceReportId)).orderBy(items.sortOrder);
-  for (const room of sourceRooms) {
-    const roomId = newId("rm");
-    await db.insert(rooms).values({
-      id: roomId,
-      reportId: targetReportId,
-      name: room.name,
-      roomType: room.roomType,
-      sortOrder: room.sortOrder
-    });
-    const roomItems = sourceItems.filter((i) => i.roomId === room.id);
-    if (roomItems.length) {
-      await db.insert(items).values(
-        roomItems.map((item) => ({
-          id: newId("itm"),
-          roomId,
-          reportId: targetReportId,
-          name: item.name,
-          sortOrder: item.sortOrder,
-          quantity: item.quantity,
-          previousItemId: item.id,
-          changeStatus: "unchanged"
-        }))
-      );
-    }
-  }
-}
-var reports2 = {
-  list: authed.input(
-    z6.object({
-      propertyId: z6.string().optional(),
-      type: z6.enum(["check_in", "check_out", "mid_term"]).optional(),
-      status: z6.enum(["draft", "completed", "signed"]).optional(),
-      from: z6.number().optional(),
-      to: z6.number().optional(),
-      limit: z6.number().int().min(1).max(200).default(100)
-    }).default({ limit: 100 })
-  ).handler(async ({ input, context }) => {
-    const where = [];
-    if (context.user.role !== "admin") where.push(eq7(reports.userId, context.user.id));
-    if (input.propertyId) where.push(eq7(reports.propertyId, input.propertyId));
-    if (input.type) where.push(eq7(reports.type, input.type));
-    if (input.status) where.push(eq7(reports.status, input.status));
-    if (input.from) where.push(gte2(reports.inspectionDate, new Date(input.from)));
-    if (input.to) where.push(lte(reports.inspectionDate, new Date(input.to)));
-    const rows = await db.select({
-      report: reports,
-      property: properties,
-      photoCount: sql4`(select count(*) from photos where photos.report_id = reports.id)`,
-      roomCount: sql4`(select count(*) from rooms where rooms.report_id = reports.id)`,
-      completedRooms: sql4`(select count(*) from rooms where rooms.report_id = reports.id and rooms.completed = true)`,
-      signatureCount: sql4`(select count(*) from signatures where signatures.report_id = reports.id)`
-    }).from(reports).innerJoin(properties, eq7(properties.id, reports.propertyId)).where(where.length ? and6(...where) : void 0).orderBy(desc5(reports.updatedAt)).limit(input.limit);
-    return rows.map((r) => ({
-      ...r.report,
-      photoCount: Number(r.photoCount ?? 0),
-      roomCount: Number(r.roomCount ?? 0),
-      completedRooms: Number(r.completedRooms ?? 0),
-      signatureCount: Number(r.signatureCount ?? 0),
-      property: {
-        id: r.property.id,
-        addressLine1: r.property.addressLine1,
-        postcode: r.property.postcode,
-        reference: r.property.reference,
-        city: r.property.city,
-        tenantName: r.property.tenantName,
-        landlordName: r.property.landlordName
-      }
-    }));
-  }),
-  /** Full report tree — rooms, items and photo metadata (thumbnails presigned). */
-  get: authed.input(z6.object({ id: z6.string() })).handler(async ({ input, context }) => {
-    const report = await loadReport(input.id, context.user.id, context.user.role);
-    const [property] = await db.select().from(properties).where(eq7(properties.id, report.propertyId));
-    const roomRows = await db.select().from(rooms).where(eq7(rooms.reportId, report.id)).orderBy(rooms.sortOrder);
-    const itemRows = await db.select().from(items).where(eq7(items.reportId, report.id)).orderBy(items.sortOrder);
-    const photoRows = await db.select({
-      id: photos.id,
-      roomId: photos.roomId,
-      itemId: photos.itemId,
-      meterId: photos.meterId,
-      keyId: photos.keyId,
-      alarmId: photos.alarmId,
-      thumbKey: photos.thumbKey,
-      storageKey: photos.storageKey,
-      caption: photos.caption,
-      sortOrder: photos.sortOrder,
-      width: photos.width,
-      height: photos.height,
-      createdAt: photos.createdAt
-    }).from(photos).where(eq7(photos.reportId, report.id)).orderBy(photos.sortOrder);
-    const signatureRows = await db.select().from(signatures).where(eq7(signatures.reportId, report.id));
-    const meters = await db.select().from(meterReadings).where(eq7(meterReadings.reportId, report.id));
-    const keys2 = await db.select().from(keySets).where(eq7(keySets.reportId, report.id));
-    const alarms = await db.select().from(alarmChecks).where(eq7(alarmChecks.reportId, report.id));
-    let previousItems = {};
-    if (report.baseReportId) {
-      const baseItems = await db.select().from(items).where(eq7(items.reportId, report.baseReportId));
-      previousItems = Object.fromEntries(
-        baseItems.map((i) => [
-          i.id,
-          { condition: i.condition, cleanliness: i.cleanliness, description: i.description }
-        ])
-      );
-    }
-    const photos4 = await Promise.all(
-      photoRows.map(async (p2) => ({
-        id: p2.id,
-        roomId: p2.roomId,
-        itemId: p2.itemId,
-        meterId: p2.meterId,
-        keyId: p2.keyId,
-        alarmId: p2.alarmId,
-        caption: p2.caption,
-        sortOrder: p2.sortOrder,
-        width: p2.width,
-        height: p2.height,
-        thumbUrl: await presignGet(p2.thumbKey ?? p2.storageKey),
-        fullUrl: await presignGet(p2.storageKey)
-      }))
-    );
-    return {
-      report,
-      property,
-      rooms: roomRows.map((room) => ({
-        ...room,
-        items: itemRows.filter((i) => i.roomId === room.id),
-        photoCount: photos4.filter((p2) => p2.roomId === room.id).length
-      })),
-      photos: photos4,
-      signatures: await Promise.all(
-        signatureRows.map(async (s) => ({ ...s, url: await presignGet(s.storageKey) }))
-      ),
-      meters,
-      keys: keys2,
-      alarms,
-      previousItems,
-      /**
-       * The property's uploaded front elevation, when there is one. The report
-       * view prefers it over guessing a cover photograph from the inspection.
-       */
-      frontPhoto: property.frontPhotoKey ? {
-        id: `front-${property.id}`,
-        caption: "Front of the property",
-        width: property.frontPhotoWidth,
-        height: property.frontPhotoHeight,
-        thumbUrl: await presignGet(property.frontPhotoThumbKey ?? property.frontPhotoKey),
-        fullUrl: await presignGet(property.frontPhotoKey)
-      } : null,
-      pdfUrl: report.pdfKey ? await presignGet(report.pdfKey) : null
-    };
-  }),
-  create: authed.input(
-    z6.object({
-      propertyId: z6.string(),
-      type: z6.enum(["check_in", "check_out", "mid_term"]),
-      baseReportId: z6.string().optional().nullable(),
-      inspectionDate: z6.number().optional(),
-      tenantPresent: z6.boolean().default(false),
-      coverJpeg: z6.string().max(3e6).optional(),
-      /** Seed rooms: template keys + names. Omitted, they are derived from the property. */
-      rooms: z6.array(z6.object({ type: z6.string(), name: z6.string().min(1).max(120) })).optional()
-    })
-  ).handler(async ({ input, context }) => {
-    const property = await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
-    const id2 = newId("rep");
-    const values = {
-      id: id2,
-      propertyId: input.propertyId,
-      userId: context.user.id,
-      type: input.type,
-      reference: newReference(input.type),
-      baseReportId: input.baseReportId ?? null,
-      inspectionDate: input.inspectionDate ? new Date(input.inspectionDate) : /* @__PURE__ */ new Date(),
-      clerkName: context.user.name,
-      clerkEmail: context.user.email,
-      tenantPresent: input.tenantPresent
-    };
-    if (input.type === "mid_term") {
-      let coverKey;
-      if (input.coverJpeg) {
-        let bytes;
-        try {
-          bytes = await cleanTenantImage(Buffer.from(input.coverJpeg, "base64"), "photo");
-        } catch {
-          throw new ORPCError5("BAD_REQUEST", { message: "Choose a readable property photo and try again." });
-        }
-        coverKey = `${context.user.id}/properties/${property.id}/reports/${id2}/cover.jpg`;
-        await putObject(coverKey, bytes, "image/jpeg");
-      }
-      try {
-        await db.transaction(async (tx) => {
-          const [profile] = await tx.select({ logo: profiles.reportLogo }).from(profiles).where(eq7(profiles.id, context.user.id));
-          await tx.insert(reports).values({ ...values, reportLogo: profile?.logo });
-          if (coverKey) {
-            await tx.insert(photos).values({
-              id: newId("pho"),
-              reportId: id2,
-              propertyId: property.id,
-              storageKey: coverKey,
-              contentType: "image/jpeg",
-              caption: "Front of the property",
-              clientId: "mid-term-cover"
-            });
-          }
-          const rooms2 = midTermSections.map((section, sortOrder) => ({
-            id: newId("rm"),
-            reportId: id2,
-            name: section.name,
-            sortOrder,
-            roomType: checklistRoomType
-          }));
-          await tx.insert(rooms).values(rooms2);
-          await tx.insert(items).values(rooms2.flatMap(
-            (room, index2) => midTermSections[index2].rows.map((row3, sortOrder) => ({
-              id: newId("itm"),
-              reportId: id2,
-              roomId: room.id,
-              name: row3.name,
-              sortOrder
-            }))
-          ));
-        });
-      } catch (error) {
-        if (coverKey) await deleteObject(coverKey);
-        throw error;
-      }
-    } else {
-      await db.insert(reports).values(values);
-      if (input.type === "check_out" && input.baseReportId) {
-        await copyStructureFromReport(input.baseReportId, id2);
-      } else {
-        const roomDefs = input.rooms?.length ? input.rooms : suggestedRooms({
-          bedrooms: property.bedrooms,
-          bathrooms: property.bathrooms,
-          otherRooms: property.otherRooms
-        });
-        await seedRoomsFromTemplates(id2, roomDefs);
-      }
-    }
-    await db.insert(auditLog).values({
-      id: newId("aud"),
-      userId: context.user.id,
-      entityType: "report",
-      entityId: id2,
-      action: "created",
-      detail: input.type
-    });
-    const [row2] = await db.select().from(reports).where(eq7(reports.id, id2));
-    return row2;
-  }),
-  update: authed.input(
-    z6.object({
-      id: z6.string(),
-      inspectionDate: z6.number().optional(),
-      tenantPresent: z6.boolean().optional(),
-      weather: z6.string().max(120).optional().nullable(),
-      generalCondition: z6.string().max(60).optional().nullable(),
-      generalCleanliness: z6.string().max(60).optional().nullable(),
-      maintenanceIssues: z6.string().max(6e3).optional().nullable(),
-      tenantObservations: z6.string().max(6e3).optional().nullable(),
-      summaryNotes: z6.string().max(6e3).optional().nullable()
-    })
-  ).handler(async ({ input, context }) => {
-    const report = await loadReport(input.id, context.user.id, context.user.role);
-    assertEditable(report);
-    const { id: id2, inspectionDate, ...rest } = input;
-    const [row2] = await db.update(reports).set({
-      ...rest,
-      ...inspectionDate ? { inspectionDate: new Date(inspectionDate) } : {},
-      updatedAt: /* @__PURE__ */ new Date()
-    }).where(eq7(reports.id, id2)).returning();
-    return row2;
-  }),
-  /** Marks the report completed — still editable until it is signed and locked. */
-  complete: authed.input(z6.object({ id: z6.string() })).handler(async ({ input, context }) => {
-    const report = await loadReport(input.id, context.user.id, context.user.role);
-    assertEditable(report);
-    const [row2] = await db.update(reports).set({ status: "completed", completedAt: /* @__PURE__ */ new Date(), updatedAt: /* @__PURE__ */ new Date() }).where(eq7(reports.id, input.id)).returning();
-    await db.insert(auditLog).values({
-      id: newId("aud"),
-      userId: context.user.id,
-      entityType: "report",
-      entityId: input.id,
-      action: "completed"
-    });
-    return row2;
-  }),
-  reopen: authed.input(z6.object({ id: z6.string() })).handler(async ({ input, context }) => {
-    const report = await loadReport(input.id, context.user.id, context.user.role);
-    if (report.lockedAt) {
-      throw new ORPCError5("CONFLICT", { message: "Signed reports cannot be reopened." });
-    }
-    const [row2] = await db.update(reports).set({ status: "draft", completedAt: null, updatedAt: /* @__PURE__ */ new Date() }).where(eq7(reports.id, input.id)).returning();
-    return row2;
-  }),
-  remove: authed.input(z6.object({ id: z6.string() })).handler(async ({ input, context }) => {
-    const report = await loadReport(input.id, context.user.id, context.user.role);
-    if (report.lockedAt) throw new ORPCError5("CONFLICT", { message: "Signed reports cannot be deleted." });
-    await db.delete(items).where(eq7(items.reportId, report.id));
-    await db.delete(rooms).where(eq7(rooms.reportId, report.id));
-    await db.delete(photos).where(eq7(photos.reportId, report.id));
-    await db.delete(signatures).where(eq7(signatures.reportId, report.id));
-    await db.delete(meterReadings).where(eq7(meterReadings.reportId, report.id));
-    await db.delete(keySets).where(eq7(keySets.reportId, report.id));
-    await db.delete(alarmChecks).where(eq7(alarmChecks.reportId, report.id));
-    await db.delete(reports).where(eq7(reports.id, report.id));
-    return { ok: true };
-  }),
-  /** Check-in reports available as the basis for a check-out. */
-  baseCandidates: authed.input(z6.object({ propertyId: z6.string() })).handler(async ({ input, context }) => {
-    await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
-    return db.select({
-      id: reports.id,
-      reference: reports.reference,
-      inspectionDate: reports.inspectionDate,
-      status: reports.status,
-      type: reports.type
-    }).from(reports).where(
-      and6(
-        eq7(reports.propertyId, input.propertyId),
-        inArray2(reports.type, ["check_in", "mid_term"]),
-        sql4`not exists (select 1 from ${rooms} where ${rooms.reportId} = ${reports.id} and ${rooms.roomType} = ${checklistRoomType})`
-      )
-    ).orderBy(desc5(reports.inspectionDate));
-  }),
-  meters: {
-    save: authed.input(
-      z6.object({
-        reportId: z6.string(),
-        readings: z6.array(
-          z6.object({
-            id: rowId.optional(),
-            meterType: z6.string().max(40),
-            serialNumber: z6.string().max(80).optional().nullable(),
-            reading: z6.string().max(80).optional().nullable(),
-            location: z6.string().max(160).optional().nullable(),
-            notes: z6.string().max(500).optional().nullable()
-          })
-        )
-      })
-    ).handler(async ({ input, context }) => {
-      const report = await loadReport(input.reportId, context.user.id, context.user.role);
-      assertEditable(report);
-      await syncRows(report.id, meterReadings, "meterId", "mtr", input.readings);
-      return db.select().from(meterReadings).where(eq7(meterReadings.reportId, report.id));
-    })
-  },
-  keys: {
-    save: authed.input(
-      z6.object({
-        reportId: z6.string(),
-        keys: z6.array(
-          z6.object({
-            id: rowId.optional(),
-            description: z6.string().min(1).max(160),
-            quantity: z6.number().int().min(0).max(99).default(1),
-            notes: z6.string().max(500).optional().nullable()
-          })
-        )
-      })
-    ).handler(async ({ input, context }) => {
-      const report = await loadReport(input.reportId, context.user.id, context.user.role);
-      assertEditable(report);
-      await syncRows(report.id, keySets, "keyId", "key", input.keys);
-      return db.select().from(keySets).where(eq7(keySets.reportId, report.id));
-    })
-  },
-  alarms: {
-    save: authed.input(
-      z6.object({
-        reportId: z6.string(),
-        alarms: z6.array(
-          z6.object({
-            id: rowId.optional(),
-            alarmType: z6.string().min(1).max(40),
-            location: z6.string().max(160).optional().nullable(),
-            status: z6.enum(["working", "not_working", "missing", "not_tested"]).optional().nullable(),
-            notes: z6.string().max(500).optional().nullable()
-          })
-        )
-      })
-    ).handler(async ({ input, context }) => {
-      const report = await loadReport(input.reportId, context.user.id, context.user.role);
-      assertEditable(report);
-      await syncRows(report.id, alarmChecks, "alarmId", "alm", input.alarms);
-      return db.select().from(alarmChecks).where(eq7(alarmChecks.reportId, report.id));
-    })
-  }
-};
-
 // src/api/routes/documents.ts
 async function collectReportData(reportId) {
   const [report] = await db.select().from(reports).where(eq8(reports.id, reportId));
@@ -4531,7 +4560,7 @@ async function storePdf(report) {
     const message = /mime|content.?type|media.?type/i.test(detail) ? "PDF storage rejected the file type. Allow application/pdf on the inspection storage bucket." : /too.?large|size.?limit|EntityTooLarge/i.test(detail) ? "The PDF exceeds the storage bucket's file size limit." : "The PDF was generated but storage could not save it. Check the report bucket configuration.";
     throw new ORPCError6("PRECONDITION_FAILED", { message, cause: error });
   }
-  const saved = await db.update(reports).set({ ...data.resolvedLogoKey ? { reportLogo: data.resolvedLogoKey } : {}, pdfKey: key, pdfGeneratedAt: sql5`now() at time zone 'utc'` }).where(and7(eq8(reports.id, report.id), eq8(reports.updatedAt, report.updatedAt))).returning({ generatedAt: reports.pdfGeneratedAt });
+  const saved = await db.update(reports).set({ ...data.resolvedLogoKey ? { reportLogo: data.resolvedLogoKey } : {}, pdfKey: key, pdfGeneratedAt: sql5`now() at time zone 'utc'` }).where(and8(eq8(reports.id, report.id), eq8(reports.updatedAt, report.updatedAt))).returning({ generatedAt: reports.pdfGeneratedAt });
   if (!saved.length) throw new ORPCError6("CONFLICT", { message: "The inspection changed during export. Please retry." });
   return { key, generatedAt: saved[0].generatedAt, bytes };
 }
@@ -4598,7 +4627,7 @@ var documents = {
 
 // src/api/routes/invoices.ts
 import { ORPCError as ORPCError7 } from "@orpc/server";
-import { and as and8, desc as desc6, eq as eq9, gte as gte3, inArray as inArray3, lt as lt3, ne, or as or2, sql as sql6 } from "drizzle-orm";
+import { and as and9, desc as desc6, eq as eq9, gte as gte3, inArray as inArray3, lt as lt3, ne, or as or3, sql as sql6 } from "drizzle-orm";
 import { z as z8 } from "zod";
 
 // src/api/lib/invoice-pdf.ts
@@ -4737,8 +4766,8 @@ async function jobLines(where) {
 }
 function visibleTo(user, id2) {
   if (user.role === "admin") return id2 ? eq9(invoices.id, id2) : void 0;
-  const own = and8(eq9(invoices.clientUserId, user.id), ne(invoices.status, "draft"));
-  return id2 ? and8(eq9(invoices.id, id2), own) : own;
+  const own = and9(eq9(invoices.clientUserId, user.id), ne(invoices.status, "draft"));
+  return id2 ? and9(eq9(invoices.id, id2), own) : own;
 }
 var invoices2 = {
   /** Accounts that have jobs, to pick a client from. */
@@ -4761,7 +4790,7 @@ var invoices2 = {
   ).handler(async ({ input }) => {
     const conds = [
       // Jobs for an agency are the properties linked to it; the inspector owns the reports.
-      or2(eq9(properties.agencyUserId, input.clientUserId), eq9(reports.userId, input.clientUserId)),
+      or3(eq9(properties.agencyUserId, input.clientUserId), eq9(reports.userId, input.clientUserId)),
       inArray3(reports.status, ["completed", "signed"])
     ];
     if (input.reportId) conds.push(eq9(reports.id, input.reportId));
@@ -4769,7 +4798,7 @@ var invoices2 = {
       const { start, end } = monthRange(input.month);
       conds.push(gte3(reports.inspectionDate, start), lt3(reports.inspectionDate, end));
     } else throw new ORPCError7("BAD_REQUEST", { message: "Choose a month or a job." });
-    return jobLines(and8(...conds));
+    return jobLines(and9(...conds));
   }),
   list: authed.handler(async ({ context }) => {
     return db.select().from(invoices).where(visibleTo(context.user)).orderBy(desc6(invoices.issueDate), desc6(invoices.createdAt)).limit(200);
@@ -4850,7 +4879,7 @@ var invoices2 = {
 
 // src/api/routes/inspection.ts
 import { ORPCError as ORPCError8 } from "@orpc/server";
-import { and as and9, eq as eq10, sql as sql7 } from "drizzle-orm";
+import { and as and10, eq as eq10, sql as sql7 } from "drizzle-orm";
 import { z as z9 } from "zod";
 async function loadRoom(roomId, userId, role) {
   const [room] = await db.select().from(rooms).where(eq10(rooms.id, roomId));
@@ -5005,7 +5034,7 @@ var inspection = {
       }
       for (const item of input.items) {
         const { id: id2, ...values } = item;
-        await tx.update(items).set({ ...values, updatedAt: /* @__PURE__ */ new Date() }).where(and9(eq10(items.id, id2), eq10(items.roomId, room.id)));
+        await tx.update(items).set({ ...values, updatedAt: /* @__PURE__ */ new Date() }).where(and10(eq10(items.id, id2), eq10(items.roomId, room.id)));
       }
       await tx.update(reports).set({ updatedAt: /* @__PURE__ */ new Date() }).where(eq10(reports.id, report.id));
     });
@@ -5078,7 +5107,7 @@ async function photoOpen(c) {
 
 // src/api/routes/photos.ts
 import { ORPCError as ORPCError10 } from "@orpc/server";
-import { and as and10, eq as eq12, isNull, sql as sql9 } from "drizzle-orm";
+import { and as and11, eq as eq12, isNull as isNull2, sql as sql9 } from "drizzle-orm";
 import { z as z11 } from "zod";
 var photos2 = {
   /**
@@ -5134,10 +5163,10 @@ var photos2 = {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
     assertEditable(report);
     if (input.clientId) {
-      const [existing] = await db.select().from(photos).where(and10(eq12(photos.reportId, report.id), eq12(photos.clientId, input.clientId)));
+      const [existing] = await db.select().from(photos).where(and11(eq12(photos.reportId, report.id), eq12(photos.clientId, input.clientId)));
       if (existing) return { ...existing, thumbUrl: await presignGet(existing.thumbKey ?? existing.storageKey) };
     }
-    const scope = input.meterId ? eq12(photos.meterId, input.meterId) : input.keyId ? eq12(photos.keyId, input.keyId) : input.alarmId ? eq12(photos.alarmId, input.alarmId) : input.itemId ? eq12(photos.itemId, input.itemId) : input.roomId ? and10(eq12(photos.roomId, input.roomId), isNull(photos.itemId)) : eq12(photos.reportId, report.id);
+    const scope = input.meterId ? eq12(photos.meterId, input.meterId) : input.keyId ? eq12(photos.keyId, input.keyId) : input.alarmId ? eq12(photos.alarmId, input.alarmId) : input.itemId ? eq12(photos.itemId, input.itemId) : input.roomId ? and11(eq12(photos.roomId, input.roomId), isNull2(photos.itemId)) : eq12(photos.reportId, report.id);
     const [{ max }] = await db.select({ max: sql9`coalesce(max(${photos.sortOrder}), -1)` }).from(photos).where(scope);
     const id2 = newId("pho");
     await db.insert(photos).values({
@@ -5189,7 +5218,7 @@ var photos2 = {
     if (input.alarmId) where.push(eq12(photos.alarmId, input.alarmId));
     if (input.propertyId) where.push(eq12(photos.propertyId, input.propertyId));
     if (!where.length) throw new ORPCError10("BAD_REQUEST", { message: "A scope is required" });
-    const rows = await db.select().from(photos).where(and10(...where)).orderBy(photos.sortOrder).limit(input.limit + 1).offset(input.offset);
+    const rows = await db.select().from(photos).where(and11(...where)).orderBy(photos.sortOrder).limit(input.limit + 1).offset(input.offset);
     const page = rows.slice(0, input.limit);
     return {
       photos: await Promise.all(
@@ -5242,7 +5271,7 @@ var photos2 = {
 };
 
 // src/api/routes/portal.ts
-import { desc as desc7, eq as eq13, ne as ne2, and as and11, sql as sql10 } from "drizzle-orm";
+import { desc as desc7, eq as eq13, or as or4, ne as ne2, and as and12, sql as sql10 } from "drizzle-orm";
 var portal = {
   overview: authed.handler(async ({ context }) => {
     const email = context.user.email.trim().toLowerCase();
@@ -5260,6 +5289,7 @@ var portal = {
     }).from(bookingRequests).where(sql10`lower(${bookingRequests.contactEmail}) = ${email}`).orderBy(desc7(bookingRequests.createdAt)).limit(100);
     const reports3 = await db.select({
       id: reports.id,
+      ownReport: sql10`${reports.userId} = ${context.user.id}`,
       type: reports.type,
       status: reports.status,
       reference: reports.reference,
@@ -5270,8 +5300,8 @@ var portal = {
       postcode: properties.postcode,
       roomCount: sql10`(select count(*) from rooms where rooms.report_id = reports.id)`,
       completedRooms: sql10`(select count(*) from rooms where rooms.report_id = reports.id and rooms.completed = true)`
-    }).from(reports).innerJoin(properties, eq13(properties.id, reports.propertyId)).where(eq13(properties.agencyUserId, context.user.id)).orderBy(desc7(reports.inspectionDate)).limit(100);
-    const [latestInvoice] = await db.select().from(invoices).where(and11(eq13(invoices.clientUserId, context.user.id), ne2(invoices.status, "draft"))).orderBy(desc7(invoices.issueDate), desc7(invoices.createdAt)).limit(1);
+    }).from(reports).innerJoin(properties, eq13(properties.id, reports.propertyId)).where(or4(eq13(properties.agencyUserId, context.user.id), eq13(reports.userId, context.user.id))).orderBy(desc7(reports.inspectionDate)).limit(100);
+    const [latestInvoice] = await db.select().from(invoices).where(and12(eq13(invoices.clientUserId, context.user.id), ne2(invoices.status, "draft"))).orderBy(desc7(invoices.issueDate), desc7(invoices.createdAt)).limit(1);
     return {
       account: { name: context.user.name, email: context.user.email, companyName: context.user.companyName ?? null, phone: context.user.phone ?? null },
       bookings: bookings2,
@@ -5285,7 +5315,7 @@ var portal = {
 var ping = base.handler(() => ({ message: `Pong! ${Date.now()}` }));
 
 // src/api/routes/search.ts
-import { and as and12, desc as desc8, eq as eq14, ilike as ilike2, or as or3 } from "drizzle-orm";
+import { and as and13, desc as desc8, eq as eq14, ilike as ilike2, or as or5 } from "drizzle-orm";
 import { z as z12 } from "zod";
 var search = {
   global: authed.input(z12.object({ q: z12.string().max(120), limit: z12.number().int().min(1).max(40).default(12) })).handler(async ({ input, context }) => {
@@ -5303,9 +5333,9 @@ var search = {
       landlordName: properties.landlordName,
       archived: properties.archived
     }).from(properties).where(
-      and12(
+      and13(
         isAdmin ? void 0 : eq14(properties.userId, context.user.id),
-        or3(
+        or5(
           ilike2(properties.addressLine1, q),
           ilike2(properties.addressLine2, q),
           ilike2(properties.city, q),
@@ -5327,9 +5357,9 @@ var search = {
       addressLine1: properties.addressLine1,
       postcode: properties.postcode
     }).from(reports).innerJoin(properties, eq14(properties.id, reports.propertyId)).where(
-      and12(
+      and13(
         isAdmin ? void 0 : eq14(reports.userId, context.user.id),
-        or3(
+        or5(
           ilike2(reports.reference, q),
           ilike2(reports.id, q),
           ilike2(properties.addressLine1, q),
@@ -5550,7 +5580,7 @@ var TENANT_DECLARATION = "I confirm that I have reviewed this inspection report.
 // src/api/lib/tenant-store.ts
 import { createHash as createHash3, randomBytes as randomBytes2 } from "node:crypto";
 import { ORPCError as ORPCError12 } from "@orpc/server";
-import { and as and13, desc as desc9, eq as eq16, isNull as isNull2, lt as lt4, sql as sql11 } from "drizzle-orm";
+import { and as and14, desc as desc9, eq as eq16, isNull as isNull3, lt as lt4, sql as sql11 } from "drizzle-orm";
 import { HeadObjectCommand, PutObjectCommand as PutObjectCommand2 } from "@aws-sdk/client-s3";
 import { getSignedUrl as getSignedUrl2 } from "@aws-sdk/s3-request-presigner";
 var digest3 = (s) => createHash3("sha256").update(s).digest("hex");
@@ -5617,7 +5647,7 @@ async function issueTenantLink(input, sourceReportId, sentTo) {
     ...fresh ? { snapshot: fresh, snapshotHash: digest3(fresh) } : {},
     sentTo: sentTo ?? existing.sentTo,
     sentAt: sentTo ? /* @__PURE__ */ new Date() : existing.sentAt
-  }).where(and13(eq16(tenantReports.id, existing.id), isNull2(tenantReports.submittedAt)));
+  }).where(and14(eq16(tenantReports.id, existing.id), isNull3(tenantReports.submittedAt)));
   return { token, url: tenantLinkUrl(token) };
 }
 async function getTenantStatusForReport(sourceReportId) {
@@ -5634,7 +5664,7 @@ async function getTenantStatusForReport(sourceReportId) {
   const where = /* @__PURE__ */ new Map();
   for (const room of snapshot.rooms)
     for (const item of room.items) where.set(item.id, { roomId: room.id, label: `${room.name} - ${item.name}` });
-  const assets = await db.select().from(tenantAssets).where(and13(eq16(tenantAssets.shareId, share.id), eq16(tenantAssets.ready, true)));
+  const assets = await db.select().from(tenantAssets).where(and14(eq16(tenantAssets.shareId, share.id), eq16(tenantAssets.ready, true)));
   const asset = new Map(assets.map((a) => [a.id, a]));
   const photos4 = await Promise.all(
     response.photos.map(async (p2) => {
@@ -5677,7 +5707,7 @@ async function tenantShare(token, editable = false) {
 async function getTenantReport(token) {
   const share = await tenantShare(token);
   const response = JSON.parse(share.response);
-  const assets = await db.select().from(tenantAssets).where(and13(eq16(tenantAssets.shareId, share.id), eq16(tenantAssets.ready, true)));
+  const assets = await db.select().from(tenantAssets).where(and14(eq16(tenantAssets.shareId, share.id), eq16(tenantAssets.ready, true)));
   const assetById = new Map(assets.map((a) => [a.id, a]));
   const photoList = await Promise.all(
     response.photos.map(async (p2) => ({
@@ -5715,7 +5745,7 @@ async function saveTenantResponse(token, revision, response, submit = false) {
   }
   if (new Set(parsed.photos.map((p2) => p2.assetId)).size !== parsed.photos.length)
     throw new ORPCError12("BAD_REQUEST", { message: "Duplicate photograph." });
-  const assets = await db.select().from(tenantAssets).where(and13(eq16(tenantAssets.shareId, share.id), eq16(tenantAssets.ready, true)));
+  const assets = await db.select().from(tenantAssets).where(and14(eq16(tenantAssets.shareId, share.id), eq16(tenantAssets.ready, true)));
   for (const p2 of parsed.photos) {
     if (!assets.some((a) => a.id === p2.assetId && a.kind === "photo"))
       throw new ORPCError12("BAD_REQUEST", {
@@ -5733,10 +5763,10 @@ async function saveTenantResponse(token, revision, response, submit = false) {
     revision: revision + 1,
     ...submit ? { submittedAt: /* @__PURE__ */ new Date(), declaration: TENANT_DECLARATION } : {}
   }).where(
-    and13(
+    and14(
       eq16(tenantReports.id, share.id),
       eq16(tenantReports.revision, revision),
-      isNull2(tenantReports.submittedAt)
+      isNull3(tenantReports.submittedAt)
     )
   ).returning();
   if (!updated)
@@ -5778,7 +5808,7 @@ async function reserveTenantUpload(token, kind, contentType, bytes) {
 }
 async function verifyTenantUpload(token, assetId) {
   const share = await tenantShare(token, true);
-  const [asset] = await db.select().from(tenantAssets).where(and13(eq16(tenantAssets.id, assetId), eq16(tenantAssets.shareId, share.id)));
+  const [asset] = await db.select().from(tenantAssets).where(and14(eq16(tenantAssets.id, assetId), eq16(tenantAssets.shareId, share.id)));
   if (!asset) throw new ORPCError12("NOT_FOUND", { message: "Upload not found." });
   if (asset.ready) return { assetId, url: await presignGet(asset.storageKey, 900) };
   if (Date.now() - asset.createdAt.getTime() > 10 * 6e4)

@@ -66,6 +66,7 @@ function ClerkDashboard() {
 
       {data && (
         <div className="rise grid gap-5">
+          {data.user.role === "landlord" && <Link href="/mid-term/new"><Button>Create Mid-Term Inspection</Button></Link>}
           <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
             <Stat label="Active properties" value={data.properties.active} href="/properties" icon={Building2} />
             <Stat label="Draft inspections" value={data.reports.drafts} href="/reports?status=draft" icon={FileText} />

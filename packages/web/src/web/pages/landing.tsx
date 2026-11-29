@@ -40,7 +40,7 @@ const COPY = {
     heroA: "Professional property inventories",
     heroB: "you can rely on",
     heroBody:
-      "In360View gives UK landlords and letting agents fast, photo-backed inventory reports with digital signatures — book online in minutes.",
+      "In360View gives UK landlords and letting agents fast, photo-backed inventory reports with digital signatures — book online in seconds.",
     heroCta: "Book an inspection",
     servicesTitle: "What we do",
     servicesIntro: "A complete inventory and inspection service for the rental sector.",

@@ -70,7 +70,7 @@ export default function InvoiceView({ id }: { id: string }) {
           className="mx-auto w-full max-w-[794px] bg-white p-10 text-[#3a3a3a] shadow-md"
           style={{ fontFamily: "Helvetica, Arial, sans-serif" }}
         >
-          <img src="/images/logo-full.png" alt="In360View" className="h-16 w-auto" onError={(e) => (e.currentTarget.style.display = "none")} />
+          <img src={inv.logoUrl ?? "/images/logo-wordmark.png"} alt={inv.logoUrl ? "Issuer logo" : "In360View"} className="h-16 max-w-64 object-contain object-left" onError={e => { if (!e.currentTarget.src.endsWith("/images/logo-wordmark.png")) e.currentTarget.src = "/images/logo-wordmark.png"; }} />
           <h1 className="my-10 text-center text-4xl font-bold tracking-[0.2em]">INVOICE</h1>
 
           <div className="flex justify-between text-sm">

@@ -8,10 +8,12 @@ export function ReportLogo({
   reportId,
   currentUrl,
   onBusy,
+  accountScope,
 }: {
   reportId?: string;
   currentUrl?: string | null;
   onBusy?: (busy: boolean) => void;
+  accountScope?: "all" | "mid_term";
 }) {
   const cache = useQueryClient();
   const logo = useMutation(
@@ -29,15 +31,17 @@ export function ReportLogo({
   const [uploading, setUploading] = useState(false);
   return (
     <Card className="flex flex-col gap-3 p-4">
-      <SectionTitle>Mid-Term report logo</SectionTitle>
-      {(logo.data?.url || currentUrl) && (
-        <img
-          className="h-16 max-w-52 object-contain object-left"
-          src={logo.data?.url ?? currentUrl ?? undefined}
-          alt="Saved report logo"
-        />
-      )}
-      <p className="text-sm text-ink-600">Choose a PNG or JPEG for the PDF footer.</p>
+      <SectionTitle>{accountScope ? "Document branding" : "Mid-Term report logo"}</SectionTitle>
+      <img
+        className="h-16 max-w-52 object-contain object-left"
+        src={logo.data?.url ?? currentUrl ?? "/images/logo-wordmark.png"}
+        alt={logo.data?.url || currentUrl ? "Saved document logo" : "Default In360View logo"}
+      />
+      <p className="text-sm text-ink-600">{accountScope === "all"
+        ? "Upload your company logo for new inspection reports and invoices you issue (where permitted). Without an uploaded logo, In360View is used."
+        : accountScope === "mid_term"
+          ? "Your uploaded logo applies only to mid-term inspections. Without an uploaded logo, In360View is used."
+          : "Choose a PNG or JPEG for the mid-term PDF footer."}</p>
       <label className="inline-flex cursor-pointer items-center self-start rounded-lg bg-brand-800 px-4 py-2 text-sm font-medium text-white focus-within:ring-2">
         Upload logo
         <input
@@ -49,6 +53,10 @@ export function ReportLogo({
             const file = event.target.files?.[0];
             event.target.value = "";
             if (!file) return;
+            if (!["image/png", "image/jpeg"].includes(file.type) || file.size > 10 * 1024 * 1024) {
+              setLogoError("Choose a PNG or JPEG image up to 10 MB.");
+              return;
+            }
             setUploading(true);
             onBusy?.(true);
             setLogoError("");

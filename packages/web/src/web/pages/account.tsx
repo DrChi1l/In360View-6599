@@ -1,3 +1,5 @@
+import { ReportLogo } from "../components/report-logo";
+import { midTermOnlyRole } from "../../api/lib/domain";
 import { Link } from "wouter";
 import { useEffect, useState } from "react";
 import { Check, LogOut, Save } from "lucide-react";
@@ -142,6 +144,8 @@ export default function Account() {
             </div>
           </form>
         </Card>
+
+        <ReportLogo currentUrl={profile.logoUrl} accountScope={midTermOnlyRole(profile.role) ? "mid_term" : "all"} />
 
         {profile.role === "admin" && <Card className="p-4">
           <p className="text-[14px] font-medium text-ink-900">Guru Management</p>

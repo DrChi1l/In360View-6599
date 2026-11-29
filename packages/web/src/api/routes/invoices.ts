@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { loadLogoBytes } from "../lib/brand";
+import { getObjectBytes, presignGet } from "../lib/s3";
 import { buildInvoicePdf } from "../lib/invoice-pdf";
 import { newId } from "../lib/ids";
 import { DEFAULT_RATES, paymentInfo } from "../lib/invoice-config";
@@ -60,6 +61,12 @@ function visibleTo(user: { id: string; role?: string | null }, id?: string) {
   return id ? and(eq(schema.invoices.id, id), own) : own;
 }
 
+// Branding comes from the issuer, never the viewing customer.
+async function issuerLogo(createdBy: string | null) {
+  if (!createdBy || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(createdBy)) return null;
+  const [issuer] = await db.select({ logo: schema.profiles.reportLogo }).from(schema.profiles).where(eq(schema.profiles.id, createdBy));
+  return issuer?.logo ?? null;
+}
 export const invoices = {
   /** Accounts that have jobs, to pick a client from. */
   clients: adminOnly.handler(async () => {
@@ -110,13 +117,17 @@ export const invoices = {
   get: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
     const [row] = await db.select().from(schema.invoices).where(visibleTo(context.user, input.id));
     if (!row) throw new ORPCError("NOT_FOUND", { message: "Invoice not found" });
-    return { ...row, paymentInfo: paymentInfo() };
+    const key = await issuerLogo(row.createdBy);
+    return { ...row, paymentInfo: paymentInfo(), logoUrl: key ? await presignGet(key) : null };
   }),
 
   /** The invoice as a PDF, base64-encoded for the browser to save. */
   pdf: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
     const [row] = await db.select().from(schema.invoices).where(visibleTo(context.user, input.id));
     if (!row) throw new ORPCError("NOT_FOUND", { message: "Invoice not found" });
+    const key = await issuerLogo(row.createdBy);
+    const logo = key ? await getObjectBytes(key) : null;
+    if (key && !logo) throw new ORPCError("PRECONDITION_FAILED", { message: "The issuer's logo could not be loaded. Please retry." });
     const bytes = await buildInvoicePdf({
       number: row.number,
       clientName: row.clientName,
@@ -125,7 +136,7 @@ export const invoices = {
       lines: row.lines,
       total: row.total,
       paymentInfo: paymentInfo(),
-      logoBytes: await loadLogoBytes(),
+      logoBytes: logo ?? await loadLogoBytes(),
     });
     return { filename: `Invoice ${row.number} - ${row.clientName}.pdf`.replace(/[\\/:*?"<>|]/g, ""), base64: Buffer.from(bytes).toString("base64") };
   }),

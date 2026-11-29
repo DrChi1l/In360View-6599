@@ -1,3 +1,4 @@
+import { midTermOnlyRole } from "../../api/lib/domain";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { orpc } from "../lib/api";
@@ -41,6 +42,7 @@ export default function NewReport({ propertyId: initialId, midTermOnly = false }
   const create = useCreateReport();
 
   const [type, setType] = useState<ReportType>(midTermOnly ? "mid_term" : "check_in");
+  const restricted = midTermOnlyRole(me.data?.role);
   const [baseReportId, setBaseReportId] = useState<string | null>(null);
   const [date, setDate] = useState(formatDateInput(new Date()));
   const [tenantPresent, setTenantPresent] = useState(false);
@@ -84,7 +86,11 @@ export default function NewReport({ propertyId: initialId, midTermOnly = false }
     else if (!baseReportId && candidates.data?.length) setBaseReportId(candidates.data[0]!.id);
   }, [type, candidates.data, baseReportId]);
 
-  if (midTermOnly ? choices.isLoading : property.isLoading) {
+  useEffect(() => {
+    if (restricted || midTermOnly) setType("mid_term");
+  }, [restricted, midTermOnly]);
+
+  if (me.isPending || (midTermOnly ? choices.isLoading : property.isLoading)) {
     return (
       <AppShell title="New inspection" back={`/properties/${propertyId}`}>
         <Loading />
@@ -121,7 +127,7 @@ export default function NewReport({ propertyId: initialId, midTermOnly = false }
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!propertyId || (type === "mid_term" && (coverBusy || logoBusy))) return;
+          if (!propertyId || (restricted && type !== "mid_term") || (type === "mid_term" && (coverBusy || logoBusy))) return;
           create.mutate(
             {
               propertyId,
@@ -149,7 +155,7 @@ export default function NewReport({ propertyId: initialId, midTermOnly = false }
         ) : <Card className="p-4">
           <SectionTitle className="mb-3 text-[15px]">Inspection type</SectionTitle>
           <div className="grid gap-2 sm:grid-cols-3">
-            {(Object.keys(TYPE_META) as ReportType[]).map((key) => {
+            {(Object.keys(TYPE_META) as ReportType[]).filter(key => !restricted || key === "mid_term").map((key) => {
               const meta = TYPE_META[key];
               const active = type === key;
               return (
@@ -313,7 +319,7 @@ export default function NewReport({ propertyId: initialId, midTermOnly = false }
         <ErrorNote error={create.error} />
 
         <div className="flex justify-end gap-2 pb-2">
-          <Button type="submit" size="lg" disabled={!propertyId || create.isPending || (type === "mid_term" && (coverBusy || logoBusy))}>
+          <Button type="submit" size="lg" disabled={!propertyId || create.isPending || (restricted && type !== "mid_term") || (type === "mid_term" && (coverBusy || logoBusy))}>
             {create.isPending ? <Spinner /> : <ArrowRight className="size-4" />}
             Start inspection
           </Button>

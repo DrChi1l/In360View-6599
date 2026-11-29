@@ -1,3 +1,4 @@
+import { midTermOnlyRole } from "../lib/domain";
 import { ORPCError } from "@orpc/server";
 import { and, or, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -347,6 +348,9 @@ export const reports = {
       }),
     )
     .handler(async ({ input, context }) => {
+      if (input.type !== "mid_term" && midTermOnlyRole(context.user.role)) {
+        throw new ORPCError("FORBIDDEN", { message: "This account can create mid-term inspections only." });
+      }
       const property = input.type === "mid_term"
         ? (await db.select().from(schema.properties).where(and(eq(schema.properties.id, input.propertyId),
             midTermAccess(context.user), eq(schema.properties.archived, false))))[0]
@@ -405,7 +409,9 @@ export const reports = {
           throw error;
         }
       } else {
-        await db.insert(schema.reports).values(values);
+        const [profile] = await db.select({ logo: schema.profiles.reportLogo }).from(schema.profiles)
+          .where(eq(schema.profiles.id, context.user.id));
+        await db.insert(schema.reports).values({ ...values, reportLogo: profile?.logo });
 
         if (input.type === "check_out" && input.baseReportId) {
           await copyStructureFromReport(input.baseReportId, id);

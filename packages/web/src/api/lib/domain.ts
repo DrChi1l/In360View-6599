@@ -275,3 +275,8 @@ export function describeItem(name: string, condition?: string | null, cleanlines
   if (!parts.length) return "";
   return `${name} — ${parts.join(", ")}.`;
 }
+
+/** Manual check-in/out creation is limited to operator and agency accounts. */
+export function midTermOnlyRole(role: string | null | undefined) {
+  return role !== "admin" && role !== "agency";
+}

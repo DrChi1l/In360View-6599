@@ -183,6 +183,7 @@ export type PdfReportData = {
   logoBytes?: Uint8Array | null;
   /** White wordmark for the dark cover band. */
   logoLightBytes?: Uint8Array | null;
+  customLogo?: boolean;
 };
 
 /* -------------------------------------------------------------- utilities */
@@ -513,9 +514,10 @@ function drawCover(
   const left = M.left;
   let y = bandH - 52;
   if (images.logoLight) {
-    const w = Math.min(168, 38 * images.logoLight.width / images.logoLight.height);
-    const h = (images.logoLight.height / images.logoLight.width) * w;
-    page.drawImage(images.logoLight, { x: left, y: y - h + 12, width: w, height: h });
+    const { width: w, height: h } = images.logoLight.scaleToFit(168, 38);
+    const ly = y - h + 12;
+    if (data.customLogo) page.drawRectangle({ x: left - 4, y: ly - 3, width: w + 8, height: h + 6, color: WHITE });
+    page.drawImage(images.logoLight, { x: left, y: ly, width: w, height: h });
     y -= h + 4;
   } else {
     page.drawText("In360View", { x: left, y: y - 18, size: 26, font: d.bold, color: WHITE });
@@ -601,9 +603,10 @@ function drawFrames(d: Doc, data: PdfReportData, logo: PDFImage | null) {
     page.drawRectangle({ x: M.left, y: 48, width: CONTENT_W, height: 2.2, color: BRAND_900 });
     page.drawText(`Page ${n} of ${total}`, { x: M.left, y: 28, size: 8.5, font: d.regular, color: INK });
     if (logo) {
-      const w = Math.min(74, 24 * logo.width / logo.height);
-      const h = (logo.height / logo.width) * w;
+      const { width: w, height: h } = logo.scaleToFit(105, 24);
       page.drawImage(logo, { x: (A4.w - w) / 2, y: 33 - h / 2, width: w, height: h });
+    } else {
+      page.drawText("In360View", { x: (A4.w - d.bold.widthOfTextAtSize("In360View", 9))/2, y: 28, size: 9, font: d.bold, color: INK });
     }
     const p1 = "Produced";
     page.drawText(p1, { x: A4.w - M.right - d.regular.widthOfTextAtSize(p1, 8.5), y: 34, size: 8.5, font: d.regular, color: INK });

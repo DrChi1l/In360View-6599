@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { guruNote, appendGuruNote, tidyGuruNote, reviewGuruReport } from "../src/web/lib/guru";
+import { guruNote, appendGuruNote, tidyGuruNote, reviewGuruReport, observationsForItem, compareGuruRatings, guruComparisonNote } from "../src/web/lib/guru";
 
 test("Guru does not invent observations or assessments", () => {
   expect(guruNote(null, "na", [])).toBe("");
@@ -36,4 +36,20 @@ test("review distinguishes missing ratings and evidence from N/A", () => {
 });
 test("review warns when no rooms or saved photos exist", () => {
   expect(reviewGuruReport({ reportType: "check_in", rooms: [], photos: [] })).toHaveLength(2);
+});
+
+test("item suggestions use relevant categories without automatically selecting defects", () => {
+  expect(observationsForItem("Oven & hob")).toContain("Grease deposits");
+  expect(observationsForItem("Bathroom sink")).toContain("Limescale deposits");
+  expect(observationsForItem("Walls")).toContain("Picture hook holes");
+  expect(observationsForItem("Walls")).not.toContain("Grease deposits");
+  expect(guruNote(null, null, [])).toBe("");
+  expect(guruNote(null, null, ["Grease deposits"])).toBe("Observed: grease deposits.");
+});
+test("comparison reports only differences between valid recorded ratings", () => {
+  const diff = compareGuruRatings({ condition: "good", cleanliness: "clean" }, { condition: "fair", cleanliness: "clean" });
+  expect(diff).toEqual([{ label: "Condition", before: "Good", after: "Fair" }]);
+  expect(guruComparisonNote(diff)).toBe("Condition recorded as good at check-in and fair at check-out.");
+  expect(compareGuruRatings({ condition: "na", cleanliness: null }, { condition: "poor", cleanliness: "poor" })).toEqual([]);
+  expect(compareGuruRatings({ condition: "constructor", cleanliness: "clean" }, { condition: "poor", cleanliness: "clean" })).toEqual([]);
 });

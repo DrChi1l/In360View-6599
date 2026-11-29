@@ -1,9 +1,27 @@
 import { CLEANLINESS_LABELS, CONDITION_LABELS } from "../../api/lib/domain";
 
-export const OBSERVATIONS = [
-  "Light scratches", "Scuff marks", "Chipped finish", "Staining",
-  "Cracking", "Discolouration", "Dust present", "Residue present",
-] as const;
+export const OBSERVATION_GROUPS = {
+  general: ["Light scratches", "Scuff marks", "Chipped finish", "Staining", "Cracking", "Discolouration", "Dust present", "Residue present"],
+  decoration: ["Paint flaking", "Picture hook holes", "Uneven paint finish", "Wallpaper lifting", "Indentations"],
+  flooring: ["Wear to finish", "Loose floor covering", "Frayed edges", "Gaps between boards", "Indentations"],
+  windows: ["Marks to glass", "Damaged seal", "Condensation between panes", "Frayed fabric", "Missing fitting"],
+  kitchen: ["Grease deposits", "Food residue", "Burn marks", "Swollen edging", "Loose handle"],
+  bathroom: ["Limescale deposits", "Discoloured grout", "Split sealant", "Surface corrosion", "Water marks"],
+  furniture: ["Fabric pilling", "Tears to fabric", "Loose fitting", "Indentations", "Wear to upholstery"],
+} as const;
+export const OBSERVATIONS: readonly string[] = [...new Set(Object.values(OBSERVATION_GROUPS).flat())];
+
+export function observationsForItem(name: string): readonly string[] {
+  const groups: (keyof typeof OBSERVATION_GROUPS)[] = ["general"];
+  const value = name.toLowerCase();
+  if (/wall|ceiling|skirting|paint|decorat/.test(value)) groups.push("decoration");
+  if (/floor|carpet|laminate|stair covering|rug|decking/.test(value)) groups.push("flooring");
+  if (/window|blind|curtain|glass/.test(value)) groups.push("windows");
+  if (/worktop|oven|hob|extractor|cupboard|fridge|freezer|dishwasher|microwave|washing machine|kitchen unit/.test(value)) groups.push("kitchen");
+  if (/sink|basin|tap|bath|shower|toilet|\bwc\b|grout|sealant|tiling/.test(value)) groups.push("bathroom");
+  if (/sofa|chair|bed|mattress|wardrobe|drawer|table|upholster/.test(value)) groups.push("furniture");
+  return [...new Set(groups.flatMap(group => [...OBSERVATION_GROUPS[group]]))];
+}
 
 export function guruNote(condition: string | null, cleanliness: string | null, observed: readonly string[]) {
   const parts: string[] = [];
@@ -54,4 +72,28 @@ export function reviewGuruReport({ rooms, photos, reportType }: ReviewInput): Gu
     if (reportType === "check_out") add("Changed items without notes — verify differences", room.items.filter(i => i.changeStatus && i.changeStatus !== "unchanged" && !i.notes?.trim()).length);
   }
   return findings;
+}
+
+// Compare only explicitly recorded ratings. Never assume a change or its cause
+// when either assessment is missing or not applicable.
+export type GuruRatings = { condition: string | null; cleanliness: string | null };
+type RatingKey = keyof GuruRatings;
+export type GuruDifference = { label: string; before: string; after: string };
+export function compareGuruRatings(previous: GuruRatings, current: GuruRatings): GuruDifference[] {
+  const result: GuruDifference[] = [];
+  const fields: { key: RatingKey; label: string; labels: Record<string, string> }[] = [
+    { key: "condition", label: "Condition", labels: CONDITION_LABELS },
+    { key: "cleanliness", label: "Cleanliness", labels: CLEANLINESS_LABELS },
+  ];
+  for (const { key, label, labels } of fields) {
+    const before = previous[key];
+    const after = current[key];
+    if (!before || !after || before === "na" || after === "na" || before === after) continue;
+    if (!Object.prototype.hasOwnProperty.call(labels, before) || !Object.prototype.hasOwnProperty.call(labels, after)) continue;
+    result.push({ label, before: labels[before], after: labels[after] });
+  }
+  return result;
+}
+export function guruComparisonNote(differences: readonly GuruDifference[]) {
+  return differences.map(d => d.label + " recorded as " + d.before.toLowerCase() + " at check-in and " + d.after.toLowerCase() + " at check-out.").join(" ");
 }

@@ -1,3 +1,4 @@
+import { GuruCompare } from "../components/guru-compare";
 import { GuruReport } from "../components/guru-report";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
@@ -378,8 +379,16 @@ export default function RoomDetail({ reportId, roomId }: { reportId?: string; ro
 
                         {!locked && <GuruReport
                           key={item.id}
+                          itemName={item.name}
                           condition={draft?.condition ?? null}
                           cleanliness={draft?.cleanliness ?? null}
+                          notes={draft?.notes ?? null}
+                          onApply={(notes) => patchItem(item.id, { notes })}
+                        />}
+
+                        {!locked && isCheckOut && previous && <GuruCompare
+                          previous={previous}
+                          current={{ condition: draft?.condition ?? null, cleanliness: draft?.cleanliness ?? null }}
                           notes={draft?.notes ?? null}
                           onApply={(notes) => patchItem(item.id, { notes })}
                         />}

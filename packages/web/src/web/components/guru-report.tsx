@@ -1,19 +1,21 @@
 import { useState } from "react";
 import { Sparkles } from "lucide-react";
 import { Button } from "./ui/button";
-import { appendGuruNote, guruNote, OBSERVATIONS, tidyGuruNote } from "../lib/guru";
+import { appendGuruNote, guruNote, observationsForItem, tidyGuruNote } from "../lib/guru";
 
 type Props = {
+  itemName: string;
   condition: string | null;
   cleanliness: string | null;
   notes: string | null;
   onApply: (notes: string) => void;
 };
 
-export function GuruReport({ condition, cleanliness, notes, onApply }: Props) {
+export function GuruReport({ itemName, condition, cleanliness, notes, onApply }: Props) {
   const [observed, setObserved] = useState<string[]>([]);
   const [show, setShow] = useState(false);
-  const suggestion = guruNote(condition, cleanliness, observed);
+  const options = observationsForItem(itemName);
+  const suggestion = guruNote(condition, cleanliness, observed.filter(value => options.includes(value)));
   const combined = appendGuruNote(notes, suggestion);
   const tidied = tidyGuruNote(notes ?? "");
   const [showTidy, setShowTidy] = useState(false);
@@ -33,7 +35,7 @@ export function GuruReport({ condition, cleanliness, notes, onApply }: Props) {
       {show && <div className="mt-3 flex flex-col gap-3">
         <p className="text-[12px] text-ink-700">Select only defects you have personally observed. Guru uses your selections, not photo analysis.</p>
         <div className="flex flex-wrap gap-2">
-          {OBSERVATIONS.map((label) => <button key={label} type="button" aria-pressed={observed.includes(label)}
+          {options.map((label) => <button key={label} type="button" aria-pressed={observed.includes(label)}
             onClick={() => setObserved((prev) => prev.includes(label) ? prev.filter((v) => v !== label) : [...prev, label])}
             className={`rounded-full border px-3 py-1.5 text-xs ${observed.includes(label) ? "border-brand-800 bg-brand-800 text-white" : "border-ink-200 bg-white text-ink-700"}`}>
             {label}
@@ -42,10 +44,11 @@ export function GuruReport({ condition, cleanliness, notes, onApply }: Props) {
         <div className="rounded-lg bg-white p-3 text-sm text-ink-900" aria-live="polite">
           {suggestion || "Select a condition, cleanliness rating or observed defect to create a suggestion."}
         </div>
-        <Button type="button" size="sm" disabled={!suggestion || combined === (notes ?? "")}
+        <Button type="button" size="sm" disabled={!suggestion || combined === (notes ?? "") || combined.length > 4000}
           onClick={() => { onApply(combined); setObserved([]); setShow(false); }}>
           Add to notes
         </Button>
+        {combined.length > 4000 && <p className="text-xs text-ink-700">Adding this would exceed the 4,000-character limit. Shorten your notes first.</p>}
         <p className="text-[11px] text-ink-500">Review before saving. Existing notes are preserved. No information is sent to an AI provider.</p>
       </div>}
     </div>

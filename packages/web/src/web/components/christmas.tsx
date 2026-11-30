@@ -5,33 +5,30 @@ export function isChristmasSeason(now = new Date()) {
   const month = now.getUTCMonth(), day = now.getUTCDate();
   return (month === 10 && day === 30) || month === 11 || (month === 0 && day <= 6);
 }
-/** Coordinates are traced from the existing 1488 × 992 hero photograph.
- * The SVG uses the same centre-cover crop as the photo at every viewport size.
+/** Soft interior lighting placed inside the original window glass, not over roofs.
+ * Match the original photograph's centre-cover crop. Preserve its visible texture.
  */
-const houses = [
-  { roof:"M0 237 Q69 240 151 280", panes:["0,311 38,309 39,407 0,412","1,428 39,429 40,532 1,535","91,312 112,321 113,413 92,413"] },
-  { roof:"M153 310 Q230 332 363 345", panes:["211,384 272,391 273,462 211,461","211,478 272,481 273,552 211,550","207,754 273,750 273,849 207,851"] },
-  { roof:"M363 380 L477 382", panes:["367,435 392,438 391,516 367,513","367,528 391,529 391,603 367,600","440,434 455,444 455,613 440,608"] },
-  { roof:"M484 461 L620 441", panes:["501,486 547,482 547,546 501,547","501,558 547,558 547,646 501,650","497,787 535,783 535,855 497,857"] },
-  { roof:"M622 477 L701 475 M704 515 L802 517", panes:["618,512 635,516 635,655 618,652","705,553 743,552 743,589 705,588","705,599 744,600 744,676 706,675"] },
-  { roof:"M803 563 L895 560 M901 596 L958 600", panes:["803,602 836,600 836,633 803,634","803,644 836,643 836,732 803,732","887,635 916,636 915,677 887,676","887,688 915,689 915,751 888,750"] },
-  { roof:"M959 629 L1054 638 M1059 664 L1135 671", panes:["997,663 1016,661 1016,704 997,705","997,713 1015,714 1015,752 997,752","1085,684 1103,683 1103,757 1085,754"] },
-  { roof:"M1137 697 L1181 699 M1195 727 L1245 733", panes:["1138,697 1152,698 1152,768 1138,766","1196,733 1210,736 1210,786 1196,784"] },
+const litWindows = [
+  { delay:.45, panes:["211,384 272,391 273,462 211,461","211,478 272,481 273,552 211,550"] },
+  { delay:1.25, panes:["367,435 392,438 391,516 367,513","367,528 391,529 391,603 367,600"] },
+  { delay:2.05, panes:["501,486 547,482 547,546 501,547","501,558 547,558 547,646 501,650"] },
+  { delay:2.85, panes:["705,553 743,552 743,589 705,588","705,599 744,600 744,676 706,675"] },
+  { delay:3.65, panes:["803,602 836,600 836,633 803,634","803,644 836,643 836,732 803,732"] },
+  { delay:4.45, panes:["997,663 1016,661 1016,704 997,705","997,713 1015,714 1015,752 997,752"] },
 ];
 function StreetLights(){
  return <svg className="christmas-street-lights" viewBox="0 0 1488 992" preserveAspectRatio="xMidYMid slice" focusable="false" fill="none">
    <defs>
-     <linearGradient id="in360-warm-window" x1="0" y1="0" x2="0" y2="1">
-       <stop offset="0" stopColor="#ffe4ab" stopOpacity=".69"/>
-       <stop offset=".65" stopColor="#ffca79" stopOpacity=".38"/>
-       <stop offset="1" stopColor="#ecaa53" stopOpacity=".22"/>
-     </linearGradient>
-     <filter id="in360-light-halo" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="4"/></filter>
+     <radialGradient id="in360-warm-glass" cx=".48" cy=".38" r=".69">
+       <stop offset="0" stopColor="#ffe5bd" stopOpacity=".48"/>
+       <stop offset=".4" stopColor="#ffd59b" stopOpacity=".32"/>
+       <stop offset=".78" stopColor="#e9ac68" stopOpacity=".10"/>
+       <stop offset="1" stopColor="#e9ac68" stopOpacity="0"/>
+     </radialGradient>
+     <filter id="in360-glass-feather" x="-30%" y="-20%" width="160%" height="140%"><feGaussianBlur stdDeviation="2.2"/></filter>
    </defs>
-   {houses.map((h,i)=><g key={i} className="christmas-house-lights" style={{animationDelay:`${.7+i*.62}s`}}>
-     {h.panes.map((p,j)=><polygon key={j} points={p} fill="url(#in360-warm-window)" />)}
-     <path d={h.roof} stroke="#ffce85" strokeWidth="9" strokeLinecap="round" strokeDasharray="1 13" opacity=".5" filter="url(#in360-light-halo)"/>
-     <path d={h.roof} stroke="#fff1c9" strokeWidth="3.8" strokeLinecap="round" strokeDasharray="1 13"/>
+   {litWindows.map((h,i)=><g key={i} className="christmas-house-lights" style={{animationDelay:`${h.delay}s`}}>
+     {h.panes.map((p,j)=><polygon key={j} points={p} fill="url(#in360-warm-glass)" filter="url(#in360-glass-feather)" />)}
    </g>)}
  </svg>;
 }

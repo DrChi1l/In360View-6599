@@ -222,9 +222,9 @@
 /* Christmas effects only on the original hero image. */
 .christmas-hero-decor { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
 .christmas-natural-snow { position:absolute; inset:0; display:block; width:100%; height:100%; pointer-events:none; }
-.christmas-street-lights { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; pointer-events:none; }
-.christmas-house-lights { opacity:0; animation:christmas-switch-on 1.8s ease-out both; }
-@keyframes christmas-switch-on { 0% { opacity:0; } 100% { opacity:.92; } }
+.christmas-street-lights { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; pointer-events:none; mix-blend-mode:screen; }
+.christmas-house-lights { opacity:0; animation:christmas-switch-on 2.6s cubic-bezier(.22,.61,.36,1) both; }
+@keyframes christmas-switch-on { 0% { opacity:0; } 100% { opacity:.85; } }
 .christmas-flight { position:absolute; top:5%; left:0; width:clamp(210px,26vw,375px); animation:christmas-fly 38s linear infinite; opacity:0; }
 .christmas-sleigh-art { position:relative; width:100%; height:auto; overflow:visible; filter:drop-shadow(0 2px 3px #080b29aa); animation:christmas-bob 4.8s ease-in-out infinite; }
 .christmas-sleigh-trail { position:absolute; right:92%; top:59%; width:32%; height:9%; border-radius:100%; background:linear-gradient(90deg,transparent,rgba(236,220,177,.09),rgba(244,228,195,.35)); filter:blur(3px); transform:rotate(-5deg); transform-origin:right center; }
@@ -233,4 +233,4 @@
 @keyframes christmas-bob { 0%,100% { transform:translateY(0) rotate(-1deg); } 50% { transform:translateY(-4px) rotate(.5deg); } }
 @keyframes christmas-gallop { from { transform:rotate(-3deg); } to { transform:rotate(5deg); } }
 @media(max-width:640px){ .christmas-flight{top:3%;width:235px;} }
-@media(prefers-reduced-motion:reduce){ .christmas-house-lights{animation:none;opacity:.92;} .christmas-flight{display:none;} .christmas-sleigh-art,.christmas-reindeer-legs{animation:none;} }
+@media(prefers-reduced-motion:reduce){ .christmas-house-lights{animation:none;opacity:.85;} .christmas-flight{display:none;} .christmas-sleigh-art,.christmas-reindeer-legs{animation:none;} }

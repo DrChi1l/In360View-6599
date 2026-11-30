@@ -54,7 +54,7 @@ export async function tenantLimit(headers: Headers, action: string, max: number,
   void headers;
 }
 
-function serialiseSnapshot(input: TenantCreate) {
+export function serialiseSnapshot(input: TenantCreate) {
   const parsed = tenantCreateSchema.parse(input);
   const snapshot = JSON.stringify(parsed.report);
   if (Buffer.byteLength(snapshot) > 2 * 1024 * 1024)
@@ -78,9 +78,10 @@ export async function createTenantReport(input: TenantCreate, sourceReportId?: s
   return { token, url: tenantLinkUrl(token) };
 }
 
-const latestShare = async (sourceReportId: string) =>
+export type ReviewReader = Pick<typeof db, "select">;
+export const latestShare = async (sourceReportId: string, reader: ReviewReader = db) =>
   (
-    await db
+    await reader
       .select()
       .from(tenantReports)
       .where(eq(tenantReports.sourceReportId, sourceReportId))
@@ -102,7 +103,7 @@ export async function issueTenantLink(input: TenantCreate, sourceReportId: strin
     });
   const token = randomBytes(32).toString("base64url");
   const fresh = existing.revision === 0 ? serialiseSnapshot(input) : null;
-  await db
+  const renewed = await db
     .update(tenantReports)
     .set({
       tokenHash: digest(token),
@@ -110,7 +111,8 @@ export async function issueTenantLink(input: TenantCreate, sourceReportId: strin
       sentTo: sentTo ?? existing.sentTo,
       sentAt: sentTo ? new Date() : existing.sentAt,
     })
-    .where(and(eq(tenantReports.id, existing.id), isNull(tenantReports.submittedAt)));
+    .where(and(eq(tenantReports.id, existing.id), eq(tenantReports.revision, existing.revision), isNull(tenantReports.submittedAt))).returning({id:tenantReports.id});
+  if(!renewed.length) throw new ORPCError("CONFLICT",{message:"The tenant response changed. Refresh before resending."});
   return { token, url: tenantLinkUrl(token) };
 }
 
@@ -223,10 +225,11 @@ export async function saveTenantResponse(
   const parsed = tenantResponseSchema.parse(response);
   const snapshot = JSON.parse(share.snapshot) as TenantSnapshot;
   const itemIds = new Set(snapshot.rooms.flatMap((r) => r.items.map((i) => i.id)));
+  const roomIds = new Set(snapshot.rooms.map(r=>r.id));
   for (const c of [...parsed.comments, ...parsed.photos]) {
-    if (c.itemId && !itemIds.has(c.itemId))
+    if ((c.itemId && !itemIds.has(c.itemId)) || (c.roomId && !roomIds.has(c.roomId)) || (c.itemId && c.roomId))
       throw new ORPCError("BAD_REQUEST", {
-        message: "Comment or photograph references an unknown item.",
+        message: "Comment or photograph references an invalid room or item.",
       });
   }
   if (new Set(parsed.photos.map((p) => p.assetId)).size !== parsed.photos.length)
@@ -246,6 +249,7 @@ export async function saveTenantResponse(
     !assets.some((a) => a.id === parsed.signatureAssetId && a.kind === "signature")
   )
     throw new ORPCError("BAD_REQUEST", { message: "Signature is not verified for this report." });
+  if (submit && parsed.approval === "approved" && (parsed.comments.length || parsed.photos.length)) throw new ORPCError("BAD_REQUEST", { message: "Choose approval with observations when adding comments or photos." });
   if (submit && (!parsed.name.trim() || !parsed.signatureAssetId))
     throw new ORPCError("BAD_REQUEST", {
       message: "Enter your name and draw your signature before submitting.",
@@ -261,6 +265,7 @@ export async function saveTenantResponse(
       and(
         eq(tenantReports.id, share.id),
         eq(tenantReports.revision, revision),
+        eq(tenantReports.tokenHash, digest(token)),
         isNull(tenantReports.submittedAt),
       ),
     )
@@ -358,4 +363,59 @@ export async function verifyTenantUpload(token: string, assetId: string) {
     .where(eq(tenantAssets.id, asset.id));
   await deleteObject(asset.storageKey);
   return { assetId, url: await presignGet(key, 900) };
+}
+
+/** Small signature PNGs go through the same-origin API, avoiding cross-origin PUT
+ * restrictions in mobile email browsers. Never accept an unverified signature. */
+export async function saveTenantSignature(token:string,png:string){
+ const share=await tenantShare(token,true);
+ let cleaned:Buffer;
+ try {
+   if(png.length>1_400_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(png))throw Error("Invalid PNG");
+   const bytes=Buffer.from(png,"base64");
+   if(bytes.length>1024*1024||bytes.length<33||bytes.readUInt32BE(16)>1200||bytes.readUInt32BE(20)>600)throw Error("Invalid dimensions");
+   cleaned=await cleanTenantImage(bytes,"signature");
+ }catch{throw new ORPCError("BAD_REQUEST",{message:"Your signature is blank or unreadable. Draw it again using your finger or mouse."});}
+ const id=randomBytes(16).toString("hex");
+ const key=`tenant-reports/${share.id}/verified/${id}.png`;
+ try {
+   await putObject(key,cleaned,"image/png");
+   const inserted=await db.execute(sql`INSERT INTO tenant_assets (id,share_id,kind,content_type,storage_key,ready,created_at)
+     SELECT ${id},${share.id},'signature','image/png',${key},true,now()
+     WHERE EXISTS (SELECT 1 FROM tenant_reports WHERE id=${share.id} AND token_hash=${digest(token)} AND submitted_at IS NULL)
+     AND (SELECT count(*) FROM tenant_assets WHERE share_id=${share.id}) < 40 RETURNING id`);
+   if(!inserted.length){await deleteObject(key);throw new ORPCError("CONFLICT",{message:"This link has been replaced, submitted or reached its upload limit."});}
+ }catch(cause){
+   if(cause instanceof ORPCError)throw cause;
+   console.error("TENANT_SIGNATURE_SAVE_FAILED",{kind:cause instanceof Error?cause.name:"Unknown"});
+   throw new ORPCError("PRECONDITION_FAILED",{message:"Your signature could not be saved. Please retry; your comments remain on screen."});
+ }
+ return {assetId:id};
+}
+
+/** Redraft is a new version; the old signed response, evidence and decisions are retained. */
+export async function redraftTenantReview(reportId:string,shareId:string,input:TenantCreate){
+ const snapshot=serialiseSnapshot(input);
+ const token=randomBytes(32).toString("base64url"),id=randomBytes(16).toString("hex");
+ await db.transaction(async tx=>{
+   const [old]=await tx.select().from(tenantReports).where(and(eq(tenantReports.id,shareId),eq(tenantReports.sourceReportId,reportId))).for("update");
+   const [latest]=await tx.select({id:tenantReports.id}).from(tenantReports).where(eq(tenantReports.sourceReportId,reportId)).orderBy(desc(tenantReports.createdAt)).limit(1);
+   if(!old?.submittedAt||latest?.id!==shareId)throw new ORPCError("CONFLICT",{message:"This review is no longer the current submitted version."});
+   const previous=tenantResponseSchema.parse(JSON.parse(old.response));
+   const same=old.snapshotHash===digest(snapshot);
+   const response:TenantResponse={...emptyResponse,name:previous.name,comments:same?previous.comments:[],photos:[]};
+   await tx.insert(tenantReports).values({id,sourceReportId:reportId,tokenHash:digest(token),snapshot,snapshotHash:digest(snapshot),response:JSON.stringify(response),sentTo:null,sentAt:null,revision: same?1:0});
+   if(same){
+     const assets=await tx.select().from(tenantAssets).where(and(eq(tenantAssets.shareId,old.id),eq(tenantAssets.ready,true)));
+     for(const p of previous.photos){
+       const asset=assets.find(a=>a.id===p.assetId&&a.kind==="photo");
+       if(!asset)throw new ORPCError("CONFLICT",{message:"An earlier photograph is unavailable. Contact support before redrafting."});
+       const assetId=randomBytes(16).toString("hex");
+       await tx.insert(tenantAssets).values({id:assetId,shareId:id,kind:"photo",contentType:asset.contentType,storageKey:asset.storageKey,ready:true});
+       response.photos.push({...p,assetId});
+     }
+     await tx.update(tenantReports).set({response:JSON.stringify(response)}).where(eq(tenantReports.id,id));
+   }
+ });
+ return {token,url:tenantLinkUrl(token)};
 }

@@ -1,3 +1,4 @@
+import { CircularReportLogo } from "../components/circular-report-logo";
 import { GuruReview } from "../components/guru-review";
 import { useMe } from "../queries/account";
 import { pendingFor } from "../lib/photo-queue";
@@ -134,7 +135,8 @@ export default function ReportDetail({ id }: { id?: string }) {
             </div>}
           </Card>
 
-          {report.type === "mid_term" && !locked && <ReportLogo key={report.id} reportId={report.id} currentUrl={query.data.logoUrl} />}
+          {report.type !== "mid_term" && <Card className="space-y-2 p-4"><SectionTitle>Document branding</SectionTitle><CircularReportLogo url={query.data.logoUrl} /><p className="text-xs text-ink-700">{locked ? "Branding is fixed for this signed report." : "This inventory uses its owner’s saved account logo. Generate a fresh PDF after changing branding."}</p></Card>}
+           {report.type === "mid_term" && !locked && <ReportLogo key={report.id} reportId={report.id} currentUrl={query.data.logoUrl} />}
           {checklist ? rooms.map(room => <MidTermSection key={room.id} room={room} reportId={report.id} locked={locked}
             onDirty={(id, changed) => setDirty(previous => changed ? [...new Set([...previous, id])] : previous.filter(key => key !== id))} />) : <>
           <Rooms reportId={report.id} rooms={rooms} locked={locked} />
@@ -158,7 +160,7 @@ export default function ReportDetail({ id }: { id?: string }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <TenantShare reportId={report.id} completed={report.status !== "draft"} />
+          <TenantShare reportId={report.id} completed={report.status !== "draft" && !dirty.length} email={property.tenantEmail} />
           {!locked && !checklist && <GuruReview reportId={report.id} reportType={report.type}
             rooms={rooms} photos={query.data.photos} unsaved={dirty.length > 0} />}
           <Card className="p-4">

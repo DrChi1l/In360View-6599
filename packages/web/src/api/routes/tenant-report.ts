@@ -1,3 +1,12 @@
+import { buildReportPdf } from "../lib/pdf";
+import { createHash } from "node:crypto";
+import { and } from "drizzle-orm";
+import { redraftTenantReview, serialiseSnapshot } from "../lib/tenant-store";
+import { tenantInvitation } from "../lib/tenant-invitation";
+import { tenantReviewRecord, type SubmittedTenantReview } from "../lib/tenant-review";
+import { getObjectBytes,putObject,presignGet } from "../lib/s3";
+import { newId } from "../lib/ids";
+import { tenantReviewForStaff, recordTenantDecision } from "../lib/tenant-review";
 import type { Context } from "hono";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
@@ -22,10 +31,11 @@ import {
   saveTenantResponse,
   tenantLimit,
   verifyTenantUpload,
+  saveTenantSignature,
 } from "../lib/tenant-store";
 import { collectReportData } from "./documents";
 import { loadReport } from "./reports";
-import { photoOpenUrl } from "../lib/links";
+import { photoOpenUrl, tenantInvitationUrl } from "../lib/links";
 import type { Condition, Cleanliness, ReportType } from "../lib/domain";
 import type { TenantCreate } from "../lib/tenant-contract";
 
@@ -218,8 +228,7 @@ export async function appSendTenantLink(c: Context) {
     await tenantLimit(c.req.raw.headers, "app-send", 60, user.id);
     if (report.status === "draft")
       throw new ORPCError("CONFLICT", { message: "Complete this inspection before sharing it with the tenant." });
-    if (report.lockedAt)
-      throw new ORPCError("CONFLICT", { message: "This report is signed and locked, so it can no longer be sent." });
+    // A locked inspection can be shared as a read-only snapshot.
 
     const email = body.data.email?.trim().toLowerCase();
     const issued = await issueTenantLink(await buildTenantSnapshot(report), report.id, email);
@@ -233,13 +242,7 @@ export async function appSendTenantLink(c: Context) {
       const who = escapeHtml(report.clerkName ?? "Your inspector");
       const url = issued.url;
       try {
-        await sendEmail({
-          to: email,
-          replyTo: user.email,
-          subject: `Please review and sign your inspection report - ${plainAddress}`,
-          text: `${report.clerkName ?? "Your inspector"} has sent you the inspection report for ${plainAddress}.\n\nPlease read it, add any comments or photographs, and sign:\n${url}\n\nThis link is private. Please do not share it.`,
-          html: `<p>${who} has sent you the inspection report for <strong>${address}</strong>.</p><p>Please read it, add any comments or photographs, and sign:</p><p><a href="${url}">Review and sign the report</a></p><p style="color:#666;font-size:13px">This link is private. Please do not share it.</p>`,
-        });
+        await sendEmail({to:email,replyTo:user.email,...tenantInvitation(url,plainAddress)});
         emailed = true;
       } catch (error) {
         console.error("Tenant link email failed", error instanceof Error ? error.message : "Unknown error");
@@ -266,6 +269,27 @@ export async function appTenantLinkStatus(c: Context) {
   }
 }
 
+async function renderReview(report:ReportRow,review:SubmittedTenantReview,finalReview:boolean){
+ const currentHash=createHash("sha256").update(serialiseSnapshot(await buildTenantSnapshot(report))).digest("hex");
+ if(currentHash!==review.snapshotHash)throw new ORPCError("CONFLICT",{message:"The inspection no longer matches the tenant's reviewed snapshot. Redraft the review and request a new signature."});
+ const data=await collectReportData(report.id);
+ if(finalReview&&!data.signatures.some(s=>s.signerRole==="clerk"))throw new ORPCError("CONFLICT",{message:"Save the inventory clerk signature first."});
+ if(!review.signatureKey)throw new ORPCError("CONFLICT",{message:"Tenant signature image is unavailable."});
+ data.signatures=data.signatures.filter(s=>s.signerRole!=="tenant");
+ data.signatures.push({signerRole:"tenant",signerName:review.name,signerEmail:review.sentTo,statement:review.declaration,signedAt:new Date(review.submittedAt!),storageKey:review.signatureKey});
+ try{return await buildReportPdf({...data,report:finalReview?{...data.report,status:"signed",lockedAt:data.report.lockedAt??new Date()}:data.report,tenantReview:review,finalReview});}
+ catch(cause){throw new ORPCError("PRECONDITION_FAILED",{message:"The reviewed PDF could not be generated. Check the required signature images and evidence before finalising."});}
+}
+async function tenantAction<T>(stage:string,action:()=>Promise<T>):Promise<T>{
+ try{return await action();}catch(cause){
+   if(cause instanceof ORPCError)throw cause;
+   const ref=crypto.randomUUID().slice(0,8);
+   const err=cause as {name?:string;code?:string;cause?:{code?:string}};
+   const code=err?.cause?.code??err?.code;
+   console.error("TENANT_REVIEW_FAILURE",{stage,ref,kind:err?.name??"Unknown",databaseCode:typeof code==="string"&&/^[A-Z0-9]{5}$/.test(code)?code:undefined});
+   throw new ORPCError("PRECONDITION_FAILED",{message:"Your response could not be processed ("+stage+" / "+ref+"). Keep this page open and contact your inspector if retrying fails."});
+ }
+}
 /** Typed, token-authorised tenant actions. None require a login/session. */
 export const tenantReport = {
   create: base.input(tenantCreateSchema).handler(async ({ input, context }) => {
@@ -277,12 +301,10 @@ export const tenantReport = {
     return getTenantReport(input.token);
   }),
   save: base.input(tenantSaveSchema).handler(async ({ input, context }) => {
-    await tenantLimit(context.headers, "write", 120, input.token);
-    return saveTenantResponse(input.token, input.revision, input.response);
+    return tenantAction("SAVE",async()=>{await tenantLimit(context.headers,"write",120,input.token);return saveTenantResponse(input.token,input.revision,input.response);});
   }),
   submit: base.input(tenantSubmitSchema).handler(async ({ input, context }) => {
-    await tenantLimit(context.headers, "write", 120, input.token);
-    return saveTenantResponse(input.token, input.revision, input.response, true);
+    return tenantAction("SUBMIT",async()=>{await tenantLimit(context.headers,"write",120,input.token);return saveTenantResponse(input.token,input.revision,input.response,true);});
   }),
   upload: base
     .input(
@@ -300,19 +322,85 @@ export const tenantReport = {
       await tenantLimit(context.headers, "upload", 40, input.token);
       return reserveTenantUpload(input.token, input.kind, input.contentType, input.bytes);
     }),
+  saveSignature: base.input(tokenInput.extend({png:z.string().min(1).max(1_400_000)})).handler(async({input,context})=>{
+    return tenantAction("SIGNATURE",async()=>{await tenantLimit(context.headers,"signature",20,input.token);return saveTenantSignature(input.token,input.png);});
+  }),
   verifyUpload: base
     .input(tokenInput.extend({ assetId: z.string().max(100) }))
     .handler(async ({ input, context }) => {
       await tenantLimit(context.headers, "verify", 80, input.token);
       return verifyTenantUpload(input.token, input.assetId);
     }),
-  /** Staff shortcut: publishes a snapshot, without altering/locking the staff report. */
-  publish: authed.input(z.object({ reportId: z.string() })).handler(async ({ input, context }) => {
-    const report = await loadReport(input.reportId, context.user.id, context.user.role);
-    if (report.status === "draft")
-      throw new ORPCError("CONFLICT", {
-        message: "Complete this inspection before sharing it with the tenant.",
-      });
-    return createTenantReport(await buildTenantSnapshot(report), report.id);
+  /** Owner/admin only. The signed original is never modified. */
+  publish: authed.input(z.object({ reportId: z.string(), email:z.string().email().max(254).optional(), origin:z.string().max(300).optional() })).handler(async ({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    if(report.status==="draft")throw new ORPCError("CONFLICT",{message:"Complete the inspection before sharing."});
+    await tenantLimit(context.headers,"staff-send",60,context.user.id);
+    const issued=await issueTenantLink(await buildTenantSnapshot(report),report.id,input.email);
+    issued.url=tenantInvitationUrl(issued.token,input.origin);
+    let emailed=false;
+    let emailError:string|null=null;
+    if(input.email){
+      if(!emailConfigured())emailError="Email is not configured. Copy and send the private link instead.";
+      else try{
+        await sendEmail({to:input.email,replyTo:context.user.email,...tenantInvitation(issued.url)});
+        emailed=true;
+      }catch{emailError="Email could not be sent. Copy the private link or resend.";}
+    }
+    return {...issued,emailed,emailError};
   }),
+  reviewedPdf: authed.input(z.object({reportId:z.string()})).handler(async({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    const review=await tenantReviewRecord(report.id);
+    if(!review||review.status!=="submitted")throw new ORPCError("CONFLICT",{message:"The tenant has not submitted their signed response."});
+    if(review.finalRecord)return {url:await presignGet(review.finalRecord.key,3600,true)};
+    const bytes=await renderReview(report,review,false);
+    const key="properties/"+report.propertyId+"/reports/"+report.id+"/tenant-reviewed/"+newId("pdf")+".pdf";
+    await putObject(key,bytes,"application/pdf");
+    return {url:await presignGet(key,3600,true)};
+  }),
+  finaliseReview: authed.input(z.object({reportId:z.string(),shareId:z.string()})).handler(async({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    const review=await tenantReviewRecord(report.id);
+    if(!review||review.status!=="submitted"||review.shareId!==input.shareId)throw new ORPCError("CONFLICT",{message:"Refresh the current tenant review."});
+    if(review.finalRecord)return {ok:true};
+    if(review.groups.some(g=>!g.history.length))throw new ORPCError("CONFLICT",{message:"Review every tenant observation before finalising."});
+    if(!review.signatureKey)throw new ORPCError("CONFLICT",{message:"The tenant signature is missing."});
+    const bytes=await renderReview(report,review,true);
+    const key="properties/"+report.propertyId+"/reports/"+report.id+"/tenant-final/"+newId("pdf")+".pdf";
+    await putObject(key,bytes,"application/pdf");
+    await db.transaction(async tx=>{
+      const [share]=await tx.select().from(schema.tenantReports).where(eq(schema.tenantReports.id,review.shareId)).for("update");
+      const current=await tenantReviewRecord(report.id,tx);
+      if(!share||!current||current.status!=="submitted"||current.shareId!==review.shareId||JSON.stringify(current)!==JSON.stringify(review))throw new ORPCError("CONFLICT",{message:"Review changed while preparing the PDF. Please retry."});
+      const [locked]=await tx.update(schema.reports).set({status:"signed",lockedAt:report.lockedAt??new Date(),completedAt:report.completedAt??new Date(),pdfKey:key,pdfGeneratedAt:new Date(),updatedAt:new Date()}).where(and(eq(schema.reports.id,report.id),eq(schema.reports.updatedAt,report.updatedAt))).returning({id:schema.reports.id});
+      if(!locked)throw new ORPCError("CONFLICT",{message:"Inspection changed while preparing the PDF. Please retry."});
+      await tx.insert(schema.auditLog).values({id:newId("aud"),userId:context.user.id,entityType:"tenant_review",entityId:review.shareId,action:"finalised",detail:JSON.stringify({key,at:new Date().toISOString()})});
+    });
+    return {ok:true};
+  }),
+  emailFinal: authed.input(z.object({reportId:z.string(),to:z.string().email().max(254)})).handler(async({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    const review=await tenantReviewRecord(report.id);
+    if(!review||review.status!=="submitted"||!review.finalRecord)throw new ORPCError("CONFLICT",{message:"Finalise the reviewed report before emailing."});
+    const url=await presignGet(review.finalRecord.key,3600);
+    try{
+      const sent=await sendEmail({to:input.to,replyTo:context.user.email,subject:"Final signed inspection report — "+(report.reference??report.id),html:"<p>Please find attached the final signed inspection report, including the tenant response and staff review decisions.</p>",attachments:[{filename:(report.reference??report.id)+"-final.pdf",contentType:"application/pdf",path:url}]});
+      await db.insert(schema.auditLog).values({id:newId("aud"),userId:context.user.id,entityType:"tenant_review",entityId:review.shareId,action:"emailed",detail:JSON.stringify({to:input.to,providerId:sent.id})}).catch(()=>console.warn("FINAL_REPORT_EMAIL_AUDIT_FAILED"));
+      return {ok:true};
+    }catch(cause){throw new ORPCError("BAD_GATEWAY",{message:cause instanceof Error?cause.message:"Unable to send the final report."});}
+  }),
+  redraft: authed.input(z.object({reportId:z.string(),shareId:z.string()})).handler(async({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    return redraftTenantReview(report.id,input.shareId,await buildTenantSnapshot(report));
+  }),
+  staffReview: authed.input(z.object({reportId:z.string()})).handler(async({input,context})=>{
+    await loadReport(input.reportId,context.user.id,context.user.role);
+    return tenantReviewForStaff(input.reportId);
+  }),
+  decide: authed.input(z.object({reportId:z.string(),shareId:z.string(),key:z.string().max(110),decision:z.enum(["accepted","not_accepted"]),comment:z.string().max(5000)})).handler(async({input,context})=>{
+    await loadReport(input.reportId,context.user.id,context.user.role);
+    return recordTenantDecision(input.reportId,input.shareId,context.user,{key:input.key,decision:input.decision,comment:input.comment.trim()});
+  }),
+
 };

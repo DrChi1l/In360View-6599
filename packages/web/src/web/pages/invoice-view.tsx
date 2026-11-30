@@ -22,6 +22,7 @@ export default function InvoiceView({ id }: { id: string }) {
   const download = useDownloadInvoicePdf();
   const inv = q.data;
   const isAdmin = useMe().data?.role === "admin";
+  const canManage = inv?.canManage === true;
 
   return (
     <AppShell
@@ -31,7 +32,7 @@ export default function InvoiceView({ id }: { id: string }) {
       actions={
         inv && (
           <div className="flex gap-2 print:hidden">
-            {isAdmin && <select
+            {canManage && <select
               aria-label="Status"
               className="rounded-lg border border-ink-200 px-2 text-sm"
               value={inv.status}
@@ -47,7 +48,7 @@ export default function InvoiceView({ id }: { id: string }) {
             <Button size="sm" variant="outline" onClick={() => window.print()}>
               <Printer className="size-4" /> Print
             </Button>
-            {isAdmin && <Button
+            {canManage && (isAdmin || inv.status === "draft") && <Button
               size="sm"
               variant="outline"
               onClick={() => {
@@ -64,13 +65,14 @@ export default function InvoiceView({ id }: { id: string }) {
       {q.isLoading && <Loading />}
       {q.error && <ErrorNote error={q.error} />}
       {download.error && <ErrorNote error={download.error} />}
+      <ErrorNote error={status.error ?? remove.error} />
       {inv && (
         <div
           id="invoice-sheet"
           className="mx-auto w-full max-w-[794px] bg-white p-10 text-[#3a3a3a] shadow-md"
           style={{ fontFamily: "Helvetica, Arial, sans-serif" }}
         >
-          <img src="/images/logo-full.png" alt="In360View" className="h-16 w-auto" onError={(e) => (e.currentTarget.style.display = "none")} />
+          <img src={inv.logoUrl ?? "/images/logo-wordmark.png"} alt={inv.logoUrl ? "Issuer logo" : "In360View"} className="h-16 max-w-64 object-contain object-left" onError={e => { if (!e.currentTarget.src.endsWith("/images/logo-wordmark.png")) e.currentTarget.src = "/images/logo-wordmark.png"; }} />
           <h1 className="my-10 text-center text-4xl font-bold tracking-[0.2em]">INVOICE</h1>
 
           <div className="flex justify-between text-sm">

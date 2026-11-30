@@ -50,15 +50,17 @@ export async function buildInvoicePdf(data: InvoicePdfData): Promise<Uint8Array>
     return s === t ? t : `${s.trimEnd()}…`;
   };
 
-  if (data.logoBytes) {
-    try {
-      const logo = await doc.embedPng(data.logoBytes);
-      const h = 44;
-      page.drawImage(logo, { x: left, y: H - 40 - h, width: (logo.width / logo.height) * h, height: h });
-    } catch {
-      /* logo is optional */
+  let logo;
+  if (data.logoBytes) logo = await doc.embedPng(data.logoBytes);
+  const drawLogo = () => {
+    if (logo) {
+      const size = logo.scaleToFit(180, 44);
+      page.drawImage(logo, { x: left, y: H - 40 - size.height, ...size });
+    } else {
+      text("In360View", left, H - 62, 22, bold);
     }
-  }
+  };
+  drawLogo();
 
   const title = "INVOICE";
   const titleSize = 28;
@@ -89,7 +91,8 @@ export async function buildInvoicePdf(data: InvoicePdfData): Promise<Uint8Array>
   const row = (n: number, l?: InvoiceLine) => {
     if (top - ROW < 80) {
       page = doc.addPage([W, H]);
-      top = header(H - 60);
+      drawLogo();
+      top = header(H - 105);
     }
     page.drawRectangle({ x: left, y: top - ROW, width: right - left, height: ROW, borderColor: RULE, borderWidth: 0.6 });
     text(`${n}.`, left + 6, top - 17, 8);
@@ -105,7 +108,8 @@ export async function buildInvoicePdf(data: InvoicePdfData): Promise<Uint8Array>
 
   if (top < 160) {
     page = doc.addPage([W, H]);
-    top = H - 80;
+    drawLogo();
+    top = H - 105;
   }
   page.drawLine({ start: { x: left + 10, y: top - 8 }, end: { x: right, y: top - 8 }, thickness: 0.8, color: INK });
   text("TOTAL", col.qty - 40, top - 30, 10, bold, 1.5);

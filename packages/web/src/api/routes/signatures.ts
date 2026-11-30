@@ -1,5 +1,8 @@
+import { latestShare } from "../lib/tenant-store";
+import { tenantReviewRecord } from "../lib/tenant-review";
 import { ORPCError } from "@orpc/server";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
+import { resolveReportLogo } from "../lib/report-branding";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
@@ -26,7 +29,10 @@ export const signatures = {
       .select()
       .from(schema.signatures)
       .where(eq(schema.signatures.reportId, report.id));
-    return Promise.all(rows.map(async (s) => ({ ...s, url: await presignGet(s.storageKey) })));
+    const review=await tenantReviewRecord(report.id);
+    const list=await Promise.all(rows.filter(s=>!review||s.signerRole!=="tenant").map(async s=>({...s,url:await presignGet(s.storageKey),remote:false})));
+    if(review?.status==="submitted"&&review.signatureKey)list.push({id:"tenant-review:"+review.shareId,reportId:report.id,signerRole:"tenant",signerName:review.name,signerEmail:review.sentTo,statement:review.declaration,signedAt:new Date(review.submittedAt!),storageKey:review.signatureKey,ipAddress:null,url:await presignGet(review.signatureKey),remote:true});
+    return list;
   }),
 
   /**
@@ -51,6 +57,7 @@ export const signatures = {
         throw new ORPCError("CONFLICT", { message: "This report is locked and cannot be signed again." });
       }
 
+      if(input.signerRole==="tenant"&&await latestShare(report.id))throw new ORPCError("CONFLICT",{message:"The tenant signs through their private review link."});
       const bytes = decodeSignature(input.imageBase64);
       const id = newId("sig");
       const key = `${report.userId}/properties/${report.propertyId}/reports/${report.id}/signatures/${id}.png`;
@@ -98,6 +105,7 @@ export const signatures = {
     if (!row) throw new ORPCError("NOT_FOUND");
     const report = await loadReport(row.reportId, context.user.id, context.user.role);
     assertEditable(report);
+    if(row.signerRole==="tenant"&&await latestShare(report.id))throw new ORPCError("CONFLICT",{message:"The tenant review signature is protected."});
     await db.delete(schema.signatures).where(eq(schema.signatures.id, input.id));
     await deleteObject(row.storageKey);
     return { ok: true };
@@ -110,6 +118,7 @@ export const signatures = {
   finalise: authed.input(z.object({ reportId: z.string() })).handler(async ({ input, context }) => {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
     if (report.lockedAt) return report;
+    if(await latestShare(report.id))throw new ORPCError("CONFLICT",{message:"Complete the tenant review and use Finalise reviewed report on the inspection page."});
     const signed = await db
       .select()
       .from(schema.signatures)
@@ -117,16 +126,20 @@ export const signatures = {
     if (!signed.length) {
       throw new ORPCError("BAD_REQUEST", { message: "At least one signature is required before locking." });
     }
+    const branding = await resolveReportLogo(report);
     const [row] = await db
       .update(schema.reports)
       .set({
+        reportLogo: branding,
+        pdfKey: null, pdfGeneratedAt: null,
         status: "signed",
         lockedAt: new Date(),
         completedAt: report.completedAt ?? new Date(),
         updatedAt: new Date(),
       })
-      .where(eq(schema.reports.id, report.id))
+      .where(and(eq(schema.reports.id, report.id), isNull(schema.reports.lockedAt), eq(schema.reports.updatedAt, report.updatedAt)))
       .returning();
+    if (!row) throw new ORPCError("CONFLICT", { message: "Report changed during signing. Reload and try again." });
     await db.insert(schema.auditLog).values({
       id: newId("aud"),
       userId: context.user.id,

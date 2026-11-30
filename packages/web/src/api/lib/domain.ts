@@ -275,3 +275,49 @@ export function describeItem(name: string, condition?: string | null, cleanlines
   if (!parts.length) return "";
   return `${name} — ${parts.join(", ")}.`;
 }
+
+/** Admin and inventory clerks may create all inspection types. */
+export function midTermOnlyRole(role: string | null | undefined) {
+  return role !== "admin" && role !== "clerk";
+}
+
+/** Existing restricted accounts cannot grant themselves clerk access. */
+export function canSelfChangeRole(current: string | null | undefined, next: string) {
+  if (next === current) return true;
+  return current !== "admin" && (next === "agency" || next === "landlord");
+}
+
+/** An explicit default logo is a snapshot, not a storage object key. */
+export const DEFAULT_REPORT_LOGO = "in360view:default";
+export function customReportLogoKey(value: string | null | undefined) {
+  return value && value !== DEFAULT_REPORT_LOGO ? value : null;
+}
+export function chooseReportLogo(mode: "saved" | "default" | "custom", saved: string | null | undefined, uploaded?: string) {
+  if (mode === "default") return DEFAULT_REPORT_LOGO;
+  if (mode === "custom") {
+    if (!uploaded) throw new Error("Custom logo required");
+    return uploaded;
+  }
+  return saved || DEFAULT_REPORT_LOGO;
+}
+
+export function canIssueInvoices(role: string | null | undefined) {
+  return role === "admin" || role === "clerk";
+}
+export function canManageInvoice(role: string | null | undefined, userId: string, createdBy: string | null | undefined) {
+  return role === "admin" || (role === "clerk" && createdBy === userId);
+}
+/** Separate series so independent clerk invoices never inherit operator payment instructions. */
+export function isClerkInvoice(number: string) {
+  return /^CL-\d+$/.test(number);
+}
+
+/** Standard unsigned inventories use their owner's current account logo; mid-term and signed reports keep their choice. */
+export function resolveReportBranding(report: { type: string; reportLogo: string | null; lockedAt: unknown }, accountLogo: string | null | undefined) {
+  if (report.lockedAt) return report.reportLogo ?? DEFAULT_REPORT_LOGO;
+  if (report.type === "check_in" || report.type === "check_out") return accountLogo || report.reportLogo || DEFAULT_REPORT_LOGO;
+  return report.reportLogo ?? accountLogo ?? DEFAULT_REPORT_LOGO;
+}
+export function reportPdfBrandingCurrent(report: { reportLogo: string | null; lockedAt: unknown; pdfKey: string | null }, resolved: string) {
+  return Boolean(report.pdfKey && (report.lockedAt || (report.reportLogo === resolved && report.pdfKey.includes("/branding-v7/"))));
+}

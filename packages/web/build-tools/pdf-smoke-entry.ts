@@ -1,0 +1,29 @@
+import assert from "node:assert/strict";
+import { PNG } from "pngjs";
+import { PDFDocument } from "pdf-lib";
+import { buildReportPdf, type PdfReportData } from "../src/api/lib/pdf";
+// The exporter accepts an injected object reader for isolated tests: no customer records or storage calls.
+const now=new Date("2026-11-17T13:56:00Z");
+const sample:PdfReportData={
+ report:{id:"test-report",type:"check_in",status:"completed",reference:"CI-TEST",inspectionDate:now,clerkName:"Test clerk",clerkEmail:null,tenantPresent:false,weather:null,generalCondition:"good",generalCleanliness:"clean",maintenanceIssues:null,tenantObservations:null,summaryNotes:null,completedAt:now,lockedAt:null},
+ property:{addressLine1:"1 Fictional Street",addressLine2:null,city:null,postcode:"",reference:null,propertyType:"Flat",furnishing:"Unfurnished",bedrooms:1,bathrooms:1,landlordName:null,landlordEmail:null,tenantName:null,tenantEmail:null,notes:null},
+ rooms:[{id:"room",name:"Kitchen",condition:"good",cleanliness:"clean",notes:null,items:[{id:"item",name:"Walls",quantity:1,condition:null,cleanliness:null,description:null,notes:null,changeStatus:null,previousItemId:null}]}],
+ photos:[{id:"photo",roomId:"room",itemId:"item",caption:"Synthetic missing image",storageKey:"fixture/missing.jpg",thumbKey:null,createdAt:now}],
+ signatures:[{signerRole:"clerk",signerName:"Test clerk",signerEmail:null,statement:"Synthetic test",signedAt:now,storageKey:"fixture/missing.png"}],
+ meters:[],keys:[],alarms:[],previousItems:{}
+};
+const png = new PNG({width:32,height:24});
+png.data.fill(255);
+const image = PNG.sync.write(png);
+const reader = async (key:string) => key.endsWith("available.png") ? image : null;
+for(const type of ["check_in","check_out","mid_term"]) {
+ const data = {...sample,report:{...sample.report,type},property:{...sample.property,frontPhotoKey:"fixture/available.png"},logoBytes:image,customLogo:true};
+ const bytes=await buildReportPdf(data,reader);
+ assert((await PDFDocument.load(bytes)).getPageCount() >= 1);
+ console.log("PDF smoke test passed:",type,bytes.length);
+}
+
+const reviewed:PdfReportData={...sample,report:{...sample.report,status:"signed",lockedAt:now},logoBytes:image,signatures:[{...sample.signatures[0],storageKey:"fixture/available.png"},{signerRole:"tenant",signerName:"Test tenant",signerEmail:null,statement:"Reviewed with observations",signedAt:now,storageKey:"fixture/available.png"}],tenantReview:{shareId:"fixture",sentTo:null,sentAt:null,snapshotHash:"synthetic",submittedAt:now.toISOString(),status:"submitted",name:"Test tenant",approval:"with_observations",declaration:"Reviewed with observations",signatureKey:"fixture/available.png",groups:[{key:"item:item",label:"Kitchen — Walls",comments:["Synthetic observation"],photos:[],history:[{key:"item:item",decision:"accepted",comment:"Verified",reviewer:"Test clerk",at:now.toISOString()}]}],finalRecord:null},finalReview:true};
+const finalBytes=await buildReportPdf(reviewed,reader);
+assert((await PDFDocument.load(finalBytes)).getPageCount()>=1);
+console.log("PDF smoke test passed: combined clerk and tenant review",finalBytes.length);

@@ -10,6 +10,7 @@ export function TenantSignature({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
+  const generation=useRef(0);
   useEffect(() => {
     const node = canvas.current;
     if (!node) return;
@@ -17,7 +18,7 @@ export function TenantSignature({
     node.height = 260;
     const ctx = node.getContext("2d");
     if (ctx) {
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 5;
       ctx.lineCap = "round";
       ctx.strokeStyle = "#12065C";
     }
@@ -29,7 +30,8 @@ export function TenantSignature({
   const finish = () => {
     if (drawing.current) {
       drawing.current = false;
-      canvas.current?.toBlob(onChange, "image/png");
+      const version=++generation.current;
+      canvas.current?.toBlob(blob=>{if(version===generation.current)onChange(blob);}, "image/png");
     }
   };
   return (
@@ -40,6 +42,9 @@ export function TenantSignature({
         className="h-36 w-full touch-none rounded-xl border border-dashed border-brand-500 bg-white"
         onPointerDown={(e) => {
           if (disabled) return;
+          if(drawing.current)return;
+          generation.current++;
+          onChange(null);
           drawing.current = true;
           e.currentTarget.setPointerCapture(e.pointerId);
           const ctx = e.currentTarget.getContext("2d");
@@ -67,6 +72,8 @@ export function TenantSignature({
         className="mt-2"
         disabled={disabled}
         onClick={() => {
+          generation.current++;
+          drawing.current=false;
           canvas.current?.getContext("2d")?.clearRect(0, 0, 900, 260);
           onChange(null);
         }}

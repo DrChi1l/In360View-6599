@@ -220,14 +220,13 @@
 }
 
 /* Christmas effects only on the original hero image. */
-.christmas-hero-decor { position:absolute; inset:0; overflow:hidden; pointer-events:none; container-type:size; }
-.christmas-flake { position:absolute; top:-28px; color:#fff; overflow:visible; filter:drop-shadow(0 0 2px #ffffff70); animation:christmas-fall linear infinite; }
-@keyframes christmas-fall { from { transform:translate3d(-12px,0,0) rotate(0deg); } 50% { transform:translate3d(10px,calc(50cqh + 14px),0) rotate(75deg); } to { transform:translate3d(-4px,calc(100cqh + 56px),0) rotate(150deg); } }
+.christmas-hero-decor { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.christmas-natural-snow { position:absolute; inset:0; display:block; width:100%; height:100%; pointer-events:none; }
 .christmas-flight { position:absolute; top:9%; left:0; width:clamp(200px,29vw,410px); animation:christmas-fly 22s linear infinite; }
 .christmas-sleigh-art { width:100%; height:auto; overflow:visible; filter:drop-shadow(0 2px 3px #0008); animation:christmas-bob 2.5s ease-in-out infinite; }
 .christmas-reindeer-legs { transform-box:fill-box; transform-origin:center top; animation:christmas-gallop .65s ease-in-out infinite alternate; }
 @keyframes christmas-fly { 0% { left:0; transform:translate3d(-110%,25px,0); } 57% { left:100%; transform:translate3d(8%,-12px,0); } 100% { left:100%; transform:translate3d(8%,-12px,0); } }
 @keyframes christmas-bob { 0%,100% { transform:translateY(0) rotate(-2deg); } 50% { transform:translateY(-9px) rotate(1deg); } }
 @keyframes christmas-gallop { from { transform:rotate(-5deg); } to { transform:rotate(9deg); } }
-@media(max-width:640px){ .christmas-flake-extra{display:none;} .christmas-flight{top:4%;width:210px;} }
-@media(prefers-reduced-motion:reduce){ .christmas-flake,.christmas-flight,.christmas-sleigh-art,.christmas-reindeer-legs{animation:none;} .christmas-flight{left:5%;transform:none;} .christmas-flake{top:12%;} .christmas-flake:nth-child(3n){top:45%;} .christmas-flake:nth-child(3n+1){top:78%;} }
+@media(max-width:640px){ .christmas-flight{top:4%;width:210px;} }
+@media(prefers-reduced-motion:reduce){ .christmas-flight,.christmas-sleigh-art,.christmas-reindeer-legs{animation:none;} .christmas-flight{left:5%;transform:none;} }

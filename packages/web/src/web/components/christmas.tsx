@@ -5,7 +5,38 @@ export function isChristmasSeason(now = new Date()) {
   const month = now.getUTCMonth(), day = now.getUTCDate();
   return (month === 10 && day === 30) || month === 11 || (month === 0 && day <= 6);
 }
-/** A distant, understated silhouette of Santa and his four reindeer. */
+/** Coordinates are traced from the existing 1488 × 992 hero photograph.
+ * The SVG uses the same centre-cover crop as the photo at every viewport size.
+ */
+const houses = [
+  { roof:"M0 237 Q69 240 151 280", panes:["0,311 38,309 39,407 0,412","1,428 39,429 40,532 1,535","91,312 112,321 113,413 92,413"] },
+  { roof:"M153 310 Q230 332 363 345", panes:["211,384 272,391 273,462 211,461","211,478 272,481 273,552 211,550","207,754 273,750 273,849 207,851"] },
+  { roof:"M363 380 L477 382", panes:["367,435 392,438 391,516 367,513","367,528 391,529 391,603 367,600","440,434 455,444 455,613 440,608"] },
+  { roof:"M484 461 L620 441", panes:["501,486 547,482 547,546 501,547","501,558 547,558 547,646 501,650","497,787 535,783 535,855 497,857"] },
+  { roof:"M622 477 L701 475 M704 515 L802 517", panes:["618,512 635,516 635,655 618,652","705,553 743,552 743,589 705,588","705,599 744,600 744,676 706,675"] },
+  { roof:"M803 563 L895 560 M901 596 L958 600", panes:["803,602 836,600 836,633 803,634","803,644 836,643 836,732 803,732","887,635 916,636 915,677 887,676","887,688 915,689 915,751 888,750"] },
+  { roof:"M959 629 L1054 638 M1059 664 L1135 671", panes:["997,663 1016,661 1016,704 997,705","997,713 1015,714 1015,752 997,752","1085,684 1103,683 1103,757 1085,754"] },
+  { roof:"M1137 697 L1181 699 M1195 727 L1245 733", panes:["1138,697 1152,698 1152,768 1138,766","1196,733 1210,736 1210,786 1196,784"] },
+];
+function StreetLights(){
+ return <svg className="christmas-street-lights" viewBox="0 0 1488 992" preserveAspectRatio="xMidYMid slice" focusable="false" fill="none">
+   <defs>
+     <linearGradient id="in360-warm-window" x1="0" y1="0" x2="0" y2="1">
+       <stop offset="0" stopColor="#ffe4ab" stopOpacity=".69"/>
+       <stop offset=".65" stopColor="#ffca79" stopOpacity=".38"/>
+       <stop offset="1" stopColor="#ecaa53" stopOpacity=".22"/>
+     </linearGradient>
+     <filter id="in360-light-halo" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="4"/></filter>
+   </defs>
+   {houses.map((h,i)=><g key={i} className="christmas-house-lights" style={{animationDelay:`${.7+i*.62}s`}}>
+     {h.panes.map((p,j)=><polygon key={j} points={p} fill="url(#in360-warm-window)" />)}
+     <path d={h.roof} stroke="#ffce85" strokeWidth="9" strokeLinecap="round" strokeDasharray="1 13" opacity=".5" filter="url(#in360-light-halo)"/>
+     <path d={h.roof} stroke="#fff1c9" strokeWidth="3.8" strokeLinecap="round" strokeDasharray="1 13"/>
+   </g>)}
+ </svg>;
+}
+
+/** Full-colour Santa and his four reindeer, with warm highlights. */
 function SantaSleigh(){
  return <svg viewBox="0 0 560 135" className="christmas-sleigh-art" fill="none" focusable="false">
   <g stroke="#f5d18a" strokeWidth="1.6" opacity=".9">
@@ -16,11 +47,14 @@ function SantaSleigh(){
     <path d="M23 68Q14 49 25 40L48 46 63 77Z" fill="#d8b27a" stroke="#775234" strokeWidth="2"/>
     <path d="M31 37l15 5 6 13-22-4z" fill="#c59c64"/>
     <rect x="34" y="58" width="19" height="17" rx="2" fill="#24705b"/><path d="M43 58v17m-9-8h19" stroke="#efd08f" strokeWidth="3"/>
-    <path d="M61 78Q52 52 65 39Q82 26 96 45L108 77" fill="#b92538" stroke="#7b1526" strokeWidth="2"/>
+    <path d="M54 78Q47 56 59 42Q77 30 91 40Q107 50 112 78Z" fill="#b92538" stroke="#7b1526" strokeWidth="2"/>
+    <path d="M56 67Q81 75 107 66" stroke="#302027" strokeWidth="8"/><rect x="80" y="66" width="10" height="8" rx="1" fill="#d8b477"/>
+    <path d="M57 44Q68 54 75 57" stroke="#fff9ec" strokeWidth="5" strokeLinecap="round"/>
     <path d="M75 58Q89 48 105 62L123 68" stroke="#b92538" strokeWidth="11" strokeLinecap="round"/><path d="M120 68l8 2" stroke="#f7f3e7" strokeWidth="8" strokeLinecap="round"/>
-    <circle cx="80" cy="29" r="13" fill="#efc19d"/>
-    <path d="M67 28Q62 49 80 52Q96 46 94 32Q89 38 80 36Q72 35 67 28Z" fill="#fff9ec"/>
-    <path d="M64 24Q65 5 83 8L104 20 96 24Z" fill="#c82d3e" stroke="#861d2e" strokeWidth="1.5"/>
+    <circle cx="80" cy="28" r="14" fill="#efc19d"/>
+    <path d="M67 27Q58 38 66 47Q69 53 76 54L83 60Q96 53 96 37L90 32Q83 39 75 33Z" fill="#fff9ec"/>
+    <path d="M78 35Q85 31 92 35" stroke="#fff9ec" strokeWidth="5" strokeLinecap="round"/><circle cx="92" cy="30" r="3.7" fill="#e6a57f"/>
+    <path d="M63 23Q61 10 71 4Q82-3 93 7L108 19Q93 14 91 24Z" fill="#d23342" stroke="#861d2e" strokeWidth="1.5"/>
     <path d="M64 25Q79 20 96 25" stroke="#fff9ec" strokeWidth="7" strokeLinecap="round"/><circle cx="105" cy="21" r="5" fill="#fff9ec"/><circle cx="87" cy="29" r="1.5" fill="#39272a"/>
     <path d="M12 68Q37 87 60 74L116 74Q135 75 141 59Q149 80 132 96Q93 108 40 98Q19 93 12 68Z" fill="#b72a39" stroke="#f0c775" strokeWidth="3"/>
     <path d="M20 80Q70 101 132 84" stroke="#e6ad62" strokeWidth="2"/>
@@ -46,6 +80,7 @@ function SantaSleigh(){
 export function ChristmasHeroDecor(){
  if(!isChristmasSeason())return null;
  return <div aria-hidden="true" className="christmas-hero-decor">
+  <StreetLights />
   <div className="christmas-flight"><span className="christmas-sleigh-trail"/><SantaSleigh/></div>
   <NaturalSnow />
  </div>;

@@ -1,3 +1,4 @@
+import { GuruChat } from "../components/guru-chat";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
@@ -232,6 +233,7 @@ export default function Landing() {
   return (
     <div className="min-h-screen bg-white">
       <BookingDialog open={booking.open} onClose={booking.hide} />
+      {!booking.open && <GuruChat onBook={booking.show} />}
       <AuthDialog open={authOpen} onClose={closeAuth} />
       <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/95 backdrop-blur">
         <div className="relative z-40 mx-auto flex max-w-6xl items-center justify-between gap-4 bg-white px-5 py-3">

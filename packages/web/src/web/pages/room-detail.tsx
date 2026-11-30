@@ -1,3 +1,5 @@
+import { GuruCompare } from "../components/guru-compare";
+import { GuruReport } from "../components/guru-report";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
@@ -374,6 +376,22 @@ export default function RoomDetail({ reportId, roomId }: { reportId?: string; ro
                           className="min-h-[70px]"
                           onChange={(event) => patchItem(item.id, { notes: event.target.value })}
                         />
+
+                        {!locked && <GuruReport
+                          key={item.id}
+                          itemName={item.name}
+                          condition={draft?.condition ?? null}
+                          cleanliness={draft?.cleanliness ?? null}
+                          notes={draft?.notes ?? null}
+                          onApply={(notes) => patchItem(item.id, { notes })}
+                        />}
+
+                        {!locked && isCheckOut && previous && <GuruCompare
+                          previous={previous}
+                          current={{ condition: draft?.condition ?? null, cleanliness: draft?.cleanliness ?? null }}
+                          notes={draft?.notes ?? null}
+                          onApply={(notes) => patchItem(item.id, { notes })}
+                        />}
 
                         <div>
                           <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-500">

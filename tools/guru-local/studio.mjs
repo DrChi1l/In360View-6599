@@ -2,11 +2,12 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { runGuru } from "./guru.mjs";
+import { taskFor, MODEL, CONTEXT } from "./tasks.mjs";
 
 const HOST = "127.0.0.1";
 const PORT = 8765;
 const ORIGIN = "http://" + HOST + ":" + PORT;
-const MAX_BODY = 12 * 1024 * 1024;
+const MAX_BODY = 24 * 1024 * 1024;
 const page = new URL("./studio.html", import.meta.url);
 const script = new URL("./studio.js", import.meta.url);
 
@@ -43,13 +44,18 @@ export function createGuruStudio({ infer = runGuru } = {}) {
         let body;
         try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
         catch { return json(400, { error: "Invalid JSON." }); }
-        if (!body || !["rewrite", "vision"].includes(body.mode) || typeof body.input !== "string" || !body.input.trim() || body.input.length > 6000) return json(400, { error: "Enter 1–6000 characters and select a valid mode." });
-        let image;
-        if (body.mode === "vision") {
-          if (typeof body.image !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.image)) return json(400, { error: "Select a JPEG or PNG." });
-          image = Buffer.from(body.image, "base64");
-          if (image.length > 8 * 1024 * 1024) return json(413, { error: "Photo must be 8 MB or smaller." });
-        } else if (body.image !== undefined) return json(400, { error: "Rewrite cannot accept a photo." });
+        if (!body || !taskFor(body.mode) || typeof body.input !== "string" || !body.input.trim() || body.input.length > 6000) return json(400, { error: "Enter 1–6000 characters and select a valid mode." });
+        const count=taskFor(body.mode).images;
+        const supplied=body.images??(body.image===undefined?[]:[body.image]);
+        if(!Array.isArray(supplied)||supplied.length!==count)return json(400,{error:"This task needs "+count+" photo(s)."});
+        const images=[];
+        for(const encoded of supplied){
+          if(typeof encoded!=="string"||! /^[A-Za-z0-9+/]+={0,2}$/.test(encoded))return json(400,{error:"Select a JPEG or PNG."});
+          const image=Buffer.from(encoded,"base64");
+          if(image.length>8*1024*1024)return json(413,{error:"Each photo must be 8 MB or smaller."});
+          images.push(image);
+        }
+        const image=count===0?undefined:count===1?images[0]:images;
         const result = await infer(body.mode, body.input, image);
         return json(200, result);
       } catch {
@@ -65,5 +71,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const server = createGuruStudio();
   server.requestTimeout = 30000;
   server.headersTimeout = 10000;
-  server.listen(PORT, HOST, () => console.log("Guru Studio: " + ORIGIN));
+  server.listen(PORT, HOST, () => console.log("Guru Studio: " + ORIGIN+" | "+MODEL+" | context "+CONTEXT));
 }

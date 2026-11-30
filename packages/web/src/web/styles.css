@@ -220,9 +220,9 @@
 }
 
 /* Christmas effects only on the original hero image. */
-.christmas-hero-decor { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
-.christmas-flake { position:absolute; top:-26px; line-height:1; color:white; font-family:Arial,sans-serif; text-shadow:0 0 4px #fff7; animation:christmas-fall linear infinite; }
-@keyframes christmas-fall { from { transform:translate3d(-12px,-15px,0) rotate(0deg); } to { transform:translate3d(35px, max(110vh, 700px),0) rotate(300deg); } }
+.christmas-hero-decor { position:absolute; inset:0; overflow:hidden; pointer-events:none; container-type:size; }
+.christmas-flake { position:absolute; top:-28px; color:#fff; overflow:visible; filter:drop-shadow(0 0 2px #ffffff70); animation:christmas-fall linear infinite; }
+@keyframes christmas-fall { from { transform:translate3d(-12px,0,0) rotate(0deg); } 50% { transform:translate3d(10px,calc(50cqh + 14px),0) rotate(75deg); } to { transform:translate3d(-4px,calc(100cqh + 56px),0) rotate(150deg); } }
 .christmas-flight { position:absolute; top:9%; left:0; width:clamp(200px,29vw,410px); animation:christmas-fly 22s linear infinite; }
 .christmas-sleigh-art { width:100%; height:auto; overflow:visible; filter:drop-shadow(0 2px 3px #0008); animation:christmas-bob 2.5s ease-in-out infinite; }
 .christmas-reindeer-legs { transform-box:fill-box; transform-origin:center top; animation:christmas-gallop .65s ease-in-out infinite alternate; }

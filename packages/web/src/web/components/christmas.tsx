@@ -3,10 +3,15 @@ export function isChristmasSeason(now = new Date()) {
   const month = now.getUTCMonth(), day = now.getUTCDate();
   return (month === 10 && day === 30) || month === 11 || (month === 0 && day <= 6);
 }
-const flakes=Array.from({length:68},(_,i)=>({
-  x: ((i*37.37+3)%100), size: i%3===0?12+(i%4)*3:5+(i%5)*2,
-  duration: 5+(i*13%8), delay: -((i*2.71)%13), opacity: .45+(i%5)*.11,
-}));
+const flakes=Array.from({length:112},(_,i)=>{
+  const duration=14+(i*7%13);
+  return {
+    x: ((i*37.37+3)%100),
+    size: [6,8,11,14,18,22,9,12][i%8],
+    duration, delay: -duration*((i*0.61803398875)%1),
+    opacity: .78+(i%5)*.055,
+  };
+});
 /** Original inline vector artwork, with four leaping reindeer pulling Santa's sleigh. */
 function SantaSleigh(){
  return <svg viewBox="0 0 560 135" className="christmas-sleigh-art" fill="none" focusable="false">
@@ -49,6 +54,8 @@ export function ChristmasHeroDecor(){
  if(!isChristmasSeason())return null;
  return <div aria-hidden="true" className="christmas-hero-decor">
   <div className="christmas-flight"><SantaSleigh/></div>
-  {flakes.map((f,i)=><span key={i} className={`christmas-flake ${i>=42?"christmas-flake-extra":""}`} style={{left:`${f.x}%`,fontSize:f.size,animationDuration:`${f.duration}s`,animationDelay:`${f.delay}s`,opacity:f.opacity}}>{i%3===0?"❄":i%3===1?"❅":"•"}</span>)}
+  {flakes.map((f,i)=><svg key={i} className={`christmas-flake ${i>=76?"christmas-flake-extra":""}`} style={{left:`${f.x}%`,width:f.size,height:f.size,animationDuration:`${f.duration}s`,animationDelay:`${f.delay}s`,opacity:f.opacity}} viewBox="0 0 24 24" fill="none" focusable="false">
+    <path d="M12 1v22 M2.47 6.5l19.06 11 M2.47 17.5l19.06-11 M8 3l4 4 4-4 M8 21l4-4 4 4 M2.8 11l5.5-1.5L6.8 4 M21.2 13l-5.5 1.5 1.5 5.5 M2.8 13l5.5 1.5L6.8 20 M21.2 11l-5.5-1.5 1.5-5.5" stroke="#ffffff" strokeWidth={i%4===0?1.8:2} strokeLinecap="round" strokeLinejoin="round"/>
+  </svg>)}
  </div>;
 }

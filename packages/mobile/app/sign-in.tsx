@@ -1,9 +1,9 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { TextInput,Text,Image } from "react-native";
-import { Screen,Panel,Line,Action } from "@/components/mobile-ui";
-import { useColors } from "@/hooks/use-colors";
-import { authConfigured,signIn } from "@/lib/session";
+import { Screen,Panel,Line,Action } from "../components/mobile-ui";
+import { useColors } from "../hooks/use-colors";
+import { authConfigured,signIn } from "../lib/session";
 export default function SignIn(){
  const router=useRouter();const c=useColors();const [email,setEmail]=useState("");const [password,setPassword]=useState("");const [busy,setBusy]=useState(false);const [error,setError]=useState("");
  async function submit(){setBusy(true);setError("");try{await signIn(email,password);}catch(e){setError(e instanceof Error?e.message:"Unable to sign in.");}finally{setPassword("");setBusy(false);}}

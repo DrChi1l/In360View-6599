@@ -1,5 +1,5 @@
-import { Colors, type ThemeColors } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Colors, type ThemeColors } from "../constants/theme";
+import { useColorScheme } from "../hooks/use-color-scheme";
 
 /**
  * Returns the color palette for the active system color scheme (light/dark).

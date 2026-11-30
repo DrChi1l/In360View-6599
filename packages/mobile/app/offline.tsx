@@ -1,10 +1,10 @@
 import { useEffect,useRef,useState } from "react";
 import { AppState,Text,TextInput,View,Pressable } from "react-native";
 import { useRouter,useLocalSearchParams } from "expo-router";
-import { Screen,Panel,Line,Action,reportType } from "@/components/mobile-ui";
-import { useColors } from "@/hooks/use-colors";
-import { useSession } from "@/lib/session";
-import { enableVault,unlockVault,listDrafts,downloadDraft,saveDraft,conditions,cleanliness,type Vault,type LocalDraft,type DraftRow,type LocalRoom,type LocalItem } from "@/lib/offline";
+import { Screen,Panel,Line,Action,reportType } from "../components/mobile-ui";
+import { useColors } from "../hooks/use-colors";
+import { useSession } from "../lib/session";
+import { enableVault,unlockVault,listDrafts,downloadDraft,saveDraft,conditions,cleanliness,type Vault,type LocalDraft,type DraftRow,type LocalRoom,type LocalItem } from "../lib/offline";
 
 export default function Offline(){
  const c=useColors(),router=useRouter(),session=useSession();

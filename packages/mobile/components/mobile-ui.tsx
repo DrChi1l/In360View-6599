@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ActivityIndicator,Pressable,ScrollView,StyleSheet,Text,View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useColors } from "@/hooks/use-colors";
+import { useColors } from "../hooks/use-colors";
 export function Screen({title,subtitle,children}:{title:string;subtitle?:string;children:ReactNode}){
  const c=useColors();return <SafeAreaView edges={["top","left","right"]} style={{flex:1,backgroundColor:c.background}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:22,gap:16,paddingBottom:40}}><Text style={{color:c.foreground,fontSize:28,fontWeight:"700"}}>{title}</Text>{subtitle&&<Text style={{color:c.mutedForeground,fontSize:14}}>{subtitle}</Text>}{children}</ScrollView></SafeAreaView>;
 }

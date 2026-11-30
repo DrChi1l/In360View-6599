@@ -55,13 +55,13 @@ export function NaturalSnow() {
       const depth = Math.random();
       // Most flakes are small and distant; a handful are soft and close to the lens.
       const near = depth > .88;
-      const radius = near ? random(3.6, 6.7) : depth > .48 ? random(1.8, 3.4) : random(.7, 1.8);
+      const radius = near ? random(3.2, 5.3) : depth > .48 ? random(1.5, 3.1) : random(.65, 1.65);
       return {
         x: random(-15, width + 15), y: initial ? random(0, height) : random(-65, -9),
-        radius, speed: near ? random(22, 37) : random(9, 25),
-        wind: random(-11, 13), sway: random(2, 11),
+        radius, speed: near ? random(21, 31) : depth > .48 ? random(13, 23) : random(7, 15),
+        wind: random(-5, 9), sway: random(2, 8),
         frequency: random(.35, 1.45), phase: random(0, Math.PI * 2),
-        opacity: near ? random(.24, .65) : random(.45, .98),
+        opacity: near ? random(.22, .48) : depth > .48 ? random(.58, .88) : random(.42, .78),
         sprite: near ? Math.floor(random(8, 12)) : Math.floor(random(0, 8)),
       };
     }
@@ -69,7 +69,11 @@ export function NaturalSnow() {
     function paint() {
       ctx!.clearRect(0, 0, width, height);
       for (const p of particles) {
-        ctx!.globalAlpha = p.opacity;
+        // Fade the central text area subtly, while keeping snow visible over the photograph.
+        const dx = (p.x - width / 2) / Math.max(1, Math.min(width * .39, 410));
+        const dy = (p.y - height * .49) / Math.max(1, height * .35);
+        const textSoftening = Math.max(0, 1 - dx * dx - dy * dy);
+        ctx!.globalAlpha = p.opacity * (1 - .38 * textSoftening);
         // Transparent sprite margin makes the actual visible flake smaller than its drawing box.
         const r = p.radius * 2;
         ctx!.drawImage(sprites[p.sprite], p.x - r, p.y - r, r * 2, r * 2);
@@ -111,7 +115,7 @@ export function NaturalSnow() {
       canvas!.width = Math.round(width * dpr);
       canvas!.height = Math.round(height * dpr);
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = Math.min(210, Math.max(88, Math.round(width * height / 2700)));
+      const count = Math.min(175, Math.max(85, Math.round(width * height / 3500)));
       particles = Array.from({ length: reduced.matches ? Math.min(38, count) : count }, () => newParticle(true));
       paint(); start();
     }

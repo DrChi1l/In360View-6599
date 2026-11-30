@@ -5,7 +5,7 @@ export function isChristmasSeason(now = new Date()) {
   const month = now.getUTCMonth(), day = now.getUTCDate();
   return (month === 10 && day === 30) || month === 11 || (month === 0 && day <= 6);
 }
-/** Original inline vector artwork, with four leaping reindeer pulling Santa's sleigh. */
+/** A distant, understated silhouette of Santa and his four reindeer. */
 function SantaSleigh(){
  return <svg viewBox="0 0 560 135" className="christmas-sleigh-art" fill="none" focusable="false">
   <g stroke="#f5d18a" strokeWidth="1.6" opacity=".9">
@@ -46,7 +46,7 @@ function SantaSleigh(){
 export function ChristmasHeroDecor(){
  if(!isChristmasSeason())return null;
  return <div aria-hidden="true" className="christmas-hero-decor">
-  <div className="christmas-flight"><SantaSleigh/></div>
+  <div className="christmas-flight"><span className="christmas-sleigh-trail"/><SantaSleigh/></div>
   <NaturalSnow />
  </div>;
 }

@@ -30,7 +30,7 @@ import { Card } from "../components/ui/field";
 import { BookingDialog, useBookingDialog } from "../components/booking-dialog";
 import { AuthDialog } from "../components/auth-dialog";
 import { LanguageSwitch } from "../components/language-switch";
-import { useCopy, useDocumentTitle } from "../lib/i18n";
+import { useCopy } from "../lib/i18n";
 
 const SERVICE_ICONS = [ClipboardList, ScrollText, Home, ShieldCheck];
 const REASON_ICONS = [Zap, CameraIcon, PenLine, BadgeCheck, Clock, FileText];
@@ -63,8 +63,8 @@ const COPY = {
         body: "Time-stamped photo evidence of every room and item, stored against the property for the whole tenancy.",
       },
       {
-        title: "Compliance Tracking",
-        body: "Gas, EICR, EPC and smoke/CO certificates tracked in one place with expiry reminders.",
+        title: "Condition & safety observations",
+        body: "Record visible condition and relevant safety observations. An inventory is not a substitute for statutory safety certification.",
       },
     ] as Item[],
     whyTitle: "Why choose our inventory company",
@@ -83,7 +83,7 @@ const COPY = {
         body: "Digital review and signatures support a clear record of the report and its approval.",
       },
       {
-        title: "Professional & insured",
+        title: "Professional approach",
         body: "Ask us about our professional approach and current insurance documentation.",
       },
       {
@@ -95,7 +95,7 @@ const COPY = {
         body: "Structured data behind every report makes comparisons, re-inspections and future automation effortless.",
       },
     ] as Item[],
-    workflowTitle: "Inventories that stand up when the deposit is disputed.",
+    workflowTitle: "Clear evidence when condition is in question.",
     workflowBody:
       "Clerks, agencies and landlords use In360View to organise inspections, evidence and digital review.",
     workflow: [
@@ -139,8 +139,8 @@ const COPY = {
         body: "Pruebas fotográficas con fecha y hora de cada estancia y elemento, guardadas con el inmueble durante todo el arrendamiento.",
       },
       {
-        title: "Control de certificados",
-        body: "Certificados de gas, EICR, EPC y detectores de humo y CO controlados en un solo lugar, con avisos de caducidad.",
+        title: "Observaciones de estado y seguridad",
+        body: "Documente el estado visible y observaciones de seguridad. Un inventario no sustituye los certificados obligatorios.",
       },
     ] as Item[],
     whyTitle: "Por qué elegir nuestra empresa de inventarios",
@@ -159,7 +159,7 @@ const COPY = {
         body: "La revisión y firma digital ayudan a mantener un registro claro del informe y su aprobación.",
       },
       {
-        title: "Profesionales y asegurados",
+        title: "Enfoque profesional",
         body: "Consulte nuestro enfoque profesional y documentación de seguros vigente.",
       },
       {
@@ -171,7 +171,7 @@ const COPY = {
         body: "Los datos estructurados de cada informe facilitan las comparaciones, las reinspecciones y la automatización futura.",
       },
     ] as Item[],
-    workflowTitle: "Inventarios que se sostienen cuando se disputa la fianza.",
+    workflowTitle: "Pruebas claras cuando se cuestiona el estado.",
     workflowBody:
       "Inspectores, agencias y propietarios organizan inspecciones, pruebas y revisión digital en In360View.",
     workflow: [

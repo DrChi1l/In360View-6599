@@ -6,9 +6,9 @@
     ".": "./src/api/index.ts"
   },
   "scripts": {
-    "build": "tsc --noEmit && vite build && node build-tools/bundle-api.mjs",
+    "build": "tsc --noEmit && node build-tools/public-samples.mjs && vite build && node build-tools/bundle-api.mjs",
     "build:api": "node build-tools/bundle-api.mjs",
-    "build:vercel": "node build-tools/pdf-smoke.mjs && vite build && node build-tools/bundle-api.mjs",
+    "build:vercel": "bun test tests/public-pricing.test.ts && node build-tools/pdf-smoke.mjs && node build-tools/public-samples.mjs && vite build && node build-tools/bundle-api.mjs",
     "dev": "vite",
     "start": "bun src/__server.ts",
     "typecheck": "tsc --noEmit",
@@ -16,7 +16,8 @@
     "db:generate": "bun --env-file=../../.env drizzle-kit generate",
     "db:migrate": "bun --env-file=../../.env drizzle-kit migrate",
     "db:push": "bun --env-file=../../.env drizzle-kit push",
-    "test:pdf": "node build-tools/pdf-smoke.mjs"
+    "test:pdf": "node build-tools/pdf-smoke.mjs",
+    "samples:generate": "node build-tools/public-samples.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1135.0",

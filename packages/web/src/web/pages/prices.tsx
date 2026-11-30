@@ -7,7 +7,7 @@ import { Logo } from "../components/logo";
 import { Button } from "../components/ui/button";
 import { BookingDialog, useBookingDialog } from "../components/booking-dialog";
 import { LanguageSwitch } from "../components/language-switch";
-import { useCopy, useDocumentTitle } from "../lib/i18n";
+import { useCopy } from "../lib/i18n";
 
 /** Served straight from public/ so the click is a plain browser download. */
 const PRICE_LIST_PDF = "/in360view-price-list.pdf";

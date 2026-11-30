@@ -1,3 +1,4 @@
+import { ChristmasGreeting } from "../components/christmas";
 import { GuruChat } from "../components/guru-chat";
 import { Link } from "wouter";
 import { ArrowLeft, CalendarClock, Download } from "lucide-react";
@@ -89,6 +90,7 @@ export default function Prices() {
         </div>
       </header>
 
+      <ChristmasGreeting compact />
       <main className="mx-auto max-w-5xl px-5 py-10 sm:py-14">
         <Link
           href="/"

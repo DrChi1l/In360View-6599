@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { CheckCircle2, Camera, MessageSquare, Lock, Save, Send } from "lucide-react";
 import { Logo } from "../components/logo";
 import { Button } from "../components/ui/button";
@@ -58,7 +58,7 @@ export default function TenantReport({ token }: { token: string }) {
         )}
       </main>
       <footer className="border-t border-ink-100 px-5 py-6 text-center text-xs text-ink-500">
-        In360View · This link is confidential. Only share it with the intended tenant.
+        In360View · This link is confidential. Only share it with the intended tenant. · Tenant review v3
       </footer>
     </div>
   );
@@ -68,10 +68,12 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
   const [review, setReview] = useState(initial);
   const [draft, setDraft] = useState<TenantResponse>(() => ({
     name: initial.tenant.name,
+    approval: initial.tenant.approval,
     comments: initial.tenant.comments,
-    photos: initial.tenant.photos.map(({ assetId, itemId, caption }) => ({
+    photos: initial.tenant.photos.map(({ assetId, itemId, roomId, caption }) => ({
       assetId,
       itemId,
+      roomId,
       caption,
     })),
     signatureAssetId: initial.tenant.signatureAssetId,
@@ -87,11 +89,13 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>(() =>
     Object.fromEntries(initial.tenant.photos.filter((p) => p.url).map((p) => [p.assetId, p.url!])),
   );
-  const [target, setTarget] = useState("");
+  const [activeUpload,setActiveUpload]=useState<string|null>(null);
+  const saving=useRef(false);
+  const [uploadError,setUploadError]=useState<unknown>(null);
   const locked = review.status === "submitted";
   const disabled = locked || Boolean(busy);
   const report = review.report;
-  const allItems = report.rooms.flatMap((r) => r.items.map((i) => ({ ...i, room: r.name })));
+
 
   useEffect(() => {
     if (!dirty || locked) return;
@@ -107,18 +111,18 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
     setDirty(true);
     setNotice("");
   }
-  function comment(itemId: string | null, text: string) {
+  function comment(itemId: string | null, text: string, roomId: string | null = null) {
     update({
       ...draft,
       comments: [
-        ...draft.comments.filter((c) => c.itemId !== itemId),
-        ...(text.trim() ? [{ itemId, text }] : []),
+        ...draft.comments.filter((c) => c.itemId !== itemId || (c.roomId ?? null) !== roomId),
+        ...(text.trim() ? [{ itemId, roomId, text }] : []),
       ],
     });
   }
-  const currentComment = (id: string | null) =>
+  const currentComment = (id: string | null, roomId: string | null = null) =>
     draft.comments
-      .filter((c) => c.itemId === id)
+      .filter((c) => c.itemId === id && (c.roomId ?? null) === roomId)
       .map((c) => c.text)
       .join("\n");
 
@@ -141,10 +145,12 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
     return client.tenantReport.verifyUpload({ token, assetId: reservation.assetId });
   }
 
-  async function addPhotos(files: FileList | null) {
+  async function addPhotos(files: FileList | null, attachment: string) {
     if (!files?.length) return;
+    setActiveUpload(attachment);
+    setUploadError(null);
     if (files.length + draft.photos.length > 20) {
-      setError(new Error("Maximum 20 tenant photographs."));
+      setUploadError(new Error("Maximum 20 tenant photographs."));
       return;
     }
     setBusy("Uploading photographs…");
@@ -158,35 +164,42 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
           ...next,
           photos: [
             ...next.photos,
-            { assetId: asset.assetId, itemId: target || null, caption: file.name.slice(0, 500) },
+            { assetId: asset.assetId, itemId: attachment.startsWith("room:") ? null : attachment || null, roomId: attachment.startsWith("room:") ? attachment.slice(5) : null, caption: file.name.slice(0, 500) },
           ],
         };
         update(next);
       }
       setNotice("Photographs uploaded. Save your response to keep them attached.");
     } catch (e) {
-      setError(e);
+      setUploadError(e);
     } finally {
       setBusy("");
     }
   }
 
   async function persist(submit: boolean) {
+    if(saving.current)return;
+    saving.current=true;
     setBusy(submit ? "Submitting your response…" : "Saving your response…");
     setError(null);
     setNotice("");
     try {
       let next = { ...draft };
       if (signatureCleared) next.signatureAssetId = null;
+      if (submit && (!accepted || !next.name.trim())) throw new Error("Enter your name and accept the declaration before submitting.");
       if (signature) {
-        const asset = await upload(signature, "signature");
+        setBusy("Saving your signature…");
+        const png=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]??"");reader.onerror=()=>reject(new Error("Unable to read signature."));reader.readAsDataURL(signature);});
+        const asset = await client.tenantReport.saveSignature({token,png});
         next.signatureAssetId = asset.assetId;
         setSignature(null);
         setSignatureCleared(false);
         setDraft(next);
       }
+      if (submit) next.approval = next.comments.length || next.photos.length ? "with_observations" : (next.approval ?? "approved");
       if (submit && (!accepted || !next.signatureAssetId || !next.name.trim()))
         throw new Error("Enter your name, draw a signature and accept the declaration.");
+      setBusy(submit ? "Submitting signed response…" : "Saving your response…");
       const result = submit
         ? await client.tenantReport.submit({ token, revision, response: next, accepted: true })
         : await client.tenantReport.save({ token, revision, response: next });
@@ -224,10 +237,22 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
         );
       }
     } catch (e) {
+      if(submit){try{const fresh=await client.tenantReport.get({token});if(fresh.status==="submitted"){setReview(fresh);setDirty(false);setNotice("A signed response has been recorded. Reload to view the submitted details.");return;}}catch{/* retain the draft and original error */}}
       setError(e);
     } finally {
+      saving.current=false;
       setBusy("");
     }
+  }
+
+  function photoArea(itemId:string|null,roomId:string|null,label:string){
+    const attachment=itemId??(roomId?"room:"+roomId:"");
+    const photos=draft.photos.filter(p=>p.itemId===itemId&&(p.roomId??null)===roomId);
+    return <div className="mt-3 space-y-2">
+      {!locked&&<TenantPhotoButton label={label} disabled={disabled} onFiles={files=>void addPhotos(files,attachment)}/>}
+      {activeUpload===attachment&&<><ErrorNote error={uploadError}/>{busy==="Uploading photographs…"&&<p role="status" className="text-xs">Uploading photos…</p>}</>}
+      {photos.length>0&&<div className="grid grid-cols-2 gap-2">{photos.map(photo=><div key={photo.assetId} className="rounded-lg border border-ink-200 bg-white p-2">{photoUrls[photo.assetId]?<a href={photoUrls[photo.assetId]} target="_blank" rel="noreferrer"><img src={photoUrls[photo.assetId]} alt={photo.caption||"Tenant photograph"} className="h-32 w-full object-contain" referrerPolicy="no-referrer"/></a>:<p className="text-xs">Photo unavailable. Reload to refresh.</p>}<Input aria-label={"Caption for "+label} value={photo.caption} maxLength={500} disabled={disabled} onChange={e=>update({...draft,photos:draft.photos.map(p=>p.assetId===photo.assetId?{...p,caption:e.target.value}:p)})}/>{!locked&&<button type="button" disabled={disabled} className="mt-1 text-xs text-danger" onClick={()=>update({...draft,photos:draft.photos.filter(p=>p.assetId!==photo.assetId)})}>Remove photo</button>}</div>)}</div>}
+    </div>;
   }
 
   return (
@@ -289,6 +314,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
       )}
 
       <Images urls={report.photoUrls ?? []} label="Property" />
+      <Card className="space-y-2 p-4"><h2 className="font-semibold">General property observations</h2><Textarea aria-label="General property observations" maxLength={5000} value={currentComment(null)} disabled={disabled} onChange={e=>comment(null,e.target.value)} placeholder="Add a property-wide observation"/>{photoArea(null,null,"property")}</Card>
 
       <nav aria-label="Rooms" className="flex flex-wrap gap-2">
         {report.rooms.map((r, n) => (
@@ -310,6 +336,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
             <p className="mb-4 whitespace-pre-wrap text-sm text-ink-700">{room.notes}</p>
           )}
           <Images urls={room.photoUrls} label={room.name} />
+          <Card className="mb-4 space-y-2 p-4"><label className="text-sm font-semibold">Room observation</label><Textarea disabled={disabled} maxLength={5000} value={currentComment(null,room.id)} onChange={e=>comment(null,e.target.value,room.id)} placeholder="Add a comment about this room"/>{photoArea(null,room.id,room.name)}</Card>
           <div className="space-y-4">
             {room.items.map((item) => (
               <Card key={item.id} className="overflow-hidden">
@@ -353,6 +380,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
                     onChange={(e) => comment(item.id, e.target.value)}
                     placeholder="Anything you would like to add about this item?"
                   />
+                  {photoArea(item.id,null,item.name)}
                 </div>
               </Card>
             ))}
@@ -399,120 +427,14 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
       )}
 
       <section className="border-t-2 border-brand-800 pt-6">
-        <h2 className="text-xl font-semibold">Your response</h2>
-        <p className="mt-2 text-sm text-ink-500">
-          General comments, supporting photos and your signature.
-        </p>
+        <h2 className="text-xl font-semibold">Review & sign</h2>
+        <p className="mt-2 text-sm text-ink-500">{draft.comments.length} observations · {draft.photos.length}/20 supporting photographs. Your uploads are shown against the relevant rooms or items above.</p>
         <div className="mt-5 space-y-6">
-          <div>
-            <label htmlFor="general-comment" className="mb-2 block text-sm font-medium">
-              General comments
-            </label>
-            <Textarea
-              id="general-comment"
-              rows={4}
-              maxLength={5000}
-              disabled={disabled}
-              value={currentComment(null)}
-              onChange={(e) => comment(null, e.target.value)}
-              placeholder="Anything else the inspector should know…"
-            />
-          </div>
-          <div>
-            <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-              <Camera className="size-4" />
-              Your photographs ({draft.photos.length}/20)
-            </h3>
-            {!locked && (
-              <div className="mb-4 flex flex-wrap items-end gap-3">
-                <label className="grid gap-1 text-xs text-ink-500">
-                  Attach to
-                  <select
-                    aria-label="Photograph item"
-                    disabled={disabled}
-                    className="max-w-full rounded-lg border border-ink-200 bg-white p-2 text-sm text-ink-900"
-                    value={target}
-                    onChange={(e) => setTarget(e.target.value)}
-                  >
-                    <option value="">General response</option>
-                    {allItems.map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.room} — {i.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label
-                  className={`inline-block cursor-pointer rounded-lg bg-brand-800 px-4 py-2 text-sm font-medium text-white ${disabled ? "opacity-50" : ""}`}
-                >
-                  Add photos
-                  <input
-                    aria-label="Upload photographs"
-                    type="file"
-                    multiple
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={disabled}
-                    className="sr-only"
-                    onChange={(e) => {
-                      void addPhotos(e.target.files);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                <span className="text-xs text-ink-500">JPEG, PNG or WebP · up to 8 MB each</span>
-              </div>
-            )}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {draft.photos.map((photo) => (
-                <div key={photo.assetId} className="rounded-xl border border-ink-200 bg-white p-3">
-                  <img
-                    src={photoUrls[photo.assetId]}
-                    referrerPolicy="no-referrer"
-                    alt={photo.caption || "Tenant photograph"}
-                    className="h-44 w-full rounded-lg object-contain"
-                  />
-                  <Input
-                    aria-label="Photo caption"
-                    className="mt-2"
-                    maxLength={500}
-                    disabled={disabled}
-                    value={photo.caption}
-                    onChange={(e) =>
-                      update({
-                        ...draft,
-                        photos: draft.photos.map((p) =>
-                          p.assetId === photo.assetId ? { ...p, caption: e.target.value } : p,
-                        ),
-                      })
-                    }
-                  />
-                  {photo.itemId && (
-                    <p className="mt-1 text-xs text-ink-500">
-                      {allItems.find((i) => i.id === photo.itemId)?.name}
-                    </p>
-                  )}
-                  {!locked && (
-                    <button
-                      disabled={disabled}
-                      type="button"
-                      className="mt-2 text-xs text-danger"
-                      onClick={() =>
-                        update({
-                          ...draft,
-                          photos: draft.photos.filter((p) => p.assetId !== photo.assetId),
-                        })
-                      }
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
           <Card className="p-5 sm:p-6">
             <h3 className="mb-4 font-semibold">Declaration & signature</h3>
-            <p className="mb-5 text-sm leading-relaxed text-ink-700">{TENANT_DECLARATION}</p>
+            <p className="mb-5 text-sm leading-relaxed text-ink-700">{locked ? review.tenant.declaration : TENANT_DECLARATION}</p>
+            <p className="mb-3 text-sm font-medium">{draft.comments.length || draft.photos.length || draft.approval==="with_observations" ? "Signing with observations" : "Approval without additional observations"}</p>
+            {!locked&&!draft.comments.length&&!draft.photos.length&&<label className="block mb-3 text-sm"><input type="checkbox" checked={draft.approval==="with_observations"} onChange={e=>update({...draft,approval:e.target.checked?"with_observations":"approved"})}/> I have reservations about the report</label>}
             <label htmlFor="tenant-name" className="mb-2 block text-sm font-medium">
               Your full name
             </label>
@@ -568,8 +490,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
                     disabled={disabled}
                     onChange={(e) => setAccepted(e.target.checked)}
                   />
-                  I have reviewed the report and accept the declaration above. I understand my
-                  response will be locked after submission.
+                  I confirm the declaration above and understand that my signed response cannot be changed unless the inspector issues a new review.
                 </label>
               </div>
             )}
@@ -637,4 +558,13 @@ function Images({ urls, label }: { urls: string[]; label: string }) {
       ))}
     </div>
   );
+}
+
+function TenantPhotoButton({label,disabled,onFiles}:{label:string;disabled:boolean;onFiles:(files:FileList)=>void}){
+ const input=useRef<HTMLInputElement>(null);
+ return <div className="space-y-1">
+ <Button type="button" variant="outline" className="min-h-12 w-full justify-center sm:w-auto" disabled={disabled} onClick={()=>input.current?.click()}><Camera className="size-4"/>Upload photos — {label}</Button>
+ <input ref={input} type="file" multiple accept="image/*" aria-label={"Upload photos for "+label} disabled={disabled} className="sr-only" onChange={e=>{if(e.currentTarget.files?.length)onFiles(e.currentTarget.files);e.currentTarget.value="";}}/>
+ <p className="text-xs text-ink-500">Photos will be attached to this section.</p>
+ </div>;
 }

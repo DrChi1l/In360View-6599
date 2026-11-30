@@ -1,3 +1,7 @@
+import { resolveReportLogo } from "../lib/report-branding";
+import { reportPdfBrandingCurrent } from "../lib/domain";
+import { cleanLogoPng } from "../lib/logo-upload";
+import { midTermOnlyRole, chooseReportLogo, customReportLogoKey } from "../lib/domain";
 import { ORPCError } from "@orpc/server";
 import { and, or, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -235,6 +239,7 @@ export const reports = {
     const photoRows = await db
       .select({
         id: schema.photos.id,
+        clientId: schema.photos.clientId,
         roomId: schema.photos.roomId,
         itemId: schema.photos.itemId,
         meterId: schema.photos.meterId,
@@ -281,8 +286,9 @@ export const reports = {
       );
     }
 
+    const coverRow = report.type === "mid_term" ? photoRows.find(p => p.clientId === "mid-term-cover") : undefined;
     const photos = await Promise.all(
-      photoRows.map(async (p) => ({
+      photoRows.filter(p => p.id !== coverRow?.id).map(async (p) => ({
         id: p.id,
         roomId: p.roomId,
         itemId: p.itemId,
@@ -298,6 +304,8 @@ export const reports = {
       })),
     );
 
+    const resolvedLogo = await resolveReportLogo(report);
+    const logoKey = customReportLogoKey(resolvedLogo);
     return {
       report,
       property,
@@ -318,7 +326,10 @@ export const reports = {
        * The property's uploaded front elevation, when there is one. The report
        * view prefers it over guessing a cover photograph from the inspection.
        */
-      frontPhoto: property.frontPhotoKey
+      frontPhoto: coverRow ? {
+        id: coverRow.id, caption: "Front of the property", width: coverRow.width, height: coverRow.height,
+        thumbUrl: await presignGet(coverRow.thumbKey ?? coverRow.storageKey), fullUrl: await presignGet(coverRow.storageKey),
+      } : property.frontPhotoKey
         ? {
             id: `front-${property.id}`,
             caption: "Front of the property",
@@ -328,8 +339,8 @@ export const reports = {
             fullUrl: await presignGet(property.frontPhotoKey),
           }
         : null,
-      logoUrl: report.reportLogo ? await presignGet(report.reportLogo) : null,
-      pdfUrl: report.pdfKey ? await presignGet(report.pdfKey) : null,
+      logoUrl: logoKey ? await presignGet(logoKey) : null,
+      pdfUrl: report.pdfKey && reportPdfBrandingCurrent(report, resolvedLogo) ? await presignGet(report.pdfKey) : null,
     };
   }),
 
@@ -342,16 +353,38 @@ export const reports = {
         inspectionDate: z.number().optional(),
         tenantPresent: z.boolean().default(false),
         coverJpeg: z.string().max(3_000_000).optional(),
+        logoMode: z.enum(["saved", "default", "custom"]).optional(),
+        logoPng: z.string().max(1_200_000).optional(),
         /** Seed rooms: template keys + names. Omitted, they are derived from the property. */
         rooms: z.array(z.object({ type: z.string(), name: z.string().min(1).max(120) })).optional(),
       }),
     )
     .handler(async ({ input, context }) => {
+      if (input.type !== "mid_term" && midTermOnlyRole(context.user.role)) {
+        throw new ORPCError("FORBIDDEN", { message: "This account can create mid-term inspections only." });
+      }
       const property = input.type === "mid_term"
         ? (await db.select().from(schema.properties).where(and(eq(schema.properties.id, input.propertyId),
             midTermAccess(context.user), eq(schema.properties.archived, false))))[0]
         : await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
       if (!property) throw new ORPCError("NOT_FOUND", { message: "Property unavailable for this inspection." });
+      if (input.baseReportId) {
+        if (input.type !== "check_out") throw new ORPCError("BAD_REQUEST", { message: "Only check-outs may reference a previous inspection." });
+        const [source] = await db.select({ id: schema.reports.id }).from(schema.reports).where(and(
+          eq(schema.reports.id, input.baseReportId),
+          eq(schema.reports.propertyId, property.id),
+          inArray(schema.reports.type, ["check_in", "mid_term"]),
+          sql`not exists (select 1 from ${schema.rooms} where ${schema.rooms.reportId} = ${schema.reports.id} and ${schema.rooms.roomType} = ${checklistRoomType})`,
+        ));
+        if (!source) throw new ORPCError("BAD_REQUEST", { message: "Choose an eligible previous inspection for this property." });
+      }
+      if ((input.logoMode || input.logoPng) && input.type !== "mid_term") {
+        throw new ORPCError("BAD_REQUEST", { message: "Report-specific branding is available during mid-term creation." });
+      }
+      if ((input.logoMode === "custom") !== Boolean(input.logoPng)) {
+        throw new ORPCError("BAD_REQUEST", { message: "Select a logo for this report or use the saved/default branding." });
+      }
+      const logoBytes = input.logoPng ? cleanLogoPng(input.logoPng) : null;
       const id = newId("rep");
 
       const values = {
@@ -369,6 +402,8 @@ export const reports = {
 
       if (input.type === "mid_term") {
         let coverKey: string | undefined;
+        let logoKey: string | undefined;
+        try {
         if (input.coverJpeg) {
           let bytes: Buffer;
           try {
@@ -379,11 +414,14 @@ export const reports = {
           coverKey = `${context.user.id}/properties/${property.id}/reports/${id}/cover.jpg`;
           await putObject(coverKey, bytes, "image/jpeg");
         }
-        try {
+          if (logoBytes) {
+            logoKey = `branding/${context.user.id}/${newId("logo")}.png`;
+            await putObject(logoKey, logoBytes, "image/png");
+          }
           await db.transaction(async tx => {
             const [profile] = await tx.select({ logo: schema.profiles.reportLogo }).from(schema.profiles)
               .where(eq(schema.profiles.id, context.user.id));
-            await tx.insert(schema.reports).values({ ...values, reportLogo: profile?.logo });
+            await tx.insert(schema.reports).values({ ...values, reportLogo: chooseReportLogo(input.logoMode ?? "saved", profile?.logo, logoKey) });
             if (coverKey) {
               await tx.insert(schema.photos).values({
                 id: newId("pho"), reportId: id, propertyId: property.id, storageKey: coverKey,
@@ -401,11 +439,14 @@ export const reports = {
             ));
           });
         } catch (error) {
-          if (coverKey) await deleteObject(coverKey);
+          if (coverKey) await deleteObject(coverKey).catch(() => {});
+          if (logoKey) await deleteObject(logoKey).catch(() => {});
           throw error;
         }
       } else {
-        await db.insert(schema.reports).values(values);
+        const [profile] = await db.select({ logo: schema.profiles.reportLogo }).from(schema.profiles)
+          .where(eq(schema.profiles.id, context.user.id));
+        await db.insert(schema.reports).values({ ...values, reportLogo: chooseReportLogo("saved", profile?.logo) });
 
         if (input.type === "check_out" && input.baseReportId) {
           await copyStructureFromReport(input.baseReportId, id);

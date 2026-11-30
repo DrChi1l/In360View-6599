@@ -27,3 +27,12 @@ export function photoOpenUrl(photoId: string): string | null {
 export function tenantLinkUrl(token: string): string {
   return `${siteBase() || "https://in360view.co.uk"}/t/${token}`;
 }
+
+// Only first-party origins are accepted; never email arbitrary caller-supplied destinations.
+export function tenantInvitationUrl(token:string, origin?:string) {
+ const allowed = new Set(["https://www.in360view.co.uk","https://in360view.co.uk","https://in360view-git-guru-beta-foundation-patrikzs-projects.vercel.app"]);
+ if(process.env.VERCEL_BRANCH_URL)allowed.add("https://"+process.env.VERCEL_BRANCH_URL);
+ if(process.env.VERCEL_URL)allowed.add("https://"+process.env.VERCEL_URL);
+ if(origin && allowed.has(origin))return origin+"/t/"+token;
+ return tenantLinkUrl(token);
+}

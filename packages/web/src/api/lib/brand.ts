@@ -6,10 +6,17 @@ import path from "node:path";
  * during development and are copied into `dist/images` by the build, so both
  * roots are tried.
  */
-const cache = new Map<string, Uint8Array | null>();
+// The production build embeds the two actual PNG assets in its API bundle.
+declare const __IN360VIEW_PDF_LOGOS__: Record<string, string> | undefined;
+const cache = new Map<string, Uint8Array>();
 
 async function loadImage(file: string): Promise<Uint8Array | null> {
   if (cache.has(file)) return cache.get(file) ?? null;
+  if (typeof __IN360VIEW_PDF_LOGOS__ !== "undefined" && __IN360VIEW_PDF_LOGOS__?.[file]) {
+    const bytes = new Uint8Array(Buffer.from(__IN360VIEW_PDF_LOGOS__[file], "base64"));
+    cache.set(file, bytes);
+    return bytes;
+  }
   const candidates = [
     `public/images/${file}`,
     `dist/images/${file}`,
@@ -29,7 +36,6 @@ async function loadImage(file: string): Promise<Uint8Array | null> {
       }
     }
   }
-  cache.set(file, null);
   return null;
 }
 

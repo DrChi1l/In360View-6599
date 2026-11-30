@@ -1,3 +1,6 @@
+import { ReportLogo } from "../components/report-logo";
+import { midTermOnlyRole, canSelfChangeRole } from "../../api/lib/domain";
+import { Link } from "wouter";
 import { useEffect, useState } from "react";
 import { Check, LogOut, Save } from "lucide-react";
 import { AppShell } from "../components/app-shell";
@@ -114,9 +117,9 @@ export default function Account() {
                   placeholder="e.g. 07700 900123"
                 />
               </Field>
-              <Field label="I work as">
+              <Field label="I work as" hint={midTermOnlyRole(profile.role) ? "Contact the administrator to change to an inventory clerk account." : undefined}>
                 <Select value={role} onChange={(event) => setRole(event.target.value as UserRole)}>
-                  {USER_ROLES.filter((value) => value !== "admin" || profile.role === "admin").map((value) => (
+                  {USER_ROLES.filter((value) => canSelfChangeRole(profile.role, value)).map((value) => (
                     <option key={value} value={value}>
                       {USER_ROLE_LABELS[value]}
                     </option>
@@ -141,6 +144,14 @@ export default function Account() {
             </div>
           </form>
         </Card>
+
+        <ReportLogo currentUrl={profile.logoUrl} accountScope={midTermOnlyRole(profile.role) ? "mid_term" : "all"} />
+
+        {profile.role === "admin" && <Card className="p-4">
+          <p className="text-[14px] font-medium text-ink-900">Guru Management</p>
+          <p className="mt-1 text-[12px] text-ink-500">Inspect Guru's current features and built-in inventory vocabulary.</p>
+          <Link href="/guru-management" className="mt-3 inline-block text-sm font-semibold text-brand-800 underline">Open Guru Management</Link>
+        </Card>}
 
         <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">

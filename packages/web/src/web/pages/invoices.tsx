@@ -12,6 +12,7 @@ import {
   useInvoices,
 } from "../queries/invoices";
 import { useMe } from "../queries/account";
+import { canIssueInvoices } from "../../api/lib/domain";
 import { formatDate } from "../lib/format";
 
 type Line = { reportId?: string | null; description: string; rate: number; qty: number };
@@ -24,15 +25,15 @@ export default function Invoices() {
   const list = useInvoices();
   const [creating, setCreating] = useState(false);
 
-  const isAdmin = me.data?.role === "admin";
+  const canIssue = canIssueInvoices(me.data?.role);
 
   return (
     <AppShell
       title="Invoices"
-      subtitle={isAdmin ? "Bill a client for a month of jobs, or for a single job" : "Your invoices and payment history"}
+      subtitle={canIssue ? "Bill a client for a month of jobs, or for a single job" : "Your invoices and payment history"}
       wide
       actions={
-        isAdmin && (
+        canIssue && (
           <Button size="sm" onClick={() => setCreating((v) => !v)}>
             <Plus className="size-4" />
             New invoice
@@ -40,7 +41,7 @@ export default function Invoices() {
         )
       }
     >
-      {isAdmin && creating && <CreateInvoice onDone={() => setCreating(false)} />}
+      {canIssue && creating && <CreateInvoice isClerk={me.data?.role === "clerk"} onDone={() => setCreating(false)} />}
       {list.isLoading && <Loading />}
       {list.error && <ErrorNote error={list.error} />}
       {list.data && list.data.length === 0 && !creating && <EmptyState title="No invoices yet." />}
@@ -65,12 +66,12 @@ export default function Invoices() {
   );
 }
 
-function CreateInvoice({ onDone }: { onDone: () => void }) {
+function CreateInvoice({ onDone, isClerk }: { onDone: () => void; isClerk: boolean }) {
   const [, navigate] = useLocation();
   const clients = useInvoiceClients();
   const create = useCreateInvoice();
   const [clientId, setClientId] = useState("");
-  const [mode, setMode] = useState<"month" | "job">("month");
+  const [mode, setMode] = useState<"month" | "job" | "custom">(isClerk ? "custom" : "month");
   const [month, setMonth] = useState(thisMonth());
   const [clientName, setClientName] = useState("");
   const [clientAddress, setClientAddress] = useState("");
@@ -78,9 +79,9 @@ function CreateInvoice({ onDone }: { onDone: () => void }) {
   const [lines, setLines] = useState<Line[]>([]);
 
   // "Per job": list the client's jobs for the month and keep ticked only the ones to bill.
-  const candidates = useInvoiceCandidates(clientId ? { clientUserId: clientId, month } : null);
+  const candidates = useInvoiceCandidates(clientId && mode !== "custom" ? { clientUserId: clientId, month } : null);
   useEffect(() => {
-    if (candidates.data) setLines(mode === "month" ? candidates.data.map(({ reportId, description, rate, qty }) => ({ reportId, description, rate, qty })) : []);
+    if (mode !== "custom" && candidates.data) setLines(mode === "month" ? candidates.data.map(({ reportId, description, rate, qty }) => ({ reportId, description, rate, qty })) : []);
   }, [candidates.data, mode]);
 
   const picked = clients.data?.find((c) => c.id === clientId);
@@ -97,8 +98,8 @@ function CreateInvoice({ onDone }: { onDone: () => void }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <Label>Client account</Label>
-          <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-            <option value="">Select…</option>
+          <Select value={clientId} onChange={(e) => { setClientId(e.target.value); setClientName(""); setLines([]); }}>
+            <option value="">No linked account / manual client</option>
             {clients.data?.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.companyName ? `${c.companyName} (${c.name})` : c.name || c.email}
@@ -108,14 +109,15 @@ function CreateInvoice({ onDone }: { onDone: () => void }) {
         </div>
         <div>
           <Label>Invoice type</Label>
-          <Select value={mode} onChange={(e) => setMode(e.target.value as "month" | "job")}>
+          <Select value={mode} onChange={(e) => { setMode(e.target.value as "month" | "job" | "custom"); setLines([]); }}>
+            <option value="custom">Custom invoice (manual lines)</option>
             <option value="month">Per month (all jobs)</option>
             <option value="job">Per job (pick jobs)</option>
           </Select>
         </div>
         <div>
           <Label>Month of the jobs</Label>
-          <Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+          <Input type="month" disabled={mode === "custom"} value={month} onChange={(e) => { setMonth(e.target.value); setLines([]); }} />
         </div>
         <div>
           <Label>Invoice date</Label>
@@ -159,6 +161,8 @@ function CreateInvoice({ onDone }: { onDone: () => void }) {
         </div>
       )}
       {candidates.isLoading && <Loading />}
+      <ErrorNote error={clients.error ?? candidates.error} />
+      {isClerk && <p className="rounded-lg bg-brand-50 p-3 text-xs text-ink-700">Your invoice uses your account logo (or In360View by default). Operator bank details are not included; provide your own payment instructions separately.</p>}
 
       <div>
         <Label>Lines</Label>
@@ -194,8 +198,8 @@ function CreateInvoice({ onDone }: { onDone: () => void }) {
                   clientName: clientName.trim(),
                   clientAddress: clientAddress.trim() || null,
                   issueDate: new Date(`${issueDate}T12:00:00Z`),
-                  kind: mode === "month" ? "month" : "job",
-                  periodMonth: month,
+                  kind: mode,
+                  periodMonth: mode === "custom" ? null : month,
                   lines,
                 },
                 { onSuccess: (inv) => navigate(`/invoices/${inv.id}`) },

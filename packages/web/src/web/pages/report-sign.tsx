@@ -180,6 +180,7 @@ export default function ReportSign({ id }: { id?: string }) {
   const locked = Boolean(row.lockedAt);
   const existing = signatures.data ?? [];
   const signedRoles = new Set(existing.map((s) => s.signerRole));
+  const remoteTenant=existing.some(s=>s.remote);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -251,6 +252,7 @@ export default function ReportSign({ id }: { id?: string }) {
                     <button
                       key={option.value}
                       type="button"
+                      disabled={option.value==="tenant"&&remoteTenant}
                       onClick={() => setRole(option.value)}
                       className={
                         active
@@ -304,7 +306,7 @@ export default function ReportSign({ id }: { id?: string }) {
                 {padError && <ErrorNote error={new Error(padError)} />}
                 <ErrorNote error={create.error} />
 
-                <Button type="submit" disabled={create.isPending}>
+                <Button type="submit" disabled={create.isPending||(role==="tenant"&&remoteTenant)}>
                   <PenLine className="size-4" />
                   {create.isPending
                     ? "Saving signature…"
@@ -342,7 +344,7 @@ export default function ReportSign({ id }: { id?: string }) {
                         <p className="truncate text-[12px] text-ink-500">{signature.signerEmail}</p>
                       )}
                     </div>
-                    {!locked && (
+                    {!locked && !signature.remote && (
                       <Button
                         type="button"
                         variant="ghost"

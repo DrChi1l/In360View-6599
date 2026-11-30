@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { PNG } from "pngjs";
+import { cleanLogoPng } from "../lib/logo-upload";
 import { presignGet, putObject } from "../lib/s3";
 import { newId } from "../lib/ids";
 import { assertEditable, loadReport } from "./reports";
@@ -7,7 +7,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
-import { SELF_ASSIGNABLE_ROLES } from "../lib/domain";
+import { SELF_ASSIGNABLE_ROLES, canSelfChangeRole } from "../lib/domain";
 import { authed, withUser } from "../middleware/auth";
 
 export const account = {
@@ -17,21 +17,16 @@ export const account = {
       assertEditable(report);
       if (report.type !== "mid_term") throw new ORPCError("BAD_REQUEST");
     }
-    const bytes = Buffer.from(input.png, "base64");
-    if (bytes.length < 33 || !bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) ||
-        bytes.readUInt32BE(16) > 640 || bytes.readUInt32BE(20) > 640) {
-      throw new ORPCError("BAD_REQUEST", { message: "Choose a valid logo image." });
-    }
-    const image = PNG.sync.read(bytes);
+    const bytes = cleanLogoPng(input.png);
     const key = `branding/${report?.userId ?? context.user.id}/${newId("logo")}.png`;
-    await putObject(key, PNG.sync.write(image), "image/png");
+    await putObject(key, bytes, "image/png");
     await db.transaction(async tx => {
       if (report) {
         const changed = await tx.update(schema.reports).set({ reportLogo: key, pdfKey: null, pdfGeneratedAt: null, updatedAt: new Date() })
           .where(and(eq(schema.reports.id, report.id), isNull(schema.reports.lockedAt))).returning({ id: schema.reports.id });
         if (!changed.length) throw new ORPCError("CONFLICT", { message: "This report is locked." });
       }
-      if (!report || report.userId === context.user.id) {
+      if (!report) {
         await tx.update(schema.profiles).set({ reportLogo: key }).where(eq(schema.profiles.id, context.user.id));
       }
     });
@@ -72,6 +67,9 @@ export const account = {
       }),
     )
     .handler(async ({ input, context }) => {
+      if (input.role && !canSelfChangeRole(context.user.role, input.role)) {
+        throw new ORPCError("FORBIDDEN", { message: "Contact the administrator to change to an inventory clerk account." });
+      }
       const [row] = await db
         .update(schema.profiles)
         .set({ ...input, updatedAt: new Date() })

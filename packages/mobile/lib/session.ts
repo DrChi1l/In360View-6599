@@ -1,3 +1,5 @@
+import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
 // First mobile milestone: memory-only session, no persisted customer data or credentials.
 import { useSyncExternalStore } from "react";
 const url=process.env.EXPO_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/,"")??"";
@@ -25,6 +27,7 @@ export async function signIn(email:string,password:string){
  publish({token:body.access_token,userId:body.user.id,expiresAt:Date.now()+(body.expires_in-15)*1000});
 }
 export async function signOut(){
+ if(Platform.OS==="android"||Platform.OS==="ios")await SecureStore.deleteItemAsync("in360view.offline.enabled.v1");
  const token=accessToken();publish(null);
  if(token)try{await fetch(url+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+token}});}catch{/* Local sign-out is immediate even offline. */}
 }

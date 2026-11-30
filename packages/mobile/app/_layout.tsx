@@ -14,6 +14,7 @@ function Navigation(){
  return <Stack screenOptions={{headerShown:false}}>
    <Stack.Protected guard={!!session}><Stack.Screen name="(tabs)"/></Stack.Protected>
    <Stack.Protected guard={!session}><Stack.Screen name="sign-in"/></Stack.Protected>
+   <Stack.Screen name="offline" options={{gestureEnabled:false}}/>
  </Stack>;
 }
 export default function RootLayout(){

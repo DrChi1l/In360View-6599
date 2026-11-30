@@ -1,6 +1,7 @@
 // Local-only model experiments. No hosted endpoint, database or application credentials.
 import { readFile, stat } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+import { performance } from "node:perf_hooks";
 import { guidanceFor } from "./knowledge.mjs";
 import { MODEL, CONTEXT, taskFor, draftWarnings } from "./tasks.mjs";
 
@@ -30,12 +31,13 @@ export async function runGuru(mode, input, image, fetcher = fetch) {
     if(!(photo[0]===255&&photo[1]===216&&photo[2]===255)&&!photo.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw new Error("Only JPEG and PNG images are supported.");
   }
   const instruction=task.instruction+" Maximum 80 words in draft. Do not include a word count, greeting or sign-off. Put verification requests only in verification. Return exactly one JSON object with a draft string and a verification array of short strings (empty if none). Example shape: {\"draft\":\"...\",\"verification\":[]}. Do not include analysis or Markdown.";
+  const started=performance.now();
   let response;
   try { response = await fetcher(ENDPOINT, {
     method: "POST", headers: { "Content-Type": "application/json" }, redirect: "error",
     signal: AbortSignal.timeout(300000),
     body: JSON.stringify({
-      model: MODEL, stream: false, format: schema, think: false,
+      model: MODEL, stream: false, format: schema, think: false, keep_alive: "30m",
       options: { temperature: 0.1, num_ctx: CONTEXT, num_predict: OUTPUT_TOKENS },
       messages: [
         { role: "system", content: common + " " + instruction + "\nRelevant drafting guidance (not evidence):\n" + guidanceFor(input) },
@@ -65,7 +67,12 @@ export async function runGuru(mode, input, image, fetcher = fetch) {
   if (!parsed || typeof parsed.draft !== "string" || !parsed.draft.trim() || parsed.draft.length > 4000 ||
       !Array.isArray(parsed.verification) || parsed.verification.length > 20 ||
       !parsed.verification.every(v => typeof v === "string" && v.length <= 500)) throw new GuruModelError("Invalid model response: required draft fields are missing or invalid. No draft accepted.");
-  return { draft: parsed.draft, verification: [...new Set([...draftWarnings(mode,parsed.draft,input),...parsed.verification])].slice(0,20), requiresClerkApproval: true };
+  return { draft: parsed.draft, verification: [...new Set([...draftWarnings(mode,parsed.draft,input),...parsed.verification])].slice(0,20), requiresClerkApproval: true, performance: inferenceMetrics(body, performance.now()-started) };
+}
+export function inferenceMetrics(body, elapsedMs){
+ const duration = n => Number.isFinite(n)&&n>=0?Math.round(n/1e6):null;
+ const count = n => Number.isSafeInteger(n)&&n>=0?n:null;
+ return { model:MODEL, context:CONTEXT, elapsedMs:Math.round(elapsedMs), totalMs:duration(body.total_duration), loadMs:duration(body.load_duration), promptMs:duration(body.prompt_eval_duration), generationMs:duration(body.eval_duration), promptTokens:count(body.prompt_eval_count), generatedTokens:count(body.eval_count), tokensPerSecond:Number.isFinite(body.eval_duration)&&body.eval_duration>0&&count(body.eval_count)!==null?Math.round(body.eval_count/body.eval_duration*1e10)/10:null };
 }
 async function main() {
   const [mode, imagePath, ...label] = process.argv.slice(2);

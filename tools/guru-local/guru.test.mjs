@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runGuru } from "./guru.mjs";
+import { runGuru, inferenceMetrics } from "./guru.mjs";
 import { MODEL, CONTEXT, draftWarnings } from "./tasks.mjs";
 const reply = data => ({ ok: true, json: async () => ({ message: { content: JSON.stringify(data) } }) });
 test("rewrite uses fixed loopback endpoint and requires approval", async () => {
@@ -12,6 +12,7 @@ test("rewrite uses fixed loopback endpoint and requires approval", async () => {
     assert.equal(body.options.num_ctx, CONTEXT);
     assert.equal(body.options.num_predict,4096);
     assert.equal(body.think,false);
+    assert.equal(body.keep_alive,"30m");
     assert.equal(body.messages[1].images, undefined);
     assert.match(body.messages[1].content, /2 mm scratch/);
     return reply({ draft: "2 mm scratch; appliance not tested.", verification: [] });
@@ -57,4 +58,9 @@ test("diagnostic distinguishes connection, context, and invalid structured respo
 
 test("truncated structured output fails closed with token diagnostic",async()=>{
  await assert.rejects(runGuru("rewrite","Synthetic mark",undefined,async()=>({ok:true,json:async()=>({done_reason:"length",eval_count:4096,message:{content:'{"draft":"unfinished'}})})),/output allowance 4096 tokens; generated 4096/);
+});
+
+test("performance metrics convert nanoseconds without exposing model text",()=>{
+ const m=inferenceMetrics({total_duration:28740000000,load_duration:8030000000,prompt_eval_count:4220,eval_count:345,eval_duration:13554070000,message:{content:"private"}},29000);
+ assert.equal(m.elapsedMs,29000);assert.equal(m.totalMs,28740);assert.equal(m.promptTokens,4220);assert.equal(m.tokensPerSecond,25.5);assert.equal(m.promptMs,null);assert.equal(m.message,undefined);
 });

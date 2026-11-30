@@ -6,6 +6,8 @@ import { MODEL, CONTEXT, taskFor, draftWarnings } from "./tasks.mjs";
 
 const ENDPOINT = "http://127.0.0.1:11434/api/chat";
 const MAX_IMAGE = 8 * 1024 * 1024;
+// Qwen may spend generation tokens before returning the final JSON. Leave headroom.
+const OUTPUT_TOKENS = 4096;
 export class GuruModelError extends Error {}
 const schema = {
   type: "object",
@@ -27,14 +29,14 @@ export async function runGuru(mode, input, image, fetcher = fetch) {
     if(!Buffer.isBuffer(photo)||photo.length<8||photo.length>MAX_IMAGE)throw new Error("Supply JPEG or PNG images up to 8 MB each.");
     if(!(photo[0]===255&&photo[1]===216&&photo[2]===255)&&!photo.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw new Error("Only JPEG and PNG images are supported.");
   }
-  const instruction=task.instruction+" Maximum 80 words in draft. Do not include a word count, greeting or sign-off. Put verification requests only in verification.";
+  const instruction=task.instruction+" Maximum 80 words in draft. Do not include a word count, greeting or sign-off. Put verification requests only in verification. Return exactly one JSON object with a draft string and a verification array of short strings (empty if none). Example shape: {\"draft\":\"...\",\"verification\":[]}. Do not include analysis or Markdown.";
   let response;
   try { response = await fetcher(ENDPOINT, {
     method: "POST", headers: { "Content-Type": "application/json" }, redirect: "error",
     signal: AbortSignal.timeout(300000),
     body: JSON.stringify({
       model: MODEL, stream: false, format: schema, think: false,
-      options: { temperature: 0.1, num_ctx: CONTEXT, num_predict: 512 },
+      options: { temperature: 0.1, num_ctx: CONTEXT, num_predict: OUTPUT_TOKENS },
       messages: [
         { role: "system", content: common + " " + instruction + "\nRelevant drafting guidance (not evidence):\n" + guidanceFor(input) },
         { role: "user", content: JSON.stringify({ evidence: input }), ...(images.length ? { images: images.map(p=>p.toString("base64")) } : {}) }
@@ -57,7 +59,7 @@ export async function runGuru(mode, input, image, fetcher = fetch) {
   try {body=await response.json();}catch{throw new GuruModelError("Ollama returned an invalid API response.");}
   let parsed;
   try { parsed = JSON.parse(body?.message?.content); } catch { 
-    if(body?.done_reason==="length")throw new GuruModelError("The model stopped before completing its structured draft. No draft accepted.");
+    if(body?.done_reason==="length")throw new GuruModelError("The model stopped before completing its structured draft (output allowance "+OUTPUT_TOKENS+" tokens"+(Number.isSafeInteger(body.eval_count)?"; generated "+body.eval_count:"")+"). No draft accepted.");
     throw new GuruModelError("The model did not return valid structured JSON. No draft accepted.");
   }
   if (!parsed || typeof parsed.draft !== "string" || !parsed.draft.trim() || parsed.draft.length > 4000 ||

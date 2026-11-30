@@ -1,0 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
+import { orpc } from "@/lib/api";
+import { Screen,Panel,Line,QueryState,reportType } from "@/components/mobile-ui";
+export default function Reports(){const q=useQuery(orpc.reports.list.queryOptions({input:{limit:100}}));return <Screen title="Reports" subtitle="Your existing inspection reports"><QueryState loading={q.isPending} error={q.isError} retry={()=>void q.refetch()}/>{q.data?.map(r=><Panel key={r.id}><Line>{r.property.addressLine1}</Line><Line muted>{reportType(r.type)} · {r.status} · {r.reference??""}</Line><Line muted>{new Date(r.inspectionDate).toLocaleDateString("en-GB")} · {r.completedRooms}/{r.roomCount} rooms · {r.photoCount} photos</Line></Panel>)}{q.data?.length===0&&<Line muted>No reports available.</Line>}<Line muted>Report editing, PDF viewing and offline sync are not enabled in this milestone.</Line></Screen>;}

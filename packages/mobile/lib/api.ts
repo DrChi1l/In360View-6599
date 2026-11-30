@@ -1,17 +1,9 @@
-import Constants from "expo-constants";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import type { AppRouterClient } from "@template/web";
-
-const baseUrl = Constants.expoConfig?.extra?.apiUrl ?? process.env.EXPO_PUBLIC_API_URL;
-
-const link = new RPCLink({
-  url: `${baseUrl}/api/rpc`,
-});
-
-/** Direct typed client: await client.ping() */
-export const client: AppRouterClient = createORPCClient(link);
-
-/** TanStack Query helpers: useQuery(orpc.ping.queryOptions()) */
-export const orpc = createTanstackQueryUtils(client);
+import { accessToken } from "./session";
+// Same server and permission checks as the website; no direct database access.
+const link=new RPCLink({url:"https://www.in360view.co.uk/api/rpc",headers:()=>{const token=accessToken();return token?{Authorization:"Bearer "+token}:{};}});
+export const client:AppRouterClient=createORPCClient(link);
+export const orpc=createTanstackQueryUtils(client);

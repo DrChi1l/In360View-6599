@@ -1,47 +1,7 @@
-import { StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useState } from "react";
+import { TextInput } from "react-native";
+import { useQuery } from "@tanstack/react-query";
 import { useColors } from "@/hooks/use-colors";
-
-export default function Explore() {
-  const colors = useColors();
-
-  return (
-    <SafeAreaView
-      edges={["top", "left", "right"]}
-      style={[styles.container, { backgroundColor: colors.background }]}
-    >
-      <Text style={[styles.title, { color: colors.foreground }]}>Explore</Text>
-      <Text style={[styles.body, { color: colors.mutedForeground }]}>
-        A second screen showing the SafeAreaView + useColors() pattern. Add your own screens as
-        files under app/(tabs)/ or app/.
-      </Text>
-
-      <View style={[styles.pill, { backgroundColor: colors.secondary }]}>
-        <Text style={{ color: colors.secondaryForeground }}>Themed surface</Text>
-      </View>
-    </SafeAreaView>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 24,
-    gap: 12,
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: "700",
-  },
-  body: {
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  pill: {
-    alignSelf: "flex-start",
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 999,
-    marginTop: 8,
-  },
-});
+import { orpc } from "@/lib/api";
+import { Screen,Panel,Line,QueryState } from "@/components/mobile-ui";
+export default function Properties(){const c=useColors();const [search,setSearch]=useState("");const q=useQuery(orpc.properties.list.queryOptions({input:{includeArchived:false,limit:100}}));const rows=q.data?.filter(p=>[p.addressLine1,p.addressLine2,p.postcode,p.city,p.reference].filter(Boolean).join(" ").toLowerCase().includes(search.toLowerCase().trim()));return <Screen title="Properties" subtitle="Browse your authorised properties"><TextInput accessibilityLabel="Search properties" placeholder="Search loaded properties" placeholderTextColor={c.mutedForeground} value={search} onChangeText={setSearch} style={{borderWidth:1,borderColor:c.border,borderRadius:12,padding:14,color:c.foreground}}/><QueryState loading={q.isPending} error={q.isError} retry={()=>void q.refetch()}/>{rows?.map(p=><Panel key={p.id}><Line>{p.addressLine1}</Line><Line muted>{[p.city,p.postcode].filter(Boolean).join(" · ")}</Line><Line muted>{p.reportCount} reports</Line></Panel>)}{rows?.length===0&&<Line muted>No matching properties.</Line>}<Line muted>Showing up to 100 properties · read-only preview.</Line></Screen>;}

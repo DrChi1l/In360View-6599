@@ -1,40 +1,4 @@
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useColors } from "@/hooks/use-colors";
-
-export default function TabLayout() {
-  const colors = useColors();
-
-  return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.mutedForeground,
-        tabBarStyle: {
-          backgroundColor: colors.background,
-          borderTopColor: colors.border,
-        },
-      }}
-    >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: "Home",
-          tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons name={focused ? "home" : "home-outline"} size={size} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="explore"
-        options={{
-          title: "Explore",
-          tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons name={focused ? "compass" : "compass-outline"} size={size} color={color} />
-          ),
-        }}
-      />
-    </Tabs>
-  );
-}
+export default function TabLayout(){const c=useColors();return <Tabs screenOptions={{headerShown:false,tabBarActiveTintColor:c.primary,tabBarInactiveTintColor:c.mutedForeground,tabBarStyle:{backgroundColor:c.background,borderTopColor:c.border}}}><Tabs.Screen name="index" options={{title:"Home",tabBarIcon:({color,size})=><Ionicons name="home-outline" color={color} size={size}/>}}/><Tabs.Screen name="explore" options={{title:"Properties",tabBarIcon:({color,size})=><Ionicons name="business-outline" color={color} size={size}/>}}/><Tabs.Screen name="reports" options={{title:"Reports",tabBarIcon:({color,size})=><Ionicons name="document-text-outline" color={color} size={size}/>}}/><Tabs.Screen name="account" options={{title:"Account",tabBarIcon:({color,size})=><Ionicons name="person-outline" color={color} size={size}/>}}/></Tabs>;}

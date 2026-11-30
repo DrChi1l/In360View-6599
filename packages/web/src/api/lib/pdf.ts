@@ -735,7 +735,13 @@ function drawSummary(d: Doc, data: PdfReportData) {
   const p=data.property, r=data.report;
   const description=[p.bedrooms ? p.bedrooms+" bedroom" : null,p.furnishing?.toLowerCase(),p.propertyType?.toLowerCase()??"property",p.bathrooms ? "with "+p.bathrooms+" bathroom"+(p.bathrooms===1?"":"s"):null].filter(Boolean).join(" ");
   const rows: SummaryRow[]=[
+    {label:"Property address",value:cleanAddress([p.addressLine1,p.addressLine2,p.city,p.postcode])},
     {label:"Property",value:sentence(description)},
+    {label:"Report reference",value:r.reference??r.id.slice(0,8).toUpperCase()},
+    {label:"Inspection date",value:shortDate(r.inspectionDate)},
+    {label:"Prepared by",value:r.clerkName??"In360View"},
+    {label:"Landlord",value:[p.landlordName,p.landlordEmail].filter(Boolean).join(" · ")||"—"},
+    {label:"Tenant",value:[p.tenantName,p.tenantEmail].filter(Boolean).join(" · ")||"—"},
     {label:"Tenant present",value:r.tenantPresent?"Yes":"No"},
     {label:"Overall condition",value:r.generalCondition?label(CONDITION_LABELS,r.generalCondition):"Not recorded",alert:ALERT_GRADES.has(r.generalCondition??"")},
     {label:"Overall cleanliness",value:r.generalCleanliness?label(CLEANLINESS_LABELS,r.generalCleanliness):"Not recorded",alert:ALERT_GRADES.has(r.generalCleanliness??"")},
@@ -928,6 +934,15 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   let contentsIndex: number | undefined;
   if (midTerm) {
     if (!checklist) drawSummary(d, data);
+    else {
+      sectionHeading(d,"Inspection details");
+      summaryTable(d,[
+        {label:"Property address",value:cleanAddress([data.property.addressLine1,data.property.addressLine2,data.property.city,data.property.postcode])},
+        {label:"Report reference",value:data.report.reference??data.report.id.slice(0,8).toUpperCase()},
+        {label:"Inspection date",value:shortDate(data.report.inspectionDate)},
+        {label:"Prepared by",value:data.report.clerkName??"In360View"},
+      ]);
+    }
   } else {
     drawSummary(d,data);
     d.text("Photo references identify the evidence associated with each entry. Select an embedded image to open the available original.",{size:9,colour:INK_SOFT,gapAfter:5});

@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { runGuru } from "./guru.mjs";
+import { runGuru, GuruModelError } from "./guru.mjs";
 import { taskFor, MODEL, CONTEXT } from "./tasks.mjs";
 
 const HOST = "127.0.0.1";
@@ -58,8 +58,8 @@ export function createGuruStudio({ infer = runGuru } = {}) {
         const image=count===0?undefined:count===1?images[0]:images;
         const result = await infer(body.mode, body.input, image);
         return json(200, result);
-      } catch {
-        return json(502, { error: "Guru could not produce a valid draft. Check that Ollama is running, the local model is downloaded, and the input is valid." });
+      } catch(error) {
+        return json(502, { error: error instanceof GuruModelError ? error.message : "Guru could not produce a valid draft. Check the input and photo format." });
       } finally { busy = false; }
     } catch {
       if (!res.headersSent) return json(500, { error: "Studio could not complete the request." });

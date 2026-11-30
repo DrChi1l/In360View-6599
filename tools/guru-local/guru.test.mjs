@@ -46,3 +46,9 @@ test("rejects incomplete pair and flags unsupported claims",async()=>{
  assert.ok(draftWarnings("comments","60 cm granite worktop","Worktop").length);
  assert.ok(draftWarnings("rewrite","Scratch on wall","2 mm scratch; not tested").length);
 });
+
+test("diagnostic distinguishes connection, context, and invalid structured response without leaking evidence",async()=>{
+ await assert.rejects(runGuru("rewrite","synthetic notes",undefined,async()=>{throw Error("private detail");}),/Could not connect to Ollama/);
+ await assert.rejects(runGuru("rewrite","synthetic notes",undefined,async()=>({ok:false,status:400,json:async()=>({error:"request exceeds context size: private detail"})})),/context limit exceeded/);
+ await assert.rejects(runGuru("rewrite","synthetic notes",undefined,async()=>({ok:true,json:async()=>({message:{content:"not json"}})})),/structured JSON/);
+});

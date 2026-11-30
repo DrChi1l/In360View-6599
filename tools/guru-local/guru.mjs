@@ -6,6 +6,7 @@ import { MODEL, CONTEXT, taskFor, draftWarnings } from "./tasks.mjs";
 
 const ENDPOINT = "http://127.0.0.1:11434/api/chat";
 const MAX_IMAGE = 8 * 1024 * 1024;
+export class GuruModelError extends Error {}
 const schema = {
   type: "object",
   properties: {
@@ -27,7 +28,8 @@ export async function runGuru(mode, input, image, fetcher = fetch) {
     if(!(photo[0]===255&&photo[1]===216&&photo[2]===255)&&!photo.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw new Error("Only JPEG and PNG images are supported.");
   }
   const instruction=task.instruction+" Maximum 80 words in draft. Do not include a word count, greeting or sign-off. Put verification requests only in verification.";
-  const response = await fetcher(ENDPOINT, {
+  let response;
+  try { response = await fetcher(ENDPOINT, {
     method: "POST", headers: { "Content-Type": "application/json" }, redirect: "error",
     signal: AbortSignal.timeout(300000),
     body: JSON.stringify({
@@ -38,14 +40,29 @@ export async function runGuru(mode, input, image, fetcher = fetch) {
         { role: "user", content: JSON.stringify({ evidence: input }), ...(images.length ? { images: images.map(p=>p.toString("base64")) } : {}) }
       ]
     })
-  });
-  if (!response.ok) throw new Error("Local model unavailable (HTTP " + response.status + "). Check Ollama, the model and context size; try smaller images or GURU_CONTEXT=32768 if memory permits.");
-  const body = await response.json();
+  }); } catch(error) {
+    if(error?.name==="TimeoutError"||error?.name==="AbortError")throw new GuruModelError("Ollama did not finish within five minutes. Try Smart Polish first or a smaller image.");
+    throw new GuruModelError("Could not connect to Ollama at 127.0.0.1:11434. Check that the Ollama app is running.");
+  }
+  if (!response.ok) {
+    // Categorise known errors without returning model response text or evidence.
+    let message="";
+    try{ const detail=await response.json(); if(typeof detail.error==="string")message=detail.error; }catch{}
+    if(/context|input.*tokens|prompt.*too long/i.test(message))throw new GuruModelError("Ollama context limit exceeded. Try a smaller photograph or increase GURU_CONTEXT if hardware permits.");
+    if(/memory|allocat|out of memory|requires more system/i.test(message))throw new GuruModelError("Ollama reports insufficient memory. Close other applications or try the 4B model.");
+    if(response.status===404)throw new GuruModelError("Ollama cannot find "+MODEL+". Check ollama list.");
+    throw new GuruModelError("Ollama returned HTTP "+response.status+". Check the Ollama server logs.");
+  }
+  let body;
+  try {body=await response.json();}catch{throw new GuruModelError("Ollama returned an invalid API response.");}
   let parsed;
-  try { parsed = JSON.parse(body.message.content); } catch { throw new Error("Invalid model response; no draft accepted."); }
+  try { parsed = JSON.parse(body?.message?.content); } catch { 
+    if(body?.done_reason==="length")throw new GuruModelError("The model stopped before completing its structured draft. No draft accepted.");
+    throw new GuruModelError("The model did not return valid structured JSON. No draft accepted.");
+  }
   if (!parsed || typeof parsed.draft !== "string" || !parsed.draft.trim() || parsed.draft.length > 4000 ||
       !Array.isArray(parsed.verification) || parsed.verification.length > 20 ||
-      !parsed.verification.every(v => typeof v === "string" && v.length <= 500)) throw new Error("Invalid model response; no draft accepted.");
+      !parsed.verification.every(v => typeof v === "string" && v.length <= 500)) throw new GuruModelError("Invalid model response: required draft fields are missing or invalid. No draft accepted.");
   return { draft: parsed.draft, verification: [...new Set([...draftWarnings(mode,parsed.draft,input),...parsed.verification])].slice(0,20), requiresClerkApproval: true };
 }
 async function main() {

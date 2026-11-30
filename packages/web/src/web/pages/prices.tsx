@@ -1,3 +1,5 @@
+import { PublicQuote } from "../components/public-quote";
+import { usePublicSeo } from "../lib/public-seo";
 import { GuruChat } from "../components/guru-chat";
 import { Link } from "wouter";
 import { ArrowLeft, CalendarClock, Download } from "lucide-react";
@@ -63,10 +65,10 @@ const COPY = {
 export default function Prices() {
   const booking = useBookingDialog();
   const c = useCopy(COPY);
-  useDocumentTitle(c.docTitle);
+  usePublicSeo(c.prices,c.intro,"/prices");
   return (
     <div className="min-h-screen bg-white">
-      <BookingDialog open={booking.open} onClose={booking.hide} />
+      <BookingDialog open={booking.open} onClose={booking.hide} quote={booking.quote} />
       {!booking.open && <GuruChat onBook={booking.show} />}
       <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">
@@ -109,6 +111,7 @@ export default function Prices() {
         </p>
         {c.englishOnly && <p className="mt-2 text-[13px] font-medium text-ink-500">{c.englishOnly}</p>}
 
+        <div className="mt-8"><PublicQuote onBook={booking.showQuote}/></div>
         <div className="mt-6 flex flex-wrap gap-3">
           <a href={PRICE_LIST_PDF} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand-800 px-5 py-3 text-sm font-semibold text-white hover:bg-brand-700">
             <Download className="size-4" /> {c.openPdf}

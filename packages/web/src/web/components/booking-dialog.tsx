@@ -1,3 +1,4 @@
+import { bookingServices, type QuoteSelection } from "../lib/public-pricing";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock, ExternalLink, ShieldCheck, X } from "lucide-react";
@@ -330,7 +331,7 @@ const EMPTY_FORM = {
   accessNotes: "",
 };
 
-function BookingForm({ defaults }: { defaults?: { name?: string; email?: string; phone?: string } }) {
+function BookingForm({ defaults, quote }: { defaults?: { name?: string; email?: string; phone?: string }; quote?: Pick<QuoteSelection,"service"|"bedrooms"> }) {
   const { lang } = useLang();
   const c = COPY[lang];
   const request = useRequestBooking();
@@ -338,13 +339,14 @@ function BookingForm({ defaults }: { defaults?: { name?: string; email?: string;
   const [time, setTime] = useState("10:00");
   const [form, setForm] = useState(() => ({
     ...EMPTY_FORM,
+    ...(quote ? {bedrooms:String(quote.bedrooms),inspectionType:bookingServices[quote.service]} : {}),
     contactName: defaults?.name ?? "",
     contactEmail: defaults?.email ?? "",
     contactPhone: defaults?.phone ?? "",
   }));
   // Spanish speakers usually book a Spanish property, but either can be chosen.
-  const [country, setCountry] = useState<PropertyCountry>(lang === "es" ? "ES" : "GB");
-  const [countryTouched, setCountryTouched] = useState(false);
+  const [country, setCountry] = useState<PropertyCountry>(quote ? "GB" : lang === "es" ? "ES" : "GB");
+  const [countryTouched, setCountryTouched] = useState(!!quote);
   const [esAddress, setEsAddress] = useState<SpanishAddressDraft>(EMPTY_SPANISH_ADDRESS);
   useEffect(() => {
     if (!countryTouched) setCountry(lang === "es" ? "ES" : "GB");
@@ -911,11 +913,13 @@ export function BookingDialog({
   open,
   onClose,
   defaults,
+  quote,
 }: {
   open: boolean;
   onClose: () => void;
   /** Pre-fills the contact details (agency portal). */
   defaults?: { name?: string; email?: string; phone?: string };
+  quote?: Pick<QuoteSelection,"service"|"bedrooms">;
 }) {
   const c = useCopy(COPY);
   useEffect(() => {
@@ -947,7 +951,7 @@ export function BookingDialog({
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto bg-white px-5 py-5 sm:bg-canvas sm:px-7 sm:py-6">
-        <BookingForm defaults={defaults} />
+        <BookingForm key={quote?quote.service+":"+quote.bedrooms:"standard"} defaults={defaults} quote={quote} />
       </div>
     </Modal>
   );
@@ -956,9 +960,13 @@ export function BookingDialog({
 /** Open state for the booking dialog, plus support for `?book` / `#book` deep links. */
 export function useBookingDialog() {
   const [open, setOpen] = useState(false);
+  const [quote,setQuote] = useState<Pick<QuoteSelection,"service"|"bedrooms">>();
   useEffect(() => {
     const url = new URL(window.location.href);
     if (url.hash === "#book" || url.searchParams.has("book")) {
+      const svc=url.searchParams.get("quoteService"),beds=url.searchParams.get("quoteBeds");
+      if((svc==="check_in"||svc==="check_out"||svc==="mid_term")&&beds!==null&&/^[0-6]$/.test(beds))setQuote({service:svc,bedrooms:Number(beds)});
+      url.searchParams.delete("quoteService"); url.searchParams.delete("quoteBeds");
       setOpen(true);
       url.hash = "";
       url.searchParams.delete("book");
@@ -967,7 +975,9 @@ export function useBookingDialog() {
   }, []);
   return {
     open,
-    show: useCallback(() => setOpen(true), []),
+    quote,
+    showQuote: useCallback((q:QuoteSelection)=>{setQuote({service:q.service,bedrooms:q.bedrooms});setOpen(true);},[]),
+    show: useCallback(() => {setQuote(undefined);setOpen(true);}, []),
     hide: useCallback(() => setOpen(false), []),
   };
 }

@@ -1,3 +1,6 @@
+import { MarketingHomeSections, MarketingNav } from "../components/marketing-sections";
+import { useLang } from "../lib/i18n";
+import { usePublicSeo } from "../lib/public-seo";
 import { ChristmasHeroDecor } from "../components/christmas";
 import { GuruChat } from "../components/guru-chat";
 import { useEffect, useState } from "react";
@@ -69,19 +72,19 @@ const COPY = {
     reasons: [
       {
         title: "Fast turnaround",
-        body: "Digital, on-site reporting means reports are ready the same day — no paperwork delays.",
+        body: "Digital reporting helps us deliver reports promptly. Confirm turnaround when booking.",
       },
       {
         title: "Photo-backed evidence",
-        body: "Every item is documented with photos and defect flags, so nothing is left to interpretation.",
+        body: "Structured observations and photographs support a clear record of property condition.",
       },
       {
         title: "Digital signatures",
-        body: "Tenants, landlords and clerks sign on device. A signed, court-ready PDF is generated instantly.",
+        body: "Digital review and signatures support a clear record of the report and its approval.",
       },
       {
         title: "Professional & insured",
-        body: "Trained inventory clerks and fully insured visits give you complete peace of mind.",
+        body: "Ask us about our professional approach and current insurance documentation.",
       },
       {
         title: "Easy online booking",
@@ -94,12 +97,12 @@ const COPY = {
     ] as Item[],
     workflowTitle: "Inventories that stand up when the deposit is disputed.",
     workflowBody:
-      "Clerks, agencies and landlords run their whole inspection workflow in In360View — on site, offline, and signed before they leave.",
+      "Clerks, agencies and landlords use In360View to organise inspections, evidence and digital review.",
     workflow: [
       "Check-In, Check-Out and Mid-Term inspections in one place",
       "Room-by-room condition and cleanliness, captured in taps",
-      "Hundreds of photos per job — captured offline, synced later",
-      "Professional PDF reports, signed on the spot and locked",
+      "Photographs organised against rooms and items",
+      "Professional PDF reports with digital review and signatures",
     ],
     footerBody:
       "Professional property inventories, inspections and condition reports for UK landlords, letting agents and inventory clerks.",
@@ -145,19 +148,19 @@ const COPY = {
     reasons: [
       {
         title: "Entrega rápida",
-        body: "Los informes se elaboran en digital y en el propio inmueble, así que están listos el mismo día, sin retrasos por papeleo.",
+        body: "Los informes digitales facilitan una entrega rápida. Confirme el plazo al reservar.",
       },
       {
         title: "Pruebas con fotografías",
-        body: "Cada elemento se documenta con fotografías y marcas de desperfectos, para que nada quede a la interpretación.",
+        body: "Observaciones estructuradas y fotografías documentan el estado del inmueble.",
       },
       {
         title: "Firmas digitales",
-        body: "Inquilinos, propietarios e inspectores firman en el dispositivo. Al instante se genera un PDF firmado, válido como prueba.",
+        body: "La revisión y firma digital ayudan a mantener un registro claro del informe y su aprobación.",
       },
       {
         title: "Profesionales y asegurados",
-        body: "Inspectores de inventario formados y visitas con seguro completo, para su total tranquilidad.",
+        body: "Consulte nuestro enfoque profesional y documentación de seguros vigente.",
       },
       {
         title: "Reserva fácil por internet",
@@ -170,12 +173,12 @@ const COPY = {
     ] as Item[],
     workflowTitle: "Inventarios que se sostienen cuando se disputa la fianza.",
     workflowBody:
-      "Inspectores, agencias y propietarios gestionan todo su proceso de inspección en In360View: en el inmueble, sin conexión y con la firma hecha antes de irse.",
+      "Inspectores, agencias y propietarios organizan inspecciones, pruebas y revisión digital en In360View.",
     workflow: [
       "Inspecciones de entrada, de salida e intermedias en un solo lugar",
       "Estado y limpieza de cada estancia, registrados con unos toques",
-      "Cientos de fotos por trabajo, tomadas sin conexión y sincronizadas después",
-      "Informes PDF profesionales, firmados en el momento y bloqueados",
+      "Fotografías organizadas por estancia y elemento",
+      "Informes PDF profesionales con revisión y firma digital",
     ],
     footerBody:
       "Inventarios, inspecciones e informes de estado profesionales para propietarios, agencias de alquiler e inspectores de inventario del Reino Unido.",
@@ -196,7 +199,8 @@ function scrollTo(id: string) {
 export default function Landing() {
   const booking = useBookingDialog();
   const c = useCopy(COPY);
-  useDocumentTitle(c.docTitle);
+  const { lang } = useLang();
+  usePublicSeo(lang==="es"?"Inventarios e inspecciones de inmuebles":"Property inventories in Ealing, Buckinghamshire and Berkshire",c.heroBody,"/");
   const [location, setLocation] = useLocation();
   const [authOpen, setAuthOpen] = useState(location === "/sign-in");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -333,6 +337,7 @@ export default function Landing() {
                 {c.nav.mine}
               </Link>
 
+              <div className="border-b border-ink-100 px-2 py-4"><MarketingNav/></div>
               <div className="mt-4 grid gap-2.5">
                 <button
                   type="button"
@@ -355,6 +360,7 @@ export default function Landing() {
             </nav>
           </div>
         )}
+        <div className="hidden border-t border-ink-100 bg-white px-5 py-2.5 md:block"><div className="mx-auto max-w-6xl"><MarketingNav/></div></div>
       </header>
 
       <section id="top" className="relative isolate overflow-hidden bg-brand-900">
@@ -401,10 +407,12 @@ export default function Landing() {
               {c.heroCta}
               <ArrowRight className="size-4" />
             </Button>
+            <Link href="/sample-reports" className="inline-flex h-12 items-center rounded-[10px] border border-white/50 bg-white/10 px-5 text-sm font-semibold text-white hover:bg-white/20">{lang==="es"?"Ver ejemplos":"View sample reports"}</Link>
           </div>
         </div>
       </section>
 
+      <MarketingHomeSections />
       <section id="services" className="border-b border-ink-100 bg-white px-5 py-20">
         <div className="mx-auto max-w-6xl">
           <h2 className="text-center text-[32px] font-bold text-ink-900 sm:text-[38px]">{c.servicesTitle}</h2>
@@ -525,6 +533,7 @@ export default function Landing() {
             </ul>
           </div>
         </div>
+        <div className="mx-auto mt-8 flex max-w-6xl flex-wrap gap-5 text-sm text-white/80"><Link href="/about">{lang==="es"?"Nosotros":"About us"}</Link><Link href="/contact">{lang==="es"?"Contacto":"Contact"}</Link><Link href="/inventory-clerks">{lang==="es"?"Inspectores":"Inventory clerks"}</Link><Link href="/areas">{lang==="es"?"Cobertura":"Coverage"}</Link></div>
         <p className="mx-auto mt-12 max-w-6xl border-t border-white/10 pt-6 text-[13px] text-white/45">
           © {new Date().getFullYear()} In360View. {c.rights}
         </p>

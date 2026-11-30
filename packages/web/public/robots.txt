@@ -1,4 +1,12 @@
 User-agent: *
 Disallow: /t/
-Disallow: /api/tenant-report
-Disallow: /api/rpc/
+Disallow: /my-bookings/
+Disallow: /api/
+Disallow: /properties
+Disallow: /reports
+Disallow: /account
+Disallow: /invoices
+Disallow: /bookings
+Disallow: /search
+Disallow: /guru-management
+Sitemap: https://www.in360view.co.uk/sitemap.xml

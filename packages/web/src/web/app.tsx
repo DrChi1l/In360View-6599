@@ -1,3 +1,4 @@
+import MarketingPage from "./pages/marketing";
 import GuruDemo from "./pages/guru-demo";
 import GuruManagement from "./pages/guru-management";
 import { Redirect, Route, Switch } from "wouter";
@@ -112,6 +113,8 @@ function App() {
 
         <Route path="/guru-demo"><GuruDemo /></Route>
 
+        {["letting-agents","landlords","inventory-clerks","technology","sample-reports","areas","about","contact"].map(page=><Route key={page} path={"/"+page}><MarketingPage key={page} page={page}/></Route>)}
+        <Route path="/areas/:area">{params=><MarketingPage key={params.area} page="areas" area={params.area}/>}</Route>
         <Route path="/prices">
           <Prices />
         </Route>

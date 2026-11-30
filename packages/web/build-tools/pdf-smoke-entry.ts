@@ -13,13 +13,13 @@ const sample:PdfReportData={
  meters:[],keys:[],alarms:[],previousItems:{}
 };
 const png = new PNG({width:32,height:24});
-png.data.fill(255);
+for(let i=0;i<png.data.length;i+=4){png.data[i]=60;png.data[i+1]=110;png.data[i+2]=160;png.data[i+3]=255;}
 const image = PNG.sync.write(png);
 const reader = async (key:string) => key.endsWith("available.png") ? image : null;
 for(const type of ["check_in","check_out","mid_term"]) {
  const data = {...sample,report:{...sample.report,type},property:{...sample.property,frontPhotoKey:"fixture/available.png"},logoBytes:image,customLogo:true};
  const bytes=await buildReportPdf(data,reader);
- assert((await PDFDocument.load(bytes)).getPageCount() >= 1);
+ assert((await PDFDocument.load(bytes)).getPageCount() >= 2);
  console.log("PDF smoke test passed:",type,bytes.length);
 }
 
@@ -27,3 +27,14 @@ const reviewed:PdfReportData={...sample,report:{...sample.report,status:"signed"
 const finalBytes=await buildReportPdf(reviewed,reader);
 assert((await PDFDocument.load(finalBytes)).getPageCount()>=1);
 console.log("PDF smoke test passed: combined clerk and tenant review",finalBytes.length);
+
+// Missing-photo and tall-photo covers must remain renderable, including mid-term.
+const tall=new PNG({width:24,height:48});tall.data.fill(255);
+for(const type of ["check_in","check_out","mid_term"]){
+ for(const hasPhoto of [true,false]){
+  const data={...sample,report:{...sample.report,type},property:{...sample.property,frontPhotoKey:hasPhoto?"fixture/tall.png":null,addressLine1:"123 Fictional Avenue",addressLine2:"Second Floor, Building A",city:"High Wycombe",postcode:"HP00 0AA"},logoBytes:image};
+  const bytes=await buildReportPdf(data,async key=>key.endsWith("tall.png")?PNG.sync.write(tall):null);
+  assert((await PDFDocument.load(bytes)).getPageCount()>=2);
+ }
+ console.log("Cover smoke test passed:",type,"portrait and absent photo");
+}

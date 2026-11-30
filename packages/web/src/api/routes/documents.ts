@@ -133,7 +133,7 @@ async function storePdf(report: typeof schema.reports.$inferSelect) {
     throw pdfFailure("RENDER",reference,cause,hint);
   }
   console.info("PDF_EXPORT_RENDERED",{reference,bytes:bytes.byteLength});
-  const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v7/" : "branding-v7/";
+  const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v8/" : "branding-v8/";
   const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
   try { await putObject(key, bytes, "application/pdf"); }
   catch(cause) { throw pdfFailure("STORAGE",reference,cause,"The PDF was rendered but storage could not save it"); }
@@ -216,7 +216,7 @@ export const documents = {
       if(review&&!(review.status==="submitted"&&review.finalRecord))throw new ORPCError("CONFLICT",{message:"Complete and finalise the tenant review before emailing the final inspection."});
       const finalKey=review?.status==="submitted"?review.finalRecord?.key:null;
       const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
-      const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v7/" : "branding-v7/";
+      const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v8/" : "branding-v8/";
       const useStored = reportPdfBrandingCurrent(report, await resolveReportLogo(report)) && (report.lockedAt || (report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh));
       const key = finalKey ?? (useStored && report.pdfKey ? report.pdfKey : (await storePdf(report)).key);
       const attachmentUrl = await presignGet(key, 3600);

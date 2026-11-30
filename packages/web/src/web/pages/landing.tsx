@@ -1,4 +1,4 @@
-import { ChristmasGreeting, ChristmasHeroDecor, isChristmasSeason } from "../components/christmas";
+import { ChristmasHeroDecor } from "../components/christmas";
 import { GuruChat } from "../components/guru-chat";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
@@ -357,8 +357,7 @@ export default function Landing() {
         )}
       </header>
 
-      <ChristmasGreeting />
-      <section id="top" className={`relative isolate overflow-hidden bg-brand-900 ${isChristmasSeason() ? "christmas-hero" : ""}`}>
+      <section id="top" className="relative isolate overflow-hidden bg-brand-900">
         <img
           src="/images/hero-street.jpg"
           alt=""

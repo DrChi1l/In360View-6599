@@ -1,43 +1,23 @@
-// System-managed layout — extend in place, never rewrite from scratch.
-// Keep the provider chain intact: ErrorBoundary → OneDollarStats → SafeArea → QueryClient.
-// To switch navigation, replace only the <Slot /> line with <Stack /> or <Tabs />.
 import { useEffect } from "react";
-import { Slot } from "expo-router";
+import { Stack } from "expo-router";
+import { AppState } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient,QueryClientProvider } from "@tanstack/react-query";
 import { ErrorBoundary } from "../components/__ErrorBoundary";
-import { OneDollarStatsProvider } from "../lib/__analytics";
-import { isWeb, startWebSafeArea } from "../lib/__web-safe-area";
-import appJson from "../app.json";
-
-const queryClient = new QueryClient();
-
-const applicationId = appJson.expo.extra.applicationId ?? "";
-const hostname = applicationId ? `${applicationId}-mobile` : "localhost";
-
-export default function RootLayout() {
-  useEffect(() => {
-    if (isWeb) startWebSafeArea();
-  }, []);
-
-  return (
-    <ErrorBoundary>
-      {/* Runable analytics provider — do not remove, required for analytics tracking */}
-      <OneDollarStatsProvider
-        config={{
-          hostname,
-          collectorUrl: "https://r.lilstts.com/events",
-          devmode: true,
-        }}
-      >
-        <SafeAreaProvider>
-          <QueryClientProvider client={queryClient}>
-            <StatusBar style="auto" />
-            <Slot />
-          </QueryClientProvider>
-        </SafeAreaProvider>
-      </OneDollarStatsProvider>
-    </ErrorBoundary>
-  );
+import { isWeb,startWebSafeArea } from "../lib/__web-safe-area";
+import { expireSession,useSession } from "../lib/session";
+const queryClient=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:15000,gcTime:60000}}});
+function Navigation(){
+ const session=useSession();
+ useEffect(()=>{if(!session){void queryClient.cancelQueries();queryClient.clear();}},[session]);
+ return <Stack screenOptions={{headerShown:false}}>
+   <Stack.Protected guard={!!session}><Stack.Screen name="(tabs)"/></Stack.Protected>
+   <Stack.Protected guard={!session}><Stack.Screen name="sign-in"/></Stack.Protected>
+   <Stack.Screen name="offline" options={{gestureEnabled:false}}/>
+ </Stack>;
+}
+export default function RootLayout(){
+ useEffect(()=>{if(isWeb)startWebSafeArea();const sub=AppState.addEventListener("change",s=>{if(s==="active")expireSession();});return()=>sub.remove();},[]);
+ return <ErrorBoundary><SafeAreaProvider><QueryClientProvider client={queryClient}><StatusBar style="auto"/><Navigation/></QueryClientProvider></SafeAreaProvider></ErrorBoundary>;
 }

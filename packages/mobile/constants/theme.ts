@@ -12,11 +12,11 @@ import { Platform } from "react-native";
  */
 export const Colors = {
   light: {
-    background: "#FFFFFF",
+    background: "#F8F7FC",
     foreground: "#171717",
     card: "#FFFFFF",
     cardForeground: "#171717",
-    primary: "#1F1F1F",
+    primary: "#12065C",
     primaryForeground: "#FAFAFA",
     secondary: "#F5F5F5",
     secondaryForeground: "#1F1F1F",
@@ -34,8 +34,8 @@ export const Colors = {
     foreground: "#FAFAFA",
     card: "#1A1A1A",
     cardForeground: "#FAFAFA",
-    primary: "#E5E5E5",
-    primaryForeground: "#1F1F1F",
+    primary: "#C5BAFF",
+    primaryForeground: "#12065C",
     secondary: "#262626",
     secondaryForeground: "#FAFAFA",
     muted: "#262626",

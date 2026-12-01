@@ -16,4 +16,15 @@ config.resolver = {
   nodeModulesPaths: [resolve(__dirname, "node_modules"), resolve(workspaceRoot, "node_modules")],
 };
 
+// Resolve the mobile-only @/ alias explicitly, including in EAS release builds.
+const previousResolveRequest = config.resolver.resolveRequest;
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  const target = moduleName.startsWith("@/")
+    ? resolve(__dirname, moduleName.slice(2))
+    : moduleName;
+  return previousResolveRequest
+    ? previousResolveRequest(context, target, platform)
+    : context.resolveRequest(context, target, platform);
+};
+
 module.exports = config;

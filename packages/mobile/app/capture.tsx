@@ -52,7 +52,7 @@ export default function Capture(){
  {itemId&&!countReady?<Panel><Line>{countQuery.isError?"Unable to check existing photographs.":"Checking existing photographs…"}</Line>{countQuery.isError&&<Action label="Retry" onPress={()=>void countQuery.refetch()}/>}</Panel>:<>
  <Panel><Progress value={existing+uploaded+pending.length} total={cap}/><Line muted>{existing+uploaded} saved · {pending.length} ready to upload · {remaining} slots remaining</Line></Panel>
  <View style={{flexDirection:"row",gap:8}}>
- <View style={{flex:1}}><Action kind={mode==="camera"?"primary":"secondary"} icon="camera-outline" label="Camera" disabled={work.busy||remaining===0} onPress={()=>{R(false);M("camera");}}/></View>
+ <View style={{flex:1}}><Action kind={mode==="camera"?"primary":"secondary"} icon="camera-outline" label="Camera" disabled={work.busy||remaining===0} onPress={()=>{if(mode!=="camera"){R(false);M("camera");}}}/></View>
  <View style={{flex:1}}><Action kind="secondary" icon="images-outline" label="Photo library" disabled={work.busy||remaining===0} onPress={pick}/></View>
  </View>
  {mode==="camera"&&remaining>0&&!uploading&&(!permission?.granted?<Action label="Enable camera" onPress={()=>void request()}/>:<>

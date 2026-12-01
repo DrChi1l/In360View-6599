@@ -6,13 +6,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
 export const brand="#12065C";
-export function Screen({title,subtitle,children,header,refreshing,onRefresh,topAction}:{title:string;subtitle?:string;children:ReactNode;header?:ReactNode;refreshing?:boolean;onRefresh?:()=>void;topAction?:ReactNode}){
+export function Screen({title,subtitle,children,header,refreshing,onRefresh,topAction,compact=false,scrollEnabled=true}:{title:string;subtitle?:string;children:ReactNode;header?:ReactNode;refreshing?:boolean;onRefresh?:()=>void;topAction?:ReactNode;compact?:boolean;scrollEnabled?:boolean}){
  const c=useColors();const router=useRouter();
- return <SafeAreaView edges={["top","left","right"]} style={{flex:1,backgroundColor:brand}}><StatusBar style="light"/>
+ return <SafeAreaView edges={compact?["top","left","right","bottom"]:["top","left","right"]} style={{flex:1,backgroundColor:compact?c.background:brand}}><StatusBar style={compact?(c.background==="#0A0A0A"?"light":"dark"):"light"}/>
  <View style={{flex:1,backgroundColor:c.background}}>
- <ScrollView keyboardShouldPersistTaps="handled" refreshControl={onRefresh?<RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={brand}/>:undefined} contentContainerStyle={{paddingBottom:32}} showsVerticalScrollIndicator={false}>
- <View style={s.hero}><View style={s.brandRow}><Image accessibilityLabel="In360View" source={require("../../web/public/images/logo-wordmark-light.png")} style={{width:145,height:35}} resizeMode="contain"/><Pressable accessibilityRole="button" accessibilityLabel="Account" onPress={()=>router.push("/(tabs)/account")} style={s.avatar}><Ionicons name="person-outline" size={20} color="#FFFFFF"/></Pressable></View>
- <View style={{flexDirection:"row",alignItems:"center",gap:10}}><Text style={s.heading}>{title}</Text>{topAction}</View>{subtitle&&<Text style={s.subtitle}>{subtitle}</Text>}{header}</View>
+ <ScrollView scrollEnabled={scrollEnabled} keyboardShouldPersistTaps="handled" refreshControl={onRefresh?<RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={brand}/>:undefined} contentContainerStyle={{paddingBottom:32}} showsVerticalScrollIndicator={false}>
+ <View style={compact?[s.hero,{backgroundColor:c.background,paddingBottom:2,paddingTop:12}]:s.hero}>{!compact&&<View style={s.brandRow}><Image accessibilityLabel="In360View" source={require("../../web/public/images/logo-wordmark-light.png")} style={{width:145,height:35}} resizeMode="contain"/><Pressable accessibilityRole="button" accessibilityLabel="Account" onPress={()=>router.push("/(tabs)/account")} style={s.avatar}><Ionicons name="person-outline" size={20} color="#FFFFFF"/></Pressable></View>}
+ <View style={{flexDirection:"row",alignItems:"center",gap:10}}><Text style={compact?[s.heading,{color:c.foreground,fontSize:26}]:s.heading}>{title}</Text>{topAction}</View>{subtitle&&<Text style={compact?[s.subtitle,{color:c.mutedForeground}]:s.subtitle}>{subtitle}</Text>}{header}</View>
  <View style={{paddingHorizontal:18,paddingTop:18,gap:12}}>{children}</View></ScrollView></View></SafeAreaView>;
 }
 export function Panel({children}:{children:ReactNode}){const c=useColors();return <View style={{padding:16,borderRadius:17,borderWidth:1,borderColor:c.border,backgroundColor:c.card,gap:10}}>{children}</View>;}

@@ -11,7 +11,7 @@ const queryClient=new QueryClient({defaultOptions:{queries:{retry:false,staleTim
 function Navigation(){
  const session=useSession();
  useEffect(()=>{if(!session){void queryClient.cancelQueries();queryClient.clear();}},[session]);
- return <Stack screenOptions={{headerShown:false}}>
+ return <Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:"#FFFFFF"}}}>
    <Stack.Protected guard={!!session}><Stack.Screen name="(tabs)"/></Stack.Protected>
    <Stack.Protected guard={!session}><Stack.Screen name="sign-in"/></Stack.Protected>
    <Stack.Screen name="offline" options={{gestureEnabled:false}}/>
@@ -19,5 +19,5 @@ function Navigation(){
 }
 export default function RootLayout(){
  useEffect(()=>{if(isWeb)startWebSafeArea();const sub=AppState.addEventListener("change",s=>{if(s==="active")expireSession();});return()=>sub.remove();},[]);
- return <ErrorBoundary><SafeAreaProvider><QueryClientProvider client={queryClient}><StatusBar style="auto"/><Navigation/></QueryClientProvider></SafeAreaProvider></ErrorBoundary>;
+ return <ErrorBoundary><SafeAreaProvider><QueryClientProvider client={queryClient}><StatusBar style="dark" backgroundColor="#FFFFFF"/><Navigation/></QueryClientProvider></SafeAreaProvider></ErrorBoundary>;
 }

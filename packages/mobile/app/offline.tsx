@@ -26,7 +26,7 @@ export default function Offline(){
  const room=draft?.rooms.find(r=>r.id===roomId);
  const field={color:c.foreground,borderWidth:1,borderColor:c.border,borderRadius:12,padding:12,minHeight:64,fontSize:15};
  function chips<T extends string>(title:string,values:readonly T[],selected:T|null,set:(v:T|null)=>void){return <><Line muted>{title}</Line><View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{values.map(v=><Pressable key={v} disabled={busy} accessibilityRole="button" accessibilityState={{selected:v===selected}} onPress={()=>set(v===selected?null:v)} style={{padding:10,minHeight:44,borderRadius:10,backgroundColor:v===selected?c.primary:c.secondary}}><Text style={{color:v===selected?c.primaryForeground:c.foreground}}>{v.replaceAll("_"," ")}</Text></Pressable>)}</View></>;}
- return <Screen title="Offline inspections" subtitle="Encrypted device storage · development preview">
+ return <Screen title="Offline inspections" subtitle="Your securely saved inspections." standalone>
  {!vault?<><Line>Download draft reports while connected. Unlock them with your device biometrics when offline.</Line><Action label={busy?"Unlocking…":session?"Enable / unlock offline storage":"Unlock saved drafts"} disabled={busy} onPress={()=>void run(open)}/></>:<>
  {typeof reportId==="string"&&session&&<Action label="Download selected draft" disabled={busy||changed} onPress={()=>void run(download)}/>}
  <Line muted>{rows.length} downloaded · {rows.filter(r=>r.dirty).length} saved locally, not uploaded</Line>
@@ -39,5 +39,5 @@ export default function Offline(){
  </>}
  </>}
  {error&&<Text accessibilityRole="alert" style={{color:c.destructive}}>{error}</Text>}{message&&<Line>{message}</Line>}
- <Line muted>Automatic uploading, photos, signatures and new offline report creation are not enabled yet. Do not uninstall or clear app data while drafts are unsynchronised.</Line><Action label="Close offline workspace" disabled={busy||changed} onPress={()=>router.back()}/></Screen>;
+ <Line muted>Automatic uploading, photos, signatures and new offline report creation are not enabled yet. Do not uninstall or clear app data while drafts are unsynchronised.</Line><Action label="Close offline workspace" secondary disabled={busy||changed} onPress={()=>router.back()}/></Screen>;
 }

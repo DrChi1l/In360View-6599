@@ -16,5 +16,5 @@ module.exports = ({ config }) => {
       throw new Error("Configure EXPO_PUBLIC_SUPABASE_URL and a Supabase publishable/anon key in the selected EAS environment. Never use service_role or sb_secret_ credentials.");
     }
   }
-  return config;
+  return { ...config, userInterfaceStyle: 'light', backgroundColor: '#FFFFFF' };
 };

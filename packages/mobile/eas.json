@@ -10,7 +10,11 @@
       }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "ios": {
+        "image": "sdk-54"
+      },
+      "distribution": "store"
     }
   },
   "submit": {

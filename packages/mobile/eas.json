@@ -14,7 +14,8 @@
       "ios": {
         "image": "sdk-54"
       },
-      "distribution": "store"
+      "distribution": "store",
+      "environment": "production"
     }
   },
   "submit": {

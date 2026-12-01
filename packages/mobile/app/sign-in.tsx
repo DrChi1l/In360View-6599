@@ -67,11 +67,11 @@ const s=StyleSheet.create({
  root:{flex:1,backgroundColor:navy},safe:{flex:1,backgroundColor:"#FFFFFF"},scroll:{flexGrow:1,backgroundColor:"#FFFFFF"},
  hero:{flex:1,minHeight:210,justifyContent:"center",alignItems:"center",paddingHorizontal:28,paddingVertical:35,gap:13},
  logo:{width:"85%",maxWidth:300,height:76},strap:{color:"#716B86",fontSize:10,fontWeight:"600",letterSpacing:1.55,textAlign:"center"},
- sheet:{backgroundColor:navy,borderTopLeftRadius:32,borderTopRightRadius:32,paddingHorizontal:26,paddingTop:17,paddingBottom:22,gap:10},
+ sheet:{backgroundColor:navy,borderTopLeftRadius:0,borderTopRightRadius:0,paddingHorizontal:26,paddingTop:17,paddingBottom:22,gap:10},
  handle:{width:34,height:4,borderRadius:2,backgroundColor:"#51468E",alignSelf:"center",marginBottom:13},
  title:{fontSize:31,fontWeight:"700",letterSpacing:-.9,color:"#FFFFFF"},subtitle:{fontSize:15,color:"#D3CEE9",marginBottom:10,lineHeight:21},
- label:{color:"#ECE9F9",fontSize:13,fontWeight:"600",marginTop:3},field:{minHeight:54,borderRadius:15,borderWidth:1,borderColor:"#44387C",backgroundColor:"#281C70",flexDirection:"row",alignItems:"center",paddingHorizontal:14,gap:12},
+ label:{color:"#ECE9F9",fontSize:13,fontWeight:"600",marginTop:3},field:{minHeight:54,borderRadius:6,borderWidth:1,borderColor:"#44387C",backgroundColor:"#281C70",flexDirection:"row",alignItems:"center",paddingHorizontal:14,gap:12},
  input:{flex:1,minHeight:52,color:"#FFFFFF",fontSize:16,paddingVertical:10},error:{color:"#FFD4D4",fontSize:13,lineHeight:19},
- button:{minHeight:54,borderRadius:15,backgroundColor:"#FFFFFF",marginTop:11,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:10},buttonText:{color:navy,fontWeight:"700",fontSize:16},
+ button:{minHeight:54,borderRadius:6,backgroundColor:"#FFFFFF",marginTop:11,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:10},buttonText:{color:navy,fontWeight:"700",fontSize:16},
  offline:{minHeight:44,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8},offlineText:{color:"#E2DDF6",fontSize:14,fontWeight:"600"},footer:{textAlign:"center",fontSize:11,color:"#BFB8DE"}
 });

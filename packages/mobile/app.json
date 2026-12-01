@@ -1,6 +1,6 @@
 {
   "expo": {
-    "icon": "./assets/icon.png",
+    "icon": "./assets/icon-ios.png",
     "android": {
       "package": "uk.co.in360view.app",
       "adaptiveIcon": {
@@ -28,10 +28,10 @@
     },
     "name": "In360View",
     "slug": "in360view",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "scheme": "in360view",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "web": {
       "favicon": "./assets/favicon.png",

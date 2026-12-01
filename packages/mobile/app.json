@@ -4,7 +4,7 @@
     "android": {
       "package": "uk.co.in360view.app",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/icon.png",
+        "foregroundImage": "./assets/app-icon-102.png",
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,

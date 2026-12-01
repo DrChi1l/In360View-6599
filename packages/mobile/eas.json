@@ -15,7 +15,10 @@
         "image": "sdk-54"
       },
       "distribution": "store",
-      "environment": "production"
+      "environment": "production",
+      "env": {
+        "EAS_NO_FROZEN_LOCKFILE": "1"
+      }
     }
   },
   "submit": {

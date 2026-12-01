@@ -10,10 +10,10 @@ const config = getDefaultConfig(__dirname);
 // to search both so every install path resolves correctly.
 const workspaceRoot = resolve(__dirname, "../..");
 
-config.watchFolders = [workspaceRoot];
+config.watchFolders = [...new Set([...(config.watchFolders ?? []), workspaceRoot])];
 config.resolver = {
   ...config.resolver,
-  nodeModulesPaths: [resolve(__dirname, "node_modules"), resolve(workspaceRoot, "node_modules")],
+  nodeModulesPaths: [...new Set([...(config.resolver.nodeModulesPaths ?? []), resolve(__dirname, "node_modules"), resolve(workspaceRoot, "node_modules")])],
 };
 
 // Resolve the mobile-only @/ alias explicitly, including in EAS release builds.

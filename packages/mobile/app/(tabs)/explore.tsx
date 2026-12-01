@@ -1,8 +1,20 @@
 import {useRouter} from "expo-router";
-import { useState } from "react";
-import { TextInput } from "react-native";
-import { useQuery } from "@tanstack/react-query";
-import { useColors } from "@/hooks/use-colors";
-import { orpc } from "@/lib/api";
-import { Screen,Panel,Line,Action,QueryState } from "@/components/mobile-ui";
-export default function Properties(){const router=useRouter();const c=useColors();const [search,setSearch]=useState("");const q=useQuery(orpc.properties.list.queryOptions({input:{includeArchived:false,limit:100}}));const rows=q.data?.filter(p=>[p.addressLine1,p.addressLine2,p.postcode,p.city,p.reference].filter(Boolean).join(" ").toLowerCase().includes(search.toLowerCase().trim()));return <Screen title="Properties" subtitle="Browse your authorised properties"><Action label="Add property" onPress={()=>router.push({pathname:"/property",params:{id:"new"}})}/><TextInput accessibilityLabel="Search properties" placeholder="Search loaded properties" placeholderTextColor={c.mutedForeground} value={search} onChangeText={setSearch} style={{borderWidth:1,borderColor:c.border,borderRadius:12,padding:14,color:c.foreground}}/><QueryState loading={q.isPending} error={q.isError} retry={()=>void q.refetch()}/>{rows?.map(p=><Panel key={p.id}><Line>{p.addressLine1}</Line><Line muted>{[p.city,p.postcode].filter(Boolean).join(" · ")}</Line><Line muted>{p.reportCount} reports</Line><Action label="Open property" onPress={()=>router.push({pathname:"/property",params:{id:p.id}})}/></Panel>)}{rows?.length===0&&<Line muted>No matching properties.</Line>}<Line muted>Showing up to 100 properties</Line></Screen>;}
+import {useState} from "react";
+import {TextInput,Text,Image,View,Pressable} from "react-native";
+import {Ionicons} from "@expo/vector-icons";
+import {useQuery} from "@tanstack/react-query";
+import {useColors} from "@/hooks/use-colors";
+import {orpc} from "@/lib/api";
+import {Screen,Line,ListCard,QueryState,brand} from "@/components/mobile-ui";
+export default function Properties(){
+ const router=useRouter();const c=useColors();const [search,setSearch]=useState("");
+ const q=useQuery(orpc.properties.list.queryOptions({input:{includeArchived:false,limit:100}}));
+ const rows=q.data?.filter(p=>[p.addressLine1,p.addressLine2,p.postcode,p.city,p.reference,p.tenantName].filter(Boolean).join(" ").toLowerCase().includes(search.toLowerCase().trim()));
+ const add=()=>router.push({pathname:"/property",params:{id:"new"}});
+ return <Screen title="Properties" subtitle="Manage your property portfolio" refreshing={q.isRefetching} onRefresh={()=>void q.refetch()} header={<View style={{flexDirection:"row",alignItems:"center",backgroundColor:"#302470",borderRadius:14,paddingHorizontal:14,gap:10,marginTop:6}}><Ionicons name="search-outline" color="#D2CCE9" size={21}/><TextInput accessibilityLabel="Search properties" placeholder="Address, postcode, tenant" placeholderTextColor="#D2CCE9" value={search} onChangeText={setSearch} style={{color:"#FFFFFF",flex:1,minHeight:48,fontSize:15}}/>{!!search&&<Pressable accessibilityLabel="Clear search" onPress={()=>setSearch("")}><Ionicons name="close-circle" size={20} color="#D2CCE9"/></Pressable>}</View>}>
+ <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginBottom:2}}><Text style={{color:c.mutedForeground,fontSize:13,fontWeight:"600"}}>{rows?.length??0} properties</Text><Pressable accessibilityRole="button" onPress={add} style={{backgroundColor:brand,borderRadius:12,paddingHorizontal:13,minHeight:42,flexDirection:"row",alignItems:"center",gap:5}}><Ionicons name="add" color="white" size={21}/><Text style={{color:"white",fontWeight:"600"}}>Add property</Text></Pressable></View>
+ <QueryState loading={q.isPending} error={q.isError} retry={()=>void q.refetch()}/>
+ {rows?.map(p=><ListCard key={p.id} label={"Open "+p.addressLine1} onPress={()=>router.push({pathname:"/property",params:{id:p.id}})}><View style={{flexDirection:"row",alignItems:"center",gap:13}}>{p.frontPhotoThumbUrl?<Image source={{uri:p.frontPhotoThumbUrl}} style={{width:60,height:66,borderRadius:12,backgroundColor:"#EAE7F8"}}/>:<View style={{width:60,height:66,borderRadius:12,backgroundColor:"#EAE7F8",alignItems:"center",justifyContent:"center"}}><Ionicons name="home-outline" size={26} color={brand}/></View>}<View style={{flex:1,gap:4}}><Text style={{color:c.foreground,fontSize:16,fontWeight:"700",letterSpacing:-.25}}>{p.addressLine1}</Text><Text style={{color:c.mutedForeground,fontSize:13}}>{[p.city,p.postcode].filter(v=>v&&v!=="—").join(" · ")||"Postcode unavailable"}</Text><Text numberOfLines={2} style={{color:c.mutedForeground,fontSize:12}}>{p.reportCount} {p.reportCount===1?"report":"reports"}{p.tenantName?" · Tenant: "+p.tenantName:""}</Text></View><Ionicons name="chevron-forward" color={c.mutedForeground} size={19}/></View></ListCard>)}
+ {rows?.length===0&&<Line muted>No matching properties.</Line>}
+ </Screen>;
+}

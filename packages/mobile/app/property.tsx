@@ -4,7 +4,7 @@ import {useLocalSearchParams,useRouter} from "expo-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {client} from "@/lib/api";
 import {Screen,Panel,Line,Action,QueryState,reportType,NavRow,Section,StatusChip} from "@/components/mobile-ui";
-import {Field,Choices,useWork} from "@/components/editor-ui";
+import {Field,useWork} from "@/components/editor-ui";
 import {useColors} from "@/hooks/use-colors";
 type Kind="check_in"|"check_out"|"mid_term";
 export default function Property(){
@@ -14,7 +14,7 @@ export default function Property(){
  const d=q.data;
  const open=(rid:string)=>router.push({pathname:"/inspection",params:{id:rid}});
  const create=()=>work.run(async()=>{if(!kind)return;const report=await client.reports.create({propertyId:id,type:kind,tenantPresent:false,...(kind==="check_out"&&base?{baseReportId:base}:{})});await cache.invalidateQueries();K(null);open(report.id);});
- return <Screen title={id==="new"?"New property":edit?"Edit property":d?.property.addressLine1??"Property"} subtitle={d&&!edit?[d.property.city,d.property.postcode==="—"?null:d.property.postcode].filter(Boolean).join(" · "):undefined}>
+ return <Screen compact title={id==="new"?"New property":edit?"Edit property":d?.property.addressLine1??"Property"} subtitle={d&&!edit?[d.property.city,d.property.postcode==="—"?null:d.property.postcode].filter(Boolean).join(" · "):undefined}>
  <Action kind="quiet" icon="chevron-back" label={edit&&id!=="new"?"Cancel editing":kind?"Cancel new inspection":"Back to properties"} onPress={()=>{if(edit&&id!=="new")setEdit(false);else if(kind)K(null);else router.back();}}/>
  {work.error&&<Line>{work.error}</Line>}{id!=="new"&&<QueryState loading={q.isPending} error={q.isError} retry={()=>void q.refetch()}/>}
  {edit?<Panel><Section title="Property details"/><Field label="Address" value={address} onChange={A}/><Field label="Postcode" value={postcode} onChange={P}/><Field label="Town / city" value={city} onChange={C}/><View style={{flexDirection:"row",gap:12}}><View style={{flex:1}}><Field label="Bedrooms" value={beds} onChange={B}/></View><View style={{flex:1}}><Field label="Bathrooms" value={baths} onChange={T}/></View></View>

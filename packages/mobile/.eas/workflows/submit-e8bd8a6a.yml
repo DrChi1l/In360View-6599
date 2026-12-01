@@ -5,10 +5,15 @@ on:
       - submit/testflight-e8bd8a6a
     paths:
       - packages/mobile/.eas/workflows/submit-e8bd8a6a.yml
+defaults:
+  tools:
+    bun: '1.3.14'
 jobs:
   submit_ios:
     name: Upload existing iOS build to App Store Connect
     type: submit
+    env:
+      EAS_NO_FROZEN_LOCKFILE: '1'
     params:
       build_id: e8bd8a6a-0c2c-4883-a6db-0c85e59a007e
       profile: production

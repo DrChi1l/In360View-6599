@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/refresh-bun-lock.yml'
+      - 'package.json'
+      - 'packages/*/package.json'
 permissions:
   contents: write
 concurrency:

@@ -1,4 +1,4 @@
-import { MarketingHomeSections, MarketingNav } from "../components/marketing-sections";
+import { MarketingHomeSections } from "../components/marketing-sections";
 import { useLang } from "../lib/i18n";
 import { usePublicSeo } from "../lib/public-seo";
 import { ChristmasHeroDecor } from "../components/christmas";
@@ -16,12 +16,10 @@ import {
   Home,
   Mail,
   MapPin,
-  Menu,
   PenLine,
   Phone,
   ScrollText,
   ShieldCheck,
-  X,
   Zap,
 } from "lucide-react";
 import { Logo } from "../components/logo";
@@ -29,7 +27,7 @@ import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/field";
 import { BookingDialog, useBookingDialog } from "../components/booking-dialog";
 import { AuthDialog } from "../components/auth-dialog";
-import { LanguageSwitch } from "../components/language-switch";
+import { PublicHeader } from "../components/public-header";
 import { useCopy } from "../lib/i18n";
 
 const SERVICE_ICONS = [ClipboardList, ScrollText, Home, ShieldCheck];
@@ -192,10 +190,6 @@ const COPY = {
   },
 };
 
-function scrollTo(id: string) {
-  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
 export default function Landing() {
   const booking = useBookingDialog();
   const c = useCopy(COPY);
@@ -203,26 +197,7 @@ export default function Landing() {
   usePublicSeo(lang==="es"?"Inventarios e inspecciones de inmuebles":"Property inventories in Ealing, Buckinghamshire and Berkshire",c.heroBody,"/");
   const [location, setLocation] = useLocation();
   const [authOpen, setAuthOpen] = useState(location === "/sign-in");
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  // The phone menu closes with Escape, and the page behind it does not scroll while it is open.
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
-    window.addEventListener("keydown", onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [menuOpen]);
-
-  /** Runs a menu action and closes the menu first. */
-  const fromMenu = (action: () => void) => () => {
-    setMenuOpen(false);
-    action();
-  };
+  useEffect(()=>{if(window.location.hash==="#services")requestAnimationFrame(()=>document.getElementById("services")?.scrollIntoView({block:"start"}));},[]);
 
   useEffect(() => {
     if (location === "/sign-in") setAuthOpen(true);
@@ -240,128 +215,7 @@ export default function Landing() {
       <BookingDialog open={booking.open} onClose={booking.hide} />
       {!booking.open && <GuruChat onBook={booking.show} />}
       <AuthDialog open={authOpen} onClose={closeAuth} />
-      <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/95 backdrop-blur">
-        <div className="relative z-40 mx-auto flex max-w-6xl items-center justify-between gap-4 bg-white px-5 py-3">
-          <button type="button" onClick={() => scrollTo("top")} className="shrink-0 text-left">
-            <Logo size={26} withTagline />
-          </button>
-          <div className="flex items-center gap-6">
-            <nav className="hidden items-center gap-7 text-[14px] font-medium text-ink-700 md:flex">
-              <button type="button" className="hover:text-brand-800" onClick={() => scrollTo("services")}>
-                {c.nav.services}
-              </button>
-              <button type="button" className="hover:text-brand-800" onClick={() => scrollTo("why")}>
-                {c.nav.why}
-              </button>
-              <Link href="/prices" className="hover:text-brand-800">
-                {c.nav.prices}
-              </Link>
-              <Link href="/my-bookings" className="hover:text-brand-800">
-                {c.nav.mine}
-              </Link>
-              <button type="button" className="hover:text-brand-800" onClick={booking.show}>
-                {c.nav.book}
-              </button>
-              <button
-                type="button"
-                className="rounded-lg bg-brand-800 px-3.5 py-1.5 font-semibold text-white shadow-sm transition-colors hover:bg-brand-900"
-                onClick={() => setAuthOpen(true)}
-              >
-                {c.nav.signIn}
-              </button>
-            </nav>
-            <LanguageSwitch className="hidden md:inline-flex" />
-            <button
-              type="button"
-              className="grid size-11 place-items-center rounded-xl text-brand-900 transition-colors hover:bg-brand-100 md:hidden"
-              aria-label={menuOpen ? "Close menu" : "Open menu"}
-              aria-expanded={menuOpen}
-              aria-controls="mobile-menu"
-              onClick={() => setMenuOpen((open) => !open)}
-            >
-              {menuOpen ? <X className="size-6" /> : <Menu className="size-6" />}
-            </button>
-          </div>
-        </div>
-
-        {menuOpen && (
-          <div className="md:hidden">
-            <button
-              type="button"
-              aria-label="Close menu"
-              tabIndex={-1}
-              className="fixed inset-0 z-30 bg-brand-900/40 backdrop-blur-[2px]"
-              onClick={() => setMenuOpen(false)}
-            />
-            <nav
-              id="mobile-menu"
-              aria-label="Mobile navigation"
-              className="absolute inset-x-0 top-full z-40 max-h-[calc(100dvh-72px)] overflow-y-auto border-b border-ink-100 bg-white px-4 pb-5 pt-2 shadow-lg"
-            >
-              {[
-                { label: c.nav.services, run: () => scrollTo("services") },
-                { label: c.nav.why, run: () => scrollTo("why") },
-              ].map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={fromMenu(item.run)}
-                  className="flex min-h-12 w-full items-center justify-between border-b border-ink-100 px-2 text-left text-[16px] font-medium text-ink-900"
-                >
-                  {item.label}
-                </button>
-              ))}
-              <Link
-                href="/prices"
-                onClick={() => setMenuOpen(false)}
-                className="flex min-h-12 items-center justify-between border-b border-ink-100 px-2 text-[16px] font-medium text-ink-900"
-              >
-                {c.nav.prices}
-              </Link>
-              <a
-                href="/in360view-price-list.pdf"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setMenuOpen(false)}
-                className="flex min-h-12 items-center justify-between border-b border-ink-100 px-2 text-[16px] font-medium text-ink-900"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <FileText className="size-4 text-brand-800" /> {c.nav.pricesPdf}
-                </span>
-              </a>
-              <Link
-                href="/my-bookings"
-                onClick={() => setMenuOpen(false)}
-                className="flex min-h-12 items-center justify-between border-b border-ink-100 px-2 text-[16px] font-medium text-ink-900"
-              >
-                {c.nav.mine}
-              </Link>
-
-              <div className="border-b border-ink-100 px-2 py-4"><MarketingNav/></div>
-              <div className="mt-4 grid gap-2.5">
-                <button
-                  type="button"
-                  className="min-h-12 rounded-xl bg-brand-800 px-4 text-[16px] font-semibold text-white shadow-sm active:bg-brand-900"
-                  onClick={fromMenu(booking.show)}
-                >
-                  {c.nav.book}
-                </button>
-                <button
-                  type="button"
-                  className="min-h-12 rounded-xl border border-brand-800 px-4 text-[16px] font-semibold text-brand-800 active:bg-brand-100"
-                  onClick={fromMenu(() => setAuthOpen(true))}
-                >
-                  {c.nav.signIn}
-                </button>
-              </div>
-              <div className="mt-4 flex justify-center">
-                <LanguageSwitch />
-              </div>
-            </nav>
-          </div>
-        )}
-        <div className="hidden border-t border-ink-100 bg-white px-5 py-2.5 md:block"><div className="mx-auto max-w-6xl"><MarketingNav/></div></div>
-      </header>
+      <PublicHeader onBook={booking.show} onSignIn={()=>setAuthOpen(true)}/>
 
       <section id="top" className="relative isolate overflow-hidden bg-brand-900">
         <img
@@ -413,7 +267,7 @@ export default function Landing() {
       </section>
 
       <MarketingHomeSections />
-      <section id="services" className="border-b border-ink-100 bg-white px-5 py-20">
+      <section id="services" className="scroll-mt-24 border-b border-ink-100 bg-white px-5 py-20">
         <div className="mx-auto max-w-6xl">
           <h2 className="text-center text-[32px] font-bold text-ink-900 sm:text-[38px]">{c.servicesTitle}</h2>
           <p className="mt-2.5 text-center text-[15px] text-ink-500">{c.servicesIntro}</p>

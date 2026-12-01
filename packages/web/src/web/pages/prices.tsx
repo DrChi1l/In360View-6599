@@ -3,10 +3,9 @@ import { usePublicSeo } from "../lib/public-seo";
 import { GuruChat } from "../components/guru-chat";
 import { Link } from "wouter";
 import { ArrowLeft, CalendarClock, Download } from "lucide-react";
-import { Logo } from "../components/logo";
 import { Button } from "../components/ui/button";
 import { BookingDialog, useBookingDialog } from "../components/booking-dialog";
-import { LanguageSwitch } from "../components/language-switch";
+import { PublicHeader } from "../components/public-header";
 import { useCopy } from "../lib/i18n";
 
 /** Served straight from public/ so the click is a plain browser download. */
@@ -70,26 +69,7 @@ export default function Prices() {
     <div className="min-h-screen bg-white">
       <BookingDialog open={booking.open} onClose={booking.hide} quote={booking.quote} />
       {!booking.open && <GuruChat onBook={booking.show} />}
-      <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">
-          <Link href="/" className="shrink-0">
-            <Logo size={26} withTagline />
-          </Link>
-          <nav className="hidden items-center gap-7 text-[14px] font-medium text-ink-700 md:flex">
-            <Link href="/" className="hover:text-brand-800">
-              {c.home}
-            </Link>
-            <span className="text-brand-800">{c.prices}</span>
-          </nav>
-          <div className="flex items-center gap-3">
-            <LanguageSwitch />
-            <Button size="sm" className="hidden sm:inline-flex" onClick={booking.show}>
-              <CalendarClock className="size-4" />
-              {c.book}
-            </Button>
-          </div>
-        </div>
-      </header>
+      <PublicHeader onBook={booking.show}/>
 
       <main className="mx-auto max-w-5xl px-5 py-10 sm:py-14">
         <Link

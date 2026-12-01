@@ -1,7 +1,6 @@
 import { Link } from "wouter";
 import { ArrowRight, Mail, Phone, CheckCircle2, MapPin } from "lucide-react";
-import { Logo } from "../components/logo";
-import { LanguageSwitch } from "../components/language-switch";
+import { PublicHeader } from "../components/public-header";
 import { BookingDialog,useBookingDialog } from "../components/booking-dialog";
 import { Button } from "../components/ui/button";
 import { MarketingNav,ReportCards,SigningDemo,SoftwareDemo,TrackingDemo } from "../components/marketing-sections";
@@ -29,7 +28,7 @@ export default function MarketingPage({page,area}:{page:string;area?:string}){
  const partnership=page==="letting-agents";
  const mail="mailto:in360view@outlook.com?subject="+encodeURIComponent(partnership?"Agency partnership enquiry":"In360View enquiry");
  return <div className="min-h-screen bg-white"><BookingDialog open={booking.open} onClose={booking.hide}/>
- <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/95 backdrop-blur"><div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3"><Link href="/"><Logo size={26} withTagline/></Link><LanguageSwitch/><div className="w-full border-t border-ink-100 pt-3 lg:w-auto lg:border-0 lg:pt-0"><MarketingNav/></div></div></header>
+ <PublicHeader onBook={booking.show}/>
  <main><section className="bg-brand-900 px-5 py-16 text-white sm:py-24"><div className="mx-auto max-w-6xl"><Link href="/" className="text-sm text-white/70 hover:text-white">{es?"Inicio":"Home"} / In360View</Link><h1 className="mt-6 max-w-3xl text-4xl font-semibold leading-tight sm:text-5xl">{title}</h1><p className="mt-5 max-w-2xl text-lg leading-relaxed text-white/80">{intro}</p><div className="mt-8 flex flex-wrap gap-3"><Button className="bg-white text-brand-900 hover:bg-brand-50" onClick={booking.show}>{es?"Solicitar reserva":"Request an inspection"}<ArrowRight className="size-4"/></Button><a href={mail} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/30 px-4 text-sm font-semibold text-white"><Mail className="size-4"/>{partnership?(es?"Consultar colaboración":"Discuss a partnership"):(es?"Contactar":"Contact us")}</a></div></div></section>
  <section className="mx-auto max-w-6xl px-5 py-12"><div className="grid gap-3 sm:grid-cols-2">{points.map(p=><div key={p} className="flex gap-3 rounded-xl border border-ink-100 p-5 text-sm font-medium"><CheckCircle2 className="size-5 shrink-0 text-brand-800"/>{p}</div>)}</div></section>
  {(local||page==="areas"||page==="landlords")&&<section className="mx-auto max-w-6xl px-5 pb-12"><PublicQuote/></section>}

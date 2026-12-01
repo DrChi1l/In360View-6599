@@ -1,0 +1,19 @@
+import {useState} from "react";
+import {useLocalSearchParams,useRouter} from "expo-router";
+import {useQuery,useQueryClient} from "@tanstack/react-query";
+import {client} from "@/lib/api";
+import {Screen,Panel,Line,Action,QueryState,reportType} from "@/components/mobile-ui";
+import {Field,useWork} from "@/components/editor-ui";
+type Kind="check_in"|"check_out"|"mid_term";
+export default function Property(){
+ const {id}=useLocalSearchParams<{id:string}>();const router=useRouter();const cache=useQueryClient();const work=useWork();
+ const q=useQuery({queryKey:["property",id],queryFn:()=>client.properties.get({id}),enabled:!!id&&id!=="new"});
+ const [edit,setEdit]=useState(id==="new");const [address,A]=useState("");const [postcode,P]=useState("");const [city,C]=useState("");const [beds,B]=useState("0");const [baths,T]=useState("0");const [base,S]=useState<string|undefined>();
+ const d=q.data;
+ const open=(rid:string)=>router.push({pathname:"/inspection",params:{id:rid}});
+ const create=(type:Kind)=>work.run(async()=>{const r=await client.reports.create({propertyId:id,type,tenantPresent:false,...(type==="check_out"&&base?{baseReportId:base}:{})});await cache.invalidateQueries();open(r.id);});
+ return <Screen title={id==="new"?"New property":d?.property.addressLine1??"Property"}><Action label="Back" onPress={()=>router.back()}/>{work.error&&<Line>{work.error}</Line>}
+ {id!=="new"&&<QueryState loading={q.isPending} error={q.isError} retry={()=>void q.refetch()}/>}
+ {edit?<Panel><Field label="Address" value={address} onChange={A}/><Field label="Postcode" value={postcode} onChange={P}/><Field label="Town / city" value={city} onChange={C}/><Field label="Bedrooms" value={beds} onChange={B}/><Field label="Bathrooms" value={baths} onChange={T}/><Action label="Save property" disabled={work.busy||!address.trim()||!postcode.trim()} onPress={()=>work.run(async()=>{const values={addressLine1:address.trim(),postcode:postcode.trim(),city,bedrooms:Number(beds),bathrooms:Number(baths),otherRooms:d?.property.otherRooms??0};if(!Number.isInteger(values.bedrooms)||!Number.isInteger(values.bathrooms)||values.bedrooms<0||values.bathrooms<0)throw Error("Enter valid room counts.");if(id==="new"){const r=await client.properties.create(values);await cache.invalidateQueries();router.replace({pathname:"/property",params:{id:r.id}});setEdit(false);}else{await client.properties.update({id,...values});await cache.invalidateQueries();setEdit(false);}})}/></Panel>:d&&<><Panel><Line>{d.property.city} · {d.property.postcode}</Line><Line>{d.property.bedrooms} bedrooms · {d.property.bathrooms} bathrooms</Line><Action label="Edit property" onPress={()=>{A(d.property.addressLine1);P(d.property.postcode);C(d.property.city??"");B(String(d.property.bedrooms));T(String(d.property.bathrooms));setEdit(true);}}/></Panel><Panel><Line>Start inspection</Line><Action disabled={work.busy} label="New check-in" onPress={()=>create("check_in")}/><Line muted>For a check-out, optionally choose a previous check-in below.</Line>{d.reports.filter(r=>r.type==="check_in").map(r=><Action key={r.id} label={(base===r.id?"Selected: ":"Use ")+(r.reference??r.id)} onPress={()=>S(base===r.id?undefined:r.id)}/>)}<Action disabled={work.busy} label="New check-out" onPress={()=>create("check_out")}/><Action disabled={work.busy} label="New mid-term inspection" onPress={()=>create("mid_term")}/></Panel><Line>Inspection history</Line>{d.reports.map(r=><Panel key={r.id}><Line>{reportType(r.type)} · {r.status}</Line><Line muted>{new Date(r.inspectionDate).toLocaleDateString("en-GB")}</Line><Action label="Open report" onPress={()=>open(r.id)}/></Panel>)}<Line>Upcoming inspections</Line>{d.upcoming.map(r=><Panel key={r.id}><Line>{reportType(r.type)}</Line><Line muted>{new Date(r.scheduledFor).toLocaleString("en-GB")}</Line></Panel>)}</>}
+ </Screen>;
+}

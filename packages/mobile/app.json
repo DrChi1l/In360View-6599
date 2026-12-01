@@ -1,6 +1,6 @@
 {
   "expo": {
-    "icon": "./assets/icon-ios.png",
+    "icon": "./assets/app-icon-102.png",
     "android": {
       "package": "uk.co.in360view.app",
       "adaptiveIcon": {
@@ -19,7 +19,7 @@
     "ios": {
       "bundleIdentifier": "uk.co.in360view.app",
       "supportsTablet": true,
-      "icon": "./assets/icon-ios.png"
+      "icon": "./assets/app-icon-102.png"
     },
     "splash": {
       "image": "./assets/splash-icon.png",
@@ -28,7 +28,7 @@
     },
     "name": "In360View",
     "slug": "in360view",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "scheme": "in360view",
     "orientation": "portrait",
     "userInterfaceStyle": "light",

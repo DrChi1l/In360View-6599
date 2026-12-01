@@ -4,6 +4,9 @@ on:
     branches: ['main']
     paths:
       - packages/mobile/app.json
+      - packages/mobile/eas.json
+      - packages/mobile/package.json
+      - bun.lock
       - packages/mobile/.eas/workflows/testflight-release.yml
 jobs:
   build_ios:

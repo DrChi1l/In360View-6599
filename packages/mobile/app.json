@@ -11,7 +11,10 @@
       "allowBackup": false
     },
     "extra": {
-      "apiUrl": "https://www.in360view.co.uk"
+      "apiUrl": "https://www.in360view.co.uk",
+      "eas": {
+        "projectId": "2244df6a-5b05-422b-aef1-39d458ae393f"
+      }
     },
     "ios": {
       "bundleIdentifier": "uk.co.in360view.app",
@@ -50,6 +53,7 @@
       ],
       "expo-font",
       "expo-web-browser"
-    ]
+    ],
+    "owner": "in360view"
   }
 }

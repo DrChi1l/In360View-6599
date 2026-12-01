@@ -1,0 +1,113 @@
+name: In360View - iOS TestFlight
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Sign and upload to Apple TestFlight (uncheck for unsigned compilation test)"
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: in360view-ios-testflight
+  cancel-in-progress: false
+jobs:
+  ios:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      CI: "1"
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      - name: Check out trusted main branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+      - name: Verify Apple credentials before compiling
+        if: inputs.publish
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY APPLE_TEAM_ID; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]{10}$ ]]
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
+      - name: Verify Xcode and install locked dependencies
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          bun --version
+          bun install --frozen-lockfile
+          grep -q '"expo-image-picker"' bun.lock
+      - name: Generate native iOS project
+        working-directory: packages/mobile
+        run: |
+          set -euo pipefail
+          node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("app.json","utf8"));a.expo.ios.buildNumber=String(1000+Number(process.env.GITHUB_RUN_NUMBER))+"."+process.env.GITHUB_RUN_ATTEMPT;fs.writeFileSync("app.json",JSON.stringify(a,null,2)+"\n")'
+          npx --no-install expo prebuild --platform ios --clean --no-install
+          cd ios
+          pod install
+      - name: Locate Xcode workspace
+        id: native
+        working-directory: packages/mobile
+        run: |
+          set -euo pipefail
+          workspace=$(find ios -maxdepth 1 -name '*.xcworkspace' -type d -print -quit)
+          test -n "$workspace"
+          scheme=$(basename "$workspace" .xcworkspace)
+          printf 'workspace=%s\nscheme=%s\n' "$workspace" "$scheme" >> "$GITHUB_OUTPUT"
+          xcodebuild -list -workspace "$workspace"
+      - name: Compile without signing for validation
+        if: "!inputs.publish"
+        working-directory: packages/mobile
+        env:
+          WORKSPACE: ${{ steps.native.outputs.workspace }}
+          SCHEME: ${{ steps.native.outputs.scheme }}
+        run: |
+          set -euo pipefail
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+      - name: Archive and upload directly to Apple
+        if: inputs.publish
+        working-directory: packages/mobile
+        env:
+          WORKSPACE: ${{ steps.native.outputs.workspace }}
+          SCHEME: ${{ steps.native.outputs.scheme }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEY_PATH="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          trap 'rm -f "$KEY_PATH"' EXIT
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$KEY_PATH"
+          unset ASC_PRIVATE_KEY
+          openssl pkey -in "$KEY_PATH" -noout
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          ARCHIVE="$RUNNER_TEMP/In360View.xcarchive"
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic "${AUTH[@]}" archive
+          OPTIONS="$RUNNER_TEMP/ExportOptions.plist"
+          /usr/libexec/PlistBuddy -c 'Add :method string app-store-connect' "$OPTIONS"
+          /usr/libexec/PlistBuddy -c 'Add :destination string upload' "$OPTIONS"
+          /usr/libexec/PlistBuddy -c 'Add :signingStyle string automatic' "$OPTIONS"
+          /usr/libexec/PlistBuddy -c "Add :teamID string $APPLE_TEAM_ID" "$OPTIONS"
+          /usr/libexec/PlistBuddy -c 'Add :manageAppVersionAndBuildNumber bool true' "$OPTIONS"
+          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OPTIONS" -exportPath "$RUNNER_TEMP/In360View-export" "${AUTH[@]}"
+          echo "Upload completed. Apple must process the build before it appears in TestFlight." >> "$GITHUB_STEP_SUMMARY"

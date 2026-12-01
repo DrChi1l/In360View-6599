@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFImage } from "pdf-lib";
 import type { InvoiceLine } from "../database/schema";
 
 const BRAND = rgb(0.071, 0.024, 0.361); // #12065C
@@ -39,8 +39,19 @@ export async function buildInvoicePdf(data: InvoicePdfData): Promise<Uint8Array>
   const MIN_ROWS = 8;
 
   let page = doc.addPage([W, H]);
-  const text = (t: string, x: number, y: number, size = 10, font = regular, spacing = 0) =>
-    page.drawText(t, { x, y, size, font, color: INK, characterSpacing: spacing });
+  const text = (t: string, x: number, y: number, size = 10, font = regular, spacing = 0) => {
+    if (!spacing) {
+      page.drawText(t, { x, y, size, font, color: INK });
+      return;
+    }
+    // pdf-lib does not expose characterSpacing on drawText. Position each glyph
+    // explicitly to retain the invoice’s letter-spaced headings.
+    let cursor = x;
+    for (const glyph of t) {
+      page.drawText(glyph, { x: cursor, y, size, font, color: INK });
+      cursor += font.widthOfTextAtSize(glyph, size) + spacing;
+    }
+  };
   const rightText = (t: string, x: number, y: number, size = 10, font = regular) =>
     text(t, x - font.widthOfTextAtSize(t, size), y, size, font);
   /** Truncates to a width so a long address never runs into the Rate column. */
@@ -50,8 +61,7 @@ export async function buildInvoicePdf(data: InvoicePdfData): Promise<Uint8Array>
     return s === t ? t : `${s.trimEnd()}…`;
   };
 
-  let logo;
-  if (data.logoBytes) logo = await doc.embedPng(data.logoBytes);
+  const logo: PDFImage | undefined = data.logoBytes ? await doc.embedPng(data.logoBytes) : undefined;
   const drawLogo = () => {
     if (logo) {
       const size = logo.scaleToFit(180, 44);
@@ -64,7 +74,7 @@ export async function buildInvoicePdf(data: InvoicePdfData): Promise<Uint8Array>
 
   const title = "INVOICE";
   const titleSize = 28;
-  const titleW = bold.widthOfTextAtSize(title, titleSize) + 6 * (title.length - 1);
+  const titleW = Array.from(title).reduce((width, glyph) => width + bold.widthOfTextAtSize(glyph, titleSize), 0) + 6 * (title.length - 1);
   text(title, (W - titleW) / 2, H - 150, titleSize, bold, 6);
 
   let y = H - 215;

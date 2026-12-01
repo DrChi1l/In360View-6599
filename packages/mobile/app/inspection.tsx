@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {Alert,Image,Linking,View,Text,Pressable} from "react-native";
+import {Alert,Image,Linking,View,Text} from "react-native";
 import {useLocalSearchParams,useRouter} from "expo-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {client} from "@/lib/api";
@@ -25,7 +25,7 @@ export default function Inspection(){
  const photos=d?.photos.filter(p=>item?p.itemId===item.id:room?p.roomId===room.id:true)??[];
  const back=()=>{A(false);E(false);O(false);if(itemId)J(null);else if(selected)S(null);else router.back();};
  const openRoom=(rid:string)=>{S(rid);J(null);A(false);O(false);E(false);};
- return <Screen title={item?.name??room?.name??d?.property.addressLine1??"Inspection"} subtitle={d?reportType(d.report.type)+" · "+(d.report.reference??d.report.status):undefined}>
+ return <Screen compact title={item?.name??room?.name??d?.property.addressLine1??"Inspection"} subtitle={d?reportType(d.report.type)+" · "+(d.report.reference??d.report.status):undefined}>
  <Action kind="quiet" icon="chevron-back" label={item?"Back to room":room?"All inspection sections":"Back to reports"} onPress={back}/>
  <QueryState loading={q.isPending} error={q.isError} retry={()=>void q.refetch()}/>{work.error&&<Line>{work.error}</Line>}
  {d&&<>{locked&&<Panel><Line>Signed report — read only</Line></Panel>}

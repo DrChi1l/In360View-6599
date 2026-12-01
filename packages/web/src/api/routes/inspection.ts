@@ -6,6 +6,7 @@ import * as schema from "../database/schema";
 import { templateFor } from "../lib/domain";
 import { newId } from "../lib/ids";
 import { authed } from "../middleware/auth";
+import { mergeSyncFields } from "../lib/mobile-sync";
 import { assertEditable, loadReport } from "./reports";
 
 async function loadRoom(roomId: string, userId: string, role?: string | null) {
@@ -25,7 +26,72 @@ async function touchReport(reportId: string) {
   await db.update(schema.reports).set({ updatedAt: new Date() }).where(eq(schema.reports.id, reportId));
 }
 
+const mobileGrade = z.enum(["excellent","good","fair","poor","damaged","na"]).nullable();
+const mobileClean = z.enum(["clean","generally_clean","fair","poor","very_poor","na"]).nullable();
+const mobileRoomFields = z.object({condition:mobileGrade,cleanliness:mobileClean,notes:z.string().max(4000),completed:z.boolean()}).strict();
+const mobileItemFields = z.object({condition:mobileGrade,cleanliness:mobileClean,description:z.string().max(4000),notes:z.string().max(4000)}).strict();
+
 export const inspection = {
+  /** Mobile draft sync. All changes in one transaction, with per-field conflict checks.
+   * The report lock also serialises competing mobile submissions and finalisation. */
+  syncDraft: authed.input(z.object({
+    reportId: z.string().min(1).max(100),
+    rooms: z.array(z.object({
+      id: z.string().min(1).max(100),
+      before: mobileRoomFields, after: mobileRoomFields,
+      items: z.array(z.object({
+        id: z.string().min(1).max(100),
+        before: mobileItemFields, after: mobileItemFields,
+      })).max(300),
+    })).max(100),
+  }).refine(v => v.rooms.reduce((n, r) => n + r.items.length, 0) <= 500, "Too many changed items"))
+    .handler(async ({ input, context }) => {
+      if (!["clerk", "admin"].includes(context.user.role ?? "")) throw new ORPCError("FORBIDDEN");
+      return db.transaction(async tx => {
+        const [report] = await tx.select().from(schema.reports)
+          .where(eq(schema.reports.id, input.reportId)).for("update");
+        if (!report) throw new ORPCError("NOT_FOUND");
+        if (report.userId !== context.user.id && context.user.role !== "admin") throw new ORPCError("FORBIDDEN");
+        if (report.lockedAt || report.status !== "draft") throw new ORPCError("CONFLICT", { message: "The report is no longer an editable draft. Your device copy has been retained." });
+        const seenRooms = new Set<string>(), seenItems = new Set<string>();
+        let writes = 0;
+        const now = new Date(Math.max(Date.now(), report.updatedAt.getTime() + 1));
+        for (const entry of [...input.rooms].sort((a,b)=>a.id.localeCompare(b.id))) {
+          if (seenRooms.has(entry.id)) throw new ORPCError("BAD_REQUEST", {message:"Duplicate room"});
+          seenRooms.add(entry.id);
+          const [room] = await tx.select().from(schema.rooms)
+            .where(and(eq(schema.rooms.id, entry.id), eq(schema.rooms.reportId, report.id))).for("update");
+          if (!room) throw new ORPCError("CONFLICT", {message:"A room was removed or moved. Your edits remain on this device."});
+          const result = mergeSyncFields(entry.before, entry.after, {
+            condition: room.condition, cleanliness: room.cleanliness, notes: room.notes ?? "", completed: room.completed,
+          });
+          if (result.conflicts.length) throw new ORPCError("CONFLICT", {message:"Room "+room.name+" changed elsewhere: "+result.conflicts.join(", ")+". Your edits remain on this device."});
+          if (Object.keys(result.patch).length) {
+            await tx.update(schema.rooms).set({...result.patch, updatedAt:now}).where(and(eq(schema.rooms.id, room.id), eq(schema.rooms.reportId, report.id)));
+            writes++;
+          }
+          for (const i of [...entry.items].sort((a,b)=>a.id.localeCompare(b.id))) {
+            if (seenItems.has(i.id)) throw new ORPCError("BAD_REQUEST", {message:"Duplicate item"});
+            seenItems.add(i.id);
+            const [item] = await tx.select().from(schema.items)
+              .where(and(eq(schema.items.id,i.id), eq(schema.items.roomId,room.id), eq(schema.items.reportId,report.id))).for("update");
+            if (!item) throw new ORPCError("CONFLICT", {message:"An item was removed or moved. Your edits remain on this device."});
+            const merged = mergeSyncFields(i.before,i.after,{
+              condition:item.condition, cleanliness:item.cleanliness, description:item.description??"", notes:item.notes??"",
+            });
+            if (merged.conflicts.length) throw new ORPCError("CONFLICT", {message:room.name+" / "+item.name+" changed elsewhere: "+merged.conflicts.join(", ")+". Your edits remain on this device."});
+            if (Object.keys(merged.patch).length) {
+              await tx.update(schema.items).set({...merged.patch,updatedAt:now}).where(and(eq(schema.items.id,item.id),eq(schema.items.reportId,report.id),eq(schema.items.roomId,room.id)));
+              writes++;
+            }
+          }
+        }
+        if (writes) await tx.update(schema.reports).set({updatedAt:now,pdfKey:null,pdfGeneratedAt:null}).where(eq(schema.reports.id,report.id));
+        return {ok:true, writes};
+      });
+    }),
+
+
   addRoom: authed
     .input(
       z.object({

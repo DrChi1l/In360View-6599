@@ -52,7 +52,15 @@
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow In360View to select property inspection evidence from your photo library.",
+          "cameraPermission": "Allow In360View to capture property inspection evidence.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "owner": "in360view"
   }

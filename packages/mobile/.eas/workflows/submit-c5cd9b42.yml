@@ -1,0 +1,14 @@
+name: Submit existing iOS build to TestFlight
+on:
+  push:
+    branches:
+      - submit/testflight-c5cd9b42
+    paths:
+      - packages/mobile/.eas/workflows/submit-c5cd9b42.yml
+jobs:
+  submit_ios:
+    name: Upload existing build to App Store Connect
+    type: submit
+    params:
+      build_id: c5cd9b42-7022-4a89-b356-56bb4ef69a47
+      profile: production

@@ -220,12 +220,12 @@
 }
 
 /* Christmas effects only on the original hero image. */
-.christmas-hero-decor { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.christmas-hero-decor { position:absolute; z-index:1; inset:0; overflow:hidden; pointer-events:none; }
 .christmas-natural-snow { position:absolute; inset:0; display:block; width:100%; height:100%; pointer-events:none; }
 .christmas-street-lights { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; pointer-events:none; mix-blend-mode:screen; }
 .christmas-house-lights { opacity:0; animation:christmas-switch-on 2.6s cubic-bezier(.22,.61,.36,1) both; }
 @keyframes christmas-switch-on { 0% { opacity:0; } 100% { opacity:.85; } }
-.christmas-flight { position:absolute; top:5%; left:0; width:clamp(210px,26vw,375px); animation:christmas-fly 38s linear infinite; opacity:0; }
+.christmas-flight { position:absolute; top:5%; left:0; width:clamp(210px,26vw,375px); animation:christmas-fly 38s linear -3.8s infinite; opacity:0; will-change:transform,opacity; }
 .christmas-sleigh-art { position:relative; width:100%; height:auto; overflow:visible; filter:drop-shadow(0 2px 3px #080b29aa); animation:christmas-bob 4.8s ease-in-out infinite; }
 .christmas-sleigh-trail { position:absolute; right:92%; top:59%; width:32%; height:9%; border-radius:100%; background:linear-gradient(90deg,transparent,rgba(236,220,177,.09),rgba(244,228,195,.35)); filter:blur(3px); transform:rotate(-5deg); transform-origin:right center; }
 .christmas-reindeer-legs { transform-box:fill-box; transform-origin:center top; animation:christmas-gallop 1.25s ease-in-out infinite alternate; }
@@ -233,4 +233,11 @@
 @keyframes christmas-bob { 0%,100% { transform:translateY(0) rotate(-1deg); } 50% { transform:translateY(-4px) rotate(.5deg); } }
 @keyframes christmas-gallop { from { transform:rotate(-3deg); } to { transform:rotate(5deg); } }
 @media(max-width:640px){ .christmas-flight{top:3%;width:235px;} }
-@media(prefers-reduced-motion:reduce){ .christmas-house-lights{animation:none;opacity:.85;} .christmas-flight{display:none;} .christmas-sleigh-art,.christmas-reindeer-legs{animation:none;} }
+.christmas-hero-decor[data-motion="off"] .christmas-house-lights{animation:none;opacity:.85;}
+.christmas-hero-decor[data-motion="off"] .christmas-flight{display:none;}
+.christmas-hero-decor[data-motion="off"] .christmas-sleigh-art,.christmas-hero-decor[data-motion="off"] .christmas-reindeer-legs{animation:none;}
+.christmas-motion-toggle{position:absolute;right:12px;bottom:10px;z-index:4;display:inline-flex;align-items:center;gap:6px;color:#fff;background:rgba(11,3,51,.72);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:6px 11px;font-size:11px;line-height:16px;cursor:pointer;}
+.christmas-motion-toggle:hover{background:#12065c;}
+.christmas-motion-toggle:focus-visible{outline:2px solid #fff;outline-offset:3px;}
+@media(max-width:640px){.christmas-motion-toggle{right:8px;bottom:7px;}}
+

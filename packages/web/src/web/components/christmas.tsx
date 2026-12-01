@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { NaturalSnow } from "./natural-snow";
 
 /** Only decorative overlays on the existing homepage photograph. */
@@ -74,11 +75,26 @@ function SantaSleigh(){
   </g>)}
  </svg>;
 }
-export function ChristmasHeroDecor(){
+export function ChristmasHeroDecor({spanish=false}:{spanish?:boolean}){
+ const [reduced,setReduced]=useState(()=>typeof window!=="undefined"&&window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+ const [choice,setChoice]=useState<boolean|null>(null);
+ useEffect(()=>{
+   const mq=window.matchMedia("(prefers-reduced-motion: reduce)");
+   const update=()=>setReduced(mq.matches);
+   update();
+   if(mq.addEventListener){mq.addEventListener("change",update);return()=>mq.removeEventListener("change",update);}
+   mq.addListener(update);return()=>mq.removeListener(update);
+ },[]);
  if(!isChristmasSeason())return null;
- return <div aria-hidden="true" className="christmas-hero-decor">
-  <StreetLights />
-  <div className="christmas-flight"><span className="christmas-sleigh-trail"/><SantaSleigh/></div>
-  <NaturalSnow />
- </div>;
+ const enabled=choice??!reduced;
+ return <>
+  <div aria-hidden="true" className="christmas-hero-decor" data-motion={enabled?"on":"off"}>
+   <StreetLights />
+   <div className="christmas-flight"><span className="christmas-sleigh-trail"/><SantaSleigh/></div>
+   <NaturalSnow animated={enabled}/>
+  </div>
+  <button type="button" className="christmas-motion-toggle" onClick={()=>setChoice(!enabled)} aria-pressed={enabled} aria-label={spanish?(enabled?"Pausar animación navideña":"Activar animación navideña"):(enabled?"Pause Christmas animation":"Play Christmas animation")}>
+   <span aria-hidden="true">{enabled?"Ⅱ":"▶"}</span> {spanish?(enabled?"Pausar animación":"Activar animación"):(enabled?"Pause animation":"Play animation")}
+  </button>
+ </>;
 }

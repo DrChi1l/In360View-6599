@@ -39,7 +39,7 @@ function makeSprites() {
 }
 
 /** Local, responsive snowfall. Random starting positions and new paths at each respawn. */
-export function NaturalSnow() {
+export function NaturalSnow({animated=true}:{animated?:boolean}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -47,7 +47,6 @@ export function NaturalSnow() {
     const ctx = canvas.getContext("2d", { alpha: true });
     if (!ctx) return;
     const sprites = makeSprites();
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let width = 0, height = 0, particles: Particle[] = [];
     let frame = 0, last = 0, time = 0, visible = true, disposed = false;
 
@@ -84,7 +83,7 @@ export function NaturalSnow() {
     function stop() { if (frame) cancelAnimationFrame(frame); frame = 0; last = 0; }
     function tick(now: number) {
       frame = 0;
-      if (disposed || reduced.matches || !visible || document.hidden || !width || !height) return;
+      if (disposed || !animated || !visible || document.hidden || !width || !height) return;
       if (!last) last = now;
       const elapsed = now - last;
       if (elapsed >= 30) {
@@ -103,7 +102,7 @@ export function NaturalSnow() {
       frame = requestAnimationFrame(tick);
     }
     function start() {
-      if (!frame && !disposed && !reduced.matches && visible && !document.hidden && width && height) {
+      if (!frame && !disposed && animated && visible && !document.hidden && width && height) {
         last = 0; frame = requestAnimationFrame(tick);
       }
     }
@@ -116,26 +115,29 @@ export function NaturalSnow() {
       canvas!.height = Math.round(height * dpr);
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
       const count = Math.min(175, Math.max(85, Math.round(width * height / 3500)));
-      particles = Array.from({ length: reduced.matches ? Math.min(38, count) : count }, () => newParticle(true));
+      particles = Array.from({ length: !animated ? Math.min(38, count) : count }, () => newParticle(true));
       paint(); start();
     }
-    function motionChanged() { stop(); resize(); }
-    function visibilityChanged() { if (document.hidden) stop(); else start(); }
-    const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-    const intersection = new IntersectionObserver(([entry]) => {
+    function visibilityChanged() { if (document.hidden) stop(); else { resizeIfNeeded(); start(); } }
+    const observer = typeof ResizeObserver!=="undefined" ? new ResizeObserver(resize) : null;
+    observer?.observe(canvas);
+    window.addEventListener("resize", resize);
+    const intersection = typeof IntersectionObserver!=="undefined" ? new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
-      if (visible) start(); else stop();
-    });
-    intersection.observe(canvas);
-    reduced.addEventListener("change", motionChanged);
+      if (visible) { resizeIfNeeded(); start(); } else stop();
+    }) : null;
+    intersection?.observe(canvas);
+    function resizeIfNeeded(){
+      const rect=canvas!.getBoundingClientRect();
+      if(Math.abs(rect.width-width)>1||Math.abs(rect.height-height)>1||!width||!height)resize();
+    }
     document.addEventListener("visibilitychange", visibilityChanged);
     resize();
     return () => {
-      disposed = true; stop(); observer.disconnect(); intersection.disconnect();
-      reduced.removeEventListener("change", motionChanged);
+      disposed = true; stop(); observer?.disconnect(); intersection?.disconnect();
+      window.removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", visibilityChanged);
     };
-  }, []);
+  }, [animated]);
   return <canvas ref={ref} className="christmas-natural-snow" aria-hidden="true" />;
 }

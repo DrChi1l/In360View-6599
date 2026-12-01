@@ -19,6 +19,9 @@ jobs:
     env:
       CI: "1"
       EXPO_NO_TELEMETRY: "1"
+      # Public client configuration, identical to the live website. Never use a service-role key here.
+      EXPO_PUBLIC_SUPABASE_URL: "https://gnlfrpxzggvxwlycjigh.supabase.co"
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_VFRhtxkfn8FA6aHFInhtCw_6AtSFkLm"
     steps:
       - name: Check out trusted main branch
         uses: actions/checkout@v4
@@ -47,6 +50,9 @@ jobs:
           done
           [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]{10}$ ]]
           [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
+      - name: Verify public mobile sign-in configuration
+        run: |
+          node -e 'const u=process.env.EXPO_PUBLIC_SUPABASE_URL||"";const k=process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"";if(!/^https:\/\/[a-z0-9.-]+\/?$/i.test(u)||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(k))throw Error("Invalid public Supabase mobile configuration");console.log("Public mobile sign-in configuration validated")'
       - name: Verify Xcode and install locked dependencies
         run: |
           set -euo pipefail

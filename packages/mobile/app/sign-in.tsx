@@ -4,6 +4,7 @@ import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, Tex
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
+import Constants from "expo-constants";
 import { authConfigured, signIn } from "@/lib/session";
 
 const navy = "#12065C";
@@ -57,6 +58,7 @@ export default function SignIn() {
               <Ionicons name="lock-closed-outline" color="#DBD6F1" size={17}/><Text style={s.offlineText}>Unlock offline inspections</Text>
             </Pressable>
             <Text style={s.footer}>Offline access requires an enrolled device.</Text>
+            <Text style={s.footer}>Version {Constants.nativeAppVersion??"1.0.7"} · Build {Constants.nativeBuildVersion??"development"}</Text>
           </SafeAreaView>
         </ScrollView>
       </KeyboardAvoidingView>

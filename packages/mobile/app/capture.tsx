@@ -1,4 +1,4 @@
-import {useRef,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {CameraView,useCameraPermissions} from "expo-camera";
 import {Alert,Image,Pressable,ScrollView,Text,View} from "react-native";
 import {useLocalSearchParams,useRouter} from "expo-router";
@@ -13,9 +13,9 @@ import {Field,useWork} from "@/components/editor-ui";
 
 type PendingPhoto={uri:string;id:string;caption:string;width?:number};
 export default function Capture(){
- const params=useLocalSearchParams<{reportId?:string;propertyId?:string;roomId?:string;itemId?:string;meterId?:string;keyId?:string;alarmId?:string}>();
+ const params=useLocalSearchParams<{reportId?:string;propertyId?:string;roomId?:string;itemId?:string;meterId?:string;keyId?:string;alarmId?:string;source?:"camera"|"library"}>();
  const router=useRouter();const cache=useQueryClient();const [permission,request]=useCameraPermissions();const camera=useRef<CameraView>(null);
- const [pending,P]=useState<PendingPhoto[]>([]);const [mode,M]=useState<"camera"|"review">("camera");const [ready,R]=useState(false);const [active,A]=useState<string|null>(null);const [uploaded,U]=useState(0);const [uploading,B]=useState(false);const work=useWork();
+ const [pending,P]=useState<PendingPhoto[]>([]);const [mode,M]=useState<"camera"|"review">(params.source==="library"?"review":"camera");const [ready,R]=useState(false);const [active,A]=useState<string|null>(null);const [uploaded,U]=useState(0);const [uploading,B]=useState(false);const work=useWork();
  const {propertyId,reportId,roomId,itemId,meterId,keyId,alarmId}=params;
  const cap=propertyId?1:15;
  const countQuery=useQuery({queryKey:["item-photo-count",reportId,itemId],queryFn:()=>client.photos.list({reportId:reportId!,itemId:itemId!,limit:15}),enabled:!!reportId&&!!itemId,staleTime:0});
@@ -29,6 +29,8 @@ export default function Capture(){
  const back=()=>{if(work.busy)return;if(pending.length)Alert.alert("Discard unsaved photographs?","Photographs already uploaded will remain in the report.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:()=>{refresh();router.back();}}]);else{refresh();router.back();}};
  const add=(photos:PendingPhoto[])=>{P(old=>[...old,...photos.slice(0,Math.max(0,cap-existing-uploaded-old.length))]);A(photos[0]?.id??null);};
  const pick=()=>void work.run(async()=>{if(!countReady||remaining<1)return;const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:remaining>1,selectionLimit:remaining,quality:1});if(result.canceled)return;add(result.assets.slice(0,remaining).map(a=>({uri:a.uri,id:Crypto.randomUUID(),caption:"",width:a.width})));R(false);M("review");});
+ const openedLibrary=useRef(false);
+ useEffect(()=>{if(params.source==="library"&&countReady&&remaining>0&&!openedLibrary.current){openedLibrary.current=true;pick();}},[params.source,countReady,remaining]);
  const snap=()=>void work.run(async()=>{if(!ready||remaining<1)return;const photo=await camera.current?.takePictureAsync({quality:.9});if(!photo)throw Error("Camera did not return a photograph.");add([{uri:photo.uri,id:Crypto.randomUUID(),caption:"",width:photo.width}]);if(remaining===1){R(false);M("review");}});
  const put=async(url:string,uri:string)=>{const data=await new File(uri).arrayBuffer();const res=await fetch(url,{method:"PUT",headers:{"Content-Type":"image/jpeg"},body:data});if(!res.ok)throw Error("Photo upload failed: "+res.status);};
  const save=()=>void work.run(async()=>{if(!propertyId&&!reportId)throw Error("No photograph destination selected.");if(!pending.length)return;B(true);R(false);M("review");
@@ -53,7 +55,7 @@ export default function Capture(){
  <Panel><Progress value={existing+uploaded+pending.length} total={cap}/><Line muted>{existing+uploaded} saved · {pending.length} ready to upload · {remaining} slots remaining</Line></Panel>
  <View style={{flexDirection:"row",gap:8}}>
  <View style={{flex:1}}><Action kind={mode==="camera"?"primary":"secondary"} icon="camera-outline" label="Camera" disabled={work.busy||remaining===0} onPress={()=>{if(mode!=="camera"){R(false);M("camera");}}}/></View>
- <View style={{flex:1}}><Action kind="secondary" icon="images-outline" label="Photo library" disabled={work.busy||remaining===0} onPress={pick}/></View>
+ <View style={{flex:1}}><Action kind="secondary" icon="images-outline" label="Choose photos" disabled={work.busy||remaining===0} onPress={pick}/></View>
  </View>
  {mode==="camera"&&remaining>0&&!uploading&&(!permission?.granted?<Action label="Enable camera" onPress={()=>void request()}/>:<>
  <View style={{height:340,overflow:"hidden",borderRadius:6}}><CameraView style={{flex:1}} ref={camera} facing="back" onCameraReady={()=>R(true)}/></View>

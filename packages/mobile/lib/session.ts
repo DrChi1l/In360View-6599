@@ -2,8 +2,10 @@ import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 // First mobile milestone: memory-only session, no persisted customer data or credentials.
 import { useSyncExternalStore } from "react";
-const url=process.env.EXPO_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/,"")??"";
-const key=process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim()??"";
+// Supabase publishable client credentials are public by design. Never embed service-role keys.
+// Keep these static in the native bundle: Xcode may not inherit Expo environment variables.
+const url="https://gnlfrpxzggvxwlycjigh.supabase.co";
+const key="sb_publishable_VFRhtxkfn8FA6aHFInhtCw_6AtSFkLm";
 export const authConfigured=/^https:\/\/[a-z0-9.-]+(?::443)?$/i.test(url)&&Boolean(key)&&!key.startsWith("sb_secret_");
 type Session={token:string;expiresAt:number;userId:string};
 let current:Session|null=null;

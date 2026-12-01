@@ -1,5 +1,9 @@
 name: In360View - iOS TestFlight
 on:
+  push:
+    branches: [main]
+    paths:
+      - packages/mobile/app.json
   workflow_dispatch:
     inputs:
       publish:
@@ -34,7 +38,7 @@ jobs:
         with:
           bun-version: "1.3.14"
       - name: Verify Apple credentials before compiling
-        if: inputs.publish
+        if: github.event_name == 'push' || inputs.publish
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -80,7 +84,7 @@ jobs:
           printf 'workspace=%s\nscheme=%s\n' "$workspace" "$scheme" >> "$GITHUB_OUTPUT"
           xcodebuild -list -workspace "$workspace"
       - name: Compile without signing for validation
-        if: "!inputs.publish"
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish
         working-directory: packages/mobile
         env:
           WORKSPACE: ${{ steps.native.outputs.workspace }}
@@ -89,7 +93,7 @@ jobs:
           set -euo pipefail
           xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
       - name: Archive and upload directly to Apple
-        if: inputs.publish
+        if: github.event_name == 'push' || inputs.publish
         working-directory: packages/mobile
         env:
           WORKSPACE: ${{ steps.native.outputs.workspace }}
@@ -109,6 +113,14 @@ jobs:
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           ARCHIVE="$RUNNER_TEMP/In360View.xcarchive"
           xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic "${AUTH[@]}" archive
+          APP="$ARCHIVE/Products/Applications/In360View.app"
+          test -f "$APP/main.jsbundle"
+          node -e 'const fs=require("fs");const bundle=fs.readFileSync(process.argv[1]);const required=[process.env.EXPO_PUBLIC_SUPABASE_URL,process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,"Swipe left on an item","Upload photos","Up to 15 photos per item","Choose photos"];for(const v of required){if(!v||!bundle.includes(Buffer.from(v)))throw Error("Compiled bundle missing required configuration or feature text");}console.log("Verified compiled sign-in configuration and photo/delete feature markers");' "$APP/main.jsbundle"
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
+          EXPECTED=$(node -p 'require("./app.json").expo.version')
+          test "$VERSION" = "$EXPECTED"
+          printf 'Verified archive version %s (build %s)\n' "$VERSION" "$BUILD" >> "$GITHUB_STEP_SUMMARY"
           OPTIONS="$RUNNER_TEMP/ExportOptions.plist"
           /usr/libexec/PlistBuddy -c 'Add :method string app-store-connect' "$OPTIONS"
           /usr/libexec/PlistBuddy -c 'Add :destination string upload' "$OPTIONS"

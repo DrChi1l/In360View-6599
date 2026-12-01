@@ -6,7 +6,7 @@ type IconName = keyof typeof Ionicons.glyphMap;
 function TabIcon({name,active,focused,color}:{name:IconName;active:IconName;focused:boolean;color:string}){return <View style={{height:30,width:50,borderRadius:16,alignItems:"center",justifyContent:"center",backgroundColor:focused?"#EAE7F8":"transparent"}}><Ionicons name={focused?active:name} color={focused?"#12065C":color} size={22}/></View>;}
 export default function TabLayout(){const c=useColors();return <Tabs screenOptions={{headerShown:false,tabBarActiveTintColor:c.primary,tabBarInactiveTintColor:c.mutedForeground,tabBarLabelStyle:{fontSize:11,fontWeight:"600"},tabBarStyle:{backgroundColor:c.card,borderTopColor:c.border,paddingTop:7,height:86},tabBarHideOnKeyboard:true}}>
 <Tabs.Screen name="index" options={{title:"Home",tabBarIcon:({color,focused})=><TabIcon name="home-outline" active="home" color={color} focused={focused}/>}}/>
-<Tabs.Screen name="reports" options={{title:"Reports",tabBarIcon:({color,focused})=><TabIcon name="document-text-outline" active="document-text" color={color} focused={focused}/>}}/>
 <Tabs.Screen name="explore" options={{title:"Properties",tabBarIcon:({color,focused})=><TabIcon name="business-outline" active="business" color={color} focused={focused}/>}}/>
+<Tabs.Screen name="reports" options={{title:"Reports",tabBarIcon:({color,focused})=><TabIcon name="document-text-outline" active="document-text" color={color} focused={focused}/>}}/>
 <Tabs.Screen name="account" options={{title:"Account",tabBarIcon:({color,focused})=><TabIcon name="person-outline" active="person" color={color} focused={focused}/>}}/>
 </Tabs>;}

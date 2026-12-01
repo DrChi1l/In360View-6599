@@ -15,7 +15,8 @@
     },
     "ios": {
       "bundleIdentifier": "uk.co.in360view.app",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "icon": "./assets/icon-ios.png"
     },
     "splash": {
       "image": "./assets/splash-icon.png",

@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
@@ -298,17 +298,55 @@ export const properties = {
     return { ok: true };
   }),
 
+  /** Date-bounded diary; administrators see the office diary, clerks only their own. */
+  listSchedules: authed.input(z.object({
+    from: z.number().int().finite(),
+    to: z.number().int().finite(),
+  })).handler(async ({ input, context }) => {
+    if (input.to <= input.from || input.to - input.from > 93 * 86400000 ||
+        !Number.isFinite(new Date(input.from).getTime()) || !Number.isFinite(new Date(input.to).getTime()))
+      throw new ORPCError("BAD_REQUEST", { message: "Choose a valid diary date range of at most 93 days." });
+    const s = schema.scheduledInspections;
+    return db.select({
+      id: s.id, propertyId: s.propertyId, type: s.type, scheduledFor: s.scheduledFor,
+      status: s.status, notes: s.notes, reportId: s.reportId,
+      addressLine1: schema.properties.addressLine1, postcode: schema.properties.postcode,
+    }).from(s).innerJoin(schema.properties, eq(schema.properties.id, s.propertyId))
+      .where(and(gte(s.scheduledFor, new Date(input.from)), lt(s.scheduledFor, new Date(input.to)),
+        context.user.role === "admin" ? undefined : and(eq(s.userId, context.user.id), eq(schema.properties.userId, context.user.id))))
+      .orderBy(asc(s.scheduledFor), asc(s.id));
+  }),
+
+  reschedule: authed.input(z.object({
+    id: z.string(), scheduledFor: z.number().int().finite(),
+    type: z.enum(["check_in", "check_out", "mid_term"]), notes: z.string().max(1000).nullable(),
+  })).handler(async ({ input, context }) => {
+    const s = schema.scheduledInspections;
+    const [row] = await db.select().from(s).where(eq(s.id, input.id));
+    if (!row) throw new ORPCError("NOT_FOUND");
+    if (context.user.role !== "admin" && row.userId !== context.user.id) throw new ORPCError("FORBIDDEN");
+    await assertPropertyAccess(row.propertyId, context.user.id, context.user.role);
+    if (row.status !== "scheduled") throw new ORPCError("CONFLICT", { message: "Only scheduled appointments can be edited." });
+    const when = new Date(input.scheduledFor);
+    if (!Number.isFinite(when.getTime())) throw new ORPCError("BAD_REQUEST");
+    const [updated] = await db.update(s).set({ scheduledFor: when, type: input.type, notes: input.notes })
+      .where(and(eq(s.id, input.id), eq(s.status, "scheduled"))).returning();
+    if (!updated) throw new ORPCError("CONFLICT");
+    return updated;
+  }),
+
   schedule: authed
     .input(
       z.object({
         propertyId: z.string(),
         type: z.enum(["check_in", "check_out", "mid_term"]),
-        scheduledFor: z.number(),
+        scheduledFor: z.number().int().finite(),
         notes: z.string().max(1000).optional().nullable(),
       }),
     )
     .handler(async ({ input, context }) => {
       await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
+      if (!Number.isFinite(new Date(input.scheduledFor).getTime())) throw new ORPCError("BAD_REQUEST");
       const [row] = await db
         .insert(schema.scheduledInspections)
         .values({
@@ -330,10 +368,12 @@ export const properties = {
       .where(eq(schema.scheduledInspections.id, input.id));
     if (!row) throw new ORPCError("NOT_FOUND");
     if (row.userId !== context.user.id && context.user.role !== "admin") throw new ORPCError("FORBIDDEN");
+    await assertPropertyAccess(row.propertyId, context.user.id, context.user.role);
+    if (row.status !== "scheduled") throw new ORPCError("CONFLICT", { message: "Only scheduled appointments can be cancelled." });
     await db
       .update(schema.scheduledInspections)
       .set({ status: "cancelled" })
-      .where(eq(schema.scheduledInspections.id, input.id));
+      .where(and(eq(schema.scheduledInspections.id, input.id), eq(schema.scheduledInspections.status, "scheduled")));
     return { ok: true };
   }),
 };

@@ -47,3 +47,24 @@ test("one crop alone and generic materials do not trigger assignment",()=>{
  expect(suggestPhotoItem([V("wood","full"),V("wood","centre"),V("wood","detail")],items("Floor","Doors & frames"),{requireCentre:true})).toBeNull();
  expect(suggestPhotoItem([V("oven","full")],items("Oven"),{requireCentre:true})).toBeNull();
 });
+
+import {referenceKeys,visualChoices,chooseReference} from "../lib/guru-photo-match";
+test("reference headings separate panels, frames, skirting and compound destinations",()=>{
+ expect(referenceKeys("Door Frame & Skirting").sort()).toEqual(["doorFrame","skirting"]);
+ expect(referenceKeys("Doors & frames").sort()).toEqual(["door","doorFrame"]);
+ expect(referenceKeys("Door (Internal)")).toEqual(["door"]);
+ expect(referenceKeys("Windows & sills")).toEqual(["window"]);
+ expect(referenceKeys("Oven & hob").sort()).toEqual(["hob","oven"]);
+});
+test("visual evidence never forces an absent or ambiguous destination",()=>{
+ const hit={category:"doorFrame",distance:.15,groups:3,eligible:true};
+ expect(chooseReference([hit],items("Floor","Walls"),null)).toBeNull();
+ expect(chooseReference([hit],items("Door frame","Doors & frames"),null)).toBeNull();
+ expect(chooseReference([hit],items("Door","Door frame"),null)?.name).toBe("Door frame");
+ expect(chooseReference([{...hit,eligible:false}],items("Door frame"),null)).toBeNull();
+ expect(visualChoices([{category:"overview",distance:.1,groups:3,eligible:true}],items("Walls"))[0]?.id).toBeNull();
+});
+test("visual and semantic disagreement must be reviewed",()=>{
+ const h={category:"floor",distance:.1,groups:3,eligible:true};
+ expect(chooseReference([h],items("Floor","Walls"),{id:"1",name:"Walls",score:.9,label:"wall",direct:true})).toBeNull();
+});

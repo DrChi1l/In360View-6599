@@ -3,8 +3,14 @@ import Foundation
 import Vision
 
 public class GuruVisionModule: Module {
+  private let referenceLibrary = GuruReferenceLibrary()
   public func definition() -> ModuleDefinition {
     Name("GuruVision")
+    AsyncFunction("importReferencePack") { (uri: String, scope: String) -> [String: Any] in try self.referenceLibrary.importPack(uri,scope) }
+    AsyncFunction("referenceStatus") { (scope: String) -> [String: Any] in try self.referenceLibrary.status(scope) }
+    AsyncFunction("rankReferences") { (uri: String, scope: String) -> [[String: Any]] in try self.referenceLibrary.classify(uri,scope) }
+    AsyncFunction("learnReference") { (uri: String, category: String, scope: String) -> [String: Any] in try self.referenceLibrary.learn(uri,category,scope) }
+    AsyncFunction("clearReferences") { (scope: String) in try self.referenceLibrary.clear(scope) }
     AsyncFunction("compare") { (uri: String, references: [String]) -> [Double] in
       func printFor(_ value: String) throws -> VNFeaturePrintObservation {
         guard let url = URL(string: value), url.isFileURL else {

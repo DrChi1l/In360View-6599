@@ -171,3 +171,57 @@ export function suggestPhotoItem(labels:readonly VisionLabel[],items:readonly Ph
  if(best.score<.57||(ranked[1]&&best.score-ranked[1].score<.14))return null;
  return best;
 }
+
+export const referenceClassNames:Record<string,string>={
+ door:"Door & hardware",doorFrame:"Door frame",skirting:"Skirting",window:"Windows & sills",wall:"Walls",
+ ceiling:"Ceiling",floor:"Floor covering",lighting:"Light fittings",electrics:"Sockets & switches",heating:"Radiator",
+ units:"Kitchen units",worktop:"Worktop",sink:"Sink / basin & taps",oven:"Oven",hob:"Hob",extractor:"Extractor",
+ fridge:"Fridge / fridge-freezer",washer:"Washing machine",dishwasher:"Dishwasher",toilet:"WC & cistern",
+ shower:"Shower / screen",bath:"Bath",mirror:"Mirror",smoke:"Smoke alarm",banister:"Bannister",overview:"Room overview"
+};
+export function referenceKeys(name:string):string[]{
+ const n=norm(name);
+ if(/^(general |room )?overview$/.test(n))return ["overview"];
+ const keys=new Set(itemRules(name).map(r=>r.id).filter(id=>!!referenceClassNames[id]));
+ // Door panels/hardware, frames and skirting are different intended subjects.
+ if(keys.has("door")){
+   const frame=/\b(door frames?|frames?|jambs?)\b/.test(n);
+   const hardware=/\b(door handles?|door hinges?|door locks?)\b/.test(n);
+   const frameOnly=/^door frames?(?: (?:and )?skirting)?$/.test(n)||/^door jambs?$/.test(n);
+   if(frame&&!hardware)keys.add("doorFrame");
+   if(frameOnly)keys.delete("door");
+ }
+ if(/^(frames?|door jambs?)$/.test(n))keys.add("doorFrame");
+ if(/\b(doors? (?:and )?frames?|door frame|door frames|door frame skirting)\b/.test(n))keys.add("doorFrame");
+ if(/\bskirting\b/.test(n))keys.add("skirting");
+ // A broad heading must not take a reference labelled for an absent specific item.
+ return [...keys];
+}
+export type LibraryHit={category:string;distance:number;groups:number;eligible:boolean};
+export type ReferenceChoice={id:string|null;name:string;label:string;score:number;eligible:boolean};
+export function visualChoices(hits:readonly LibraryHit[],items:readonly PhotoItem[]):ReferenceChoice[]{
+ const ranked:ReferenceChoice[]=[];
+ for(const h of hits){
+   if(!referenceClassNames[h.category]||!Number.isFinite(h.distance)||h.distance<0)continue;
+   const matches=h.category==="overview"?[]:items.filter(i=>referenceKeys(i.name).includes(h.category));
+   if(h.category==="overview"){
+     const existing=items.filter(i=>referenceKeys(i.name).includes("overview"));
+     if(existing.length>1)continue;
+     ranked.push({id:existing[0]?.id??null,name:existing[0]?.name??"Room overview",label:referenceClassNames[h.category],score:Math.max(0,1-h.distance),eligible:h.eligible});
+   }else for(const i of matches)ranked.push({...i,label:referenceClassNames[h.category],score:Math.max(0,1-h.distance),eligible:h.eligible&&matches.length===1});
+ }
+ const unique=new Map<string|null,ReferenceChoice>();
+ for(const v of ranked)if(!unique.has(v.id)||unique.get(v.id)!.score<v.score)unique.set(v.id,v);
+ return [...unique.values()].sort((a,b)=>b.score-a.score);
+}
+// Only the global best visual class can be an automatic suggestion. Do not force an
+// unrelated photograph into a room item merely because the correct category is absent.
+export function chooseReference(hits:readonly LibraryHit[],items:readonly PhotoItem[],semantic:RankedPhotoItem|null):ReferenceChoice|null{
+ const top=hits[0];
+ if(!top?.eligible)return null;
+ const choices=visualChoices([top],items);
+ if(choices.length!==1||!choices[0].eligible)return null;
+ const best=choices[0];
+ if(semantic&&semantic.id!==best.id)return null;
+ return best;
+}

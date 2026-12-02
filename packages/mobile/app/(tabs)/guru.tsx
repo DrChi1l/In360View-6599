@@ -1,10 +1,13 @@
 import {useState} from "react";
-import {Image,Text,TextInput,View,Pressable} from "react-native";
+import {Image,Text,TextInput,View,Pressable,Alert} from "react-native";
+import {File} from "expo-file-system";
+import {useSession} from "@/lib/session";
+import {useWork} from "@/components/editor-ui";
 import {useLocalSearchParams,useRouter} from "expo-router";
 import {Ionicons} from "@expo/vector-icons";
-import {useQuery} from "@tanstack/react-query";
+import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {client,orpc} from "@/lib/api";
-import {guruVisionAvailable} from "@/lib/guru-vision";
+import {guruVisionAvailable,referenceStatus,importReferencePack,clearReferences} from "@/lib/guru-vision";
 import {useColors} from "@/hooks/use-colors";
 import {Action,Line,NavRow,Panel,QueryState,Screen,Section,reportType,brand} from "@/components/mobile-ui";
 import {guruReply} from "../../../web/src/web/lib/guru-conversation";
@@ -33,7 +36,11 @@ function reply(question:string){
  return guruReply(question,"en").text;
 }
 export default function Guru(){
- const router=useRouter(),c=useColors();const params=useLocalSearchParams<{reportId?:string}>();
+ const router=useRouter(),c=useColors();const scope=useSession()?.userId;const work=useWork();const cache=useQueryClient();
+ const library=useQuery({queryKey:["guru-reference-library",scope],queryFn:()=>referenceStatus(scope!),enabled:!!scope&&guruVisionAvailable,staleTime:0});
+ const refreshLibrary=()=>void cache.invalidateQueries({queryKey:["guru-reference-library",scope]});
+ const importLibrary=()=>void work.run(async()=>{if(!scope)throw Error("Sign in first.");const selection=await File.pickFileAsync(undefined,"application/json");const file=Array.isArray(selection)?selection[0]:selection;if(!file)return;try{await importReferencePack(file.uri,scope);refreshLibrary();}finally{try{file.delete();}catch{}}});
+ const eraseLibrary=()=>Alert.alert("Remove private visual library?","This deletes locally stored visual features and learned examples. Reports and original photographs are unchanged.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void work.run(async()=>{if(scope)await clearReferences(scope);refreshLibrary();})}]);const params=useLocalSearchParams<{reportId?:string}>();
  const [mode,setMode]=useState<Mode|null>(null);const [reportId,setReport]=useState<string|null>(typeof params.reportId==="string"?params.reportId:null);const [roomId,setRoom]=useState<string|null>(null);
  const [question,Q]=useState("");const [turns,T]=useState<{question:string;answer:string}[]>([]);
  const list=useQuery({...orpc.reports.list.queryOptions({input:{limit:100}}),enabled:!!mode&&mode!=="chat"});
@@ -47,7 +54,7 @@ export default function Guru(){
    <Image source={require("../../../web/public/images/guru-avatar.webp")} accessibilityLabel="Guru" style={{width:64,height:64,borderRadius:32,backgroundColor:"#FFFFFF"}} resizeMode="cover"/>
    <View style={{flex:1,gap:5}}><Text style={{color:"white",fontSize:21,fontWeight:"700"}}>Guru assistant</Text><Text style={{color:"#DDD8F4",fontSize:13,lineHeight:18}}>Less admin. More accurate evidence. You stay in control.</Text></View>
   </View>
-  {!mode?<><Section title="How can Guru help?"/>{tools.map(t=><NavRow key={t.id} title={t.title} detail={t.detail} icon={t.icon} onPress={()=>chooseMode(t.id)}/>)}<Panel><Line muted>{guruVisionAvailable?"On-device photo recognition is available.":"Photo recognition is unavailable on this device; manual sorting is available."} Guru uses guided tools and does not make legal, safety or condition judgments.</Line></Panel></>:<>
+  {!mode?<><Section title="How can Guru help?"/>{tools.map(t=><NavRow key={t.id} title={t.title} detail={t.detail} icon={t.icon} onPress={()=>chooseMode(t.id)}/>)}{guruVisionAvailable&&<Panel><Section title="Private visual reference library" detail="Learn from labelled inventory photographs on this iPhone."/><Line muted>Import a Guru reference JSON file using Files. The app computes visual features locally and evaluates the separate validation property before enabling visual auto-suggestions. Import replaces the existing library and learned examples.</Line>{library.data&&<><Line>{library.data.references} reference photos · {library.data.categories} categories · {library.data.learned} learned examples</Line>{library.data.validation>0&&<><Line>Separate-property benchmark: {library.data.correct}/{library.data.validation} first choices correct.</Line><Line muted>Strong matches: {library.data.acceptedCorrect}/{library.data.accepted} correct; {library.data.autoEligible?"visual auto-suggestions enabled":"visual candidates require review"}. This benchmark is not a guarantee for new properties.</Line></>}</>}{library.isError&&<Line muted>Reference library could not be read. Reimport or remove it.</Line>}{work.error&&<Line>{work.error}</Line>}<Action icon="download-outline" label={work.busy?"Preparing visual references…":"Import Guru reference library"} disabled={work.busy||!scope} onPress={()=>Alert.alert("Import private reference library?","This replaces the previous library. Only import photographs you are authorised to use. Original images are processed locally; only visual features are retained.",[{text:"Cancel",style:"cancel"},{text:"Import",onPress:importLibrary}])}/>{(library.data?.references||library.data?.learned||library.isError)?<Action kind="danger" label="Remove reference library" disabled={work.busy} onPress={eraseLibrary}/>:null}</Panel>}<Panel><Line muted>{guruVisionAvailable?"On-device photo recognition is available.":"Photo recognition is unavailable on this device; manual sorting is available."} Guru uses guided tools and does not make legal, safety or condition judgments.</Line></Panel></>:<>
    <Action kind="quiet" icon="chevron-back" label="All Guru tools" onPress={()=>{setMode(null);setRoom(null);}}/>
    <Section title={active?.title??"Guru"} detail={active?.detail}/>
    {mode==="chat"?<><Panel><Line>Ask me how to use In360View. I offer guided answers, not unrestricted AI chat. Please do not enter tenant details.</Line>{["How do I sort photos?","How do I delete an item?","How does Smart Fill work?","How do I review a report?"].map(q=><Action key={q} kind="secondary" label={q} onPress={()=>send(q)}/>)}</Panel>{turns.map((t,n)=><Panel key={n}><Text style={{color:brand,fontWeight:"700"}}>{t.question}</Text><Line>{t.answer}</Line></Panel>)}<Panel><TextInput accessibilityLabel="Ask Guru" value={question} onChangeText={Q} maxLength={500} placeholder="Ask Guru a question…" placeholderTextColor={c.mutedForeground} style={{minHeight:48,color:c.foreground,borderColor:c.border,borderWidth:1,padding:10,borderRadius:4}} onSubmitEditing={()=>send(question)}/><Action icon="send-outline" label="Send" disabled={!question.trim()} onPress={()=>send(question)}/></Panel></>:<>

@@ -41,7 +41,7 @@ import {
 } from "./legal";
 import { photoOpenUrl } from "./links";
 import { getObjectBytes } from "./s3";
-import { isWebp, webpToJpeg } from "./tenant-image";
+import { isWebp, webpToJpeg, cleanTenantImage } from "./tenant-image";
 
 /**
  * Inspection report PDF.
@@ -190,6 +190,8 @@ export type PdfReportData = {
   customLogo?: boolean;
   tenantReview?: SubmittedTenantReview;
   finalReview?: boolean;
+  strictSignatures?: boolean;
+  clerkCopy?: boolean;
 };
 
 /* -------------------------------------------------------------- utilities */
@@ -876,7 +878,7 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
     const bytes=await readObject(sig.storageKey);
     const image=bytes?await embedPhoto(doc,bytes,"image/png"):null;
     if(!image) {
-      if(data.finalReview && ["clerk","tenant"].includes(sig.signerRole))throw new Error("A required signature image is unavailable. Do not send an incomplete final report.");
+      if((data.finalReview||data.strictSignatures) && ["clerk","tenant"].includes(sig.signerRole))throw new Error("A required signature image is unavailable. Do not send an incomplete final report.");
       d.text("Signature image unavailable in this export. The signing record above is retained; verify the original signature before relying on it.",{size:9,font:d.bold,colour:DANGER,gapAfter:12});
     } else {
       const size=image.scaleToFit(180,60);
@@ -886,7 +888,9 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
     }
   }
   const signedRoles=new Set(data.signatures.map(s=>s.signerRole));
-  const pending=["clerk","tenant"].filter(role=>!signedRoles.has(role)).map(role=>ROLE_LABELS[role]);
+  const pending=data.report.type==="mid_term"?[]:["clerk","tenant"].filter(role=>!signedRoles.has(role)).map(role=>ROLE_LABELS[role]);
+  if(data.report.type==="mid_term") d.text("Tenant signature is optional and records attendance only; it is not a requirement for issuing this inspection.",{size:9,colour:INK_SOFT,gapAfter:7});
+  if(data.clerkCopy) d.text("Clerk-signed copy issued without tenant signature. No tenant agreement is implied.",{size:10,font:d.bold,gapAfter:8});
   if(pending.length) d.text("No signature recorded for: "+pending.join(", ")+".",{size:9,colour:INK_SOFT,gapAfter:7});
   if(data.tenantReview) d.text(data.finalReview?"Final review completed. Both required signatures are recorded.":"Tenant response locked on submission. Staff review is "+(data.tenantReview.groups.some(g=>!g.history.length)?"in progress.":"complete; awaiting final issue."),{size:9,font:d.bold,colour:BRAND_900,gapAfter:8});
   else d.text(data.report.lockedAt?"Finalised and locked "+ukDateTime(data.report.lockedAt):"Not finalised; the report is not locked.",{size:9,font:d.bold,colour:BRAND_900,gapAfter:8});
@@ -910,6 +914,14 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
 
   const logo = data.logoBytes ? await embedPhoto(doc, data.logoBytes, "image/png") : null;
   const midTerm = data.report.type === "mid_term";
+  // Keep original evidence in storage. Embed only display-sized derivatives in the PDF.
+  // Allocate an approximately 6 MB image budget, leaving headroom for text, branding and signatures.
+  const evidenceCount=data.photos.length+(data.tenantReview?.groups.reduce((n,g)=>n+g.photos.length,0)??0)+1;
+  const photoBudget=Math.min(110_000,Math.floor(6_000_000/Math.max(1,evidenceCount)));
+  const displayImage=async(bytes:Uint8Array,budget=photoBudget)=>{
+    try{return await doc.embedJpg(await cleanTenantImage(Buffer.from(bytes),"photo",{maxSide:1100,quality:72,maxBytes:budget}));}
+    catch{return null;}
+  };
   if (data.customLogo && !logo) throw new Error("The report logo could not be embedded. Please re-upload the logo in Account.");
 
   /* Cover photograph: the uploaded front elevation wins over a guess. */
@@ -922,7 +934,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     const bytes =
       (await readObject(coverChoice.storageKey)) ??
       (coverChoice.thumbKey ? await readObject(coverChoice.thumbKey) : null);
-    if (bytes) cover = await embedPhoto(doc, bytes);
+    if (bytes) cover = await displayImage(bytes);
   }
 
   d.newPage();
@@ -941,6 +953,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
         {label:"Report reference",value:data.report.reference??data.report.id.slice(0,8).toUpperCase()},
         {label:"Inspection date",value:shortDate(data.report.inspectionDate)},
         {label:"Prepared by",value:data.report.clerkName??"In360View"},
+        {label:"Tenant present",value:data.report.tenantPresent?"Yes":"No"},
       ]);
     }
   } else {
@@ -958,10 +971,10 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     if (cache.has(photo.storageKey)) return cache.get(photo.storageKey) ?? null;
     if (embedded >= MAX_PHOTOS) throw new Error("This report exceeds the 700-image PDF limit. Export cannot silently omit evidence.");
     const bytes = await readObject(photo.storageKey);
-    let image = bytes ? await embedPhoto(doc, bytes) : null;
+    let image = bytes ? await displayImage(bytes) : null;
     if (!image && photo.thumbKey && photo.thumbKey !== photo.storageKey) {
       const thumbnail = await readObject(photo.thumbKey);
-      if (thumbnail) image = await embedPhoto(doc, thumbnail);
+      if (thumbnail) image = await displayImage(thumbnail);
     }
     if (image) embedded++;
     cache.set(photo.storageKey, image);
@@ -1073,7 +1086,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
       const images:GridImage[]=[];
       for(const p of g.photos){
         const bytes=p.storageKey?await readObject(p.storageKey):null;
-        const image=bytes?await embedPhoto(doc,bytes):null;
+        const image=bytes?await displayImage(bytes):null;
         if(data.finalReview&&!image)throw new Error("A tenant photograph is unavailable. The final report has not been issued.");
         images.push({image,caption:"Tenant evidence",sub:p.caption||null});
       }
@@ -1087,7 +1100,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     d.text("Reviewed snapshot reference (SHA-256): "+review.snapshotHash,{size:8,colour:INK_SOFT,gapAfter:10});
     d.newPage();
   }
-  if (!midTerm || data.signatures.length || data.report.lockedAt || data.tenantReview) await drawSignatures(d, data, doc, readObject);
+  if (!midTerm || data.signatures.length || data.tenantReview) await drawSignatures(d, data, doc, readObject);
 
   if (!midTerm) {
     d.newPage();

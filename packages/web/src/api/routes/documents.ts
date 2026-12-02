@@ -13,6 +13,7 @@ import { getObjectBytes, presignGet, putObject } from "../lib/s3";
 import { authed } from "../middleware/auth";
 import { loadReport } from "./reports";
 import { tenantReviewRecord } from "../lib/tenant-review";
+import { deliveryProblem } from "../lib/delivery-policy";
 
 /** Collects everything the PDF builder needs for one report. */
 export async function collectReportData(reportId: string): Promise<PdfReportData & { resolvedLogoKey: string | null }> {
@@ -116,14 +117,14 @@ function pdfFailure(stage: string, reference: string, cause: unknown, hint: stri
   return new ORPCError("PRECONDITION_FAILED", { message: hint + " (PDF-" + stage + " / " + reference + ").", cause });
 }
 
-async function storePdf(report: typeof schema.reports.$inferSelect) {
+async function storePdf(report: typeof schema.reports.$inferSelect, options:{clerkCopy?:boolean;strictSignatures?:boolean}={}) {
   const reference = crypto.randomUUID().slice(0,8);
   console.info("PDF_EXPORT_START", { reference, type: report.type });
   let data: Awaited<ReturnType<typeof collectReportData>>;
   try { data = await collectReportData(report.id); }
   catch(cause) { throw pdfFailure("DATA",reference,cause,"Inspection data could not be loaded"); }
   let bytes: Uint8Array;
-  try { bytes = await buildReportPdf(data); }
+  try { bytes = await buildReportPdf({...data, ...options}); }
   catch(cause) {
     const message = cause instanceof Error ? cause.message : "";
     const hint = /700-image/i.test(message) ? "The inspection exceeds the 700-photo PDF limit"
@@ -136,7 +137,7 @@ async function storePdf(report: typeof schema.reports.$inferSelect) {
   const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v8/" : "branding-v8/";
   const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
   try { await putObject(key, bytes, "application/pdf"); }
-  catch(cause) { throw pdfFailure("STORAGE",reference,cause,"The PDF was rendered but storage could not save it"); }
+  catch(cause) { throw pdfFailure("STORAGE",reference,cause, /EntityTooLarge/i.test(cause instanceof Error?cause.name:"")?"The report exceeds the storage file-size limit even after PDF compression":"The PDF was rendered but storage could not save it"); }
   console.info("PDF_EXPORT_STORED",{reference});
   let url: string, downloadUrl: string;
   try { [url,downloadUrl] = await Promise.all([presignGet(key),presignGet(key,3600,true)]); }
@@ -168,7 +169,7 @@ export const documents = {
       if(!bytes)throw new ORPCError("PRECONDITION_FAILED",{message:"The signed PDF is unavailable. Contact support."});
       return {key:report.pdfKey,url:await presignGet(report.pdfKey),downloadUrl:await presignGet(report.pdfKey,3600,true),generatedAt:report.pdfGeneratedAt,sizeBytes:bytes.byteLength};
     }
-    const { key, generatedAt, bytes, url, downloadUrl } = await storePdf(report);
+    const { key, generatedAt, bytes, url, downloadUrl } = await storePdf(report,{strictSignatures:!!report.lockedAt&&report.type!=="mid_term"});
     await db.insert(schema.auditLog).values({
       id: newId("aud"),
       userId: context.user.id,
@@ -200,6 +201,7 @@ export const documents = {
         reportId: z.string(),
         to: z.array(z.string().email()).min(1).max(5),
         message: z.string().max(2000).optional().nullable(),
+        mode: z.enum(["final","clerk_copy"]).default("final"),
       }),
     )
     .handler(async ({ input, context }) => {
@@ -213,12 +215,17 @@ export const documents = {
         message: "Email is not configured for this deployment. Add RESEND_API_KEY in Vercel and redeploy.",
       });
       const review=await tenantReviewRecord(report.id);
-      if(review&&!(review.status==="submitted"&&review.finalRecord))throw new ORPCError("CONFLICT",{message:"Complete and finalise the tenant review before emailing the final inspection."});
+      const signatures=await db.select().from(schema.signatures).where(eq(schema.signatures.reportId,report.id));
+      const effective=review?.status==="submitted"&&review.signatureKey?[...signatures.filter(s=>s.signerRole!=="tenant"),{signerRole:"tenant"}]:signatures;
+      const reviewState=review?.status==="submitted"&&review.finalRecord?"finalised":review?.status??null;
+      const problem=deliveryProblem(report,effective,input.mode,reviewState);
+      if(problem)throw new ORPCError("CONFLICT",{message:problem});
       const finalKey=review?.status==="submitted"?review.finalRecord?.key:null;
       const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
       const layoutFolder = report.type === "mid_term" ? "mid-term-square/branding-v8/" : "branding-v8/";
       const useStored = reportPdfBrandingCurrent(report, await resolveReportLogo(report)) && (report.lockedAt || (report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh));
-      const key = finalKey ?? (useStored && report.pdfKey ? report.pdfKey : (await storePdf(report)).key);
+      // Explicit clerk-only delivery never reuses an old PDF that might imply agreement.
+      const key = finalKey ?? (input.mode==="clerk_copy" ? (await storePdf(report,{clerkCopy:true,strictSignatures:true})).key : useStored && report.pdfKey ? report.pdfKey : (await storePdf(report,{strictSignatures:report.type!=="mid_term"})).key);
       const attachmentUrl = await presignGet(key, 3600);
       const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");
       const label = report.type === "check_in" ? "Check-In" : report.type === "check_out" ? "Check-Out" : "Mid-Term";
@@ -226,8 +233,8 @@ export const documents = {
       try {
         const result = await sendEmail({
           to: input.to, replyTo: context.user.email,
-          subject: `${label} report — ${address}`,
-          html: `<p>Please find the ${label} report for ${escapeHtml(address)} attached.</p><p style="white-space:pre-wrap">${escapeHtml(input.message ?? "")}</p>`,
+          subject: `${label} report${input.mode==="clerk_copy"?" (clerk-signed copy)":""} — ${address}`,
+          html: `<p>Please find the ${label} report for ${escapeHtml(address)} attached.</p>${input.mode==="clerk_copy"?"<p>The clerk has signed; no tenant signature or agreement is recorded.</p>":""}<p style="white-space:pre-wrap">${escapeHtml(input.message ?? "")}</p>`,
           attachments: [{ filename: `${report.reference ?? report.id}.pdf`, contentType: "application/pdf", path: attachmentUrl }],
         });
         providerId = result.id;
@@ -241,7 +248,7 @@ export const documents = {
         userId: context.user.id,
         entityType: "report",
         entityId: report.id,
-        action: "emailed",
+        action: input.mode==="clerk_copy"?"emailed_clerk_copy":"emailed",
         detail: input.to.join(", ") + (providerId ? " · " + providerId : ""),
       }).catch(() => console.error("Could not log accepted report email", providerId));
       return { ok: true, sentTo: input.to, providerId };

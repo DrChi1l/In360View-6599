@@ -1,5 +1,6 @@
 import { latestShare } from "../lib/tenant-store";
 import { tenantReviewRecord } from "../lib/tenant-review";
+import { signatureAllowed, finaliseProblem } from "../lib/delivery-policy";
 import { ORPCError } from "@orpc/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { resolveReportLogo } from "../lib/report-branding";
@@ -57,6 +58,7 @@ export const signatures = {
         throw new ORPCError("CONFLICT", { message: "This report is locked and cannot be signed again." });
       }
 
+      if(!signatureAllowed(report,input.signerRole))throw new ORPCError("CONFLICT",{message:report.type==="mid_term"?"Only an attending tenant may optionally sign a mid-term inspection.":"Complete the inventory before signing."});
       if(input.signerRole==="tenant"&&await latestShare(report.id))throw new ORPCError("CONFLICT",{message:"The tenant signs through their private review link."});
       const bytes = decodeSignature(input.imageBase64);
       const id = newId("sig");
@@ -95,7 +97,7 @@ export const signatures = {
         detail: `${input.signerRole}: ${input.signerName}`,
       });
 
-      await db.update(schema.reports).set({ updatedAt: new Date() }).where(eq(schema.reports.id, report.id));
+      await db.update(schema.reports).set({ updatedAt: new Date(),pdfKey:null,pdfGeneratedAt:null }).where(eq(schema.reports.id, report.id));
       const [row] = await db.select().from(schema.signatures).where(eq(schema.signatures.id, id));
       return { ...row, url: await presignGet(row.storageKey) };
     }),
@@ -108,6 +110,7 @@ export const signatures = {
     if(row.signerRole==="tenant"&&await latestShare(report.id))throw new ORPCError("CONFLICT",{message:"The tenant review signature is protected."});
     await db.delete(schema.signatures).where(eq(schema.signatures.id, input.id));
     await deleteObject(row.storageKey);
+    await db.update(schema.reports).set({updatedAt:new Date(),pdfKey:null,pdfGeneratedAt:null}).where(eq(schema.reports.id,report.id));
     return { ok: true };
   }),
 
@@ -123,16 +126,15 @@ export const signatures = {
       .select()
       .from(schema.signatures)
       .where(eq(schema.signatures.reportId, report.id));
-    if (!signed.length) {
-      throw new ORPCError("BAD_REQUEST", { message: "At least one signature is required before locking." });
-    }
+    const problem=finaliseProblem(report,signed);
+    if(problem)throw new ORPCError("BAD_REQUEST",{message:problem});
     const branding = await resolveReportLogo(report);
     const [row] = await db
       .update(schema.reports)
       .set({
         reportLogo: branding,
         pdfKey: null, pdfGeneratedAt: null,
-        status: "signed",
+        status: report.type==="mid_term"?"completed":"signed",
         lockedAt: new Date(),
         completedAt: report.completedAt ?? new Date(),
         updatedAt: new Date(),

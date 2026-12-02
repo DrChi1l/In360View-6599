@@ -115,11 +115,11 @@ function orientation(bytes: Buffer) {
   return 1;
 }
 
-function transform(image: Pixels, rotation: number, flatten: boolean): Pixels {
+function transform(image: Pixels, rotation: number, flatten: boolean, maxSide = 2400): Pixels {
   const swap = rotation >= 5;
   const ow = swap ? image.height : image.width,
     oh = swap ? image.width : image.height;
-  const scale = Math.min(1, 2400 / ow, 2400 / oh);
+  const scale = Math.min(1, maxSide / ow, maxSide / oh);
   const width = Math.max(1, Math.round(ow * scale)),
     height = Math.max(1, Math.round(oh * scale));
   const data = Buffer.alloc(width * height * 4);
@@ -192,7 +192,7 @@ function hasSignatureInk(image: Pixels) {
 }
 
 /** Portable upload decoder/re-encoder: safe in the standalone Bun release bundle. */
-export async function cleanTenantImage(bytes: Buffer, kind: "photo" | "signature") {
+export async function cleanTenantImage(bytes: Buffer, kind: "photo" | "signature", options?: {maxSide?:number;quality?:number;maxBytes?:number}) {
   let pixels: Pixels,
     rotation = 1;
   const png = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
@@ -224,11 +224,20 @@ export async function cleanTenantImage(bytes: Buffer, kind: "photo" | "signature
   dimensions(pixels.width, pixels.height);
   if (pixels.data.length !== pixels.width * pixels.height * 4) throw new Error("Invalid pixels");
   if (kind === "signature" && !hasSignatureInk(pixels)) throw new Error("Empty signature");
-  const output = transform(pixels, rotation, kind === "photo");
+  const output = transform(pixels, rotation, kind === "photo", options?.maxSide ?? 2400);
   if (kind === "signature") {
     const result = new PNG({ width: output.width, height: output.height });
     result.data = Buffer.from(output.data);
     return PNG.sync.write(result);
   }
-  return Buffer.from(jpeg.encode(output, 85).data);
+  let encoded = Buffer.from(jpeg.encode(output, options?.quality ?? 85).data);
+  if(options?.maxBytes){
+    let side=options.maxSide??2400,quality=options.quality??85;
+    for(let pass=0;encoded.length>options.maxBytes&&pass<9;pass++){
+      quality=Math.max(38,quality-7);side=Math.max(220,Math.floor(side*.78));
+      encoded=Buffer.from(jpeg.encode(transform(pixels,rotation,true,side),quality).data);
+    }
+    if(encoded.length>options.maxBytes)throw new Error("Evidence image exceeds the PDF image budget");
+  }
+  return encoded;
 }

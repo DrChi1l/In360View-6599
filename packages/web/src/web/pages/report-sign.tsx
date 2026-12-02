@@ -181,6 +181,9 @@ export default function ReportSign({ id }: { id?: string }) {
   const existing = signatures.data ?? [];
   const signedRoles = new Set(existing.map((s) => s.signerRole));
   const remoteTenant=existing.some(s=>s.remote);
+  const mid=row.type==="mid_term";
+  const canLock=row.status!=="draft"&&(mid||(signedRoles.has("clerk")&&signedRoles.has("tenant")));
+  const effectiveRole=mid?"tenant":role;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -197,7 +200,7 @@ export default function ReportSign({ id }: { id?: string }) {
     }
     await create.mutateAsync({
       reportId: row.id,
-      signerRole: role,
+      signerRole: effectiveRole,
       signerName: name.trim(),
       signerEmail: email.trim() ? email.trim() : null,
       statement: statement.trim() || DEFAULT_STATEMENT,
@@ -246,8 +249,8 @@ export default function ReportSign({ id }: { id?: string }) {
               </div>
 
               <div className="grid gap-2 sm:grid-cols-2">
-                {ROLES.map((option) => {
-                  const active = role === option.value;
+                {ROLES.filter(option=>!mid||option.value==="tenant").map((option) => {
+                  const active = effectiveRole === option.value;
                   return (
                     <button
                       key={option.value}
@@ -322,7 +325,7 @@ export default function ReportSign({ id }: { id?: string }) {
             <SectionTitle className="mb-2">Signatures on file</SectionTitle>
             {existing.length === 0 ? (
               <Card className="px-4 py-8 text-center text-[13px] text-ink-500">
-                No signatures yet. At least one is required before the report can be locked.
+                No signatures recorded. Mid-term signatures are optional; inventories require clerk and tenant signatures for finalisation.
               </Card>
             ) : (
               <div className="flex flex-col gap-2">
@@ -396,12 +399,12 @@ export default function ReportSign({ id }: { id?: string }) {
             <Card className="flex flex-col gap-3 p-4">
               <SectionTitle className="text-[15px]">Lock the report</SectionTitle>
               <p className="text-[13px] text-ink-500">
-                Locking marks the report signed and makes it permanently read-only. This cannot be undone.
+                Locking makes the report permanently read-only. Mid-term inspections do not require signatures.
               </p>
               {confirmLock ? (
                 <div className="flex flex-col gap-2">
                   <Button
-                    disabled={finalise.isPending || existing.length === 0}
+                    disabled={finalise.isPending || !canLock}
                     onClick={async () => {
                       await finalise.mutateAsync({ reportId: row.id });
                       setConfirmLock(false);
@@ -418,15 +421,15 @@ export default function ReportSign({ id }: { id?: string }) {
               ) : (
                 <Button
                   variant="outline"
-                  disabled={existing.length === 0}
+                  disabled={!canLock}
                   onClick={() => setConfirmLock(true)}
                 >
                   <Lock className="size-4" />
                   Lock report
                 </Button>
               )}
-              {existing.length === 0 && (
-                <p className="text-[12px] text-ink-500">Add at least one signature first.</p>
+              {!canLock && (
+                <p className="text-[12px] text-ink-500">Complete the inspection and obtain both signatures for finalisation, or issue a clerk-signed copy.</p>
               )}
               <ErrorNote error={finalise.error} />
             </Card>

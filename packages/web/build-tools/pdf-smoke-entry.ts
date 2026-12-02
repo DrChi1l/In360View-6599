@@ -38,3 +38,8 @@ for(const type of ["check_in","check_out","mid_term"]){
  }
  console.log("Cover smoke test passed:",type,"portrait and absent photo");
 }
+
+const unsignedMid={...sample,report:{...sample.report,type:"mid_term",status:"completed"},signatures:[],photos:[]};
+assert((await PDFDocument.load(await buildReportPdf(unsignedMid,reader))).getPageCount()>=2);
+const clerkCopy={...sample,signatures:[{...sample.signatures[0],storageKey:"fixture/available.png"}],clerkCopy:true,strictSignatures:true};
+assert((await PDFDocument.load(await buildReportPdf(clerkCopy,reader))).getPageCount()>=2);

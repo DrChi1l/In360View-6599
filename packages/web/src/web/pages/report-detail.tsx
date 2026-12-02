@@ -160,7 +160,7 @@ export default function ReportDetail({ id }: { id?: string }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <TenantShare reportId={report.id} completed={report.status !== "draft" && !dirty.length} email={property.tenantEmail} />
+          {report.type!=="mid_term"&&<TenantShare reportId={report.id} completed={report.status !== "draft" && !dirty.length} email={property.tenantEmail} />}
           {!locked && !checklist && <GuruReview reportId={report.id} reportType={report.type}
             rooms={rooms} photos={query.data.photos} unsaved={dirty.length > 0} />}
           <Card className="p-4">
@@ -198,7 +198,7 @@ export default function ReportDetail({ id }: { id?: string }) {
           </Card>
 
           {dirty.length > 0 && <p className="text-sm">Save your edited sections before finishing or exporting.</p>}
-          <fieldset disabled={dirty.length > 0}><Pdf key={report.id} reportId={report.id} contact={property.landlordEmail} checklist={checklist} /></fieldset>
+          <fieldset disabled={dirty.length > 0}><Pdf key={report.id} reportId={report.id} contact={property.landlordEmail} checklist={checklist} clerkCopy={report.type!=="mid_term"&&signatures.some(s=>s.signerRole==="clerk")&&!signatures.some(s=>s.signerRole==="tenant")} /></fieldset>
 
           {!locked && (
             <Card className="p-4">
@@ -941,7 +941,7 @@ function Alarms({ reportId, rows, locked }: { reportId: string; rows: AlarmRow[]
 
 /* ------------------------------------------------------------------- pdf */
 
-function Pdf({ reportId, contact, checklist }: { reportId: string; contact: string | null; checklist: boolean }) {
+function Pdf({ reportId, contact, checklist, clerkCopy }: { reportId: string; contact: string | null; checklist: boolean; clerkCopy:boolean }) {
   const pdf = useReportPdf(reportId);
   const generate = useGeneratePdf(reportId);
   const email = useEmailReport();
@@ -995,7 +995,7 @@ function Pdf({ reportId, contact, checklist }: { reportId: string; contact: stri
               onClick={() => setShowEmail((v) => !v)}
             >
               <Mail className="size-4" />
-              Email PDF
+              {clerkCopy?"Email clerk-signed copy":"Email PDF"}
             </Button>
           </>
         )}
@@ -1015,7 +1015,8 @@ function Pdf({ reportId, contact, checklist }: { reportId: string; contact: stri
                 return;
               }
               if (!await readyToExport()) return;
-              email.mutate({ reportId, to: recipients, message }, { onSuccess: () => setSent(true) });
+              if(clerkCopy&&!window.confirm("Send a clerk-signed copy without tenant agreement?"))return;
+              email.mutate({ reportId, to: recipients, message, mode:clerkCopy?"clerk_copy":"final" }, { onSuccess: () => setSent(true) });
             }}
           >
             <Field label="Recipients" hint="Separate several addresses with commas.">

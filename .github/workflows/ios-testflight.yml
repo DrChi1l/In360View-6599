@@ -65,6 +65,7 @@ jobs:
           bun --version
           bun install --frozen-lockfile
           grep -q '"expo-image-picker"' bun.lock
+          bun test packages/mobile/tests/guru-photo-match.test.ts
       - name: Generate native iOS project
         working-directory: packages/mobile
         run: |
@@ -73,6 +74,7 @@ jobs:
           npx --no-install expo prebuild --platform ios --clean --no-install
           cd ios
           pod install
+          grep -q "GuruVision" Podfile.lock
       - name: Locate Xcode workspace
         id: native
         working-directory: packages/mobile
@@ -115,7 +117,7 @@ jobs:
           xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic "${AUTH[@]}" archive
           APP="$ARCHIVE/Products/Applications/In360View.app"
           test -f "$APP/main.jsbundle"
-          node -e 'const fs=require("fs");const bundle=fs.readFileSync(process.argv[1]);const required=[process.env.EXPO_PUBLIC_SUPABASE_URL,process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,"Swipe left on an item","Upload photos","Up to 15 photos per item","Choose photos"];for(const v of required){if(!v||!bundle.includes(Buffer.from(v)))throw Error("Compiled bundle missing required configuration or feature text");}console.log("Verified compiled sign-in configuration and photo/delete feature markers");' "$APP/main.jsbundle"
+          node -e 'const fs=require("fs");const bundle=fs.readFileSync(process.argv[1]);const required=[process.env.EXPO_PUBLIC_SUPABASE_URL,process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,"Swipe left on an item","Upload photos","Up to 15 photos per item","Choose photos","Guru photo sorting","Sort with Guru"];for(const v of required){if(!v||!bundle.includes(Buffer.from(v)))throw Error("Compiled bundle missing required configuration or feature text");}console.log("Verified compiled sign-in configuration and photo/delete feature markers");' "$APP/main.jsbundle"
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
           BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
           EXPECTED=$(node -p 'require("./app.json").expo.version')

@@ -10,18 +10,47 @@ import {manipulateAsync,SaveFormat} from "expo-image-manipulator";
 import {client} from "@/lib/api";
 import {Screen,Action,Line,Panel,Progress} from "@/components/mobile-ui";
 import {Field,useWork} from "@/components/editor-ui";
+import {classifyPhoto,guruVisionAvailable} from "@/lib/guru-vision";
+import {suggestPhotoItem} from "@/lib/guru-photo-match";
 
-type PendingPhoto={uri:string;id:string;caption:string;width?:number};
+type PendingPhoto={uri:string;id:string;caption:string;width?:number;assignment?:string|null;suggestion?:string};
 export default function Capture(){
- const params=useLocalSearchParams<{reportId?:string;propertyId?:string;roomId?:string;itemId?:string;meterId?:string;keyId?:string;alarmId?:string;source?:"camera"|"library"}>();
+ const params=useLocalSearchParams<{reportId?:string;propertyId?:string;roomId?:string;itemId?:string;meterId?:string;keyId?:string;alarmId?:string;source?:"camera"|"library";guru?:string}>();
  const router=useRouter();const cache=useQueryClient();const [permission,request]=useCameraPermissions();const camera=useRef<CameraView>(null);
  const [pending,P]=useState<PendingPhoto[]>([]);const [mode,M]=useState<"camera"|"review">(params.source==="library"?"review":"camera");const [ready,R]=useState(false);const [active,A]=useState<string|null>(null);const [uploaded,U]=useState(0);const [uploading,B]=useState(false);const work=useWork();
  const {propertyId,reportId,roomId,itemId,meterId,keyId,alarmId}=params;
- const cap=propertyId?1:15;
+ const guru=params.guru==="1"&&!!reportId&&!!roomId&&!itemId&&!propertyId&&!meterId&&!keyId&&!alarmId;
+ const cap=propertyId?1:guru?80:15;
+ const roomQuery=useQuery({queryKey:["guru-room",reportId],queryFn:()=>client.reports.get({id:reportId!}),enabled:guru});
+ const targetRoom=roomQuery.data?.rooms.find(r=>r.id===roomId);
+ const roomItems=targetRoom?.items??[];
+ const [analysing,setAnalysing]=useState(0);
+ const [analysisMessage,setAnalysisMessage]=useState("");
+ const itemCount=(id:string)=>(roomQuery.data?.photos.filter(p=>p.itemId===id).length??0);
+ const assign=(id:string,target:string|null)=>{if(target&&itemCount(target)+pending.filter(p=>p.id!==id&&p.assignment===target).length>=15){Alert.alert("Item photo limit","Choose another item or keep this as a room overview.");return;}P(old=>old.map(p=>p.id===id?{...p,assignment:target,suggestion:undefined}:p));};
+ const analyse=()=>void work.run(async()=>{
+   if(!targetRoom||roomQuery.data?.report.lockedAt)throw Error("An editable room is required.");
+   if(!guruVisionAvailable){setAnalysisMessage("Recognition is not available on this device. Assign photos manually.");return;}
+   const batch=pending.filter(p=>p.assignment===undefined);
+   if(!batch.length)return;
+   R(false);M("review");setAnalysisMessage("");
+   const used=new Map(roomItems.map(i=>[i.id,itemCount(i.id)+pending.filter(p=>p.assignment===i.id).length]));
+   let matched=0,failed=0;
+   try{for(let i=0;i<batch.length;i++){
+     setAnalysing(i+1);
+     const photo=batch[i];
+     try{
+       const image=await manipulateAsync(photo.uri,[{resize:{width:Math.min(photo.width||1024,1024)}}],{compress:.85,format:SaveFormat.JPEG});
+       const result=suggestPhotoItem(await classifyPhoto(image.uri),roomItems);
+       if(result&&(used.get(result.id)??0)<15){used.set(result.id,(used.get(result.id)??0)+1);matched++;P(old=>old.map(p=>p.id===photo.id?{...p,assignment:result.id,suggestion:"Guru suggested: "+result.label}:p));}
+     }catch{failed++;}
+   }}finally{setAnalysing(0);setAnalysisMessage(matched+" suggested · "+(batch.length-matched)+" need review"+(failed?" ("+failed+" could not be analysed)":"")+". Confirm the assignments before uploading.");}
+ });
+ const unresolved=pending.filter(p=>p.assignment===undefined).length;
  const countQuery=useQuery({queryKey:["item-photo-count",reportId,itemId],queryFn:()=>client.photos.list({reportId:reportId!,itemId:itemId!,limit:15}),enabled:!!reportId&&!!itemId,staleTime:0});
  const initialCount=useRef<number|null>(null);
  if(itemId&&initialCount.current===null&&countQuery.data&&!countQuery.isFetching)initialCount.current=countQuery.data.photos.length;
- const countReady=!itemId||initialCount.current!==null;
+ const countReady=guru?!!targetRoom&&!roomQuery.isFetching&&!roomQuery.data?.report.lockedAt:!itemId||initialCount.current!==null;
  const existing=initialCount.current??0;
  const remaining=Math.max(0,cap-existing-uploaded-pending.length);
  const selected=pending.find(p=>p.id===active)??pending[0];
@@ -33,25 +62,29 @@ export default function Capture(){
  useEffect(()=>{if(params.source==="library"&&countReady&&remaining>0&&!openedLibrary.current){openedLibrary.current=true;pick();}},[params.source,countReady,remaining]);
  const snap=()=>void work.run(async()=>{if(!ready||remaining<1)return;const photo=await camera.current?.takePictureAsync({quality:.9});if(!photo)throw Error("Camera did not return a photograph.");add([{uri:photo.uri,id:Crypto.randomUUID(),caption:"",width:photo.width}]);if(remaining===1){R(false);M("review");}});
  const put=async(url:string,uri:string)=>{const data=await new File(uri).arrayBuffer();const res=await fetch(url,{method:"PUT",headers:{"Content-Type":"image/jpeg"},body:data});if(!res.ok)throw Error("Photo upload failed: "+res.status);};
- const save=()=>void work.run(async()=>{if(!propertyId&&!reportId)throw Error("No photograph destination selected.");if(!pending.length)return;B(true);R(false);M("review");
+ const save=()=>void work.run(async()=>{if(!propertyId&&!reportId)throw Error("No photograph destination selected.");if(!pending.length)return;if(guru&&unresolved)throw Error("Review all unassigned photos before uploading.");B(true);R(false);M("review");
  try{
   const batch=[...pending];
-  const destinations=propertyId?[await client.properties.frontPhotoPresign({propertyId,contentType:"image/jpeg"})]:await client.photos.presign({reportId:reportId!,count:batch.length,contentType:"image/jpeg"});
+  if(guru){const latest=await client.reports.get({id:reportId!});const room=latest.rooms.find(r=>r.id===roomId);if(!room||latest.report.lockedAt)throw Error("Room is no longer editable.");for(const id of new Set(batch.map(p=>p.assignment).filter((v):v is string=>typeof v==="string"))){if(!room.items.some(i=>i.id===id))throw Error("An assigned item was removed. Review the photos again.");if(latest.photos.filter(p=>p.itemId===id).length+batch.filter(p=>p.assignment===id).length>15)throw Error("An item has reached its 15-photo limit. Reassign some photos.");}}
+  let destinations:Awaited<ReturnType<typeof client.photos.presign>>=[];
+  if(propertyId)destinations=[await client.properties.frontPhotoPresign({propertyId,contentType:"image/jpeg"})];
   for(let n=0;n<batch.length;n++){
-   const photo=batch[n],p=destinations[n];if(!p)throw Error("No upload destination returned.");
+   if(!propertyId&&n%20===0)destinations=await client.photos.presign({reportId:reportId!,count:Math.min(20,batch.length-n),contentType:"image/jpeg"});
+   const photo=batch[n],p=destinations[n%20];if(!p)throw Error("No upload destination returned.");
    const [full,thumb]=await Promise.all([manipulateAsync(photo.uri,[{resize:{width:Math.min(photo.width||1600,1600)}}],{compress:.82,format:SaveFormat.JPEG}),manipulateAsync(photo.uri,[{resize:{width:Math.min(photo.width||400,400)}}],{compress:.7,format:SaveFormat.JPEG})]);
    await Promise.all([put(p.uploadUrl,full.uri),put(p.thumbUploadUrl,thumb.uri)]);
    if(propertyId)await client.properties.frontPhotoSet({propertyId,storageKey:p.storageKey,thumbKey:p.thumbKey,width:full.width,height:full.height});
-   else await client.photos.register({reportId:reportId!,roomId,itemId,meterId,keyId,alarmId,storageKey:p.storageKey,thumbKey:p.thumbKey,contentType:"image/jpeg",width:full.width,height:full.height,caption:photo.caption,clientId:photo.id});
+   else await client.photos.register({reportId:reportId!,roomId,itemId:guru?photo.assignment??null:itemId,meterId,keyId,alarmId,storageKey:p.storageKey,thumbKey:p.thumbKey,contentType:"image/jpeg",width:full.width,height:full.height,caption:photo.caption,clientId:photo.id});
    P(old=>old.filter(x=>x.id!==photo.id));U(v=>v+1);
   }
   refresh();router.back();
  }finally{B(false);refresh();}
  });
- return <Screen compact title={propertyId?"Property cover photograph":"Photograph evidence"} subtitle={itemId?"Up to 15 photos per item":propertyId?"One cover photograph":"Capture or import up to 15 photos at a time"}>
+ return <Screen compact title={guru?"Guru photo sorting":propertyId?"Property cover photograph":"Photograph evidence"} subtitle={guru?"Capture or import up to 80 room photos":itemId?"Up to 15 photos per item":propertyId?"One cover photograph":"Capture or import up to 15 photos at a time"}>
  <Action kind="quiet" icon="chevron-back" label="Back" disabled={work.busy} onPress={back}/>
  {work.error&&<Panel><Line>{work.error}</Line><Line muted>Any successfully saved photos are retained. Retry the remaining photographs.</Line></Panel>}
- {itemId&&!countReady?<Panel><Line>{countQuery.isError?"Unable to check existing photographs.":"Checking existing photographs…"}</Line>{countQuery.isError&&<Action label="Retry" onPress={()=>void countQuery.refetch()}/>}</Panel>:<>
+ {guru&&<Panel><Line>Guru suggests an existing item using on-device image recognition. Check every suggestion before saving.</Line>{roomQuery.isError&&<Action label="Retry loading room" onPress={()=>void roomQuery.refetch()}/>}</Panel>}
+ {(itemId||guru)&&!countReady?<Panel><Line>{guru?(roomQuery.isError?"Unable to load room.":roomQuery.data?.report.lockedAt?"Report is signed and locked.":"Loading room items…"):countQuery.isError?"Unable to check existing photographs.":"Checking existing photographs…"}</Line>{countQuery.isError&&<Action label="Retry" onPress={()=>void countQuery.refetch()}/>}</Panel>:<>
  <Panel><Progress value={existing+uploaded+pending.length} total={cap}/><Line muted>{existing+uploaded} saved · {pending.length} ready to upload · {remaining} slots remaining</Line></Panel>
  <View style={{flexDirection:"row",gap:8}}>
  <View style={{flex:1}}><Action kind={mode==="camera"?"primary":"secondary"} icon="camera-outline" label="Camera" disabled={work.busy||remaining===0} onPress={()=>{if(mode!=="camera"){R(false);M("camera");}}}/></View>
@@ -63,10 +96,11 @@ export default function Capture(){
  </>)}
  {pending.length>0&&<Panel>
  <Line>{pending.length} photograph{pending.length===1?"":"s"} selected</Line>
+ {guru&&<><Action icon="sparkles-outline" label={analysing?"Analysing photo "+analysing+"…":"Sort with Guru"} disabled={work.busy||unresolved===0} onPress={analyse}/><Line muted>{pending.length-unresolved} assigned · {unresolved} need review</Line>{!!analysisMessage&&<Line>{analysisMessage}</Line>}{unresolved>0&&<Action kind="quiet" label="Keep unmatched as room overview" disabled={work.busy} onPress={()=>Alert.alert("Keep unmatched photos in the room?","These will be saved as room-level evidence, not linked to an item.",[{text:"Cancel",style:"cancel"},{text:"Keep as overview",onPress:()=>P(old=>old.map(p=>p.assignment===undefined?{...p,assignment:null}:p))}])}/>}</>}
  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>{pending.map(p=><Pressable key={p.id} disabled={work.busy} accessibilityRole="button" accessibilityLabel="Review photograph" onPress={()=>{A(p.id);R(false);M("review");}} style={{borderWidth:2,borderColor:selected?.id===p.id?"#12065C":"transparent",borderRadius:6}}><Image source={{uri:p.uri}} style={{width:76,height:76,borderRadius:4}}/></Pressable>)}</ScrollView>
- {mode==="review"&&selected&&<><Image source={{uri:selected.uri}} style={{height:260,width:"100%",borderRadius:6}} resizeMode="contain"/>{!propertyId&&!work.busy&&<Field label="Caption (optional)" value={selected.caption} onChange={v=>P(old=>old.map(p=>p.id===selected.id?{...p,caption:v.slice(0,300)}:p))}/>}<Action kind="danger" icon="trash-outline" label="Remove selected photograph" disabled={work.busy} onPress={()=>P(old=>old.filter(p=>p.id!==selected.id))}/></>}
+ {mode==="review"&&selected&&<><Image source={{uri:selected.uri}} style={{height:260,width:"100%",borderRadius:6}} resizeMode="contain"/>{guru&&<><Line>{selected.assignment===undefined?"Needs assignment":selected.assignment===null?"Room overview":roomItems.find(i=>i.id===selected.assignment)?.name??"Item no longer available"}</Line>{!!selected.suggestion&&<Line muted>{selected.suggestion}</Line>}<View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{[{id:null,name:"Room overview"},...roomItems].map(i=><Pressable key={i.id??"overview"} disabled={work.busy} accessibilityRole="button" accessibilityState={{selected:selected.assignment===i.id}} onPress={()=>assign(selected.id,i.id)} style={{padding:10,borderRadius:5,borderWidth:1,borderColor:"#12065C",backgroundColor:selected.assignment===i.id?"#12065C":"white"}}><Text style={{color:selected.assignment===i.id?"white":"#12065C"}}>{i.name}</Text></Pressable>)}</View></>}{!propertyId&&!work.busy&&<Field label="Caption (optional)" value={selected.caption} onChange={v=>P(old=>old.map(p=>p.id===selected.id?{...p,caption:v.slice(0,300)}:p))}/>}<Action kind="danger" icon="trash-outline" label="Remove selected photograph" disabled={work.busy} onPress={()=>P(old=>old.filter(p=>p.id!==selected.id))}/></>}
  {mode==="camera"&&<Action kind="secondary" label="Review photographs" disabled={work.busy} onPress={()=>{R(false);M("review");}}/>}
- <Action icon="cloud-upload-outline" label={uploading?"Uploading…":"Upload "+pending.length+" photograph"+(pending.length===1?"":"s")} disabled={work.busy} onPress={save}/>
+ <Action icon="cloud-upload-outline" label={uploading?"Uploading…":(guru?"Confirm & upload ":"Upload ")+pending.length+" photograph"+(pending.length===1?"":"s")} disabled={work.busy||(guru&&unresolved>0)} onPress={save}/>
  </Panel>}
  {remaining===0&&!pending.length&&<Line>Photograph limit reached. Remove an existing photo from the report to add another.</Line>}
  </>}

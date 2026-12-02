@@ -58,7 +58,7 @@ export default function SignIn() {
               <Ionicons name="lock-closed-outline" color="#DBD6F1" size={17}/><Text style={s.offlineText}>Unlock offline inspections</Text>
             </Pressable>
             <Text style={s.footer}>Offline access requires an enrolled device.</Text>
-            <Text style={s.footer}>Version {Constants.nativeAppVersion??"1.0.7"} · Build {Constants.nativeBuildVersion??"development"}</Text>
+            <Text style={s.footer}>Version {Constants.nativeAppVersion??"development"} · Build {Constants.nativeBuildVersion??"development"}</Text>
           </SafeAreaView>
         </ScrollView>
       </KeyboardAvoidingView>

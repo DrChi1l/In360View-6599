@@ -21,6 +21,10 @@ const tools:{id:Mode;title:string;detail:string;icon:keyof typeof Ionicons.glyph
 ];
 function reply(question:string){
  const q=question.toLowerCase();
+ if(/fair wear|liabilit|deposit deduction|tenant dispute/.test(q))return "Compare the original check-in evidence with the check-out evidence. Record visible differences and keep tenant comments separate from clerk observations. Guru cannot decide responsibility, fair wear and tear, or deductions.";
+ if(/meter|key handover|alarm|working order|safety test/.test(q))return "Record meters, keys and alarms in their dedicated report sections. A photograph can show a visible item or reading; it cannot prove an alarm test, electrical safety, a key working, or an appliance functioning. Record only checks actually performed and mark inaccessible items as such.";
+ if(/professional clean|cleanliness|condition rating/.test(q))return "Condition records physical wear and damage; cleanliness records dirt, dust, residue and cleaning needs. Assess separately. Do not infer professional cleaning, smell or functionality from an image; retain evidence and note the limits of the inspection.";
+ if(/room overview|wide angle|close up|close-up/.test(q))return "Use room overview photographs for the general layout and separate close-ups for the intended fixture or fitting. A picture containing several objects may require manual assignment. Confirm the intended subject before saving.";
  if(/photo|picture|camera|sort|upload/.test(q))return "Open Smart Photo Sorting, select an editable report and a room, then import or capture photos. Tap Sort with Guru, check each suggested assignment and confirm upload. Uncertain photos can be assigned manually or kept as room evidence.";
  if(/delet|swipe|remove item/.test(q))return "Open an unsigned report and select a room. Swipe an item left or tap its red bin, then confirm deletion. This also removes its attached photos.";
  if(/smart fill|writing|description|notes|wording/.test(q))return "Select Smart Report Writing, then a report, room and item. Use Guru Smart Fill after entering ratings and verified observations. Review the generated note and save it.";

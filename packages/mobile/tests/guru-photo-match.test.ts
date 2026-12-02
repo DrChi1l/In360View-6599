@@ -11,3 +11,16 @@ test("competing or duplicate entries need review",()=>{expect(suggestPhotoItem([
 test("generic materials and crop-only results need review",()=>{expect(suggestPhotoItem([L("tile")],items("Floor","Tiling & grout"))).toBeNull();expect(suggestPhotoItem([{...L("oven"),view:"centre"}],items("Oven"))).toBeNull();expect(rankPhotoItems([{...L("oven"),view:"centre"}],items("Oven"))[0]?.name).toBe("Oven");});
 test("never returns an item not present in room",()=>expect(suggestPhotoItem([L("oven")],items("Walls","Ceiling"))).toBeNull());
 test("comma-separated Apple labels",()=>expect(suggestPhotoItem([L("couch, sofa")],items("Sofas & chairs","Tables"))?.name).toBe("Sofas & chairs"));
+
+test("report-derived specialist destinations",()=>{
+ expect(suggestPhotoItem([L("consumer unit")],items("Fuse Board & Other Electrical Connections Under Stairs","Sockets & Switches"))?.name).toBe("Fuse Board & Other Electrical Connections Under Stairs");
+ expect(suggestPhotoItem([L("toilet paper holder")],items("Bathroom Fixings","Toilet"))?.name).toBe("Bathroom Fixings");
+ expect(suggestPhotoItem([L("divan base")],items("Bed Base","Mattress"))?.name).toBe("Bed Base");
+ expect(suggestPhotoItem([L("fire extinguisher")],items("Fire Extinguisher and Fire Blanket","Smoke Alarm"))?.name).toBe("Fire Extinguisher and Fire Blanket");
+ expect(suggestPhotoItem([L("pull cord switch")],items("Switches/Cord","Sockets & Switches"))?.name).toBe("Switches/Cord");
+});
+test("specific titles avoid general component confusion",()=>{
+ expect(suggestPhotoItem([L("sofa")],items("Sofa","Sofa Bed"))?.name).toBe("Sofa");
+ expect(suggestPhotoItem([L("mattress")],items("Mattress","Mattress Protector"))?.name).toBe("Mattress");
+ expect(suggestPhotoItem([L("cabinet drawer")],items("Kitchen Drawers","Kitchen Cupboards/Units"))).toBeNull();
+});

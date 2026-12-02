@@ -7,7 +7,14 @@ export const OBSERVATION_GROUPS = {
   windows: ["Marks to glass", "Damaged seal", "Condensation between panes", "Frayed fabric", "Missing fitting"],
   kitchen: ["Grease deposits", "Food residue", "Burn marks", "Swollen edging", "Loose handle"],
   bathroom: ["Limescale deposits", "Discoloured grout", "Split sealant", "Surface corrosion", "Water marks"],
-  furniture: ["Fabric pilling", "Tears to fabric", "Loose fitting", "Indentations", "Wear to upholstery"],
+  furniture: ["Fabric pilling", "Tears to fabric", "Loose fitting", "Indentations", "Wear to upholstery", "Surface scratches", "Loose upholstery seam", "Marks to mattress cover"],
+  door: ["Tarnished handle", "Chipped frame", "Scratched door panel", "Rust to hinge", "Marks around lock", "Loose handle", "Deteriorated seal"],
+  electrical: ["Marked faceplate", "Cracked casing", "Dust on fitting", "Missing cover", "Paint marks to fitting"],
+  laundry: ["Residue in detergent drawer", "Mould visible on door seal", "Marks on drum", "Debris in filter", "Marks to casing"],
+  appliances: ["Food residue", "Carbon deposits", "Grease on filter", "Marks to shelf", "Cracked drawer", "Discoloured seal"],
+  outdoor: ["Weeds between paving", "Oil marks on surface", "Loose paving", "Weathered fencing", "Vegetation overgrowth", "Surface cracking"],
+  sanitary: ["Soap residue", "Limescale on tap", "Discoloured sealant", "Marks to shower screen", "Stained grout", "Chipped sanitary surface"],
+  fabricDetail: ["Filled fixing holes", "Patchy paint finish", "Marks to skirting", "Cobwebs", "Chipped plaster", "Paint transfer"],
 } as const;
 export const OBSERVATIONS: readonly string[] = [...new Set(Object.values(OBSERVATION_GROUPS).flat())];
 
@@ -20,6 +27,13 @@ export function observationsForItem(name: string): readonly string[] {
   if (/worktop|oven|hob|extractor|cupboard|fridge|freezer|dishwasher|microwave|washing machine|kitchen unit/.test(value)) groups.push("kitchen");
   if (/sink|basin|tap|bath|shower|toilet|\bwc\b|grout|sealant|tiling/.test(value)) groups.push("bathroom");
   if (/sofa|chair|bed|mattress|wardrobe|drawer|table|upholster/.test(value)) groups.push("furniture");
+  if (/door|frame|lock|handle/.test(value)) groups.push("door");
+  if (/socket|switch|cord|light|fuse|consumer unit|alarm|intercom/.test(value)) groups.push("electrical");
+  if (/washing machine|tumble dryer|washer/.test(value)) groups.push("laundry");
+  if (/oven|hob|extractor|fridge|freezer|dishwasher|microwave/.test(value)) groups.push("appliances");
+  if (/driveway|garden|patio|deck|fenc|gate|external|exterior|parking/.test(value)) groups.push("outdoor");
+  if (/sink|basin|bath|shower|toilet|wc|grout|sealant|bathroom fixings/.test(value)) groups.push("sanitary");
+  if (/wall|ceiling|skirting|plaster|decorat/.test(value)) groups.push("fabricDetail");
   return [...new Set(groups.flatMap(group => [...OBSERVATION_GROUPS[group]]))];
 }
 

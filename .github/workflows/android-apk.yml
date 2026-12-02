@@ -61,10 +61,10 @@ jobs:
           ./gradlew :app:assembleRelease --no-daemon --stacktrace
       - name: Verify package and sign installable preview
         env:
-          ANDROID_KEYSTORE_BASE64: ${ secrets.ANDROID_KEYSTORE_BASE64 ]]
-          ANDROID_KEYSTORE_PASSWORD: ${ secrets.ANDROID_KEYSTORE_PASSWORD ]]
-          ANDROID_KEY_ALIAS: ${ secrets.ANDROID_KEY_ALIAS ]]
-          ANDROID_KEY_PASSWORD: ${ secrets.ANDROID_KEY_PASSWORD ]]
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           APK=$(find packages/mobile/android/app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)
@@ -72,7 +72,8 @@ jobs:
           mkdir -p dist
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1 | xargs dirname)
           test -x "$tools/apksigner"
-          unzip -l "$APK" | grep -q 'assets/guru_mobilenet_v3_small.tflite'
+          unzip -Z1 "$APK" > "$RUNNER_TEMP/apk-entries.txt"
+          grep -Fxq 'assets/guru_mobilenet_v3_small.tflite' "$RUNNER_TEMP/apk-entries.txt"
           unzip -p "$APK" assets/index.android.bundle > "$RUNNER_TEMP/in360view.android.bundle"
           node -e 'const b=require("fs").readFileSync(process.argv[1]);for(const s of ["Smart Photo Sorting","Guru suggested destinations","Import Guru reference library","Teach Guru this assignment","Upload photos"])if(!b.includes(Buffer.from(s)))throw Error("Missing required feature: "+s)' "$RUNNER_TEMP/in360view.android.bundle"
           KEY="$RUNNER_TEMP/in360view-android.jks"

@@ -1,6 +1,6 @@
 // UK inventory taxonomy. Rules are guidance, not a trained property-specific model.
 // Match observed labels only to the actual saved items of the selected room.
-export type VisionLabel={label:string;confidence:number;view?:"full"|"centre"};
+export type VisionLabel={label:string;confidence:number;view?:"full"|"centre"|"detail"};
 export type PhotoItem={id:string;name:string};
 type Rule={id:string;item:string[];vision:string[];weak?:string[]};
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ");
@@ -90,8 +90,26 @@ function itemRules(name:string){
  return [...new Set(hits.filter(h=>!hits.some(other=>other.rule!==h.rule&&other.phrase!==h.phrase&&phrase(other.phrase,h.phrase))).map(h=>h.rule))];
 }
 export type RankedPhotoItem={id:string;name:string;score:number;label:string;direct:boolean};
-export function rankPhotoItems(labels:readonly VisionLabel[],items:readonly PhotoItem[]):RankedPhotoItem[]{
- const candidates=new Map<string,RankedPhotoItem>();
+type ViewKind="full"|"centre"|"detail";
+type Evidence={score:number;label:string;direct:boolean};
+type ItemEvidence={item:PhotoItem;views:Partial<Record<ViewKind,Evidence>>};
+
+// The report heading is the destination, not necessarily the object name.
+// Distinguish separately listed door components without penalising combined headings.
+function componentFit(label:string,name:string,rules:Rule[]){
+ const n=norm(name);
+ if(!rules.some(r=>r.id==="door"))return 1;
+ const frame=/\b(door frame|doorframe|door jamb)\b/.test(label);
+ const hardware=/\b(door handle|doorknob|door knob|door hinge|door lock|door latch|door chain|door closer|door furniture|door handle plate|letterbox|deadbolt)\b/.test(label);
+ const frameOnly=/^(door frames?|door jambs?|frames?|door frame (and|&) skirting|door frame skirting)$/.test(n);
+ const hardwareOnly=/^(door )?(handles?|hinges?|locks?|latches?|door furniture)$/.test(n);
+ if(frame&&hardwareOnly||hardware&&frameOnly)return .35;
+ if(frame&&frameOnly||hardware&&hardwareOnly)return 1.08;
+ if(frame&&/^(door|door internal|internal door|front door|external door)$/.test(n))return .63;
+ return 1;
+}
+function collectEvidence(labels:readonly VisionLabel[],items:readonly PhotoItem[]){
+ const entries=new Map<string,ItemEvidence>();
  for(const l of labels){
   if(!Number.isFinite(l.confidence)||l.confidence<.20||l.confidence>1)continue;
   for(const t of tokens(l.label)){
@@ -101,23 +119,55 @@ export function rankPhotoItems(labels:readonly VisionLabel[],items:readonly Phot
     const direct=exact||(!generic.has(t)&&rules.some(r=>r.vision.includes(t)));
     const weak=rules.some(r=>r.weak?.includes(t))||generic.has(t)&&rules.some(r=>r.vision.includes(t));
     if(!direct&&!weak)continue;
-    // A crop supports manual review; only full-frame evidence can trigger auto-suggestions.
-    const score=Math.min(1,l.confidence*(direct?1:.57)*(l.view==="centre"?.86:1)*(exact?1.06:1));
-    const old=candidates.get(i.id);
-    if(!old||score>old.score)candidates.set(i.id,{...i,score,label:t,direct:direct&&l.view!=="centre"});
+    const fit=componentFit(t,i.name,rules);
+    const score=Math.min(1,l.confidence*(direct?1:.57)*(exact?1.06:1)*fit);
+    const view=l.view??"full";
+    const e=entries.get(i.id)??{item:i,views:{}};
+    const prior=e.views[view];
+    if(!prior||score>prior.score)e.views[view]={score,label:t,direct:direct&&fit>=.9};
+    entries.set(i.id,e);
    }
   }
  }
- return [...candidates.values()].sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
+ return [...entries.values()];
 }
-export function suggestPhotoItem(labels:readonly VisionLabel[],items:readonly PhotoItem[]){
- const ranked=rankPhotoItems(labels,items),best=ranked[0];
- if(!best||!best.direct||best.score<.70)return null;
- if(ranked[1]&&best.score-ranked[1].score<.20)return null;
- // Broad scene evidence indicates a room overview, not necessarily its most prominent object.
- if(labels.some(l=>l.view!=="centre"&&l.confidence>=.65&&tokens(l.label).some(t=>overview.has(t))))return null;
- // Never classify compliance, operation, or damage from the image. Safety objects are suggestions only.
- // Generic 'door' cannot distinguish an internal door from a front door, etc.
- // A microwave oven is not a conventional oven; exact label matching prevents this.
+function rankEvidence(entries:ItemEvidence[],hasCentre:boolean){
+ return entries.map(e=>{
+  const f=e.views.full,c=e.views.centre,d=e.views.detail;
+  const focal=[c,d].filter((v):v is Evidence=>!!v).sort((a,b)=>b.score-a.score)[0];
+  // Centre 60% and inner detail 40% of the image are the principal evidence.
+  // The whole image adds context; it must not outweigh two consistent focal views.
+  const score=hasCentre?.20*(f?.score??0)+.43*(c?.score??0)+.37*(d?.score??0):(f?.score??0);
+  const best=hasCentre?focal??f:f;
+  return {...e.item,score,label:best?.label??"",direct:!!best?.direct};
+ }).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
+}
+export function rankPhotoItems(labels:readonly VisionLabel[],items:readonly PhotoItem[]):RankedPhotoItem[]{
+ return rankEvidence(collectEvidence(labels,items),labels.some(l=>l.view==="centre"||l.view==="detail"));
+}
+export function suggestPhotoItem(labels:readonly VisionLabel[],items:readonly PhotoItem[],options:{requireCentre?:boolean}={}){
+ const hasCentre=labels.some(l=>l.view==="centre"||l.view==="detail");
+ const evidence=collectEvidence(labels,items);
+ const ranked=rankEvidence(evidence,hasCentre),best=ranked[0];
+ if(!best||!best.direct)return null;
+ const scene=labels.some(l=>(!l.view||l.view==="full")&&l.confidence>=.65&&tokens(l.label).some(t=>overview.has(t)));
+ if(!hasCentre){
+  if(options.requireCentre||scene||best.score<.70)return null;
+  if(ranked[1]&&best.score-ranked[1].score<.20)return null;
+  return best;
+ }
+ const e=evidence.find(v=>v.item.id===best.id)!;
+ const f=e.views.full,c=e.views.centre,d=e.views.detail;
+ const strong=(v:Evidence|undefined,threshold:number)=>!!v?.direct&&v.score>=threshold;
+ const bothFocal=strong(c,.70)&&strong(d,.70);
+ const fullAndCentre=strong(f,.70)&&strong(c,.75);
+ // A single crop, generic material label or a wide scene alone is insufficient.
+ if(!(bothFocal||(!scene&&fullAndCentre)))return null;
+ // Reject a conflicting strong centred subject even if its overall score is lower.
+ if(evidence.some(other=>other.item.id!==best.id&&(
+   strong(other.views.centre,.70)&&(other.views.centre!.score>=(c?.score??0)-.12)||
+   strong(other.views.detail,.70)&&(other.views.detail!.score>=(d?.score??0)-.12)
+ )))return null;
+ if(best.score<.57||(ranked[1]&&best.score-ranked[1].score<.14))return null;
  return best;
 }

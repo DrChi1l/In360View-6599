@@ -44,11 +44,20 @@ export default function Capture(){
      try{
        const image=await manipulateAsync(photo.uri,[{resize:{width:Math.min(photo.width||1024,1024)}}],{compress:.85,format:SaveFormat.JPEG});
        const labels:VisionLabel[]=(await classifyPhoto(image.uri)).map(l=>({...l,view:"full"}));
-       const result=suggestPhotoItem(labels,roomItems);
-       // For uncertain full-image results, inspect the central subject as additional review evidence.
-       if(!result&&image.width>=160&&image.height>=160){try{const width=Math.floor(image.width*.70),height=Math.floor(image.height*.70);const crop=await manipulateAsync(image.uri,[{crop:{originX:Math.floor((image.width-width)/2),originY:Math.floor((image.height-height)/2),width,height}}],{compress:.85,format:SaveFormat.JPEG});labels.push(...(await classifyPhoto(crop.uri)).map(l=>({...l,view:"centre" as const})));}catch{/* Full-frame evidence remains usable. */}}
+       // Inventory clerks normally compose around the intended subject.
+       // Always examine the centre, even if the full frame has a confident background label.
+       if(image.width>=160&&image.height>=160){
+         for(const [view,fraction] of [["centre",.60],["detail",.40]] as const){
+           try{
+             const width=Math.floor(image.width*fraction),height=Math.floor(image.height*fraction);
+             const crop=await manipulateAsync(image.uri,[{crop:{originX:Math.floor((image.width-width)/2),originY:Math.floor((image.height-height)/2),width,height}}],{compress:.90,format:SaveFormat.JPEG});
+             labels.push(...(await classifyPhoto(crop.uri)).map(l=>({...l,view})));
+           }catch{/* Do not substitute background recognition for missing focal evidence. */}
+         }
+       }
+       const result=suggestPhotoItem(labels,roomItems,{requireCentre:true});
        const candidates=rankPhotoItems(labels,roomItems).slice(0,5);
-       if(result&&(used.get(result.id)??0)<15){used.set(result.id,(used.get(result.id)??0)+1);matched++;P(old=>old.map(p=>p.id===photo.id?{...p,assignment:result.id,suggestion:"Guru suggested: "+result.label,analysisStatus:"matched",candidates,labels}:p));}
+       if(result&&(used.get(result.id)??0)<15){used.set(result.id,(used.get(result.id)??0)+1);matched++;P(old=>old.map(p=>p.id===photo.id?{...p,assignment:result.id,suggestion:"Centre-focused match: "+result.label,analysisStatus:"matched",candidates,labels}:p));}
        else P(old=>old.map(p=>p.id===photo.id?{...p,analysisStatus:"unmatched",candidates,labels,suggestion:result?"Suggested item already has 15 photos. Choose another destination.":"No reliable item match. Choose a destination."}:p));
      }catch{failed++;P(old=>old.map(p=>p.id===photo.id?{...p,analysisStatus:"failed",suggestion:"Recognition failed. Retry or choose a destination."}:p));}
    }}finally{setAnalysing(0);setPhotoView(batch.length>matched?"review":"assigned");setAnalysisMessage(matched+" suggested · "+(batch.length-matched)+" need review"+(failed?" ("+failed+" could not be analysed)":"")+". Confirm the assignments before uploading.");}
@@ -95,7 +104,7 @@ export default function Capture(){
  return <Screen compact title={guru?"Guru photo sorting":propertyId?"Property cover photograph":"Photograph evidence"} subtitle={guru?"Capture or import up to 80 room photos":itemId?"Up to 15 photos per item":propertyId?"One cover photograph":"Capture or import up to 15 photos at a time"}>
  <Action kind="quiet" icon="chevron-back" label="Back" disabled={work.busy} onPress={back}/>
  {work.error&&<Panel><Line>{work.error}</Line><Line muted>Any successfully saved photos are retained. Retry the remaining photographs.</Line></Panel>}
- {guru&&<Panel><Line>Guru suggests an existing item using on-device image recognition. Check every suggestion before saving.</Line>{roomQuery.isError&&<Action label="Retry loading room" onPress={()=>void roomQuery.refetch()}/>}</Panel>}
+ {guru&&<Panel><Line>Guru prioritises the centre of each photo and uses the wider image for context. Check every suggestion before saving.</Line>{roomQuery.isError&&<Action label="Retry loading room" onPress={()=>void roomQuery.refetch()}/>}</Panel>}
  {(itemId||guru)&&!countReady?<Panel><Line>{guru?(roomQuery.isError?"Unable to load room.":roomQuery.data?.report.lockedAt?"Report is signed and locked.":"Loading room items…"):countQuery.isError?"Unable to check existing photographs.":"Checking existing photographs…"}</Line>{countQuery.isError&&<Action label="Retry" onPress={()=>void countQuery.refetch()}/>}</Panel>:<>
  <Panel><Progress value={existing+uploaded+pending.length} total={cap}/><Line muted>{existing+uploaded} saved · {guru?assigned.length+" ready to upload":pending.length+" ready to upload"} · {remaining} slots remaining</Line></Panel>
  <View style={{flexDirection:"row",gap:8}}>

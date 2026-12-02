@@ -24,3 +24,26 @@ test("specific titles avoid general component confusion",()=>{
  expect(suggestPhotoItem([L("mattress")],items("Mattress","Mattress Protector"))?.name).toBe("Mattress");
  expect(suggestPhotoItem([L("cabinet drawer")],items("Kitchen Drawers","Kitchen Cupboards/Units"))).toBeNull();
 });
+
+const V=(label:string,view:"full"|"centre"|"detail",confidence=.94)=>({...L(label,confidence),view});
+test("centred handle wins over peripheral floor and broad room context",()=>{
+ const labels=[V("kitchen","full",.94),V("floor","full",.97),V("door handle","centre",.91),V("door handle","detail",.95)];
+ expect(suggestPhotoItem(labels,items("Floor","Doors & frames"),{requireCentre:true})?.name).toBe("Doors & frames");
+});
+test("floor covering is the subject when it dominates centre and detail",()=>{
+ const labels=[V("chair","full",.96),V("floor","full",.80),V("carpet","centre",.91),V("carpet","detail",.92)];
+ expect(suggestPhotoItem(labels,items("Floor / Floor covering","Sofas & chairs"),{requireCentre:true})?.name).toBe("Floor / Floor covering");
+});
+test("partial door frame is distinct from door and hardware when listed separately",()=>{
+ const labels=[V("door","full",.94),V("door frame","centre",.94),V("door jamb","detail",.95)];
+ expect(suggestPhotoItem(labels,items("Door","Door frame","Door handle"),{requireCentre:true})?.name).toBe("Door frame");
+});
+test("two conflicting centred subjects require review",()=>{
+ const labels=[V("oven","full",.95),V("oven","centre",.94),V("hob","detail",.95)];
+ expect(suggestPhotoItem(labels,items("Oven","Hob"),{requireCentre:true})).toBeNull();
+});
+test("one crop alone and generic materials do not trigger assignment",()=>{
+ expect(suggestPhotoItem([V("door handle","centre")],items("Doors & frames"),{requireCentre:true})).toBeNull();
+ expect(suggestPhotoItem([V("wood","full"),V("wood","centre"),V("wood","detail")],items("Floor","Doors & frames"),{requireCentre:true})).toBeNull();
+ expect(suggestPhotoItem([V("oven","full")],items("Oven"),{requireCentre:true})).toBeNull();
+});

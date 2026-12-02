@@ -31,7 +31,7 @@ export default function Capture(){
  const [photoView,setPhotoView]=useState<"waiting"|"review"|"assigned">("waiting");
  const [showAllItems,setShowAllItems]=useState(false);
  const itemCount=(id:string)=>(roomQuery.data?.photos.filter(p=>p.itemId===id).length??0);
- const assign=(id:string,target:string|null)=>{if(target&&itemCount(target)+pending.filter(p=>p.id!==id&&p.assignment===target).length>=15){Alert.alert("Item photo limit","Choose another item or keep this as a room overview.");return;}P(old=>old.map(p=>p.id===id?{...p,assignment:target,suggestion:undefined,analysisStatus:"manual"}:p));};
+ const assign=(id:string,target:string|null)=>{if(target&&itemCount(target)+pending.filter(p=>p.id!==id&&p.assignment===target).length>=15){Alert.alert("Item photo limit","Choose another item or keep this as a room overview.");return;}P(old=>old.map(p=>p.id===id?{...p,assignment:target,suggestion:undefined,analysisStatus:"manual",learned:p.assignment===target?p.learned:false}:p));};
  const analyse=()=>void work.run(async()=>{
    if(!targetRoom||roomQuery.data?.report.lockedAt)throw Error("An editable room is required.");
    if(!guruVisionAvailable){setAnalysisMessage("Recognition is not available on this device. Assign photos manually.");return;}
@@ -61,7 +61,7 @@ export default function Capture(){
        const hits=scope?await rankReferences(image.uri,scope).catch(()=>[]):[];
        const visualCandidates=visualChoices(hits,roomItems).slice(0,4);
        const visual=chooseReference(hits,roomItems,semantic);
-       const conflict=hits[0]?.eligible&&visualCandidates.length>0&&visualCandidates[0].id!==semantic?.id;
+       const conflict=!!hits[0]?.eligible&&!visual;
        const result=visual??(!conflict?semantic:null);
        const candidates=rankPhotoItems(labels,roomItems).slice(0,5);
        if(result&&(result.id===null||(used.get(result.id)??0)<15)){if(result.id!==null)used.set(result.id,(used.get(result.id)??0)+1);matched++;P(old=>old.map(p=>p.id===photo.id?{...p,assignment:result.id,suggestion:(visual?"Visual reference match: ":"Centre-focused match: ")+result.label,analysisStatus:"matched",candidates,labels,visualCandidates}:p));}

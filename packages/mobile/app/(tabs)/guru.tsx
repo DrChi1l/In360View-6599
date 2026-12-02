@@ -39,7 +39,7 @@ export default function Guru(){
  const router=useRouter(),c=useColors();const scope=useSession()?.userId;const work=useWork();const cache=useQueryClient();
  const library=useQuery({queryKey:["guru-reference-library",scope],queryFn:()=>referenceStatus(scope!),enabled:!!scope&&guruVisionAvailable,staleTime:0});
  const refreshLibrary=()=>void cache.invalidateQueries({queryKey:["guru-reference-library",scope]});
- const importLibrary=()=>void work.run(async()=>{if(!scope)throw Error("Sign in first.");const selection=await File.pickFileAsync(undefined,"application/json");const file=Array.isArray(selection)?selection[0]:selection;if(!file)return;try{await importReferencePack(file.uri,scope);refreshLibrary();}finally{try{file.delete();}catch{}}});
+ const importLibrary=()=>void work.run(async()=>{if(!scope)throw Error("Sign in first.");const selection=await File.pickFileAsync(undefined,"application/json");const file=Array.isArray(selection)?selection[0]:selection;if(!file)return;await importReferencePack(file.uri,scope);refreshLibrary();});
  const eraseLibrary=()=>Alert.alert("Remove private visual library?","This deletes locally stored visual features and learned examples. Reports and original photographs are unchanged.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void work.run(async()=>{if(scope)await clearReferences(scope);refreshLibrary();})}]);const params=useLocalSearchParams<{reportId?:string}>();
  const [mode,setMode]=useState<Mode|null>(null);const [reportId,setReport]=useState<string|null>(typeof params.reportId==="string"?params.reportId:null);const [roomId,setRoom]=useState<string|null>(null);
  const [question,Q]=useState("");const [turns,T]=useState<{question:string;answer:string}[]>([]);

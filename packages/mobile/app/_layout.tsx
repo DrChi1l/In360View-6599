@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Stack } from "expo-router";
 import { AppState } from "react-native";
+import {useColors} from "@/hooks/use-colors";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient,QueryClientProvider } from "@tanstack/react-query";
@@ -9,11 +10,11 @@ import { isWeb,startWebSafeArea } from "../lib/__web-safe-area";
 import { expireSession,useSession } from "../lib/session";
 const queryClient=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:15000,gcTime:60000}}});
 function Navigation(){
- const session=useSession();
+ const session=useSession();const c=useColors();
  useEffect(()=>{if(!session){void queryClient.cancelQueries();queryClient.clear();}},[session]);
- return <Stack screenOptions={{headerShown:false}}>
+ return <Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:c.background}}}>
    <Stack.Protected guard={!!session}><Stack.Screen name="(tabs)"/><Stack.Screen name="property"/><Stack.Screen name="inspection"/><Stack.Screen name="capture"/><Stack.Screen name="report-details"/><Stack.Screen name="delivery"/><Stack.Screen name="diary"/></Stack.Protected>
-   <Stack.Protected guard={!session}><Stack.Screen name="sign-in"/></Stack.Protected>
+   <Stack.Protected guard={!session}><Stack.Screen name="sign-in"/><Stack.Screen name="auth/callback"/></Stack.Protected>
    <Stack.Screen name="offline" options={{gestureEnabled:false}}/>
  </Stack>;
 }

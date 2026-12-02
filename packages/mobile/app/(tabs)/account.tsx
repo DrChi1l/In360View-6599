@@ -12,7 +12,7 @@ import {useColors} from "@/hooks/use-colors";
 type Icon=keyof typeof Ionicons.glyphMap;
 function MenuRow({label,icon,onPress,detail,danger=false}:{label:string;icon:Icon;onPress:()=>void;detail?:string;danger?:boolean}){
  const c=useColors();return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({pressed})=>({minHeight:44,flexDirection:"row",alignItems:"center",gap:12,paddingHorizontal:12,paddingVertical:9,borderBottomWidth:1,borderBottomColor:c.border,backgroundColor:pressed?c.background:c.card})}>
- <Ionicons name={icon} size={19} color={danger?c.destructive:brand}/><View style={{flex:1,gap:2}}><Text style={{fontSize:14,fontWeight:"500",color:danger?c.destructive:c.foreground}}>{label}</Text>{detail&&<Text style={{fontSize:12,color:c.mutedForeground}}>{detail}</Text>}</View><Ionicons name="chevron-forward" size={15} color={c.mutedForeground}/></Pressable>
+ <Ionicons name={icon} size={19} color={danger?c.destructive:c.primary}/><View style={{flex:1,gap:2}}><Text style={{fontSize:14,fontWeight:"500",color:danger?c.destructive:c.foreground}}>{label}</Text>{detail&&<Text style={{fontSize:12,color:c.mutedForeground}}>{detail}</Text>}</View><Ionicons name="chevron-forward" size={15} color={c.mutedForeground}/></Pressable>
 }
 export default function Account(){
  const router=useRouter(),cache=useQueryClient(),work=useWork();const q=useQuery(orpc.account.me.queryOptions());const c=useColors();
@@ -24,7 +24,7 @@ export default function Account(){
  {section!=="menu"&&<Action kind="quiet" icon="chevron-back" label="Back to account" onPress={back}/>}
  <QueryState loading={q.isPending} error={q.isError} retry={()=>void q.refetch()}/>
  {section==="menu"&&<>
- {q.data&&<Panel><View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{height:36,width:36,backgroundColor:"#F1EFF8",alignItems:"center",justifyContent:"center",borderRadius:3}}><Ionicons name="person-outline" size={19} color={brand}/></View><View style={{flex:1}}><Line>{q.data.name}</Line><Line muted>{q.data.email}</Line><Line muted>{[q.data.companyName,q.data.role].filter(Boolean).join(" · ")}</Line></View></View></Panel>}
+ {q.data&&<Panel><View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{height:36,width:36,backgroundColor:c.accent,alignItems:"center",justifyContent:"center",borderRadius:3}}><Ionicons name="person-outline" size={19} color={c.primary}/></View><View style={{flex:1}}><Line>{q.data.name}</Line><Line muted>{q.data.email}</Line><Line muted>{[q.data.companyName,q.data.role].filter(Boolean).join(" · ")}</Line></View></View></Panel>}
  <Action kind="primary" icon="cloud-offline-outline" label="Offline workspace" onPress={()=>router.push("/offline")}/>
  <Section title="Workspace"/>
  <View style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:3,overflow:"hidden"}}>

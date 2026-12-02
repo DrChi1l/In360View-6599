@@ -1,79 +1,40 @@
-import { useRouter } from "expo-router";
-import { useState } from "react";
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View, StyleSheet } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
-import { Ionicons } from "@expo/vector-icons";
+import {useRouter} from "expo-router";
+import {useState,useRef} from "react";
+import {Image,Platform,Pressable,ScrollView,Text,TextInput,View,StyleSheet,Linking} from "react-native";
+import {SafeAreaView} from "react-native-safe-area-context";
+import {StatusBar} from "expo-status-bar";
+import {Ionicons} from "@expo/vector-icons";
 import Constants from "expo-constants";
-import { authConfigured, signIn } from "@/lib/session";
-
-const navy = "#12065C";
-export default function SignIn() {
-  const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [visible, setVisible] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const disabled = busy || !authConfigured || !email.trim() || !password;
-  async function submit() {
-    if (disabled) return;
-    setBusy(true); setError("");
-    try { await signIn(email, password); }
-    catch (e) { setError(e instanceof Error ? e.message : "Unable to sign in."); }
-    finally { setPassword(""); setBusy(false); }
-  }
-  return <View style={s.root}>
-    <StatusBar style="dark"/>
-    <SafeAreaView edges={["top","left","right"]} style={s.safe}>
-      <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll} bounces={false}>
-          <View style={s.hero}>
-            <Image accessibilityLabel="In360View" source={require("../../web/public/images/logo-wordmark.png")} resizeMode="contain" style={s.logo}/>
-            <Text style={s.strap}>INVENTORIES · INSPECTIONS · REPORTS</Text>
-          </View>
-          <SafeAreaView edges={["bottom"]} style={s.sheet}>
-            <View style={s.handle}/>
-            <Text style={s.title}>Welcome back</Text>
-            <Text style={s.subtitle}>Sign in to your In360View workspace.</Text>
-            <Text style={s.label}>Email address</Text>
-            <View style={s.field}>
-              <Ionicons name="mail-outline" size={21} color="#C5BFE1"/>
-              <TextInput accessibilityLabel="Email address" placeholder="name@example.com" placeholderTextColor="#BCB6D9" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} style={s.input}/>
-            </View>
-            <Text style={s.label}>Password</Text>
-            <View style={s.field}>
-              <Ionicons name="lock-closed-outline" size={21} color="#C5BFE1"/>
-              <TextInput accessibilityLabel="Password" placeholder="Enter password" placeholderTextColor="#BCB6D9" secureTextEntry={!visible} autoCapitalize="none" autoCorrect={false} autoComplete="current-password" value={password} onChangeText={setPassword} style={s.input} onSubmitEditing={()=>void submit()} returnKeyType="go"/>
-              <Pressable accessibilityRole="button" accessibilityLabel={visible?"Hide password":"Show password"} hitSlop={10} onPress={()=>setVisible(v=>!v)}>
-                <Ionicons name={visible?"eye-off-outline":"eye-outline"} size={23} color="#DDD8F4"/>
-              </Pressable>
-            </View>
-            {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
-            {!authConfigured && <Text style={s.error}>Mobile sign-in configuration is unavailable.</Text>}
-            <Pressable accessibilityRole="button" disabled={disabled} onPress={()=>void submit()} style={({pressed})=>[s.button,{opacity:disabled?.55:pressed?.86:1}]}>
-              <Text style={s.buttonText}>{busy?"Signing in…":"Sign in"}</Text><Ionicons name="arrow-forward" size={20} color={navy}/>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={()=>router.push("/offline")} style={s.offline}>
-              <Ionicons name="lock-closed-outline" color="#DBD6F1" size={17}/><Text style={s.offlineText}>Unlock offline inspections</Text>
-            </Pressable>
-            <Text style={s.footer}>Offline access requires an enrolled device.</Text>
-            <Text style={s.footer}>Version {Constants.nativeAppVersion??"development"} · Build {Constants.nativeBuildVersion??"development"}</Text>
-          </SafeAreaView>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
-  </View>;
+import {authConfigured,signIn,signUp,signInWithProvider} from "@/lib/session";
+import {useColors} from "@/hooks/use-colors";
+import {useColorScheme} from "@/hooks/use-color-scheme";
+const navy="#12065C";
+const roles=[{id:"clerk",label:"Inventory clerk"},{id:"agency",label:"Estate agent"},{id:"landlord",label:"Landlord"}] as const;
+type Role=typeof roles[number]["id"];
+export default function SignIn(){
+ const router=useRouter(),c=useColors(),dark=useColorScheme()==="dark";
+ const [register,S]=useState(false),[email,E]=useState(""),[password,P]=useState(""),[name,N]=useState(""),[company,C]=useState(""),[role,R]=useState<Role>("clerk"),[visible,V]=useState(false),[busy,B]=useState(""),[error,X]=useState(""),[notice,M]=useState("");
+ const guard=useRef(false);
+ const run=async(label:string,fn:()=>Promise<void>)=>{if(guard.current)return;guard.current=true;B(label);X("");M("");try{await fn();}catch(e){X(e instanceof Error?e.message:"Unable to continue. Try again.");}finally{guard.current=false;B("");}};
+ const disabled=!!busy||!authConfigured||!/^\S+@\S+\.\S+$/.test(email.trim())||!password||(register&&(!name.trim()||password.length<8));
+ const submit=()=>{if(disabled)return;void run(register?"Creating account…":"Signing in…",async()=>{if(register){const result=await signUp({email,password,name,companyName:company,role});if(result.needsEmailConfirmation){S(false);M("Check your inbox and confirm your email address, then sign in.");}}else await signIn(email,password);P("");});};
+ const switchMode=()=>{S(v=>!v);X("");M("");P("");};
+ const provider=(p:"google"|"apple")=>void run(p==="google"?"Connecting to Google…":"Connecting to Apple…",async()=>{await signInWithProvider(p);});
+ return <SafeAreaView style={{flex:1,backgroundColor:c.card}} edges={["top","left","right","bottom"]}><StatusBar style={dark?"light":"dark"}/><ScrollView style={{flex:1}} contentContainerStyle={s.scroll} automaticallyAdjustKeyboardInsets={Platform.OS==="ios"} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"}>
+ <View style={s.hero}><Image accessibilityLabel="In360View" source={dark?require("../../web/public/images/logo-wordmark-light.png"):require("../../web/public/images/logo-wordmark.png")} resizeMode="contain" style={s.logo}/><Text style={[s.strap,{color:c.mutedForeground}]}>INVENTORIES · INSPECTIONS · REPORTS</Text></View>
+ <View style={[s.sheet,{backgroundColor:dark?"#211A44":navy}]}><Text style={s.title}>{register?"Create your account":"Welcome back"}</Text><Text style={s.subtitle}>{register?"Start your In360View workspace.":"Sign in to your In360View workspace."}</Text>
+ <View style={s.toggle}>{[false,true].map(v=><Pressable key={String(v)} accessibilityRole="button" accessibilityState={{selected:register===v}} disabled={!!busy} onPress={()=>{if(register!==v)switchMode();}} style={[s.tab,{backgroundColor:register===v?"white":"transparent"}]}><Text style={{fontWeight:"700",color:register===v?navy:"#E4DFF7"}}>{v?"Sign up":"Log in"}</Text></Pressable>)}</View>
+ {register&&<><Text style={s.label}>Full name</Text><TextInput accessibilityLabel="Full name" autoComplete="name" value={name} onChangeText={N} maxLength={160} placeholder="Your name" placeholderTextColor="#BCB6D9" style={s.single}/><Text style={s.label}>Account type</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:5}}>{roles.map(r=><Pressable key={r.id} accessibilityRole="button" accessibilityState={{selected:role===r.id}} onPress={()=>R(r.id)} style={[s.role,{backgroundColor:role===r.id?"white":"#281C70"}]}><Text style={{fontSize:12,fontWeight:"600",color:role===r.id?navy:"white"}}>{r.label}</Text></Pressable>)}</View><Text style={s.label}>Company (optional)</Text><TextInput accessibilityLabel="Company" value={company} onChangeText={C} maxLength={160} placeholder="Company name" placeholderTextColor="#BCB6D9" style={s.single}/></>}
+ <Text style={s.label}>Email address</Text><View style={s.field}><Ionicons name="mail-outline" size={21} color="#C5BFE1"/><TextInput accessibilityLabel="Email address" placeholder="name@example.com" placeholderTextColor="#BCB6D9" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" value={email} onChangeText={E} style={s.input}/></View>
+ <Text style={s.label}>Password</Text><View style={s.field}><Ionicons name="lock-closed-outline" size={21} color="#C5BFE1"/><TextInput accessibilityLabel="Password" placeholder={register?"At least 8 characters":"Enter password"} placeholderTextColor="#BCB6D9" secureTextEntry={!visible} autoCapitalize="none" autoCorrect={false} autoComplete={register?"new-password":"current-password"} value={password} onChangeText={P} style={s.input} onSubmitEditing={submit}/><Pressable accessibilityRole="button" accessibilityLabel={visible?"Hide password":"Show password"} hitSlop={10} onPress={()=>V(v=>!v)}><Ionicons name={visible?"eye-off-outline":"eye-outline"} size={23} color="#DDD8F4"/></Pressable></View>
+ {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}{!!notice&&<Text accessibilityRole="alert" style={s.notice}>{notice}</Text>}{!authConfigured&&<Text style={s.error}>Mobile sign-in configuration is unavailable.</Text>}
+ <Pressable accessibilityRole="button" disabled={disabled} onPress={submit} style={[s.button,{opacity:disabled?.55:1}]}><Text style={s.buttonText}>{busy|| (register?"Create account":"Log in")}</Text><Ionicons name="arrow-forward" size={20} color={navy}/></Pressable>
+ <View style={{flexDirection:"row",alignItems:"center",gap:10,marginVertical:5}}><View style={s.rule}/><Text style={s.subtitle}>or continue with</Text><View style={s.rule}/></View>
+ <Pressable accessibilityRole="button" disabled={!!busy||!authConfigured} onPress={()=>provider("google")} style={[s.provider,{backgroundColor:"white",opacity:busy?.55:1}]}><Ionicons name="logo-google" size={20} color="#4285F4"/><Text style={{color:"#202124",fontSize:15,fontWeight:"600"}}>Continue with Google</Text></Pressable>
+ <Pressable accessibilityRole="button" disabled={!!busy||!authConfigured} onPress={()=>provider("apple")} style={[s.provider,{backgroundColor:"#000",borderColor:"#555",opacity:busy?.55:1}]}><Ionicons name="logo-apple" size={23} color="white"/><Text style={{color:"white",fontSize:15,fontWeight:"600"}}>Sign in with Apple</Text></Pressable>
+ <Text style={s.footer}>Google and Apple can create a new account or log into an existing linked account.</Text>
+ <Pressable accessibilityRole="button" onPress={()=>router.push("/offline")} disabled={!!busy} style={s.offline}><Ionicons name="lock-closed-outline" color="#DBD6F1" size={17}/><Text style={s.offlineText}>Unlock offline inspections</Text></Pressable>
+ <Pressable accessibilityRole="link" onPress={()=>void Linking.openURL("https://www.in360view.co.uk/terms")}><Text style={s.footer}>Terms of service</Text></Pressable><Text style={s.footer}>Version {Constants.nativeAppVersion??"development"} · Build {Constants.nativeBuildVersion??"development"}</Text>
+ </View></ScrollView></SafeAreaView>;
 }
-const s=StyleSheet.create({
- root:{flex:1,backgroundColor:navy},safe:{flex:1,backgroundColor:"#FFFFFF"},scroll:{flexGrow:1,backgroundColor:"#FFFFFF"},
- hero:{flex:1,minHeight:160,justifyContent:"center",alignItems:"center",paddingHorizontal:28,paddingVertical:20,gap:9},
- logo:{width:"85%",maxWidth:240,height:58},strap:{color:"#716B86",fontSize:10,fontWeight:"600",letterSpacing:1.55,textAlign:"center"},
- sheet:{backgroundColor:navy,borderTopLeftRadius:0,borderTopRightRadius:0,paddingHorizontal:20,paddingTop:12,paddingBottom:16,gap:7},
- handle:{width:34,height:4,borderRadius:2,backgroundColor:"#51468E",alignSelf:"center",marginBottom:13},
- title:{fontSize:25,fontWeight:"700",letterSpacing:-.9,color:"#FFFFFF"},subtitle:{fontSize:13,color:"#D3CEE9",marginBottom:6,lineHeight:18},
- label:{color:"#ECE9F9",fontSize:13,fontWeight:"600",marginTop:3},field:{minHeight:46,borderRadius:3,borderWidth:1,borderColor:"#44387C",backgroundColor:"#281C70",flexDirection:"row",alignItems:"center",paddingHorizontal:10,gap:8},
- input:{flex:1,minHeight:44,color:"#FFFFFF",fontSize:15,paddingVertical:7},error:{color:"#FFD4D4",fontSize:13,lineHeight:19},
- button:{minHeight:46,borderRadius:3,backgroundColor:"#FFFFFF",marginTop:11,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:10},buttonText:{color:navy,fontWeight:"700",fontSize:16},
- offline:{minHeight:44,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8},offlineText:{color:"#E2DDF6",fontSize:14,fontWeight:"600"},footer:{textAlign:"center",fontSize:11,color:"#BFB8DE"}
-});
+const s=StyleSheet.create({scroll:{flexGrow:1},hero:{minHeight:125,justifyContent:"center",alignItems:"center",paddingHorizontal:20,paddingVertical:18,gap:7},logo:{width:"85%",maxWidth:235,height:54},strap:{fontSize:10,fontWeight:"600",letterSpacing:1.1,textAlign:"center"},sheet:{flexGrow:1,paddingHorizontal:20,paddingVertical:18,gap:8},title:{fontSize:25,fontWeight:"700",letterSpacing:-.8,color:"white"},subtitle:{fontSize:13,color:"#D3CEE9",lineHeight:18},toggle:{flexDirection:"row",borderColor:"#5A508A",borderWidth:1,padding:3,gap:3,marginVertical:5},tab:{flex:1,minHeight:40,justifyContent:"center",alignItems:"center"},role:{padding:9,minHeight:40,justifyContent:"center",borderColor:"#665CA0",borderWidth:1,borderRadius:3},label:{color:"#ECE9F9",fontSize:13,fontWeight:"600"},field:{minHeight:46,borderRadius:3,borderWidth:1,borderColor:"#524789",backgroundColor:"#281C70",flexDirection:"row",alignItems:"center",paddingHorizontal:10,gap:8},input:{flex:1,minHeight:44,color:"white",fontSize:15,paddingVertical:7},single:{minHeight:46,color:"white",borderColor:"#524789",borderWidth:1,backgroundColor:"#281C70",padding:10,fontSize:15},error:{color:"#FFD4D4",fontSize:13,lineHeight:19},notice:{color:"#C7F6D8",fontSize:13,lineHeight:19},button:{minHeight:48,backgroundColor:"white",marginTop:6,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:10,borderRadius:3},buttonText:{color:navy,fontWeight:"700",fontSize:16},provider:{minHeight:48,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:12,borderRadius:4,borderWidth:1,borderColor:"#DADCE0"},rule:{flex:1,height:1,backgroundColor:"#655B91"},offline:{minHeight:44,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8},offlineText:{color:"#E2DDF6",fontSize:14,fontWeight:"600"},footer:{textAlign:"center",fontSize:11,lineHeight:16,color:"#CFC8EB"}});

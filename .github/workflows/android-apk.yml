@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           bun install --frozen-lockfile
-          bun test packages/mobile/tests/guru-photo-match.test.ts
+          bun test packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts
       - name: Prepare bundled Android recognition model
         run: |
           set -euo pipefail

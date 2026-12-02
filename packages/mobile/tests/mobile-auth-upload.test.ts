@@ -1,0 +1,6 @@
+import {test,expect} from "bun:test";
+import {base64Url,createPkceCallback} from "../lib/mobile-auth-flow";
+import {parallelPair,uploadWithRetry} from "../lib/photo-upload";
+test("PKCE redirects accept only a code at the exact app callback",()=>{expect(base64Url("a+/=")).toBe("a-_");expect(createPkceCallback("in360view://auth/callback?code=abc")).toBe("abc");for(const url of ["https://evil.test/?code=x","in360view://other/callback?code=x","in360view://auth/callback?code=x&code=y","in360view://auth/callback#access_token=x","in360view://auth/callback?error=access_denied"])expect(()=>createPkceCallback(url)).toThrow();});
+test("retry transient upload but not authorization failures",async()=>{let n=0;await uploadWithRetry(async()=>({ok:++n===2,status:n===2?200:503}),async()=>{});expect(n).toBe(2);n=0;await expect(uploadWithRetry(async()=>{n++;return {ok:false,status:403};},async()=>{})).rejects.toThrow();expect(n).toBe(1);});
+test("one failed photo does not discard the other",async()=>{const results=await parallelPair([1,2],async n=>{if(n===1)throw Error("offline");return n;});expect(results[0].status).toBe("rejected");expect(results[1]).toEqual({status:"fulfilled",value:2});await expect(parallelPair([1,2,3],async n=>n)).rejects.toThrow();});

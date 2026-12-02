@@ -8,7 +8,8 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "allowBackup": false
+      "allowBackup": false,
+      "softwareKeyboardLayoutMode": "resize"
     },
     "extra": {
       "apiUrl": "https://www.in360view.co.uk",
@@ -28,10 +29,10 @@
     },
     "name": "In360View",
     "slug": "in360view",
-    "version": "1.0.16",
+    "version": "1.0.17",
     "scheme": "in360view",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "web": {
       "favicon": "./assets/favicon.png",
@@ -60,7 +61,8 @@
           "cameraPermission": "Allow In360View to capture property inspection evidence.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "./plugins/with-mobile-display"
     ],
     "owner": "in360view"
   }

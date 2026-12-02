@@ -1,5 +1,8 @@
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import * as Crypto from "expo-crypto";
+import * as WebBrowser from "expo-web-browser";
+import { createPkceCallback, mobileRedirect, base64Url } from "./mobile-auth-flow";
 // First mobile milestone: memory-only session, no persisted customer data or credentials.
 import { useSyncExternalStore } from "react";
 // Supabase publishable client credentials are public by design. Never embed service-role keys.
@@ -20,13 +23,57 @@ function publish(s:Session|null){
 export function useSession(){return useSyncExternalStore(fn=>{listeners.add(fn);return()=>{listeners.delete(fn);};},()=>current,()=>null);}
 export function accessToken(){return current&&current.expiresAt>Date.now()?current.token:null;}
 export function expireSession(){if(current&&!accessToken())publish(null);}
-export async function signIn(email:string,password:string){
- if(!authConfigured)throw new Error("Mobile sign-in is not configured. Set the public Supabase values first.");
- const result=await fetch(url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:key,"Content-Type":"application/json"},body:JSON.stringify({email:email.trim(),password})});
- if(!result.ok)throw new Error(result.status===429?"Too many attempts. Try again later.":"Sign-in failed. Check your email, password and confirmation status.");
- const body=await result.json();
- if(typeof body.access_token!=="string"||typeof body.user?.id!=="string"||!Number.isFinite(body.expires_in)||body.expires_in<=30)throw new Error("Invalid sign-in response.");
+type SignUpDetails={email:string;password:string;name:string;role:"clerk"|"agency"|"landlord";companyName:string};
+type Provider="google"|"apple";
+const authHeaders={apikey:key,"Content-Type":"application/json"};
+function requireConfig(){if(!authConfigured)throw Error("Mobile sign-in is not configured.");}
+function adopt(body:any){
+ if(typeof body.access_token!=="string"||typeof body.user?.id!=="string"||!Number.isFinite(body.expires_in)||body.expires_in<=30)throw Error("Invalid sign-in response.");
  publish({token:body.access_token,userId:body.user.id,expiresAt:Date.now()+(body.expires_in-15)*1000});
+}
+function errorMessage(body:any,status:number,action:string){
+ const code=String(body?.error_code??body?.code??"");
+ if(status===429)return "Too many attempts. Try again shortly.";
+ if(code==="email_not_confirmed")return "Confirm your email address first, then sign in.";
+ if(code==="user_already_exists"||code==="email_exists")return "An account already exists. Sign in instead.";
+ if(code==="weak_password")return "Choose a stronger password.";
+ if(code==="signup_disabled")return "New account registration is disabled. Contact In360View support.";
+ if(code==="provider_disabled")return "This sign-in provider has not yet been enabled by In360View.";
+ return action==="signup"?"Unable to create your account. Check the details and try again.":"Sign-in failed. Check your credentials or email confirmation.";
+}
+async function authRequest(path:string,data:unknown,action:string){
+ requireConfig();
+ const result=await fetch(url+"/auth/v1/"+path,{method:"POST",headers:authHeaders,body:JSON.stringify(data)});
+ const body=await result.json().catch(()=>null);
+ if(!result.ok||!body)throw Error(errorMessage(body,result.status,action));
+ return body;
+}
+export async function signIn(email:string,password:string){
+ adopt(await authRequest("token?grant_type=password",{email:email.trim(),password},"signin"));
+}
+export async function signUp(details:SignUpDetails){
+ const body=await authRequest("signup",{email:details.email.trim(),password:details.password,data:{name:details.name.trim(),role:details.role,company_name:details.companyName.trim()}},"signup");
+ if(body.access_token){adopt(body);return {needsEmailConfirmation:false};}
+ return {needsEmailConfirmation:true};
+}
+// Provider credentials stay in Supabase. The short-lived verifier lives only in memory.
+// The callback contains a single-use authorization code, never a bearer token.
+let oauthBusy=false;
+export async function signInWithProvider(provider:Provider){
+ requireConfig();if(Platform.OS!=="ios"&&Platform.OS!=="android")throw Error("Use the native mobile app for social sign-in.");
+ if(oauthBusy)return false;oauthBusy=true;
+ try{
+  const verifier=Array.from(await Crypto.getRandomBytesAsync(32),b=>b.toString(16).padStart(2,"0")).join("");
+  const challenge=base64Url(await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256,verifier,{encoding:Crypto.CryptoEncoding.BASE64}));
+  const settings=await fetch(url+"/auth/v1/settings",{headers:{apikey:key}}).then(async r=>r.ok?await r.json():null).catch(()=>null);
+  if(settings?.external?.[provider]===false)throw Error((provider==="google"?"Google":"Apple")+" sign-in is not yet enabled on the server. Use email sign-in meanwhile.");
+  const authorize=url+"/auth/v1/authorize?provider="+provider+"&redirect_to="+encodeURIComponent(mobileRedirect)+"&code_challenge="+encodeURIComponent(challenge)+"&code_challenge_method=s256";
+  const result=await WebBrowser.openAuthSessionAsync(authorize,mobileRedirect);
+  if(result.type!=="success")return false;
+  const code=createPkceCallback(result.url);
+  const body=await authRequest("token?grant_type=pkce",{auth_code:code,code_verifier:verifier},"oauth");
+  adopt(body);return true;
+ }finally{oauthBusy=false;}
 }
 export async function signOut(){
  if(Platform.OS==="android"||Platform.OS==="ios")await SecureStore.deleteItemAsync("in360view.offline.enabled.v1");

@@ -1,25 +1,25 @@
 import type { ReactNode } from "react";
-import { ActivityIndicator,Image,Pressable,ScrollView,RefreshControl,StyleSheet,Text,View,Platform } from "react-native";
+import { ActivityIndicator,Image,Pressable,RefreshControl,StyleSheet,Text,View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useColors } from "@/hooks/use-colors";
-import {useColorScheme} from "@/hooks/use-color-scheme";
+import {KeyboardScroll} from "@/components/keyboard-scroll";
 export const brand="#12065C";
 export function Screen({title,subtitle,children,header,refreshing,onRefresh,topAction,compact=false,scrollEnabled=true}:{title:string;subtitle?:string;children:ReactNode;header?:ReactNode;refreshing?:boolean;onRefresh?:()=>void;topAction?:ReactNode;compact?:boolean;scrollEnabled?:boolean}){
- const c=useColors();const dark=useColorScheme()==="dark";
- return <SafeAreaView edges={compact?["top","left","right","bottom"]:["top","left","right"]} style={{flex:1,backgroundColor:c.card}}>
- <StatusBar style={dark?"light":"dark"}/>
- <View style={{height:40,backgroundColor:c.card,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:c.border,paddingHorizontal:14,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
-  <Image accessibilityLabel="In360View" source={dark?require("../../web/public/images/logo-wordmark-light.png"):require("../../web/public/images/logo-wordmark.png")} style={{width:134,height:28}} resizeMode="contain"/>
-  <Text style={{fontSize:11,fontWeight:"600",color:c.mutedForeground,letterSpacing:.4}}>WORKSPACE</Text>
+ const c=useColors();
+ return <SafeAreaView edges={compact?["top","left","right","bottom"]:["top","left","right"]} style={{flex:1,backgroundColor:"#FFFFFF"}}>
+ <StatusBar style="dark"/>
+ <View style={{height:40,backgroundColor:"#FFFFFF",borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:"#E5E7EB",paddingHorizontal:14,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
+  <Image accessibilityLabel="In360View" source={require("../../web/public/images/logo-wordmark.png")} style={{width:134,height:28}} resizeMode="contain"/>
+  <Text style={{fontSize:11,fontWeight:"600",color:"#626878",letterSpacing:.4}}>WORKSPACE</Text>
  </View>
- <ScrollView style={{flex:1,backgroundColor:c.background}} scrollEnabled={scrollEnabled} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} automaticallyAdjustKeyboardInsets={Platform.OS==="ios"} refreshControl={onRefresh?<RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.primary}/>:undefined} contentContainerStyle={{paddingBottom:40,flexGrow:1}} showsVerticalScrollIndicator={false}>
+ <KeyboardScroll style={{flex:1,backgroundColor:c.background}} scrollEnabled={scrollEnabled} keyboardShouldPersistTaps="handled" refreshControl={onRefresh?<RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.primary}/>:undefined} contentContainerStyle={{paddingBottom:40,flexGrow:1}} showsVerticalScrollIndicator={false}>
  <View style={{backgroundColor:c.card,paddingHorizontal:14,paddingTop:compact?10:12,paddingBottom:10,gap:4,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:c.border}}>
  <View style={{flexDirection:"row",alignItems:"center",gap:10}}><Text accessibilityRole="header" style={{flex:1,color:c.foreground,fontSize:compact?20:24,fontWeight:"700",letterSpacing:-.75}}>{title}</Text>{topAction}</View>
  {subtitle&&<Text style={{color:c.mutedForeground,fontSize:12,lineHeight:16}}>{subtitle}</Text>}{header}
  </View>
- <View style={{paddingHorizontal:14,paddingTop:10,gap:7}}>{children}</View></ScrollView></SafeAreaView>;
+ <View style={{paddingHorizontal:14,paddingTop:10,gap:7}}>{children}</View></KeyboardScroll></SafeAreaView>;
 }
 export function Panel({children}:{children:ReactNode}){const c=useColors();return <View style={{padding:10,borderRadius:3,borderWidth:1,borderColor:c.border,backgroundColor:c.card,gap:7}}>{children}</View>;}
 export function Line({children,muted=false}:{children:ReactNode;muted?:boolean}){const c=useColors();return <Text style={{color:muted?c.mutedForeground:c.foreground,fontSize:muted?12:14,lineHeight:19}}>{children}</Text>;}

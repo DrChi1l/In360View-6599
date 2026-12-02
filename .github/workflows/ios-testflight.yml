@@ -65,7 +65,7 @@ jobs:
           bun --version
           bun install --frozen-lockfile
           grep -q '"expo-image-picker"' bun.lock
-          bun test packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts
+          bun test packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts packages/mobile/tests/keyboard-layout.test.ts
       - name: Generate native iOS project
         working-directory: packages/mobile
         run: |

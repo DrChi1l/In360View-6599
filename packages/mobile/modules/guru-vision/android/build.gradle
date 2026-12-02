@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'expo.modules.guruvision'
+version = '1.0.0'
+android {
+  namespace "expo.modules.guruvision"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  androidResources { noCompress += ['tflite'] }
+}
+dependencies {
+  implementation 'com.google.mlkit:image-labeling:17.0.9'
+  implementation 'com.google.mediapipe:tasks-vision:0.10.21'
+  implementation 'androidx.exifinterface:exifinterface:1.3.7'
+}

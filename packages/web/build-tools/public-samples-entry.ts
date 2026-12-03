@@ -44,7 +44,7 @@ const socialFont=new URL("./fonts/Poppins-SemiBold.ttf",import.meta.url).pathnam
 const socialPhoto=await sharp(await readFile(new URL("./images/christmas-night.webp",socialRoot))).rotate().resize(660,630,{fit:"cover",position:"centre"}).jpeg({quality:92}).toBuffer();
 const socialLogo=await sharp(logo).trim({background:"#ffffff",threshold:10}).resize({width:438,withoutEnlargement:true}).png().toBuffer();
 const logoMeta=await sharp(socialLogo).metadata();
-const socialText=async(text:string,width:number,height:number,size:number,colour:string)=>sharp({text:{text:`<span foreground="${colour}">${text}</span>`,font:`Poppins SemiBold ${size}`,fontfile:socialFont,width,height,align:"centre",rgba:true,dpi:72}}).png().toBuffer();
+const socialText=async(text:string,width:number,height:number,size:number,colour:string)=>sharp({text:{text:`<span foreground="${colour}">${text}</span>`,font:`Poppins SemiBold ${size}`,fontfile:socialFont,width,height,align:"centre",rgba:true}}).png().toBuffer();
 const title1=await socialText("Property inventories",454,53,38,"#12065c");
 const title2=await socialText("&amp; inspections",454,53,38,"#12065c");
 const sub=await socialText("United Kingdom  ·  Spain",440,32,21,"#12065c");

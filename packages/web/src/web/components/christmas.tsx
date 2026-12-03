@@ -7,48 +7,20 @@ export function isChristmasSeason(now = new Date()) {
   const month = now.getUTCMonth(), day = now.getUTCDate();
   return (month === 10 && day === 30) || month === 11 || (month === 0 && day <= 6);
 }
-/** Soft interior lighting placed inside the original window glass, not over roofs.
- * Match the original photograph's centre-cover crop. Preserve its visible texture.
- */
-const litWindows = [
-  { delay:.45, panes:["211,384 272,391 273,462 211,461","211,478 272,481 273,552 211,550"] },
-  { delay:1.25, panes:["367,435 392,438 391,516 367,513","367,528 391,529 391,603 367,600"] },
-  { delay:2.05, panes:["501,486 547,482 547,546 501,547","501,558 547,558 547,646 501,650"] },
-  { delay:2.85, panes:["705,553 743,552 743,589 705,588","705,599 744,600 744,676 706,675"] },
-  { delay:3.65, panes:["803,602 836,600 836,633 803,634","803,644 836,643 836,732 803,732"] },
-  { delay:4.45, panes:["997,663 1016,661 1016,704 997,705","997,713 1015,714 1015,752 997,752"] },
-];
-function StreetLights(){
- return <svg className="christmas-street-lights" viewBox="0 0 1488 992" preserveAspectRatio="xMidYMid slice" focusable="false" fill="none">
-   <defs>
-     <radialGradient id="in360-warm-glass" cx=".48" cy=".38" r=".69">
-       <stop offset="0" stopColor="#ffe5bd" stopOpacity=".86"/>
-       <stop offset=".4" stopColor="#ffd59b" stopOpacity=".59"/>
-       <stop offset=".78" stopColor="#e9ac68" stopOpacity=".10"/>
-       <stop offset="1" stopColor="#e9ac68" stopOpacity="0"/>
-     </radialGradient>
-     <filter id="in360-glass-feather" x="-30%" y="-20%" width="160%" height="140%"><feGaussianBlur stdDeviation="2.2"/></filter>
-   </defs>
-   {litWindows.map((h,i)=><g key={i} className="christmas-house-lights" style={{animationDelay:`${h.delay}s`}}>
-     {h.panes.map((p,j)=><polygon key={j} points={p} fill="url(#in360-warm-glass)" filter="url(#in360-glass-feather)" />)}
-   </g>)}
- </svg>;
+/** Real festive UK street photography; no artificial window or garland overlays. */
+const FESTIVE_SOURCE="https://upload.wikimedia.org/wikipedia/commons/5/51/Charing%2C_Kent_High_Street_at_night%2C_with_Christmas_lights.jpg";
+export function ChristmasStreet(){
+ const [source,setSource]=useState("/images/christmas-street.webp");
+ const [failed,setFailed]=useState(false);
+ const [loaded,setLoaded]=useState(false);
+ const fallback=()=>{if(source!==FESTIVE_SOURCE)setSource(FESTIVE_SOURCE);else setFailed(true);};
+ if(failed)return null;
+ return <div className="christmas-street-scene" data-loaded={loaded?"yes":"no"} aria-hidden="true">
+  <img src={source} onLoad={()=>setLoaded(true)} onError={fallback} className="christmas-street-dusk" alt="" fetchPriority="high"/>
+  {loaded&&<img src={source} className="christmas-street-evening" alt=""/>}
+ </div>;
 }
-
-/** Fine evergreen swags with individually spaced, softly glowing coloured bulbs. */
-function Garlands(){
- const colours=["#ffcc77","#e76c76","#9dd9c5","#90b9ff","#f1a5d2"];
- return <svg className="christmas-garlands" viewBox="0 0 1200 94" preserveAspectRatio="xMidYMin slice" focusable="false" aria-hidden="true">
- <defs><linearGradient id="evergreen" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#526b51"/><stop offset="1" stopColor="#132c23"/></linearGradient></defs>
- {Array.from({length:6},(_,i)=><g key={i} transform={`translate(${i*200} 0)`}>
- <path d="M-10 4 Q100 81 210 4" fill="none" stroke="#102a22" strokeWidth="10"/>
- <path d="M-10 4 Q100 81 210 4" fill="none" stroke="url(#evergreen)" strokeWidth="14" strokeLinecap="round"/>
- {Array.from({length:25},(_,j)=>{const x=j*8.5-2,t=x/200,y=4+146*t*(1-t);return <g key={j} strokeLinecap="round"><path d={`M${x} ${y} l-10 -10 m10 10 l8 -12 m-8 12 l-11 7 m11 -7 l12 5`} stroke={j%2?"#426449":"#274b37"} strokeWidth="2.8"/></g>})}
- <path d="M-5 9 Q100 88 205 9" fill="none" stroke="#8d9a70" strokeWidth=".9"/>
- {Array.from({length:9},(_,j)=>{const x=6+j*23,t=x/200,y=11+150*t*(1-t),c=colours[(i*3+j)%colours.length];return <g key={j} className="christmas-bulb" style={{animationDelay:`${-(i+j)*.61}s`}}><path d={`M${x} ${y-4}v5`} stroke="#b6af90" strokeWidth="1.5"/><circle cx={x} cy={y+2} r="7" fill={c} opacity=".16"/><circle cx={x} cy={y+2} r="3.2" fill={c} style={{filter:`drop-shadow(0 0 4px ${c})`}}/><circle cx={x-0.8} cy={y+.8} r=".9" fill="#fff" opacity=".7"/></g>})}
- </g>)}
- </svg>;
-}
+export function ChristmasPhotoCredit(){return <span className="christmas-photo-credit"><a href="https://commons.wikimedia.org/wiki/File:Charing,_Kent_High_Street_at_night,_with_Christmas_lights.jpg" target="_blank" rel="noreferrer">Christmas street photo: Logan Palmer-Harris</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a> · colour/lighting effects</span>;}
 function GiftArt(){
  const id=useId().replace(/:/g,"");
  return <svg viewBox="0 0 200 178" className="christmas-gift-art" aria-hidden="true" fill="none">
@@ -107,8 +79,7 @@ export function ChristmasHeroDecor({spanish=false}:{spanish?:boolean}){
  const enabled=choice??!reduced;
  return <>
   <div aria-hidden="true" className="christmas-hero-decor" data-motion={enabled?"on":"off"}>
-   <StreetLights />
-   <Garlands/>
+
    <NaturalSnow animated={enabled}/>
   </div>
   <button type="button" className="christmas-motion-toggle" onClick={()=>setChoice(!enabled)} aria-pressed={enabled} aria-label={spanish?(enabled?"Pausar animación navideña":"Activar animación navideña"):(enabled?"Pause Christmas animation":"Play Christmas animation")}>

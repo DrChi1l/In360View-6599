@@ -1,7 +1,7 @@
 import { MarketingHomeSections } from "../components/marketing-sections";
 import { useLang } from "../lib/i18n";
 import { usePublicSeo } from "../lib/public-seo";
-import { ChristmasHeroDecor, DecemberGift, isChristmasSeason } from "../components/christmas";
+import { ChristmasHeroDecor, ChristmasStreet, ChristmasPhotoCredit, DecemberGift, isChristmasSeason } from "../components/christmas";
 import { GuruChat } from "../components/guru-chat";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
@@ -224,11 +224,13 @@ export default function Landing() {
           aria-hidden
           className="absolute inset-0 size-full object-cover opacity-90 christmas-night-photo"
         />
+        {isChristmasSeason()&&<ChristmasStreet/>}
         <div
           aria-hidden
           className="christmas-night-shade absolute inset-0 bg-[linear-gradient(180deg,rgba(11,3,51,0.55)_0%,rgba(18,6,92,0.5)_55%,rgba(11,3,51,0.78)_100%)]"
         />
-        <ChristmasHeroDecor spanish={lang==="es"}/> 
+        <ChristmasHeroDecor spanish={lang==="es"}/>
+        {isChristmasSeason()&&<ChristmasPhotoCredit/>} 
         <div className="relative z-[2] mx-auto max-w-3xl px-5 py-20 text-center sm:py-28">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-[13px] font-medium text-white/90">
             <span className="size-1.5 rounded-full bg-gold-400" />

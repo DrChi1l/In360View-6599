@@ -295,3 +295,16 @@
 .christmas-night:has(.christmas-hero-decor[data-motion="off"]) .christmas-street-evening{animation:none;opacity:1}
 @media(prefers-reduced-motion:reduce){.christmas-street-dusk,.christmas-street-evening{animation:none!important}.christmas-street-evening{opacity:1}}
 @media(max-width:640px){.christmas-street-dusk,.christmas-street-evening{object-position:50% 45%}.christmas-photo-credit{font-size:9px;left:7px;bottom:7px}}
+
+/* Paired Christmas imagery: start with an unlit winter afternoon, then
+   dissolve into the matching illuminated village. No artificial roof/window overlays. */
+.christmas-paired-day,.christmas-paired-night{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%}
+.christmas-paired-day{animation:in360-paired-day 10s ease-in-out both}
+.christmas-paired-night{opacity:0;animation:in360-paired-night 10s ease-in-out both}
+@keyframes in360-paired-day{0%,12%{filter:brightness(1)}100%{filter:brightness(.63)}}
+@keyframes in360-paired-night{0%,15%{opacity:0}35%{opacity:.15}65%{opacity:.65}100%{opacity:1}}
+.christmas-night:has(.christmas-paired-scene) .christmas-night-shade{background:linear-gradient(90deg,rgba(5,13,30,.12),rgba(5,13,30,.46) 30%,rgba(5,13,30,.55) 50%,rgba(5,13,30,.42) 70%,rgba(5,13,30,.12)),linear-gradient(0deg,rgba(7,10,24,.46),transparent 45%)}
+.christmas-night:has(.christmas-hero-decor[data-motion="off"]) .christmas-paired-day{animation:none}
+.christmas-night:has(.christmas-hero-decor[data-motion="off"]) .christmas-paired-night{animation:none;opacity:1}
+@media(prefers-reduced-motion:reduce){.christmas-paired-day,.christmas-paired-night{animation:none!important}.christmas-paired-night{opacity:1}}
+@media(max-width:640px){.christmas-paired-day,.christmas-paired-night{object-position:64% 50%}}

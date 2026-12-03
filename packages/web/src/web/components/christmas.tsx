@@ -9,18 +9,33 @@ export function isChristmasSeason(now = new Date()) {
 }
 /** Real festive UK street photography; no artificial window or garland overlays. */
 const FESTIVE_SOURCE="https://upload.wikimedia.org/wikipedia/commons/5/51/Charing%2C_Kent_High_Street_at_night%2C_with_Christmas_lights.jpg";
+/** Paired day/night photographs load before the transition starts. Keep the previous
+ * seasonal scene as a fallback until both local assets have been added. */
 export function ChristmasStreet(){
+ const [ready,setReady]=useState(false);
  const [source,setSource]=useState("/images/christmas-street.webp");
  const [failed,setFailed]=useState(false);
  const [loaded,setLoaded]=useState(false);
+ useEffect(()=>{
+   let active=true;
+   const preload=(src:string)=>new Promise<boolean>(resolve=>{const img=new Image();img.onload=()=>resolve(true);img.onerror=()=>resolve(false);img.src=src;});
+   Promise.all([preload("/images/christmas-day.webp"),preload("/images/christmas-night.webp")]).then(results=>{if(active&&results.every(Boolean))setReady(true);});
+   return()=>{active=false;};
+ },[]);
  const fallback=()=>{if(source!==FESTIVE_SOURCE)setSource(FESTIVE_SOURCE);else setFailed(true);};
+ if(ready)return <div className="christmas-street-scene christmas-paired-scene" data-loaded="yes" aria-hidden="true">
+   <img src="/images/christmas-day.webp" className="christmas-paired-day" alt="" fetchPriority="high"/>
+   <img src="/images/christmas-night.webp" className="christmas-paired-night" alt="" fetchPriority="high"/>
+ </div>;
  if(failed)return null;
- return <div className="christmas-street-scene" data-loaded={loaded?"yes":"no"} aria-hidden="true">
+ return <>
+ <div className="christmas-street-scene" data-loaded={loaded?"yes":"no"} aria-hidden="true">
   <img src={source} onLoad={()=>setLoaded(true)} onError={fallback} className="christmas-street-dusk" alt="" fetchPriority="high"/>
   {loaded&&<img src={source} className="christmas-street-evening" alt=""/>}
- </div>;
+ </div>
+ {loaded&&<span className="christmas-photo-credit"><a href="https://commons.wikimedia.org/wiki/File:Charing,_Kent_High_Street_at_night,_with_Christmas_lights.jpg" target="_blank" rel="noreferrer">Christmas street photo: Logan Palmer-Harris</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a> · colour/lighting effects</span>}
+ </>;
 }
-export function ChristmasPhotoCredit(){return <span className="christmas-photo-credit"><a href="https://commons.wikimedia.org/wiki/File:Charing,_Kent_High_Street_at_night,_with_Christmas_lights.jpg" target="_blank" rel="noreferrer">Christmas street photo: Logan Palmer-Harris</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a> · colour/lighting effects</span>;}
 function GiftArt(){
  const id=useId().replace(/:/g,"");
  return <svg viewBox="0 0 200 178" className="christmas-gift-art" aria-hidden="true" fill="none">

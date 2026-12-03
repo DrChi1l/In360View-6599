@@ -107,8 +107,9 @@ export const inspection = {
       const report = await loadReport(input.reportId, context.user.id, context.user.role);
       assertEditable(report);
       for (const [i, id] of input.ids.entries()) {
-        await db.update(schema.rooms).set({ sortOrder: i }).where(eq(schema.rooms.id, id));
+        await db.update(schema.rooms).set({ sortOrder: i }).where(and(eq(schema.rooms.id, id),eq(schema.rooms.reportId,report.id)));
       }
+      await touchReport(report.id);
       return { ok: true };
     }),
 

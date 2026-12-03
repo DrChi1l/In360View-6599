@@ -6,6 +6,7 @@ import * as schema from "../database/schema";
 import { newId } from "../lib/ids";
 import { deleteObject, presignGet, presignPut } from "../lib/s3";
 import { adminOnly, authed } from "../middleware/auth";
+import {ownsRecord,validPhotoObjectKey,allowedReportTypes} from "../lib/domain";
 
 const propertyInput = z.object({
   reference: z.string().max(60).optional().nullable(),
@@ -50,7 +51,7 @@ export async function frontPhotoUrls(property: {
 export async function assertPropertyAccess(propertyId: string, userId: string, role?: string | null) {
   const [property] = await db.select().from(schema.properties).where(eq(schema.properties.id, propertyId));
   if (!property) throw new ORPCError("NOT_FOUND", { message: "Property not found" });
-  if (property.userId !== userId && role !== "admin") throw new ORPCError("FORBIDDEN");
+  if (!ownsRecord({id:userId,role},property.userId)) throw new ORPCError("FORBIDDEN");
   return property;
 }
 
@@ -119,13 +120,13 @@ export const properties = {
         photoCount: sql<number>`(select count(*) from photos where photos.report_id = reports.id)`,
       })
       .from(schema.reports)
-      .where(eq(schema.reports.propertyId, input.id))
+      .where(and(eq(schema.reports.propertyId,input.id),context.user.role==="admin"?undefined:eq(schema.reports.userId,context.user.id)))
       .orderBy(desc(schema.reports.inspectionDate));
 
     const recentPhotos = await db
       .select()
       .from(schema.photos)
-      .where(eq(schema.photos.propertyId, input.id))
+      .where(and(eq(schema.photos.propertyId,input.id),context.user.role==="admin"?undefined:or(sql`${schema.photos.reportId} is null`,sql`exists (select 1 from ${schema.reports} where ${schema.reports.id}=${schema.photos.reportId} and ${schema.reports.userId}=${context.user.id})`))))
       .orderBy(desc(schema.photos.createdAt))
       .limit(24);
 
@@ -225,6 +226,7 @@ export const properties = {
     )
     .handler(async ({ input, context }) => {
       const property = await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
+      if(!validPhotoObjectKey(input.storageKey,property.userId,property.id)||(input.thumbKey&&!validPhotoObjectKey(input.thumbKey,property.userId,property.id)))throw new ORPCError("BAD_REQUEST",{message:"The photograph does not belong to this property."});
       const [row] = await db
         .update(schema.properties)
         .set({
@@ -278,18 +280,17 @@ export const properties = {
 
   remove: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
     const property = await assertPropertyAccess(input.id, context.user.id, context.user.role);
-    if (property.frontPhotoKey) await deleteObject(property.frontPhotoKey);
-    if (property.frontPhotoThumbKey) await deleteObject(property.frontPhotoThumbKey);
-    const reportRows = await db
-      .select({ id: schema.reports.id })
-      .from(schema.reports)
-      .where(eq(schema.reports.propertyId, input.id));
+    const reportRows=await db.select({id:schema.reports.id,userId:schema.reports.userId,lockedAt:schema.reports.lockedAt}).from(schema.reports).where(eq(schema.reports.propertyId,input.id));
+    if(reportRows.some(r=>r.lockedAt||!ownsRecord(context.user,r.userId)))throw new ORPCError("CONFLICT",{message:"This property contains signed reports or reports belonging to another account. Archive it instead."});
+    if(property.frontPhotoKey)await deleteObject(property.frontPhotoKey);
+    if(property.frontPhotoThumbKey)await deleteObject(property.frontPhotoThumbKey);
     for (const r of reportRows) {
       await db.delete(schema.items).where(eq(schema.items.reportId, r.id));
       await db.delete(schema.rooms).where(eq(schema.rooms.reportId, r.id));
       await db.delete(schema.signatures).where(eq(schema.signatures.reportId, r.id));
       await db.delete(schema.meterReadings).where(eq(schema.meterReadings.reportId, r.id));
       await db.delete(schema.keySets).where(eq(schema.keySets.reportId, r.id));
+      await db.delete(schema.alarmChecks).where(eq(schema.alarmChecks.reportId,r.id));
     }
     await db.delete(schema.photos).where(eq(schema.photos.propertyId, input.id));
     await db.delete(schema.reports).where(eq(schema.reports.propertyId, input.id));
@@ -346,6 +347,7 @@ export const properties = {
     )
     .handler(async ({ input, context }) => {
       await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
+      if(!allowedReportTypes(context.user.role).includes(input.type))throw new ORPCError("FORBIDDEN",{message:"This account can schedule its own mid-term inspections only. Use a service booking for other inspection types."});
       if (!Number.isFinite(new Date(input.scheduledFor).getTime())) throw new ORPCError("BAD_REQUEST");
       const [row] = await db
         .insert(schema.scheduledInspections)

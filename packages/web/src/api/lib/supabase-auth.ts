@@ -9,7 +9,7 @@ export function supabaseUrl() {
 let keys: ReturnType<typeof createRemoteJWKSet> | null = null;
 let keysFor: string | null = null;
 
-export type Claims = { id: string; email: string; name: string | null; companyName: string | null };
+export type Claims = { id: string; email: string; name: string | null; companyName: string | null; requestedRole:"clerk"|"agency"|"landlord" };
 
 /**
  * Checks the `Authorization: Bearer <access token>` header against the project's public
@@ -37,6 +37,7 @@ export async function verifyAccessToken(headers: Headers): Promise<Claims | null
       email: payload.email,
       name: typeof meta.name === "string" ? meta.name : null,
       companyName: typeof meta.company_name === "string" ? meta.company_name : null,
+      requestedRole:meta.role==="agency"||meta.role==="landlord"?meta.role:"clerk",
     };
   } catch {
     return null;

@@ -2,7 +2,7 @@ import { tenantReviewRecord } from "../lib/tenant-review";
 import { resolveReportLogo } from "../lib/report-branding";
 import { reportPdfBrandingCurrent } from "../lib/domain";
 import { cleanLogoPng } from "../lib/logo-upload";
-import { midTermOnlyRole, chooseReportLogo, customReportLogoKey } from "../lib/domain";
+import { midTermOnlyRole, chooseReportLogo, customReportLogoKey, ownsRecord } from "../lib/domain";
 import { ORPCError } from "@orpc/server";
 import { and, or, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -19,7 +19,7 @@ import { assertPropertyAccess } from "./properties";
 export async function loadReport(reportId: string, userId: string, role?: string | null) {
   const [report] = await db.select().from(schema.reports).where(eq(schema.reports.id, reportId));
   if (!report) throw new ORPCError("NOT_FOUND", { message: "Report not found" });
-  if (report.userId !== userId && role !== "admin") throw new ORPCError("FORBIDDEN");
+  if (!ownsRecord({id:userId,role},report.userId)) throw new ORPCError("FORBIDDEN");
   return report;
 }
 
@@ -377,6 +377,7 @@ export const reports = {
         const [source] = await db.select({ id: schema.reports.id }).from(schema.reports).where(and(
           eq(schema.reports.id, input.baseReportId),
           eq(schema.reports.propertyId, property.id),
+          context.user.role==="admin"?undefined:eq(schema.reports.userId,context.user.id),
           inArray(schema.reports.type, ["check_in", "mid_term"]),
           sql`not exists (select 1 from ${schema.rooms} where ${schema.rooms.reportId} = ${schema.reports.id} and ${schema.rooms.roomType} = ${checklistRoomType})`,
         ));
@@ -615,6 +616,7 @@ export const reports = {
         .where(
           and(
             eq(schema.reports.propertyId, input.propertyId),
+            context.user.role==="admin"?undefined:eq(schema.reports.userId,context.user.id),
             inArray(schema.reports.type, ["check_in", "mid_term"]),
             sql`not exists (select 1 from ${schema.rooms} where ${schema.rooms.reportId} = ${schema.reports.id} and ${schema.rooms.roomType} = ${checklistRoomType})`,
           ),

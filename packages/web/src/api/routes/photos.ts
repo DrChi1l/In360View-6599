@@ -1,5 +1,7 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql, or } from "drizzle-orm";
+import {assertPropertyAccess} from "./properties";
+import {validPhotoObjectKey} from "../lib/domain";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
@@ -9,6 +11,12 @@ import {cleanTenantImage} from "../lib/tenant-image";
 import { authed } from "../middleware/auth";
 import { assertEditable, loadReport } from "./reports";
 
+type PhotoUser={id:string;role?:string|null};
+async function authorisePhoto(photo:typeof schema.photos.$inferSelect,user:PhotoUser,edit=false){
+  if(photo.reportId){const report=await loadReport(photo.reportId,user.id,user.role);if(edit)assertEditable(report);}
+  else await assertPropertyAccess(photo.propertyId,user.id,user.role);
+  if(edit&&photo.clientId==="mid-term-cover")throw new ORPCError("BAD_REQUEST",{message:"Edit the cover in Report cover settings."});
+}
 export const photos = {
   /**
    * Step 1 of an upload: the client asks for presigned PUT URLs and uploads
@@ -87,10 +95,15 @@ export const photos = {
         if (existing) return { ...existing, thumbUrl: await presignGet(existing.thumbKey ?? existing.storageKey) };
       }
 
-      const prefix=`${report.userId}/properties/${report.propertyId}/reports/${report.id}/`;
-      const validKey=(key:string)=>key.startsWith(prefix)&&/^ph_[a-z0-9]+(?:_thumb)?\.(?:jpg|png|webp)$/i.test(key.slice(prefix.length));
+      const validKey=(key:string)=>validPhotoObjectKey(key,report.userId,report.propertyId,report.id);
       if(!validKey(input.storageKey)||(input.thumbKey&&!validKey(input.thumbKey)))throw new ORPCError("BAD_REQUEST",{message:"Photo storage key is not valid for this report."});
       if(input.clientId==="mid-term-cover")throw new ORPCError("BAD_REQUEST",{message:"Use report cover settings for the cover photograph."});
+      // Do not accept foreign room, item or service IDs even when the report itself is owned.
+      if(input.roomId){const [room]=await db.select({id:schema.rooms.id}).from(schema.rooms).where(and(eq(schema.rooms.id,input.roomId),eq(schema.rooms.reportId,report.id)));if(!room)throw new ORPCError("BAD_REQUEST",{message:"The room does not belong to this report."});}
+      if(input.itemId){const [item]=await db.select({roomId:schema.items.roomId}).from(schema.items).where(and(eq(schema.items.id,input.itemId),eq(schema.items.reportId,report.id)));if(!item||(input.roomId&&item.roomId!==input.roomId))throw new ORPCError("BAD_REQUEST",{message:"The item does not belong to this report or room."});}
+      if(input.meterId){const [row]=await db.select({id:schema.meterReadings.id}).from(schema.meterReadings).where(and(eq(schema.meterReadings.id,input.meterId),eq(schema.meterReadings.reportId,report.id)));if(!row)throw new ORPCError("BAD_REQUEST",{message:"Save this meter before attaching a photograph."});}
+      if(input.keyId){const [row]=await db.select({id:schema.keySets.id}).from(schema.keySets).where(and(eq(schema.keySets.id,input.keyId),eq(schema.keySets.reportId,report.id)));if(!row)throw new ORPCError("BAD_REQUEST",{message:"Save these keys before attaching a photograph."});}
+      if(input.alarmId){const [row]=await db.select({id:schema.alarmChecks.id}).from(schema.alarmChecks).where(and(eq(schema.alarmChecks.id,input.alarmId),eq(schema.alarmChecks.reportId,report.id)));if(!row)throw new ORPCError("BAD_REQUEST",{message:"Save this alarm before attaching a photograph."});}
       const scope = input.meterId
         ? eq(schema.photos.meterId, input.meterId)
         : input.keyId
@@ -161,6 +174,7 @@ export const photos = {
       if (input.alarmId) where.push(eq(schema.photos.alarmId, input.alarmId));
       if (input.propertyId) where.push(eq(schema.photos.propertyId, input.propertyId));
       if (!where.length) throw new ORPCError("BAD_REQUEST", { message: "A scope is required" });
+      if(context.user.role!=="admin")where.push(or(sql`exists (select 1 from ${schema.reports} where ${schema.reports.id}=${schema.photos.reportId} and ${schema.reports.userId}=${context.user.id})`,and(isNull(schema.photos.reportId),sql`exists (select 1 from ${schema.properties} where ${schema.properties.id}=${schema.photos.propertyId} and ${schema.properties.userId}=${context.user.id})`)));
 
       const rows = await db
         .select()
@@ -193,7 +207,7 @@ export const photos = {
   full: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
     const [photo] = await db.select().from(schema.photos).where(eq(schema.photos.id, input.id));
     if (!photo) throw new ORPCError("NOT_FOUND");
-    if (photo.reportId) await loadReport(photo.reportId, context.user.id, context.user.role);
+    await authorisePhoto(photo,context.user);
     return { id: photo.id, url: await presignGet(photo.storageKey), caption: photo.caption };
   }),
 
@@ -202,10 +216,7 @@ export const photos = {
     .handler(async ({ input, context }) => {
       const [photo] = await db.select().from(schema.photos).where(eq(schema.photos.id, input.id));
       if (!photo) throw new ORPCError("NOT_FOUND");
-      if (photo.reportId) {
-        const report = await loadReport(photo.reportId, context.user.id, context.user.role);
-        assertEditable(report);
-      }
+      await authorisePhoto(photo,context.user,true);
       const [row] = await db
         .update(schema.photos)
         .set({ caption: input.caption })
@@ -218,10 +229,7 @@ export const photos = {
   remove: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
     const [photo] = await db.select().from(schema.photos).where(eq(schema.photos.id, input.id));
     if (!photo) throw new ORPCError("NOT_FOUND");
-    if (photo.reportId) {
-      const report = await loadReport(photo.reportId, context.user.id, context.user.role);
-      assertEditable(report);
-    }
+    await authorisePhoto(photo,context.user,true);
     await db.delete(schema.photos).where(eq(schema.photos.id, input.id));
     if (photo.reportId) await db.update(schema.reports).set({ updatedAt: new Date() }).where(eq(schema.reports.id, photo.reportId));
     await deleteObject(photo.storageKey);

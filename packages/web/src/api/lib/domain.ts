@@ -321,3 +321,8 @@ export function resolveReportBranding(report: { type: string; reportLogo: string
 export function reportPdfBrandingCurrent(report: { type?:string;reportLogo: string | null; lockedAt: unknown; pdfKey: string | null }, resolved: string) {
   return Boolean(report.pdfKey && (report.lockedAt || (report.reportLogo === resolved && report.pdfKey.includes(report.type==="mid_term"?"/mid-term-fade/branding-v8/":"/branding-v8/"))));
 }
+
+/** One ownership rule for report and property access; clients never choose their own admin status. */
+export function ownsRecord(user:{id:string;role?:string|null},ownerId:string|null|undefined){return user.role==="admin"||Boolean(ownerId&&user.id===ownerId);}
+export function allowedReportTypes(role:string|null|undefined):("check_in"|"check_out"|"mid_term")[]{return midTermOnlyRole(role)?["mid_term"]:["check_in","check_out","mid_term"];}
+export function validPhotoObjectKey(key:string,ownerId:string,propertyId:string,reportId?:string){const prefix=reportId?`${ownerId}/properties/${propertyId}/reports/${reportId}/`:`${ownerId}/properties/${propertyId}/front/`;return key.startsWith(prefix)&&(reportId?/^ph_[a-z0-9]+(?:_thumb)?\.(?:jpg|png|webp)$/i:/^fr_[a-z0-9]+(?:_thumb)?\.(?:jpg|png|webp)$/i).test(key.slice(prefix.length));}

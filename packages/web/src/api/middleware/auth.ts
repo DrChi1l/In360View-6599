@@ -43,8 +43,9 @@ async function loadUser(claims: Claims): Promise<SessionUser | null> {
         .values({
           id: claims.id,
           email: claims.email,
-          name: claims.name || claims.email.split("@")[0],
-          companyName: claims.companyName,
+          name: (claims.name || claims.email.split("@")[0]).slice(0,160),
+          companyName: claims.companyName?.slice(0,160),
+          role: claims.requestedRole,
         })
         .onConflictDoNothing()
         .returning();

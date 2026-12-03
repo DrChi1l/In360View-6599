@@ -22,6 +22,8 @@ const ADMIN_NAV = [{ href: "/invoices", label: "Invoices", icon: Receipt }];
 /** Agencies get a small portal: progress, invoices and their account, none of the inspection tools. */
 const AGENCY_NAV = [
   { href: "/", label: "Home", icon: Home },
+  { href: "/mid-term/new", label: "New inspection", icon: FileText },
+  { href: "/reports", label: "My reports", icon: FileText },
   { href: "/invoices", label: "Invoices", icon: Receipt },
   { href: "/account", label: "Account", icon: UserRound },
 ];
@@ -29,7 +31,7 @@ const AGENCY_NAV = [
 function useNav() {
   const me = useMe();
   if (me.data?.role === "agency") return AGENCY_NAV;
-  if (!canIssueInvoices(me.data?.role)) return NAV;
+  if (!canIssueInvoices(me.data?.role)) return [...NAV.slice(0,-1),...ADMIN_NAV,NAV[NAV.length-1]];
   return [...NAV.slice(0, -1), ...ADMIN_NAV, NAV[NAV.length - 1]];
 }
 

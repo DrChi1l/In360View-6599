@@ -28,7 +28,7 @@ const COPY = {
   en: {
     furnishing: { Unfurnished: "Unfurnished", "Part furnished": "Part furnished", "Fully furnished": "Fully furnished" },
     inspection: {
-      "Inventory Only": "Inventory Only (quote on request)",
+      "Inventory Only": "Inventory Only",
       "Check-In Inventory": "Check-In Inventory",
       "Check-Out Inventory": "Check-Out Inventory",
       "Mid-Term Inspection": "Mid-Term Inspection",
@@ -110,7 +110,7 @@ const COPY = {
   es: {
     furnishing: { Unfurnished: "Sin amueblar", "Part furnished": "Parcialmente amueblado", "Fully furnished": "Totalmente amueblado" },
     inspection: {
-      "Inventory Only": "Solo inventario (presupuesto a consultar)",
+      "Inventory Only": "Solo inventario",
       "Check-In Inventory": "Inventario de entrada (check-in)",
       "Check-Out Inventory": "Inventario de salida (check-out)",
       "Mid-Term Inspection": "Inspección intermedia",
@@ -967,7 +967,7 @@ export function useBookingDialog() {
     const url = new URL(window.location.href);
     if (url.hash === "#book" || url.searchParams.has("book")) {
       const svc=url.searchParams.get("quoteService"),beds=url.searchParams.get("quoteBeds");
-      if((svc==="check_in"||svc==="check_out"||svc==="mid_term")&&beds!==null&&/^[0-6]$/.test(beds))setQuote({service:svc,bedrooms:Number(beds)});
+      if((svc==="check_in"||svc==="check_out"||svc==="mid_term"||svc==="inventory_only")&&beds!==null&&/^[0-6]$/.test(beds))setQuote({service:svc,bedrooms:Number(beds)});
       url.searchParams.delete("quoteService"); url.searchParams.delete("quoteBeds");
       setOpen(true);
       url.hash = "";

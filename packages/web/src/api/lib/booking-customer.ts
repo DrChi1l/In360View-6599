@@ -104,6 +104,7 @@ export type CustomerBooking = ReturnType<typeof customerView>;
 /* ------------------------------------------------------------------ emails */
 
 const SERVICE_ES: Record<string, string> = {
+  "Inventory Only": "Solo inventario",
   "Check-In Inventory": "Inventario de entrada (check-in)",
   "Check-Out Inventory": "Inventario de salida (check-out)",
   "Mid-Term Inspection": "Inspección intermedia",

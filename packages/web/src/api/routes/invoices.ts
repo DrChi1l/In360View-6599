@@ -7,7 +7,8 @@ import { loadLogoBytes } from "../lib/brand";
 import { getObjectBytes, presignGet } from "../lib/s3";
 import { buildInvoicePdf } from "../lib/invoice-pdf";
 import { newId } from "../lib/ids";
-import { DEFAULT_RATES, paymentInfo } from "../lib/invoice-config";
+import { paymentInfo } from "../lib/invoice-config";
+import { suggestedJobRate } from "../lib/pricing";
 import { REPORT_TYPE_LABELS, canIssueInvoices, canManageInvoice, isClerkInvoice, type ReportType } from "../lib/domain";
 import { authed } from "../middleware/auth";
 
@@ -88,7 +89,8 @@ async function jobLines(where: ReturnType<typeof and>) {
     description: `${[property.addressLine1, property.city].filter(Boolean).join(", ")} (${
       REPORT_TYPE_LABELS[report.type as ReportType] ?? report.type
     })`,
-    rate: DEFAULT_RATES[report.type] ?? 0,
+    ...suggestedJobRate(property,report.type),
+    bedrooms:property.bedrooms,
     qty: 1,
   }));
 }
@@ -131,17 +133,16 @@ export const invoices = {
   candidates: invoiceIssuer
     .input(
       z.object({
-        clientUserId: z.string(),
+        clientUserId: z.string().optional().nullable(),
         month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
         reportId: z.string().optional(),
       }),
     )
     .handler(async ({ input, context }) => {
-      const client = context.user.role === "clerk" ? await clerkClient(context.user.id, input.clientUserId) : null;
-      const conds = [
-        client ? clientMatch(client) : or(eq(schema.properties.agencyUserId, input.clientUserId), eq(schema.reports.userId, input.clientUserId))!,
-        eligibleStatus(),
-      ];
+      const client = input.clientUserId ? (context.user.role === "clerk" ? await clerkClient(context.user.id,input.clientUserId) : (await db.select({id:schema.profiles.id,email:schema.profiles.email,role:schema.profiles.role}).from(schema.profiles).where(eq(schema.profiles.id,input.clientUserId)))[0]) : null;
+      if(input.clientUserId&&!client)throw new ORPCError("NOT_FOUND",{message:"Client not found."});
+      const conds = [eligibleStatus()];
+      if(client)conds.push(or(clientMatch(client),sql`exists (select 1 from ${schema.auditLog} where ${schema.auditLog.entityType}='report_publication' and ${schema.auditLog.entityId}=${schema.reports.id} and ${schema.auditLog.userId}=${client.id} and ${schema.auditLog.action}='active')`)!);
       conds.push(eq(schema.reports.userId, context.user.id));
       if (input.reportId) conds.push(eq(schema.reports.id, input.reportId));
       else if (input.month) {

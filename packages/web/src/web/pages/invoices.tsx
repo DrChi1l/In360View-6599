@@ -15,7 +15,7 @@ import { useMe } from "../queries/account";
 import { canIssueInvoices } from "../../api/lib/domain";
 import { formatDate } from "../lib/format";
 
-type Line = { reportId?: string | null; description: string; rate: number; qty: number };
+type Line = { reportId?: string | null; description: string; rate: number | null; qty: number };
 
 const money = (n: number) => `£${n.toFixed(2)}`;
 const thisMonth = () => new Date().toISOString().slice(0, 7);
@@ -79,17 +79,17 @@ function CreateInvoice({ onDone, isClerk }: { onDone: () => void; isClerk: boole
   const [lines, setLines] = useState<Line[]>([]);
 
   // "Per job": list the client's jobs for the month and keep ticked only the ones to bill.
-  const candidates = useInvoiceCandidates(clientId && mode !== "custom" ? { clientUserId: clientId, month } : null);
+  const candidates = useInvoiceCandidates(mode !== "custom" ? { clientUserId: clientId, month } : null);
   useEffect(() => {
-    if (mode !== "custom" && candidates.data) setLines(mode === "month" ? candidates.data.map(({ reportId, description, rate, qty }) => ({ reportId, description, rate, qty })) : []);
-  }, [candidates.data, mode]);
+    if (mode !== "custom" && candidates.data) setLines(mode === "month" && clientId ? candidates.data.map(({ reportId, description, rate, qty }) => ({ reportId, description, rate, qty })) : []);
+  }, [candidates.data, mode, clientId]);
 
   const picked = clients.data?.find((c) => c.id === clientId);
   useEffect(() => {
     if (picked) setClientName(picked.companyName || picked.name);
   }, [picked]);
 
-  const total = lines.reduce((s, l) => s + l.rate * l.qty, 0);
+  const total = lines.reduce((s, l) => s + (l.rate ?? 0) * l.qty, 0);
   const setLine = (i: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
 
@@ -133,7 +133,7 @@ function CreateInvoice({ onDone, isClerk }: { onDone: () => void; isClerk: boole
         </div>
       </div>
 
-      {mode === "job" && candidates.data && (
+      {(mode === "job" || (mode === "month" && !clientId)) && candidates.data && (
         <div>
           <Label>Jobs this month — tick the ones to bill</Label>
           <div className="space-y-1">
@@ -165,12 +165,12 @@ function CreateInvoice({ onDone, isClerk }: { onDone: () => void; isClerk: boole
       {isClerk && <p className="rounded-lg bg-brand-50 p-3 text-xs text-ink-700">Your invoice uses your account logo (or In360View by default). Operator bank details are not included; provide your own payment instructions separately.</p>}
 
       <div>
-        <Label>Lines</Label>
+        <Label>Lines</Label><p className="text-xs text-ink-500">Rates are suggested using the property area and bedroom count. Verify the rate before issuing; blank rates require a bespoke quote. You can edit any rate.</p>
         <div className="space-y-2">
           {lines.map((l, i) => (
             <div key={i} className="grid grid-cols-[1fr_90px_60px_auto] gap-2">
               <Input value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} />
-              <Input type="number" min={0} step="0.01" value={l.rate} onChange={(e) => setLine(i, { rate: Number(e.target.value) })} />
+              <Input aria-label="Rate in GBP" type="number" min={0} step="0.01" placeholder="Set rate" value={l.rate ?? ""} onChange={(e) => setLine(i, { rate: e.target.value === "" ? null : Number(e.target.value) })} />
               <Input type="number" min={1} value={l.qty} onChange={(e) => setLine(i, { qty: Math.max(1, Number(e.target.value) || 1) })} />
               <Button size="sm" variant="outline" onClick={() => setLines((ls) => ls.filter((_, idx) => idx !== i))}>
                 ✕
@@ -190,7 +190,7 @@ function CreateInvoice({ onDone, isClerk }: { onDone: () => void; isClerk: boole
             Cancel
           </Button>
           <Button
-            disabled={create.isPending || !clientName.trim() || lines.length === 0 || lines.some((l) => !l.description.trim())}
+            disabled={create.isPending || !clientName.trim() || lines.length === 0 || lines.some((l) => !l.description.trim() || l.rate === null || !Number.isFinite(l.rate) || l.rate < 0 || !Number.isInteger(l.qty) || l.qty < 1)}
             onClick={() =>
               create.mutate(
                 {
@@ -200,7 +200,7 @@ function CreateInvoice({ onDone, isClerk }: { onDone: () => void; isClerk: boole
                   issueDate: new Date(`${issueDate}T12:00:00Z`),
                   kind: mode,
                   periodMonth: mode === "custom" ? null : month,
-                  lines,
+                  lines: lines.map(l=>({...l,rate:l.rate!})),
                 },
                 { onSuccess: (inv) => navigate(`/invoices/${inv.id}`) },
               )

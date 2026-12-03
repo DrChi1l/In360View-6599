@@ -1,0 +1,6 @@
+import {expect,test} from "bun:test";
+import {isHeifPhoto} from "../src/web/lib/heif-format";
+function ftyp(major:string,...compatible:string[]){const b=new Uint8Array(16+4*compatible.length);new DataView(b.buffer).setUint32(0,b.length);b.set(new TextEncoder().encode("ftyp"+major),4);compatible.forEach((s,i)=>b.set(new TextEncoder().encode(s),16+i*4));return new Blob([b]);}
+test("recognises iPhone MIME variants and filenames without MIME",async()=>{for(const type of ["image/heic","image/heif","image/heic-sequence","image/heif-sequence"])expect(await isHeifPhoto(new Blob([],{type}))).toBe(true);expect(await isHeifPhoto(new File([],"IMG_1234.HEIC"))).toBe(true);expect(await isHeifPhoto(new File([],"photo.heif"))).toBe(true);});
+test("detects HEVC and generic HEIF from file headers",async()=>{expect(await isHeifPhoto(ftyp("heic","mif1"))).toBe(true);expect(await isHeifPhoto(ftyp("mif1","heix"))).toBe(true);expect(await isHeifPhoto(ftyp("mif1"))).toBe(true);});
+test("does not misclassify AVIF, JPEG or PNG",async()=>{expect(await isHeifPhoto(ftyp("avif","mif1"))).toBe(false);expect(await isHeifPhoto(ftyp("mp42","isom"))).toBe(false);expect(await isHeifPhoto(new Blob([new Uint8Array([255,216,255,224])],{type:"image/jpeg"}))).toBe(false);expect(await isHeifPhoto(new Blob([],{type:"image/png"}))).toBe(false);});

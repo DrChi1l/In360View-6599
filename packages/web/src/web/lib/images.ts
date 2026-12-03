@@ -11,6 +11,7 @@
  */
 
 import type { PrepareRequest, PrepareResponse } from "./image-worker";
+import {isHeifPhoto} from "./heif-format";
 
 const FULL_MAX_EDGE = 1800;
 const THUMB_MAX_EDGE = 420;
@@ -45,7 +46,7 @@ async function decode(file: Blob): Promise<{ source: ImageBitmap | HTMLImageElem
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("The image could not be read. If it is HEIC/HEIF, export it as JPEG or use the mobile app."));
+      el.onerror = () => reject(new Error("The image could not be read."));
       el.src = url;
     });
     return { source: image, width: image.naturalWidth, height: image.naturalHeight };
@@ -65,6 +66,7 @@ function render(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas is unavailable in this browser.");
   ctx.imageSmoothingQuality = "high";
+  ctx.fillStyle="#fff";ctx.fillRect(0,0,size.width,size.height);
   ctx.drawImage(source, 0, 0, size.width, size.height);
   return new Promise((resolve, reject) => {
     canvas.toBlob(
@@ -75,11 +77,23 @@ function render(
   });
 }
 
-async function prepareOnMainThread(file: Blob): Promise<PreparedImage> {
-  const { source, width, height } = await decode(file);
+async function prepareOnMainThread(file: Blob, heif=false): Promise<PreparedImage> {
+  let decoded:Awaited<ReturnType<typeof decode>>;
+  try{decoded=await decode(file);}catch(error){
+    if(!heif)throw error;
+    if(file.size>30*1024*1024)throw new Error("Choose a HEIC or HEIF photograph smaller than 30 MB.");
+    // Browser-native decoding first (Safari); otherwise load the pinned local decoder.
+    // No network transfer of photographs, no third-party conversion service.
+    try{
+      const {heicTo}=await import("heic-to/csp");
+      const jpeg=await heicTo({blob:file,type:"image/jpeg",quality:0.95});
+      decoded=await decode(jpeg);
+    }catch{throw new Error("This HEIC/HEIF photograph could not be converted. Try another original photo or export this file as JPEG.");}
+  }
+  const {source,width,height}=decoded;
   const fullSize = fit(width, height, FULL_MAX_EDGE);
-  const full = await render(source, fullSize, FULL_QUALITY);
-  if ("close" in source && typeof source.close === "function") source.close();
+  let full:Awaited<ReturnType<typeof render>>;
+  try{full=await render(source,fullSize,FULL_QUALITY);}finally{if("close" in source&&typeof source.close==="function")source.close();}
   // The thumbnail is resampled from the downscaled canvas, not the original.
   const thumbSize = fit(fullSize.width, fullSize.height, THUMB_MAX_EDGE);
   const thumb = await render(full.canvas, thumbSize, THUMB_QUALITY);
@@ -181,12 +195,14 @@ function prepareInWorker(file: Blob): Promise<PreparedImage> {
  */
 let mainTail:Promise<unknown>=Promise.resolve();
 export async function prepareImage(file: Blob): Promise<PreparedImage> {
-  if (!poolBroken && workersSupported()) {
+  const heif=await isHeifPhoto(file);
+  // Serialize high-memory HEIF decoding; conventional photos retain the worker pool.
+  if (!heif && !poolBroken && workersSupported()) {
     try {
       return await prepareInWorker(file);
     } catch {
       // Retry this file with the browser's image element and regular canvas.
     }
   }
-  const next=mainTail.then(()=>prepareOnMainThread(file));mainTail=next.catch(()=>{});return next;
+  const next=mainTail.then(()=>prepareOnMainThread(file,heif));mainTail=next.catch(()=>{});return next;
 }

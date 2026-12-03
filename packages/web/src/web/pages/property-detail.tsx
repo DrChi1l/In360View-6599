@@ -318,7 +318,7 @@ function FrontPhoto({
 
   const accept = (file: File | undefined) => {
     if (!file) return;
-    if (!file.type.startsWith("image/")) return;
+    // HEIC/HEIF files may have an empty MIME type on Windows; the shared decoder validates them.
     upload.mutate({ propertyId, file });
   };
 
@@ -353,7 +353,7 @@ function FrontPhoto({
         <input
           ref={fileRef}
           type="file"
-          accept="image/*"
+          accept="image/*,.heic,.heif,.heics,.heifs"
           hidden
           aria-label="Choose a front photograph"
           onChange={(e) => {

@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc --noEmit && node build-tools/public-samples.mjs && vite build && node build-tools/bundle-api.mjs",
     "build:api": "node build-tools/bundle-api.mjs",
-    "build:vercel": "bun test tests/account-permissions.test.ts tests/invoice-permissions.test.ts tests/document-branding.test.ts tests/delivery-policy.test.ts tests/public-pricing.test.ts tests/guru-faq.test.ts tests/guru-conversation.test.ts && node build-tools/pdf-smoke.mjs && node build-tools/public-samples.mjs && vite build && node build-tools/bundle-api.mjs",
+    "build:vercel": "bun test tests/heif-format.test.ts tests/account-permissions.test.ts tests/invoice-permissions.test.ts tests/document-branding.test.ts tests/delivery-policy.test.ts tests/public-pricing.test.ts tests/guru-faq.test.ts tests/guru-conversation.test.ts && node build-tools/pdf-smoke.mjs && node build-tools/public-samples.mjs && vite build && node build-tools/bundle-api.mjs",
     "dev": "vite",
     "start": "bun src/__server.ts",
     "typecheck": "tsc --noEmit",
@@ -48,7 +48,8 @@
     "react-icons": "^5.6.0",
     "tailwind-merge": "^3.5.0",
     "wouter": "^3.9.0",
-    "zod": "^4.3.6"
+    "zod": "^4.3.6",
+    "heic-to": "1.6.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.2.1",

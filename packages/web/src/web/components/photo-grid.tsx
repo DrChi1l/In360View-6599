@@ -216,7 +216,7 @@ export function PhotoGrid({
           <input
             ref={cameraRef}
             type="file"
-            accept="image/*"
+            accept="image/*,.heic,.heif,.heics,.heifs"
             capture="environment"
             multiple
             hidden
@@ -229,7 +229,7 @@ export function PhotoGrid({
           <input
             ref={fileRef}
             type="file"
-            accept="image/*"
+            accept="image/*,.heic,.heif,.heics,.heifs"
             multiple
             hidden
             aria-label="Choose photographs to upload"

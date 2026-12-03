@@ -191,7 +191,7 @@ export default function NewReport({ propertyId: initialId, midTermOnly = false }
         {type === "mid_term" && (
           <Card className="space-y-2 p-4">
             <Field label="Property photo for this report" hint="Choose a front photo for the PDF. Leave blank to use the property's saved photo.">
-              <Input type="file" accept="image/*" disabled={coverBusy || create.isPending} onChange={event => {
+              <Input type="file" accept="image/*,.heic,.heif,.heics,.heifs" disabled={coverBusy || create.isPending} onChange={event => {
                 const file = event.target.files?.[0];
                 event.target.value = "";
                 if (file) void chooseCover(file);

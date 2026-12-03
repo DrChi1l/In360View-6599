@@ -1,3 +1,5 @@
+import {prepareImage} from "../lib/images";
+import {isHeifPhoto} from "../lib/heif-format";
 import { useEffect, useState, useRef } from "react";
 import { CheckCircle2, Camera, MessageSquare, Lock, Save, Send } from "lucide-react";
 import { Logo } from "../components/logo";
@@ -129,7 +131,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
   async function upload(blob: Blob, kind: "photo" | "signature") {
     if (blob.size > 8 * 1024 * 1024) throw new Error("Each image must be smaller than 8 MB.");
     if (!["image/jpeg", "image/png", "image/webp"].includes(blob.type))
-      throw new Error("Use a JPEG, PNG or WebP image. Convert HEIC images before uploading.");
+      throw new Error("Use a readable JPEG, PNG, WebP, HEIC or HEIF photograph.");
     const reservation = await client.tenantReport.upload({
       token,
       kind,
@@ -158,7 +160,8 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
     let next = draft;
     try {
       for (const file of Array.from(files)) {
-        const asset = await upload(file, "photo");
+        const prepared=await isHeifPhoto(file)||!["image/jpeg","image/png","image/webp"].includes(file.type)?(await prepareImage(file)).full:file;
+        const asset = await upload(prepared, "photo");
         setPhotoUrls((urls) => ({ ...urls, [asset.assetId]: asset.url }));
         next = {
           ...next,
@@ -564,7 +567,7 @@ function TenantPhotoButton({label,disabled,onFiles}:{label:string;disabled:boole
  const input=useRef<HTMLInputElement>(null);
  return <div className="space-y-1">
  <Button type="button" variant="outline" className="min-h-12 w-full justify-center sm:w-auto" disabled={disabled} onClick={()=>input.current?.click()}><Camera className="size-4"/>Upload photos — {label}</Button>
- <input ref={input} type="file" multiple accept="image/*" aria-label={"Upload photos for "+label} disabled={disabled} className="sr-only" onChange={e=>{if(e.currentTarget.files?.length)onFiles(e.currentTarget.files);e.currentTarget.value="";}}/>
+ <input ref={input} type="file" multiple accept="image/*,.heic,.heif,.heics,.heifs" aria-label={"Upload photos for "+label} disabled={disabled} className="sr-only" onChange={e=>{if(e.currentTarget.files?.length)onFiles(e.currentTarget.files);e.currentTarget.value="";}}/>
  <p className="text-xs text-ink-500">Photos will be attached to this section.</p>
  </div>;
 }

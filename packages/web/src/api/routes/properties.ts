@@ -126,7 +126,7 @@ export const properties = {
     const recentPhotos = await db
       .select()
       .from(schema.photos)
-      .where(and(eq(schema.photos.propertyId,input.id),context.user.role==="admin"?undefined:or(sql`${schema.photos.reportId} is null`,sql`exists (select 1 from ${schema.reports} where ${schema.reports.id}=${schema.photos.reportId} and ${schema.reports.userId}=${context.user.id})`))))
+      .where(and(eq(schema.photos.propertyId,input.id),context.user.role==="admin"?undefined:or(sql`${schema.photos.reportId} is null`,sql`exists (select 1 from ${schema.reports} where ${schema.reports.id}=${schema.photos.reportId} and ${schema.reports.userId}=${context.user.id})`)))
       .orderBy(desc(schema.photos.createdAt))
       .limit(24);
 

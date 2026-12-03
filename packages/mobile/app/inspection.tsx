@@ -8,6 +8,7 @@ import {Screen,Panel,Line,Action,QueryState,reportType,Section,NavRow,Progress,S
 import {useColors} from "@/hooks/use-colors";
 import {Field,Choices,useWork} from "@/components/editor-ui";
 import {SwipeDelete} from "@/components/swipe-delete";
+import {MidTermCover} from "@/components/mid-term-cover";
 import {appendGuruNote,guruNote,observationsForItem,tidyGuruNote} from "../../web/src/web/lib/guru";
 import {midTermSections,checklistRoomType} from "../../web/src/api/lib/mid-term";
 const grades=["excellent","good","fair","poor","damaged","na"] as const;
@@ -84,6 +85,7 @@ export default function Inspection(){
  {!locked&&<Action kind="secondary" icon="camera-outline" label="Take or upload room photographs" onPress={()=>router.push({pathname:"/capture",params:{reportId:id,roomId:room.id}})}/>}
  </>:<>
  <Panel><View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}><Text style={{flex:1,fontWeight:"700",fontSize:18,color:c.foreground}}>{d.property.addressLine1}</Text><StatusChip status={d.report.status}/></View><Line muted>{[d.property.city,d.property.postcode==="—"?null:d.property.postcode].filter(Boolean).join(" · ")}</Line><Line muted>{new Date(d.report.inspectionDate).toLocaleDateString("en-GB")} · {d.report.tenantPresent?"Tenant present":"Tenant not present"}</Line>{!!d.property.landlordName&&<Line muted>Landlord: {d.property.landlordName}</Line>}{!!d.property.tenantName&&<Line muted>Tenant: {d.property.tenantName}</Line>}<Section title={isChecklist?"Checklist progress":"Inspection progress"}/><Progress value={done} total={total}/>{d.report.status!=="draft"&&done!==total&&<Line muted>Report status and recorded section completion are separate. Some sections were not marked complete in the original report.</Line>}<Line muted>{d.photos.length} evidence photos</Line>{!locked&&done<total&&<Action kind="primary" icon="arrow-forward" label="Continue inspection" onPress={()=>{const next=d.rooms.find(r=>!r.completed);if(next)openRoom(next.id);}}/>}</Panel>
+ {d.report.type==="mid_term"&&!locked&&<MidTermCover d={d} refresh={refresh}/>}
  {!locked&&<Panel><Action icon="sparkles-outline" label="Open Guru assistant" onPress={()=>router.push({pathname:"/(tabs)/guru",params:{reportId:id}})}/><Line muted>Choose a room for photo sorting or review this report.</Line></Panel>}
  <Section title={isChecklist?"01   Inspection checklist":"01   Rooms & contents"} action={!locked&&!isChecklist?<Action kind="quiet" icon="add" label={adding?"Cancel":"Add"} onPress={()=>A(!adding)}/>:undefined}/>
  {d.rooms.map(r=><NavRow key={r.id} title={r.name} detail={r.items.length+" items · "+r.photoCount+" photos"} icon={r.completed?"checkmark-circle-outline":"home-outline"} onPress={()=>openRoom(r.id)}/>)}

@@ -566,7 +566,7 @@ async function drawCover(
   let y = logoY - 40;
   center("PROPERTY CONDITION RECORD", y, 8, d.regular, INK_SOFT);
   y -= 32;
-  const title = data.report.type === "mid_term" ? "MID-TERM INSPECTION REPORT" : data.report.type === "check_out" ? "CHECK-OUT REPORT" : "CHECK-IN REPORT";
+  const title = data.report.type === "check_out" ? "CHECK-OUT REPORT" : "CHECK-IN REPORT";
   const titleSize = 25;
   for (const line of d.wrap(title, d.bold, titleSize, CONTENT_W)) {
     center(line, y, titleSize);

@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useState,useEffect} from "react";
 import {Image,View} from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import {manipulateAsync,SaveFormat} from "expo-image-manipulator";
@@ -9,13 +9,14 @@ import {Field,useWork} from "@/components/editor-ui";
 type Detail=Awaited<ReturnType<typeof client.reports.get>>;
 export function MidTermCover({d,refresh}:{d:Detail;refresh:()=>Promise<unknown>}){
  const [name,N]=useState(d.report.clerkName??"");const [note,S]=useState("");const work=useWork();
+ useEffect(()=>N(d.report.clerkName??""),[d.report.clerkName]);
  const locked=!!d.report.lockedAt||d.signatures.length>0;
  const done=async()=>{await refresh();S("Cover saved. Generate a fresh PDF in Preview, PDF & email.");};
  const save=(input:{preparedBy?:string;logoMode?:"saved"|"default";coverJpeg?:string})=>void work.run(async()=>{S("");await client.reports.updateCover({reportId:d.report.id,...input});await done();});
  const pick=(source:"camera"|"library",kind:"cover"|"logo")=>void work.run(async()=>{
   S("");
   if(source==="camera"&&!(await ImagePicker.requestCameraPermissionsAsync()).granted)throw Error("Camera permission is required.");
-  const options={mediaTypes:["images"] as ImagePicker.MediaType[],allowsMultipleSelection:false,quality:1};
+  const options:ImagePicker.ImagePickerOptions={mediaTypes:["images"],allowsMultipleSelection:false,quality:1};
   const result=source==="camera"?await ImagePicker.launchCameraAsync(options):await ImagePicker.launchImageLibraryAsync(options);
   if(result.canceled)return;
   const photo=result.assets[0];if(!photo)return;

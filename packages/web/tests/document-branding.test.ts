@@ -58,3 +58,5 @@ test("outdated unsigned PDFs are not offered after logo changes",()=>{
  expect(reportPdfBrandingCurrent({...report,pdfKey:"reports/branding-v7/example.pdf"},"branding/old.png")).toBe(false);
  expect(reportPdfBrandingCurrent({...report,lockedAt:new Date()},"branding/new.png")).toBe(true);
 });
+
+test("mid-term cover revision invalidates old unlocked PDFs but preserves locked documents",()=>{const report={type:"mid_term",reportLogo:DEFAULT_REPORT_LOGO,lockedAt:null,pdfKey:"reports/mid-term-square/branding-v8/example.pdf"};expect(reportPdfBrandingCurrent(report,DEFAULT_REPORT_LOGO)).toBe(false);expect(reportPdfBrandingCurrent({...report,pdfKey:"reports/mid-term-fade/branding-v8/example.pdf"},DEFAULT_REPORT_LOGO)).toBe(true);expect(reportPdfBrandingCurrent({...report,lockedAt:new Date()},DEFAULT_REPORT_LOGO)).toBe(true);});

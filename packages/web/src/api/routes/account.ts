@@ -3,6 +3,7 @@ import { cleanLogoPng } from "../lib/logo-upload";
 import { presignGet, putObject } from "../lib/s3";
 import { newId } from "../lib/ids";
 import { assertEditable, loadReport } from "./reports";
+import { tenantReviewRecord } from "../lib/tenant-review";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
@@ -16,6 +17,9 @@ export const account = {
     if (report) {
       assertEditable(report);
       if (report.type !== "mid_term") throw new ORPCError("BAD_REQUEST");
+      const review=await tenantReviewRecord(report.id);
+      const signed=await db.select({id:schema.signatures.id}).from(schema.signatures).where(eq(schema.signatures.reportId,report.id));
+      if(review||signed.length)throw new ORPCError("CONFLICT",{message:"Report branding is protected after a signature or tenant review."});
     }
     const bytes = cleanLogoPng(input.png);
     const key = `branding/${report?.userId ?? context.user.id}/${newId("logo")}.png`;
@@ -23,8 +27,8 @@ export const account = {
     await db.transaction(async tx => {
       if (report) {
         const changed = await tx.update(schema.reports).set({ reportLogo: key, pdfKey: null, pdfGeneratedAt: null, updatedAt: new Date() })
-          .where(and(eq(schema.reports.id, report.id), isNull(schema.reports.lockedAt))).returning({ id: schema.reports.id });
-        if (!changed.length) throw new ORPCError("CONFLICT", { message: "This report is locked." });
+          .where(and(eq(schema.reports.id, report.id), eq(schema.reports.updatedAt,report.updatedAt), isNull(schema.reports.lockedAt))).returning({ id: schema.reports.id });
+        if (!changed.length) throw new ORPCError("CONFLICT", { message: "This report has changed or is locked. Refresh before trying again." });
       }
       if (!report) {
         await tx.update(schema.profiles).set({ reportLogo: key }).where(eq(schema.profiles.id, context.user.id));

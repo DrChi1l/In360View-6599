@@ -37,7 +37,7 @@ export function ReportLogo({
       <SectionTitle>{accountScope ? "Document branding" : "Mid-Term report logo"}</SectionTitle>
       <img
         className="h-16 max-w-52 object-contain object-left"
-        src={logo.data?.url ?? currentUrl ?? "/images/logo-wordmark.png"}
+        src={(reportId ? currentUrl : logo.data?.url ?? currentUrl) ?? "/images/logo-wordmark.png"}
         alt={logo.data?.url || currentUrl ? "Saved document logo" : "Default In360View logo"}
       />
       <p className="text-sm text-ink-600">{accountScope === "all"

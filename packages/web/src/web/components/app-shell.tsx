@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { CalendarClock, ChevronLeft, FileText, Receipt, Home, Building2, Search, Tag, UserRound } from "lucide-react";
+import { CalendarClock, ChevronLeft, FileText, Receipt, Home, Building2, Search, Tag, UserRound, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { canIssueInvoices } from "../../api/lib/domain";
 import { useMe } from "../queries/account";
@@ -30,7 +30,8 @@ const AGENCY_NAV = [
 
 function useNav() {
   const me = useMe();
-  if (me.data?.role === "agency") return AGENCY_NAV;
+  if (me.data?.role === "agency" || me.data?.role === "landlord") return AGENCY_NAV;
+  if (me.data?.role === "admin") return [...NAV.slice(0,-1),{href:"/clients",label:"Clients",icon:Users},...ADMIN_NAV,NAV[NAV.length-1]];
   if (!canIssueInvoices(me.data?.role)) return [...NAV.slice(0,-1),...ADMIN_NAV,NAV[NAV.length-1]];
   return [...NAV.slice(0, -1), ...ADMIN_NAV, NAV[NAV.length - 1]];
 }

@@ -7,6 +7,9 @@ export const s3 = new S3Client({
   region: process.env.S3_REGION ?? "auto",
   endpoint: process.env.S3_ENDPOINT,
   forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
+  // S3-compatible storage need not implement optional AWS checksum trailers.
+  requestChecksumCalculation:"WHEN_REQUIRED",
+  responseChecksumValidation:"WHEN_REQUIRED",
   credentials: {
     accessKeyId: process.env.S3_ACCESS_KEY_ID!,
     secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
@@ -38,7 +41,9 @@ export async function getObjectBytes(key: string): Promise<Uint8Array | null> {
     const body = res.Body as unknown as { transformToByteArray?: () => Promise<Uint8Array> };
     if (!body?.transformToByteArray) return null;
     return await body.transformToByteArray();
-  } catch {
+  } catch(error) {
+    const kind=error instanceof Error?error.name:"Unknown";
+    if(!/NoSuchKey|NotFound/.test(kind))console.warn("STORAGE_READ_FAILED",{kind});
     return null;
   }
 }

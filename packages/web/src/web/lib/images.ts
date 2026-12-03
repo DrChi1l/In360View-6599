@@ -45,7 +45,7 @@ async function decode(file: Blob): Promise<{ source: ImageBitmap | HTMLImageElem
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("The image could not be read."));
+      el.onerror = () => reject(new Error("The image could not be read. If it is HEIC/HEIF, export it as JPEG or use the mobile app."));
       el.src = url;
     });
     return { source: image, width: image.naturalWidth, height: image.naturalHeight };
@@ -94,7 +94,9 @@ type Job = {
   reject: (error: Error) => void;
 };
 
-type Slot = { worker: Worker; job: (Job & { id: number }) | null };
+type Slot = { worker: Worker; job: (Job & { id: number }) | null; timer?: ReturnType<typeof setTimeout> };
+function breakPool(error:Error){poolBroken=true;for(const slot of slots??[]){clearTimeout(slot.timer);slot.job?.reject(error);slot.job=null;slot.worker.terminate();}slots=null;for(const job of waiting.splice(0))job.reject(error);}
+
 
 /** Compression runs in parallel with the network, so a couple of cores is plenty. */
 function poolSize() {
@@ -118,8 +120,10 @@ const waiting: Job[] = [];
 
 function settle(slot: Slot, response: PrepareResponse) {
   const job = slot.job;
+  if(!job||job.id!==response.id)return;
+  clearTimeout(slot.timer);
   slot.job = null;
-  if (job && job.id === response.id) {
+  if (job.id === response.id) {
     if (response.ok) {
       job.resolve({ full: response.full, thumb: response.thumb, width: response.width, height: response.height });
     } else {
@@ -133,16 +137,8 @@ function spawn(): Slot {
   const worker = new Worker(new URL("./image-worker.ts", import.meta.url), { type: "module" });
   const slot: Slot = { worker, job: null };
   worker.onmessage = (event: MessageEvent<PrepareResponse>) => settle(slot, event.data);
-  worker.onerror = () => {
-    // A worker that cannot even load means the pool is unusable — fail this job
-    // back to the caller, which retries on the main thread.
-    poolBroken = true;
-    const job = slot.job;
-    slot.job = null;
-    const error = new Error("The image worker could not start.");
-    job?.reject(error);
-    for (const pending of waiting.splice(0)) pending.reject(error);
-  };
+  worker.onerror = () => breakPool(new Error("The image worker could not start."));
+  worker.onmessageerror=()=>breakPool(new Error("The image worker could not return its result."));
   return slot;
 }
 
@@ -154,12 +150,14 @@ function pump() {
     if (!job) return;
     const id = nextJobId++;
     slot.job = { ...job, id };
-    slot.worker.postMessage({ ...job.request, id } satisfies PrepareRequest);
+    slot.timer=setTimeout(()=>breakPool(new Error("Image processing timed out.")),45000);
+    try{slot.worker.postMessage({...job.request,id} satisfies PrepareRequest);}catch{breakPool(new Error("Unable to send image to worker."));return;}
   }
 }
 
 function prepareInWorker(file: Blob): Promise<PreparedImage> {
-  if (!slots) slots = Array.from({ length: poolSize() }, spawn);
+  if(poolBroken)return Promise.reject(new Error("Image workers unavailable."));
+  if (!slots) {slots=[];try{for(let i=0;i<poolSize();i++)slots.push(spawn());}catch(error){breakPool(new Error("Unable to start image workers."));throw error;}}
   return new Promise<PreparedImage>((resolve, reject) => {
     waiting.push({
       request: {
@@ -181,6 +179,7 @@ function prepareInWorker(file: Blob): Promise<PreparedImage> {
  * call for many files at once: the worker pool bounds how many decode at a time
  * so memory stays flat even on a 700-photo inspection.
  */
+let mainTail:Promise<unknown>=Promise.resolve();
 export async function prepareImage(file: Blob): Promise<PreparedImage> {
   if (!poolBroken && workersSupported()) {
     try {
@@ -189,5 +188,5 @@ export async function prepareImage(file: Blob): Promise<PreparedImage> {
       // Retry this file with the browser's image element and regular canvas.
     }
   }
-  return prepareOnMainThread(file);
+  const next=mainTail.then(()=>prepareOnMainThread(file));mainTail=next.catch(()=>{});return next;
 }

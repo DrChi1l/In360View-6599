@@ -4,7 +4,8 @@ import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { newId } from "../lib/ids";
-import { deleteObject, presignGet, presignPut } from "../lib/s3";
+import { deleteObject, presignGet, presignPut, putObject } from "../lib/s3";
+import {cleanTenantImage} from "../lib/tenant-image";
 import { authed } from "../middleware/auth";
 import { assertEditable, loadReport } from "./reports";
 
@@ -43,6 +44,16 @@ export const photos = {
       );
     }),
 
+  /** Same-origin fallback when the browser cannot reach a presigned PUT URL. */
+  uploadFallback:authed.input(z.object({reportId:z.string(),fullJpeg:z.string().max(3_000_000),thumbJpeg:z.string().max(400_000)})).handler(async({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);assertEditable(report);
+    let full:Buffer,thumb:Buffer;
+    try{full=await cleanTenantImage(Buffer.from(input.fullJpeg,"base64"),"photo",{maxSide:1800,quality:85,maxBytes:1_500_000});thumb=await cleanTenantImage(Buffer.from(input.thumbJpeg,"base64"),"photo",{maxSide:420,quality:75,maxBytes:200_000});}catch{throw new ORPCError("BAD_REQUEST",{message:"The queued photo could not be decoded."});}
+    const base=`${report.userId}/properties/${report.propertyId}/reports/${report.id}/${newId("ph")}`;const storageKey=base+".jpg",thumbKey=base+"_thumb.jpg";
+    try{await Promise.all([putObject(storageKey,full,"image/jpeg"),putObject(thumbKey,thumb,"image/jpeg")]);}catch(error){console.warn("PHOTO_FALLBACK_STORAGE_FAILED",{kind:error instanceof Error?error.name:"Unknown"});await Promise.all([deleteObject(storageKey),deleteObject(thumbKey)]);throw new ORPCError("BAD_GATEWAY",{message:"Photo storage is unavailable. Your photo is still queued; retry the upload."});}
+    return {storageKey,thumbKey};
+  }),
+
   /** Step 2: record the uploaded photo against report/room/item. Idempotent on clientId. */
   register: authed
     .input(
@@ -76,6 +87,10 @@ export const photos = {
         if (existing) return { ...existing, thumbUrl: await presignGet(existing.thumbKey ?? existing.storageKey) };
       }
 
+      const prefix=`${report.userId}/properties/${report.propertyId}/reports/${report.id}/`;
+      const validKey=(key:string)=>key.startsWith(prefix)&&/^ph_[a-z0-9]+(?:_thumb)?\.(?:jpg|png|webp)$/i.test(key.slice(prefix.length));
+      if(!validKey(input.storageKey)||(input.thumbKey&&!validKey(input.thumbKey)))throw new ORPCError("BAD_REQUEST",{message:"Photo storage key is not valid for this report."});
+      if(input.clientId==="mid-term-cover")throw new ORPCError("BAD_REQUEST",{message:"Use report cover settings for the cover photograph."});
       const scope = input.meterId
         ? eq(schema.photos.meterId, input.meterId)
         : input.keyId

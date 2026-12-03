@@ -3,7 +3,7 @@ import { Camera, ImagePlus, Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { orpc } from "../lib/api";
-import { enqueuePhoto, onPhotoUploaded, pendingFor, type QueuedPhoto } from "../lib/photo-queue";
+import { enqueuePhoto, onPhotoUploaded, pendingFor, retryFailed, beginPhotoPreparation, endPhotoPreparation, type QueuedPhoto } from "../lib/photo-queue";
 import { usePhotos, useRemovePhoto, useUpdateCaption } from "../queries/photos";
 import { useReport } from "../queries/reports";
 import { orderReportPhotos } from "../lib/photo-order";
@@ -96,6 +96,8 @@ export function PhotoGrid({
       onPhotoUploaded((reportId) => {
         if (reportId !== scope.reportId) return;
         void queryClient.invalidateQueries({ queryKey: orpc.photos.key() });
+        void queryClient.invalidateQueries({queryKey:orpc.reports.get.key({input:{id:reportId}})});
+        void queryClient.invalidateQueries({queryKey:orpc.documents.key()});
       }),
     [queryClient, scope.reportId],
   );
@@ -157,6 +159,7 @@ export function PhotoGrid({
     if (!files?.length) return;
     const list = Array.from(files);
     setFileErrors([]);
+    beginPhotoPreparation(scope.reportId,list.length);
     setBusy((n) => n + list.length);
     await Promise.all(
       list.map(async (file) => {
@@ -173,6 +176,7 @@ export function PhotoGrid({
           const reason = error instanceof Error ? error.message : "Unable to prepare this image.";
           setFileErrors(previous => [...previous, `${file.name}: ${reason}`]);
         } finally {
+          endPhotoPreparation(scope.reportId);
           setBusy((n) => Math.max(0, n - 1));
           reload();
         }
@@ -239,8 +243,10 @@ export function PhotoGrid({
 
       {fileErrors.length > 0 && <p role="alert" className="mb-2 text-sm text-danger">{fileErrors.join(" · ")}</p>}
       {pending.some(entry => entry.lastError) && <p role="status" className="mb-2 text-sm text-danger">
-        Photo upload: {pending.find(entry => entry.lastError)?.lastError}
+        Photo upload: {pending.find(entry => entry.lastError)?.lastError}. Your queued photos remain saved on this device.
       </p>}
+      {pending.some(entry=>entry.lastError)&&!locked&&<Button type="button" variant="outline" size="sm" onClick={()=>void retryFailed(scope.reportId).then(reload)}>Retry photo uploads</Button>}
+      {query.error&&<p role="alert" className="text-sm text-danger">Unable to load photos. <button type="button" className="underline" onClick={()=>void query.refetch()}>Retry</button></p>}
       {photos.length === 0 && pending.length === 0 ? (
         <p className="text-[13px] text-ink-500">{emptyLabel}</p>
       ) : (

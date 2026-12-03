@@ -1,7 +1,7 @@
 import { CircularReportLogo } from "../components/circular-report-logo";
 import { GuruReview } from "../components/guru-review";
 import { useMe } from "../queries/account";
-import { pendingFor } from "../lib/photo-queue";
+import { pendingExportCount, retryFailed, drain } from "../lib/photo-queue";
 import { ReportLogo } from "../components/report-logo";
 import { MidTermCover } from "../components/mid-term-cover";
 import { MidTermSection } from "../components/mid-term-section";
@@ -951,11 +951,12 @@ function Pdf({ reportId, contact, checklist, clerkCopy }: { reportId: string; co
   const [message, setMessage] = useState("");
   const [showEmail, setShowEmail] = useState(false);
   const [exportError, setExportError] = useState("");
+  const [fresh,setFresh]=useState<{url:string;downloadUrl:string}|null>(null);
   async function readyToExport() {
-    if (checklist && (await pendingFor(reportId)).length) {
-      setExportError("Section photos are still waiting to upload. Finish uploading them before exporting.");
-      return false;
-    }
+    try{
+      const pending=await pendingExportCount(reportId);
+      if(pending){setExportError(pending+" photo(s) are still preparing or waiting to upload. Retry uploads before exporting so the PDF contains all evidence.");void drain();return false;}
+    }catch{setExportError("Unable to check locally saved photos. Reopen this report in the same browser and retry.");return false;}
     setExportError("");
     return true;
   }
@@ -974,15 +975,17 @@ function Pdf({ reportId, contact, checklist, clerkCopy }: { reportId: string; co
         <Button
           className="justify-start"
           disabled={generate.isPending}
-          onClick={async () => { if (await readyToExport()) generate.mutate({ reportId }, { onSuccess: result => { if (checklist) window.location.assign(result.downloadUrl); } }); }}
+          onClick={async () => { if (await readyToExport()) {setFresh(null);generate.mutate({ reportId }, { onSuccess: result => setFresh({url:result.url,downloadUrl:result.downloadUrl}) });} }}
         >
           {generate.isPending ? <Spinner /> : <FileDown className="size-4" />}
-          {checklist ? "Download PDF" : pdf.data?.url ? "Regenerate PDF" : "Generate PDF"}
+          {generate.isPending?"Preparing PDF…":pdf.data?.url?"Regenerate PDF":"Generate PDF"}
         </Button>
 
-        {(checklist || pdf.data?.url) && (
+        {fresh&&<div className="flex flex-wrap gap-2"><a className="underline text-sm" href={fresh.url} target="_blank" rel="noreferrer">Preview PDF</a><a className="underline text-sm" href={fresh.downloadUrl} target="_blank" rel="noreferrer">Download PDF</a></div>}
+        {exportError&&<Button type="button" size="sm" variant="outline" onClick={()=>void retryFailed(reportId).then(()=>setExportError("Uploads retried. Generate the PDF once all photos are uploaded."))}>Retry photo uploads</Button>}
+        {(checklist || pdf.data?.url || fresh) && (
           <>
-            {!checklist && pdf.data?.url && <><a href={pdf.data.url} target="_blank" rel="noreferrer">
+            {!fresh && pdf.data?.url && <><a href={pdf.data.url} target="_blank" rel="noreferrer">
               <Button variant="outline" className="w-full justify-start border-ink-200">
                 <Download className="size-4" />
                 View / download

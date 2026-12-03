@@ -239,6 +239,9 @@ type OutlineEntry = { title: string; page: number };
 /** A run of text in one font and colour, for paragraphs that mix styles. */
 type Segment = { text: string; font?: PDFFont; colour?: ReturnType<typeof rgb> };
 
+/** Standard PDF fonts cannot encode every Unicode character. Keep unsupported characters visible as code points rather than failing the entire report. Original text stays in the inspection. */
+const fontCharacters=new WeakMap<PDFFont,Set<number>>();
+function pdfText(font:PDFFont,text:string){let supported=fontCharacters.get(font);if(!supported){supported=new Set(font.getCharacterSet());fontCharacters.set(font,supported);}return Array.from(String(text).normalize("NFC")).map(c=>{const cp=c.codePointAt(0)!;return supported!.has(cp)||c==="\n"||c==="\r"||c==="\t"?c:`[U+${cp.toString(16).toUpperCase()}]`;}).join("");}
 class Doc {
   doc: PDFDocument;
   page!: PDFPage;
@@ -287,7 +290,7 @@ class Doc {
     for (const seg of segments) {
       const font = seg.font ?? this.regular;
       const colour = seg.colour ?? INK;
-      String(seg.text)
+      pdfText(font,seg.text)
         .split(/(\r?\n)/)
         .forEach((part) => {
           if (/^\r?\n$/.test(part)) {
@@ -424,7 +427,7 @@ function drawImageFill(page: PDFPage, image: PDFImage, box: { x: number; y: numb
 function sectionHeading(d: Doc, title: string, opts: { outline?: boolean; right?: Segment[]; space?: number } = {}) {
   d.ensure(opts.space ?? 60);
   if (opts.outline !== false) d.outline.push({ title, page: d.pageNumber });
-  const text = title.toUpperCase();
+  const text = pdfText(d.bold,title.toUpperCase());
   d.page.drawText(text, { x: M.left, y: d.y - 11, size: 10.5, font: d.bold, color: INK });
   if (opts.right?.length) {
     const size = 7.2;
@@ -447,7 +450,7 @@ function subHeading(d: Doc, title: string, opts: { size?: number; font?: PDFFont
   const size = opts.size ?? 9.5;
   const font = opts.font ?? d.regular;
   d.ensure(size * 1.4 + 24);
-  const text = title.toUpperCase();
+  const text = pdfText(font,title.toUpperCase());
   const clipped = d.wrap(text, font, size, CONTENT_W - 170)[0] ?? text;
   d.page.drawText(clipped, { x: M.left, y: d.y - size, size, font, color: INK });
   const w = font.widthOfTextAtSize(clipped, size);
@@ -521,7 +524,7 @@ async function drawCover(
 ) {
   const page = d.page;
   const center = (text: string, y: number, size: number, font: PDFFont = d.bold, colour = BRAND_900) => {
-    page.drawText(text, { x: (A4.w - font.widthOfTextAtSize(text, size)) / 2, y, size, font, color: colour });
+    const printable=pdfText(font,text);page.drawText(printable, { x: (A4.w - font.widthOfTextAtSize(printable, size)) / 2, y, size, font, color: colour });
   };
   page.drawRectangle({ x: 0, y: 0, width: A4.w, height: A4.h, color: WHITE });
   if (data.report.type === "mid_term") {
@@ -608,7 +611,7 @@ function drawFrames(d: Doc, data: PdfReportData, logo: PDFImage | null) {
   const total = d.pages.length;
   const title = documentTitle(data.report.type);
   const address = cleanAddress([data.property.addressLine1, data.property.postcode]);
-  const ref = `Ref ${data.report.reference ?? data.report.id.slice(0, 8).toUpperCase()}`;
+  const ref = pdfText(d.regular,`Ref ${data.report.reference ?? data.report.id.slice(0, 8).toUpperCase()}`);
   const produced = shortDate(data.report.completedAt ?? new Date());
 
   d.pages.forEach((page, i) => {
@@ -946,7 +949,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   // Keep original evidence in storage. Embed only display-sized derivatives in the PDF.
   // Allocate an approximately 6 MB image budget, leaving headroom for text, branding and signatures.
   const evidenceCount=data.photos.length+(data.tenantReview?.groups.reduce((n,g)=>n+g.photos.length,0)??0)+1;
-  const photoBudget=Math.min(110_000,Math.floor(6_000_000/Math.max(1,evidenceCount)));
+  const photoBudget=Math.min(110_000,Math.floor(5_500_000/Math.max(1,evidenceCount)));
   const displayImage=async(bytes:Uint8Array,budget=photoBudget)=>{
     try{return await doc.embedJpg(await cleanTenantImage(Buffer.from(bytes),"photo",{maxSide:budget===250_000?1800:1100,quality:budget===250_000?83:72,maxBytes:budget}));}
     catch{return null;}

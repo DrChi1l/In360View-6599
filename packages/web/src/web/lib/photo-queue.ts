@@ -10,6 +10,7 @@
 
 import { client } from "./api";
 import { prepareImage } from "./images";
+import { supabase } from "./auth";
 
 const DB_NAME = "in360view-photos";
 const STORE = "queue";
@@ -47,6 +48,11 @@ export type QueueStatus = {
 type Listener = (status: QueueStatus) => void;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+const preparing = new Map<string,number>();
+export function beginPhotoPreparation(reportId:string,count=1){preparing.set(reportId,(preparing.get(reportId)??0)+count);}
+export function endPhotoPreparation(reportId:string){const n=(preparing.get(reportId)??1)-1;if(n>0)preparing.set(reportId,n);else preparing.delete(reportId);}
+export async function pendingExportCount(reportId:string){return (preparing.get(reportId)??0)+(await tx<QueuedPhoto[]>("readonly",store=>store.index("reportId").getAll(reportId))).length;}
+
 
 function openDb() {
   if (!dbPromise) {
@@ -60,7 +66,7 @@ function openDb() {
         }
       };
       request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error ?? new Error("IndexedDB is unavailable."));
+      request.onerror = () => {dbPromise=null;reject(request.error ?? new Error("IndexedDB is unavailable."));};
     });
   }
   return dbPromise;
@@ -72,8 +78,9 @@ function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequ
       new Promise<T>((resolve, reject) => {
         const transaction = db.transaction(STORE, mode);
         const request = run(transaction.objectStore(STORE));
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error ?? new Error("The photo store could not be written."));
+        transaction.oncomplete = () => resolve(request.result);
+        transaction.onabort = () => reject(transaction.error ?? new Error("The photo could not be saved locally. Check available storage."));
+        transaction.onerror = () => reject(transaction.error ?? request.error ?? new Error("The photo store could not be written."));
       }),
   );
 }
@@ -187,9 +194,9 @@ export async function removeQueued(id: string) {
   await refreshCounts();
 }
 
-export async function retryFailed() {
+export async function retryFailed(reportId?:string) {
   const entries = await allEntries();
-  for (const entry of entries.filter((e) => e.attempts >= MAX_ATTEMPTS)) {
+  for (const entry of entries.filter((e) => (!reportId||e.reportId===reportId) && (e.attempts >= MAX_ATTEMPTS||e.lastError))) {
     await tx("readwrite", (store) => store.put({ ...entry, attempts: 0, nextAttemptAt: 0, lastError: null }));
   }
   await refreshCounts();
@@ -197,7 +204,8 @@ export async function retryFailed() {
 }
 
 async function put(url: string, body: Blob, contentType: string) {
-  const res = await fetch(url, { method: "PUT", body, headers: { "Content-Type": contentType } });
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),35000);
+  let res:Response;try{res=await fetch(url,{method:"PUT",body,headers:{"Content-Type":contentType},signal:controller.signal});}finally{clearTimeout(timer);}
   if (!res.ok) throw new Error(`Upload rejected by storage (${res.status})`);
 }
 
@@ -221,7 +229,7 @@ type Outcome = "uploaded" | "retry" | "offline";
 /** Records a failed attempt with backoff, and drops photos the report will never accept. */
 async function fail(entry: QueuedPhoto, error: unknown): Promise<Outcome> {
   const message = error instanceof Error ? error.message : "The photo could not be uploaded.";
-  const attempts = entry.attempts + 1;
+  const attempts = /locked|not found|forbidden/i.test(message) ? MAX_ATTEMPTS : entry.attempts + 1;
   await tx("readwrite", (store) =>
     store.put({
       ...entry,
@@ -235,20 +243,22 @@ async function fail(entry: QueuedPhoto, error: unknown): Promise<Outcome> {
     publish({ online: false });
     return "offline";
   }
-  // A locked or deleted report will never accept the photo — drop it.
-  if (/locked|not found|forbidden/i.test(message)) {
-    await tx("readwrite", (store) => store.delete(entry.id));
-  }
+  // Never discard photographic evidence automatically, including on expired sessions or locked reports.
   return "retry";
 }
 
 async function upload(entry: QueuedPhoto, slot: UploadSlot): Promise<Outcome> {
   try {
     // The two objects are independent — send them together, not one after the other.
-    await Promise.all([
-      put(slot.uploadUrl, entry.full, "image/jpeg"),
-      put(slot.thumbUploadUrl, entry.thumb, "image/jpeg"),
-    ]);
+    let keys={storageKey:slot.storageKey,thumbKey:slot.thumbKey};
+    try{await Promise.all([put(slot.uploadUrl,entry.full,"image/jpeg"),put(slot.thumbUploadUrl,entry.thumb,"image/jpeg")]);}
+    catch(error){
+      if(!navigator.onLine)throw error;
+      // Authenticated, size-bounded fallback for browsers whose direct storage PUT is blocked.
+      const base64=(blob:Blob)=>new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.onerror=()=>reject(new Error("Unable to read queued photo"));reader.readAsDataURL(blob);});
+      if(entry.full.size+entry.thumb.size>2_500_000)throw new Error("Direct photo upload failed and the image is too large for the fallback. Retry on a stable connection.");
+      keys=await client.photos.uploadFallback({reportId:entry.reportId,fullJpeg:await base64(entry.full),thumbJpeg:await base64(entry.thumb)});
+    }
     await client.photos.register({
       reportId: entry.reportId,
       roomId: entry.roomId,
@@ -256,8 +266,8 @@ async function upload(entry: QueuedPhoto, slot: UploadSlot): Promise<Outcome> {
       meterId: entry.meterId ?? null,
       keyId: entry.keyId ?? null,
       alarmId: entry.alarmId ?? null,
-      storageKey: slot.storageKey,
-      thumbKey: slot.thumbKey,
+      storageKey: keys.storageKey,
+      thumbKey: keys.thumbKey,
       contentType: "image/jpeg",
       width: entry.width,
       height: entry.height,
@@ -290,6 +300,8 @@ export async function drain(): Promise<void> {
   publish({ online: true });
   try {
     for (;;) {
+      const {data}=await supabase.auth.getSession();
+      if(!data.session)break;
       const entries = await allEntries();
       const ready = entries
         .filter((e) => e.attempts < MAX_ATTEMPTS && e.nextAttemptAt <= Date.now())
@@ -304,7 +316,8 @@ export async function drain(): Promise<void> {
       let outcomes: Outcome[] = [];
       try {
         const slots = await client.photos.presign({ reportId, count: batch.length, contentType: "image/jpeg" });
-        outcomes = await Promise.all(batch.map((entry, i) => upload(entry, slots[i])));
+        // Keep registration ordered and avoid concurrent updates to the same report.
+        for(let i=0;i<batch.length;i++)outcomes.push(await upload(batch[i],slots[i]));
         if (outcomes.includes("uploaded")) {
           for (const hook of uploadedHooks) hook(reportId);
         }
@@ -336,6 +349,7 @@ if (typeof window !== "undefined") {
     void drain();
   });
   window.addEventListener("offline", () => publish({ online: false }));
+  supabase.auth.onAuthStateChange((_event,session)=>{if(session)setTimeout(()=>void drain(),0);});
   window.setInterval(() => void drain(), 15_000);
   void drain();
 }

@@ -190,7 +190,7 @@ export const documents = {
   /** The current PDF, if one has been generated. */
   url: authed.input(z.object({ reportId: z.string() })).handler(async ({ input, context }) => {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
-    if (!report.pdfKey || !reportPdfBrandingCurrent(report, await resolveReportLogo(report))) return { url: null, generatedAt: null };
+    if (!report.pdfKey || !reportPdfBrandingCurrent(report, await resolveReportLogo(report)) || (!report.lockedAt&&(!report.pdfGeneratedAt||report.pdfGeneratedAt<report.updatedAt))) return { url: null, generatedAt: null };
     return { url: await presignGet(report.pdfKey), generatedAt: report.pdfGeneratedAt };
   }),
 

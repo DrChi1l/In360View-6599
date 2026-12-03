@@ -480,6 +480,48 @@ export const reports = {
       return row;
     }),
 
+  /** Report-specific cover settings, separate from evidence and the property-wide photo. */
+  updateCover: authed.input(z.object({
+    reportId:z.string(),
+    preparedBy:z.string().trim().min(1).max(160).optional(),
+    coverJpeg:z.string().max(3_000_000).optional(),
+    logoMode:z.enum(["saved","default"]).optional(),
+  }).refine(v=>v.preparedBy!==undefined||v.coverJpeg!==undefined||v.logoMode!==undefined,{message:"Choose a cover setting to update."})).handler(async({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    assertEditable(report);
+    if(report.type!=="mid_term")throw new ORPCError("BAD_REQUEST",{message:"These cover settings are for mid-term inspections."});
+    const review=await tenantReviewRecord(report.id);
+    if(review)throw new ORPCError("CONFLICT",{message:"Cover settings cannot be changed after a tenant review has been shared."});
+    const signed=await db.select({id:schema.signatures.id}).from(schema.signatures).where(eq(schema.signatures.reportId,report.id));
+    if(signed.length)throw new ORPCError("CONFLICT",{message:"Cover settings cannot be changed after a signature is recorded. Review the signature before making changes."});
+    let newKey:string|undefined;
+    try{
+      if(input.coverJpeg!==undefined){
+        let bytes:Buffer;
+        try{bytes=await cleanTenantImage(Buffer.from(input.coverJpeg,"base64"),"photo",{maxSide:1800,quality:84,maxBytes:900_000});}
+        catch{throw new ORPCError("BAD_REQUEST",{message:"Choose a readable property photograph."});}
+        newKey=`${report.userId}/properties/${report.propertyId}/reports/${report.id}/cover-${newId("ph")}.jpg`;
+        await putObject(newKey,bytes,"image/jpeg");
+      }
+      await db.transaction(async tx=>{
+        const [profile]=input.logoMode==="saved"?await tx.select({logo:schema.profiles.reportLogo}).from(schema.profiles).where(eq(schema.profiles.id,report.userId)):[];
+        const changed=await tx.update(schema.reports).set({
+          ...(input.preparedBy!==undefined?{clerkName:input.preparedBy}:{}),
+          ...(input.logoMode?{reportLogo:chooseReportLogo(input.logoMode,profile?.logo)}:{}),
+          pdfKey:null,pdfGeneratedAt:null,updatedAt:new Date(),
+        }).where(and(eq(schema.reports.id,report.id),eq(schema.reports.updatedAt,report.updatedAt),sql`${schema.reports.lockedAt} is null`)).returning({id:schema.reports.id});
+        if(!changed.length)throw new ORPCError("CONFLICT",{message:"The report has changed. Refresh and try again."});
+        if(newKey){
+          const [existing]=await tx.select().from(schema.photos).where(and(eq(schema.photos.reportId,report.id),eq(schema.photos.clientId,"mid-term-cover")));
+          if(existing)await tx.update(schema.photos).set({storageKey:newKey,thumbKey:null,contentType:"image/jpeg",width:null,height:null,caption:"Front of the property"}).where(eq(schema.photos.id,existing.id));
+          else await tx.insert(schema.photos).values({id:newId("pho"),reportId:report.id,propertyId:report.propertyId,storageKey:newKey,contentType:"image/jpeg",caption:"Front of the property",clientId:"mid-term-cover"});
+        }
+      });
+    }catch(error){if(newKey)await deleteObject(newKey).catch(()=>{});throw error;}
+    // Previous cover files are retained: changing a cover must not erase prior evidence.
+    return {ok:true};
+  }),
+
   update: authed
     .input(
       z.object({

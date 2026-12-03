@@ -501,8 +501,7 @@ function drawCircularLogo(page: PDFPage, logo: PDFImage | null, font: PDFFont, c
 
 
 /** Edge-to-edge hero, preserving the photo's proportions; fade its lower portion to white. */
-async function drawFadedCoverPhoto(d: Doc, image: PDFImage) {
-  const height = 535;
+async function drawFadedCoverPhoto(d: Doc, image: PDFImage, height = 535, fadeHeight = 180) {
   const y = A4.h - height;
   drawImageFill(d.page, image, { x: 0, y, w: A4.w, h: height });
   const fade = new PNG({ width: 2, height: 512 });
@@ -512,7 +511,7 @@ async function drawFadedCoverPhoto(d: Doc, image: PDFImage) {
     for(let col=0;col<fade.width;col++) fade.data[(row*fade.width+col)*4+3] = Math.round(255*t*t*(3-2*t));
   }
   const overlay = await d.doc.embedPng(PNG.sync.write(fade));
-  d.page.drawImage(overlay, { x: 0, y, width: A4.w, height: 180 });
+  d.page.drawImage(overlay, { x: 0, y, width: A4.w, height: fadeHeight });
 }
 
 async function drawCover(
@@ -525,6 +524,36 @@ async function drawCover(
     page.drawText(text, { x: (A4.w - font.widthOfTextAtSize(text, size)) / 2, y, size, font, color: colour });
   };
   page.drawRectangle({ x: 0, y: 0, width: A4.w, height: A4.h, color: WHITE });
+  if (data.report.type === "mid_term") {
+    // Edge-to-edge property photograph; the lower transition leaves a white title area.
+    if (images.cover) await drawFadedCoverPhoto(d, images.cover, 485, 165);
+    let y = images.cover ? 337 : 535;
+    const address = cleanAddress([data.property.addressLine1, data.property.addressLine2, data.property.city, data.property.postcode]);
+    const title = "MID-TERM INSPECTION REPORT";
+    const titleSize = Math.min(26,  (CONTENT_W - 8) / d.bold.widthOfTextAtSize(title, 1));
+    center(title, y, titleSize);
+    y -= 35;
+    // Allow long addresses and preparer names to wrap rather than overlap the footer.
+    const prepared = "Prepared by: " + (data.report.clerkName?.trim() || "In360View");
+    let addressSize = 15, preparedSize = 12;
+    let addressLines = d.wrap(address, d.regular, addressSize, CONTENT_W);
+    let preparedLines = d.wrap(prepared, d.regular, preparedSize, CONTENT_W);
+    while (addressLines.length*(addressSize+5) + preparedLines.length*(preparedSize+4) > y-145 && (addressSize>9 || preparedSize>9)) {
+      addressSize=Math.max(9,addressSize-1);preparedSize=Math.max(9,preparedSize-1);
+      addressLines=d.wrap(address,d.regular,addressSize,CONTENT_W);
+      preparedLines=d.wrap(prepared,d.regular,preparedSize,CONTENT_W);
+    }
+    for (const line of addressLines) { if(y<145) break; center(line,y,addressSize,d.regular,INK_MID);y-=addressSize+5; }
+    y-=10;
+    for (const line of preparedLines) { if(y<118) break; center(line,y,preparedSize,d.regular,INK);y-=preparedSize+4; }
+    y-=9;
+    if(y>=100)center("Inspection date: "+shortDate(data.report.inspectionDate),y,10,d.regular,INK_SOFT);
+    const logoY=68;
+    if(images.logo){const size=images.logo.scaleToFit(128,36);page.drawImage(images.logo,{x:(A4.w-size.width)/2,y:logoY-size.height/2,...size});}
+    else center("In360View",logoY-5,15);
+    center("Reference: "+(data.report.reference??data.report.id.slice(0,8).toUpperCase()),28,8,d.regular,INK_SOFT);
+    return;
+  }
   if (images.cover) await drawFadedCoverPhoto(d, images.cover);
   // Small, unframed original artwork, never a circular badge. A missing property image leaves a clean white cover.
   const logoY = images.cover ? 294 : 560;
@@ -919,7 +948,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   const evidenceCount=data.photos.length+(data.tenantReview?.groups.reduce((n,g)=>n+g.photos.length,0)??0)+1;
   const photoBudget=Math.min(110_000,Math.floor(6_000_000/Math.max(1,evidenceCount)));
   const displayImage=async(bytes:Uint8Array,budget=photoBudget)=>{
-    try{return await doc.embedJpg(await cleanTenantImage(Buffer.from(bytes),"photo",{maxSide:1100,quality:72,maxBytes:budget}));}
+    try{return await doc.embedJpg(await cleanTenantImage(Buffer.from(bytes),"photo",{maxSide:budget===250_000?1800:1100,quality:budget===250_000?83:72,maxBytes:budget}));}
     catch{return null;}
   };
   if (data.customLogo && !logo) throw new Error("The report logo could not be embedded. Please re-upload the logo in Account.");
@@ -934,7 +963,11 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     const bytes =
       (await readObject(coverChoice.storageKey)) ??
       (coverChoice.thumbKey ? await readObject(coverChoice.thumbKey) : null);
-    if (bytes) cover = await displayImage(bytes);
+    if (bytes) cover = await displayImage(bytes,midTerm?250_000:photoBudget);
+    if (!cover && coverChoice.thumbKey && coverChoice.thumbKey!==coverChoice.storageKey) {
+      const thumbnail=await readObject(coverChoice.thumbKey);
+      if(thumbnail)cover=await displayImage(thumbnail,midTerm?250_000:photoBudget);
+    }
   }
 
   d.newPage();

@@ -89,6 +89,7 @@ export default function Inspection(){
  {d.rooms.map(r=><NavRow key={r.id} title={r.name} detail={r.items.length+" items · "+r.photoCount+" photos"} icon={r.completed?"checkmark-circle-outline":"home-outline"} onPress={()=>openRoom(r.id)}/>)}
  {adding&&!locked&&!isChecklist&&<Panel><Field label="Room name" value={newRoom} onChange={R}/><Action kind="primary" label="Add room" disabled={work.busy||!newRoom.trim()} onPress={()=>work.run(async()=>{await client.inspection.addRoom({reportId:id,name:newRoom.trim(),roomType:"custom",withTemplateItems:true});R("");A(false);await refresh();})}/></Panel>}
  <Section title="02   Property checks"/>
+ {d.report.type==="mid_term"&&<NavRow title="Report cover & branding" detail="Front photograph, prepared by and logo" icon="image-outline" onPress={()=>router.push({pathname:"/report-details",params:{id}})}/>}
  <NavRow title="Inspection details" detail="Tenant presence, summary, meters, keys and alarms" icon="key-outline" onPress={()=>router.push({pathname:"/report-details",params:{id}})}/>
  <Section title="03   Evidence"/>
  {!locked&&<Action kind="secondary" icon="camera-outline" label="Take or upload report photographs" onPress={()=>router.push({pathname:"/capture",params:{reportId:id}})}/>}

@@ -43,3 +43,6 @@ const unsignedMid={...sample,report:{...sample.report,type:"mid_term",status:"co
 assert((await PDFDocument.load(await buildReportPdf(unsignedMid,reader))).getPageCount()>=2);
 const clerkCopy={...sample,signatures:[{...sample.signatures[0],storageKey:"fixture/available.png"}],clerkCopy:true,strictSignatures:true};
 assert((await PDFDocument.load(await buildReportPdf(clerkCopy,reader))).getPageCount()>=2);
+
+// The new mid-term cover must render independently of signature and photo availability.
+for(const front of [null,"fixture/available.png"]){const data={...unsignedMid,report:{...unsignedMid.report,clerkName:"Example Inspection Company / Example Clerk"},property:{...unsignedMid.property,addressLine1:"Example property",addressLine2:"Second floor, apartment 123",city:"London",postcode:"W1 0AA",frontPhotoKey:front},logoBytes:image,customLogo:true};const bytes=await buildReportPdf(data,reader);assert((await PDFDocument.load(bytes)).getPageCount()>=2);console.log("Mid-term faded cover rendered",front?"with photo":"without photo",bytes.length);}

@@ -318,6 +318,6 @@ export function resolveReportBranding(report: { type: string; reportLogo: string
   if (report.type === "check_in" || report.type === "check_out") return accountLogo || report.reportLogo || DEFAULT_REPORT_LOGO;
   return report.reportLogo ?? accountLogo ?? DEFAULT_REPORT_LOGO;
 }
-export function reportPdfBrandingCurrent(report: { reportLogo: string | null; lockedAt: unknown; pdfKey: string | null }, resolved: string) {
-  return Boolean(report.pdfKey && (report.lockedAt || (report.reportLogo === resolved && report.pdfKey.includes("/branding-v8/"))));
+export function reportPdfBrandingCurrent(report: { type?:string;reportLogo: string | null; lockedAt: unknown; pdfKey: string | null }, resolved: string) {
+  return Boolean(report.pdfKey && (report.lockedAt || (report.reportLogo === resolved && report.pdfKey.includes(report.type==="mid_term"?"/mid-term-fade/branding-v8/":"/branding-v8/"))));
 }

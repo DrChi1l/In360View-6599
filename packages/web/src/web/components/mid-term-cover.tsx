@@ -1,0 +1,21 @@
+import {useState} from "react";
+import {useQueryClient} from "@tanstack/react-query";
+import {orpc,client} from "../lib/api";
+import {Card,Field,Input,SectionTitle} from "./ui/field";
+import {Button} from "./ui/button";
+import {ErrorNote} from "./empty-state";
+type Props={reportId:string;preparedBy:string|null;photoUrl?:string|null;locked:boolean};
+export function MidTermCover({reportId,preparedBy,photoUrl,locked}:Props){
+ const cache=useQueryClient();const [name,N]=useState(preparedBy??"");const [busy,B]=useState(false);const [error,E]=useState("");const [note,S]=useState("");
+ const save=async(input:{preparedBy?:string;coverJpeg?:string;logoMode?:"saved"|"default"})=>{
+  await client.reports.updateCover({reportId,...input});await cache.invalidateQueries({queryKey:orpc.reports.key()});await cache.invalidateQueries({queryKey:orpc.documents.key()});S("Cover saved. Generate a fresh PDF to see the changes.");
+ };
+ const run=async(fn:()=>Promise<void>)=>{B(true);E("");S("");try{await fn();}catch(e){E(e instanceof Error?e.message:"Unable to save cover.");}finally{B(false);}};
+ return <Card className="space-y-3 p-4"><SectionTitle>Report cover</SectionTitle>
+ {photoUrl?<img src={photoUrl} alt="Property front cover" className="w-full max-h-64 object-contain bg-ink-50"/>:<p className="text-sm text-ink-600">Add a photograph of the front door or property exterior. Without a photo the PDF uses a clean white cover.</p>}
+ <Field label="Prepared by"><Input value={name} disabled={locked||busy} maxLength={160} onChange={e=>N(e.target.value)}/></Field>
+ {!locked&&<><Button disabled={busy||!name.trim()} onClick={()=>void run(()=>save({preparedBy:name.trim()}))}>Save preparer</Button>
+ <label className="block cursor-pointer text-sm font-medium">Choose cover photograph<input className="block mt-2 max-w-full" type="file" accept="image/*" disabled={busy} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;void run(async()=>{if(file.size>20*1024*1024)throw Error("Choose an image up to 20 MB.");const bitmap=await createImageBitmap(file);const scale=Math.min(1,1800/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext("2d");if(!ctx){bitmap.close();throw Error("Unable to read image.");}ctx.fillStyle="white";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();await save({coverJpeg:canvas.toDataURL("image/jpeg",.82).split(",")[1]});});}}/></label>
+ <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>void run(()=>save({logoMode:"default"}))}>Use In360View logo</Button><Button variant="outline" disabled={busy} onClick={()=>void run(()=>save({logoMode:"saved"}))}>Use saved company logo</Button></div></>}
+ {busy&&<p className="text-sm">Saving…</p>}{note&&<p className="text-sm">{note}</p>}<ErrorNote error={error}/></Card>;
+}

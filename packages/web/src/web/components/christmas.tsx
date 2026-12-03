@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { decemberOfferActive } from "../../api/lib/december-offer";
 import { NaturalSnow } from "./natural-snow";
 
 /** Only decorative overlays on the existing homepage photograph. */
@@ -21,8 +22,8 @@ function StreetLights(){
  return <svg className="christmas-street-lights" viewBox="0 0 1488 992" preserveAspectRatio="xMidYMid slice" focusable="false" fill="none">
    <defs>
      <radialGradient id="in360-warm-glass" cx=".48" cy=".38" r=".69">
-       <stop offset="0" stopColor="#ffe5bd" stopOpacity=".48"/>
-       <stop offset=".4" stopColor="#ffd59b" stopOpacity=".32"/>
+       <stop offset="0" stopColor="#ffe5bd" stopOpacity=".86"/>
+       <stop offset=".4" stopColor="#ffd59b" stopOpacity=".59"/>
        <stop offset=".78" stopColor="#e9ac68" stopOpacity=".10"/>
        <stop offset="1" stopColor="#e9ac68" stopOpacity="0"/>
      </radialGradient>
@@ -34,46 +35,43 @@ function StreetLights(){
  </svg>;
 }
 
-/** Full-colour Santa and his four reindeer, with warm highlights. */
-function SantaSleigh(){
- return <svg viewBox="0 0 560 135" className="christmas-sleigh-art" fill="none" focusable="false">
-  <g stroke="#f5d18a" strokeWidth="1.6" opacity=".9">
-    <path d="M130 78 Q205 89 260 58 T390 46 T530 33"/>
-    <path d="M130 83 Q205 94 260 63 T390 51 T530 38"/>
-  </g>
-  <g className="christmas-sleigh-santa">
-    <path d="M23 68Q14 49 25 40L48 46 63 77Z" fill="#d8b27a" stroke="#775234" strokeWidth="2"/>
-    <path d="M31 37l15 5 6 13-22-4z" fill="#c59c64"/>
-    <rect x="34" y="58" width="19" height="17" rx="2" fill="#24705b"/><path d="M43 58v17m-9-8h19" stroke="#efd08f" strokeWidth="3"/>
-    <path d="M54 78Q47 56 59 42Q77 30 91 40Q107 50 112 78Z" fill="#b92538" stroke="#7b1526" strokeWidth="2"/>
-    <path d="M56 67Q81 75 107 66" stroke="#302027" strokeWidth="8"/><rect x="80" y="66" width="10" height="8" rx="1" fill="#d8b477"/>
-    <path d="M57 44Q68 54 75 57" stroke="#fff9ec" strokeWidth="5" strokeLinecap="round"/>
-    <path d="M75 58Q89 48 105 62L123 68" stroke="#b92538" strokeWidth="11" strokeLinecap="round"/><path d="M120 68l8 2" stroke="#f7f3e7" strokeWidth="8" strokeLinecap="round"/>
-    <circle cx="80" cy="28" r="14" fill="#efc19d"/>
-    <path d="M67 27Q58 38 66 47Q69 53 76 54L83 60Q96 53 96 37L90 32Q83 39 75 33Z" fill="#fff9ec"/>
-    <path d="M78 35Q85 31 92 35" stroke="#fff9ec" strokeWidth="5" strokeLinecap="round"/><circle cx="92" cy="30" r="3.7" fill="#e6a57f"/>
-    <path d="M63 23Q61 10 71 4Q82-3 93 7L108 19Q93 14 91 24Z" fill="#d23342" stroke="#861d2e" strokeWidth="1.5"/>
-    <path d="M64 25Q79 20 96 25" stroke="#fff9ec" strokeWidth="7" strokeLinecap="round"/><circle cx="105" cy="21" r="5" fill="#fff9ec"/><circle cx="87" cy="29" r="1.5" fill="#39272a"/>
-    <path d="M12 68Q37 87 60 74L116 74Q135 75 141 59Q149 80 132 96Q93 108 40 98Q19 93 12 68Z" fill="#b72a39" stroke="#f0c775" strokeWidth="3"/>
-    <path d="M20 80Q70 101 132 84" stroke="#e6ad62" strokeWidth="2"/>
-    <path d="M42 100l-4 12m76-13 4 13M12 112Q27 123 73 121L132 121Q154 119 155 106" stroke="#f2cf88" strokeWidth="4" strokeLinecap="round"/>
-  </g>
-  {[0,1,2,3].map(i=><g key={i} transform={`translate(${164+i*93} ${27-i*5}) scale(.82)`}>
-    <path d="M13 41Q0 25 3 22Q14 26 19 34" fill="#b78b66" stroke="#573e35" strokeWidth="1.8"/>
-    <ellipse cx="36" cy="41" rx="27" ry="13" transform="rotate(-10 36 41)" fill="#a77b55" stroke="#573e35" strokeWidth="1.8"/>
-    <path d="M48 39Q52 24 60 12L71 17 64 39Z" fill="#a77b55" stroke="#573e35" strokeWidth="1.8"/>
-    <path d="M58 15l-6-12 13 7" fill="#ae805a" stroke="#573e35" strokeWidth="1.6"/>
-    <path d="M60 12Q72 4 80 15L88 20Q87 28 72 26L63 23Z" fill="#b88a65" stroke="#573e35" strokeWidth="1.8"/>
-    <circle cx="76" cy="16" r="1.8" fill="#29252a"/><circle cx="87" cy="21" r={i===3?3.5:2.5} fill={i===3?"#f14d50":"#352a2b"}/>
-    <path d="M64 9L60-2 51-13M60-2l8-10M55-7l-9 0M73 9L75-4 83-15M75-4l-7-8M80-10l9 0" stroke="#e1c49a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
-    <path d="M57 28l12 6" stroke="#c82e40" strokeWidth="5"/><circle cx="63" cy="35" r="3" fill="#f3ce7f"/>
-    <g className="christmas-reindeer-legs" stroke="#a77b55" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M20 48L7 59 -8 53M28 49l-2 14-13 5M48 46l16 11 13-6M54 44l12 4 14-8"/>
-    </g>
-    <path d="M-8 53l-4-1M13 68l-4 2M77 51l5-2M80 40l4-2" stroke="#49352b" strokeWidth="4" strokeLinecap="round"/>
-    <path d="M16 34Q34 30 50 34" stroke="#e8c088" strokeWidth="1.5"/>
-  </g>)}
+/** Fine evergreen swags with individually spaced, softly glowing coloured bulbs. */
+function Garlands(){
+ const colours=["#ffcc77","#e76c76","#9dd9c5","#90b9ff","#f1a5d2"];
+ return <svg className="christmas-garlands" viewBox="0 0 1200 94" preserveAspectRatio="xMidYMin slice" focusable="false" aria-hidden="true">
+ <defs><linearGradient id="evergreen" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#526b51"/><stop offset="1" stopColor="#132c23"/></linearGradient></defs>
+ {Array.from({length:6},(_,i)=><g key={i} transform={`translate(${i*200} 0)`}>
+ <path d="M-10 4 Q100 81 210 4" fill="none" stroke="#102a22" strokeWidth="10"/>
+ <path d="M-10 4 Q100 81 210 4" fill="none" stroke="url(#evergreen)" strokeWidth="14" strokeLinecap="round"/>
+ {Array.from({length:25},(_,j)=>{const x=j*8.5-2,t=x/200,y=4+146*t*(1-t);return <g key={j} strokeLinecap="round"><path d={`M${x} ${y} l-10 -10 m10 10 l8 -12 m-8 12 l-11 7 m11 -7 l12 5`} stroke={j%2?"#426449":"#274b37"} strokeWidth="2.8"/></g>})}
+ <path d="M-5 9 Q100 88 205 9" fill="none" stroke="#8d9a70" strokeWidth=".9"/>
+ {Array.from({length:9},(_,j)=>{const x=6+j*23,t=x/200,y=11+150*t*(1-t),c=colours[(i*3+j)%colours.length];return <g key={j} className="christmas-bulb" style={{animationDelay:`${-(i+j)*.61}s`}}><path d={`M${x} ${y-4}v5`} stroke="#b6af90" strokeWidth="1.5"/><circle cx={x} cy={y+2} r="7" fill={c} opacity=".16"/><circle cx={x} cy={y+2} r="3.2" fill={c} style={{filter:`drop-shadow(0 0 4px ${c})`}}/><circle cx={x-0.8} cy={y+.8} r=".9" fill="#fff" opacity=".7"/></g>})}
+ </g>)}
  </svg>;
+}
+function GiftArt(){return <svg viewBox="0 0 100 84" className="christmas-gift-art" aria-hidden="true" fill="none">
+ <defs><linearGradient id="gift-box" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#355b4b"/><stop offset="1" stopColor="#102c24"/></linearGradient><linearGradient id="gift-ribbon" x1="0" x2="1"><stop stopColor="#a57a38"/><stop offset=".45" stopColor="#f4dc9e"/><stop offset="1" stopColor="#b78c49"/></linearGradient></defs>
+ <path d="M50 25C19 22 17 1 35 9c7 3 11 10 15 16C77 22 83 1 65 9c-7 3-11 10-15 16Z" stroke="url(#gift-ribbon)" strokeWidth="4" strokeLinejoin="round"/>
+ <rect x="17" y="34" width="66" height="45" rx="3" fill="url(#gift-box)" stroke="#c9a86a" strokeWidth="1"/>
+ <rect x="12" y="25" width="76" height="14" rx="3" fill="#426751" stroke="#d6b67d" strokeWidth="1"/>
+ <path d="M44 25h12v54H44z" fill="url(#gift-ribbon)"/><path d="M18 51h25m14 0h25" stroke="#b4c2a8" opacity=".15"/>
+ </svg>;}
+export function DecemberGift({spanish=false,onBook}:{spanish?:boolean;onBook:()=>void}){
+ const dialog=useRef<HTMLDialogElement>(null);
+ const trigger=useRef<HTMLButtonElement>(null);
+ if(!decemberOfferActive())return null;
+ const close=()=>dialog.current?.close();
+ return <div className="christmas-gift-wrap">
+ <button ref={trigger} type="button" className="christmas-gift-trigger" onClick={()=>dialog.current?.showModal()} aria-haspopup="dialog"><GiftArt/><span>{spanish?"Descubre tu oferta de diciembre":"Unwrap your December offer"}</span></button>
+ <dialog ref={dialog} className="christmas-offer-dialog" aria-labelledby="december-offer-title" onClose={()=>trigger.current?.focus()} onClick={e=>{if(e.target===e.currentTarget)close();}}>
+ <div className="christmas-offer-panel"><button type="button" className="christmas-offer-close" onClick={close} aria-label={spanish?"Cerrar":"Close"}>×</button><GiftArt/>
+ <p className="christmas-offer-kicker">{spanish?"Una oferta especial":"A little Christmas gift from In360View"}</p>
+ <h2 id="december-offer-title">{spanish?"50% de descuento":"50% off"}</h2>
+ <p className="christmas-offer-copy">{spanish?"Tu primer inventario de cualquier tipo con nosotros.":"Your first inventory of any kind with us."}</p>
+ <p className="christmas-offer-terms">{spanish?"Solicita tu reserva durante diciembre de 2026. Oferta para nuevos clientes de inventario; confirmaremos los requisitos al reservar.":"Request your booking during December 2026. First-inventory eligibility will be confirmed when we arrange your booking."}</p>
+ <button type="button" className="christmas-offer-book" onClick={()=>{close();onBook();}}>{spanish?"Reservar con la oferta":"Book with this offer"} <span aria-hidden="true">→</span></button>
+ </div></dialog>
+ </div>;
 }
 export function ChristmasHeroDecor({spanish=false}:{spanish?:boolean}){
  const [reduced,setReduced]=useState(()=>typeof window!=="undefined"&&window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -90,7 +88,7 @@ export function ChristmasHeroDecor({spanish=false}:{spanish?:boolean}){
  return <>
   <div aria-hidden="true" className="christmas-hero-decor" data-motion={enabled?"on":"off"}>
    <StreetLights />
-   <div className="christmas-flight"><span className="christmas-sleigh-trail"/><SantaSleigh/></div>
+   <Garlands/>
    <NaturalSnow animated={enabled}/>
   </div>
   <button type="button" className="christmas-motion-toggle" onClick={()=>setChoice(!enabled)} aria-pressed={enabled} aria-label={spanish?(enabled?"Pausar animación navideña":"Activar animación navideña"):(enabled?"Pause Christmas animation":"Play Christmas animation")}>

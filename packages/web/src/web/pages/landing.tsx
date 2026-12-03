@@ -1,7 +1,7 @@
 import { MarketingHomeSections } from "../components/marketing-sections";
 import { useLang } from "../lib/i18n";
 import { usePublicSeo } from "../lib/public-seo";
-import { ChristmasHeroDecor } from "../components/christmas";
+import { ChristmasHeroDecor, DecemberGift, isChristmasSeason } from "../components/christmas";
 import { GuruChat } from "../components/guru-chat";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
@@ -212,21 +212,21 @@ export default function Landing() {
 
   return (
     <div className="min-h-screen bg-white">
-      <BookingDialog open={booking.open} onClose={booking.hide} />
+      <BookingDialog open={booking.open} onClose={booking.hide} decemberOffer={booking.decemberOffer} />
       {!booking.open && <GuruChat onBook={booking.show} />}
       <AuthDialog open={authOpen} onClose={closeAuth} />
       <PublicHeader onBook={booking.show} onSignIn={()=>setAuthOpen(true)}/>
 
-      <section id="top" className="relative isolate overflow-hidden bg-brand-900">
+      <section id="top" className={`relative isolate overflow-hidden bg-brand-900 ${isChristmasSeason()?"christmas-night":""}`}>
         <img
           src="/images/hero-street.jpg"
           alt=""
           aria-hidden
-          className="absolute inset-0 size-full object-cover opacity-90"
+          className="absolute inset-0 size-full object-cover opacity-90 christmas-night-photo"
         />
         <div
           aria-hidden
-          className="absolute inset-0 bg-[linear-gradient(180deg,rgba(11,3,51,0.55)_0%,rgba(18,6,92,0.5)_55%,rgba(11,3,51,0.78)_100%)]"
+          className="christmas-night-shade absolute inset-0 bg-[linear-gradient(180deg,rgba(11,3,51,0.55)_0%,rgba(18,6,92,0.5)_55%,rgba(11,3,51,0.78)_100%)]"
         />
         <ChristmasHeroDecor spanish={lang==="es"}/> 
         <div className="relative z-[2] mx-auto max-w-3xl px-5 py-20 text-center sm:py-28">
@@ -263,6 +263,7 @@ export default function Landing() {
             </Button>
             <Link href="/sample-reports" className="inline-flex h-12 items-center rounded-[10px] border border-white/50 bg-white/10 px-5 text-sm font-semibold text-white hover:bg-white/20">{lang==="es"?"Ver ejemplos":"View sample reports"}</Link>
           </div>
+          <DecemberGift spanish={lang==="es"} onBook={booking.showDecemberOffer}/>
         </div>
       </section>
 

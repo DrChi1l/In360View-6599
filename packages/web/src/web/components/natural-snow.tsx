@@ -53,8 +53,8 @@ export function NaturalSnow({animated=true}:{animated?:boolean}) {
     function newParticle(initial: boolean): Particle {
       const depth = Math.random();
       // Most flakes are small and distant; a handful are soft and close to the lens.
-      const near = depth > .88;
-      const radius = near ? random(3.2, 5.3) : depth > .48 ? random(1.5, 3.1) : random(.65, 1.65);
+      const near = depth > .83;
+      const radius = near ? random(3.5, 7.2) : depth > .48 ? random(1.8, 3.8) : random(.65, 1.8);
       return {
         x: random(-15, width + 15), y: initial ? random(0, height) : random(-65, -9),
         radius, speed: near ? random(21, 31) : depth > .48 ? random(13, 23) : random(7, 15),
@@ -114,8 +114,8 @@ export function NaturalSnow({animated=true}:{animated?:boolean}) {
       canvas!.width = Math.round(width * dpr);
       canvas!.height = Math.round(height * dpr);
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = Math.min(175, Math.max(85, Math.round(width * height / 3500)));
-      particles = Array.from({ length: !animated ? Math.min(38, count) : count }, () => newParticle(true));
+      const count = Math.min(310, Math.max(125, Math.round(width * height / 2300)));
+      particles = Array.from({ length: !animated ? Math.min(65, count) : count }, () => newParticle(true));
       paint(); start();
     }
     function visibilityChanged() { if (document.hidden) stop(); else { resizeIfNeeded(); start(); } }

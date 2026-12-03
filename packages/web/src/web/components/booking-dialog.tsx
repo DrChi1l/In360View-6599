@@ -1,3 +1,4 @@
+import { decemberOfferActive } from "../../api/lib/december-offer";
 import { bookingServices, type QuoteSelection } from "../lib/public-pricing";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
@@ -333,7 +334,7 @@ const EMPTY_FORM = {
   accessNotes: "",
 };
 
-function BookingForm({ defaults, quote }: { defaults?: { name?: string; email?: string; phone?: string }; quote?: Pick<QuoteSelection,"service"|"bedrooms"> }) {
+function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { name?: string; email?: string; phone?: string }; quote?: Pick<QuoteSelection,"service"|"bedrooms">; decemberOffer?: boolean }) {
   const { lang } = useLang();
   const c = COPY[lang];
   const request = useRequestBooking();
@@ -392,6 +393,7 @@ function BookingForm({ defaults, quote }: { defaults?: { name?: string; email?: 
       tenantEmail: form.tenantEmail.trim() || null,
       tenantPhone: form.tenantPhone.trim() || null,
       accessNotes: form.accessNotes.trim() || null,
+      decemberOffer: decemberOffer && decemberOfferActive(),
       acceptTerms: true,
       acceptPrivacy: true,
       termsVersion: BOOKING_TERMS_VERSION,
@@ -916,14 +918,18 @@ export function BookingDialog({
   onClose,
   defaults,
   quote,
+  decemberOffer=false,
 }: {
   open: boolean;
   onClose: () => void;
   /** Pre-fills the contact details (agency portal). */
   defaults?: { name?: string; email?: string; phone?: string };
   quote?: Pick<QuoteSelection,"service"|"bedrooms">;
+  decemberOffer?: boolean;
 }) {
   const c = useCopy(COPY);
+  const {lang}=useLang();
+  const langOfferText=()=>lang==="es"?"Oferta de diciembre: 50% de descuento en tu primer inventario. Confirmaremos la elegibilidad.":"December offer requested: 50% off your first inventory. Eligibility will be confirmed when booking.";
   useEffect(() => {
     if (!open) return;
     const root = document.documentElement;
@@ -953,7 +959,8 @@ export function BookingDialog({
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto bg-white px-5 py-5 sm:bg-canvas sm:px-7 sm:py-6">
-        <BookingForm key={quote?quote.service+":"+quote.bedrooms:"standard"} defaults={defaults} quote={quote} />
+        {decemberOffer&&decemberOfferActive()&&<p className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">{c.dialogTitle && (langOfferText())}</p>}
+        <BookingForm key={(quote?quote.service+":"+quote.bedrooms:"standard")+":"+decemberOffer} defaults={defaults} quote={quote} decemberOffer={decemberOffer} />
       </div>
     </Modal>
   );
@@ -962,6 +969,7 @@ export function BookingDialog({
 /** Open state for the booking dialog, plus support for `?book` / `#book` deep links. */
 export function useBookingDialog() {
   const [open, setOpen] = useState(false);
+  const [decemberOffer,setDecemberOffer]=useState(false);
   const [quote,setQuote] = useState<Pick<QuoteSelection,"service"|"bedrooms">>();
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -978,8 +986,10 @@ export function useBookingDialog() {
   return {
     open,
     quote,
-    showQuote: useCallback((q:QuoteSelection)=>{setQuote({service:q.service,bedrooms:q.bedrooms});setOpen(true);},[]),
-    show: useCallback(() => {setQuote(undefined);setOpen(true);}, []),
+    decemberOffer,
+    showDecemberOffer: useCallback(()=>{setQuote(undefined);setDecemberOffer(decemberOfferActive());setOpen(true);},[]),
+    showQuote: useCallback((q:QuoteSelection)=>{setDecemberOffer(false);setQuote({service:q.service,bedrooms:q.bedrooms});setOpen(true);},[]),
+    show: useCallback(() => {setDecemberOffer(false);setQuote(undefined);setOpen(true);}, []),
     hide: useCallback(() => setOpen(false), []),
   };
 }

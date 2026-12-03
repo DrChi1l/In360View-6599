@@ -20,6 +20,8 @@ import {
 import { adminOnly } from "../middleware/auth";
 import { type BookingRow, sendConfirmedEmail, sendDeclinedEmail, sendReceivedEmail, siteOrigin } from "../lib/booking-customer";
 
+import { decemberOfferNotes } from "../lib/december-offer";
+
 export const BOOKING_STATUSES = ["new", "confirmed", "declined", "done"] as const;
 
 const createInput = z
@@ -42,6 +44,7 @@ const createInput = z
   tenantEmail: z.string().max(200).optional().nullable(),
   tenantPhone: z.string().max(40).optional().nullable(),
   accessNotes: z.string().max(2000).optional().nullable(),
+  decemberOffer: z.boolean().optional().default(false),
   /** Explicit agreement captured in the booking pop-up — checked here, not just in the browser. */
   acceptTerms: z.literal(true, { message: "Please agree to the booking terms to continue." }),
   acceptPrivacy: z.literal(true, {
@@ -191,7 +194,7 @@ function bookingReference() {
 export const bookings = {
   /** Public — submitted from the landing page by people without an account. */
   request: base.input(createInput).handler(async ({ input, context }) => {
-    const { acceptTerms: _t, acceptPrivacy: _p, termsVersion, privacyNoticeVersion, ...fields } = input;
+    const { acceptTerms: _t, acceptPrivacy: _p, termsVersion, privacyNoticeVersion, decemberOffer, ...fields } = input;
     if (termsVersion !== BOOKING_TERMS_VERSION || privacyNoticeVersion !== PRIVACY_NOTICE_VERSION) {
       throw new ORPCError("CONFLICT", {
         message: "Our booking terms have been updated. Please reload the page and review them before booking.",
@@ -204,6 +207,7 @@ export const bookings = {
       reference: bookingReference(),
       status: "new" as const,
       ...fields,
+      accessNotes: decemberOfferNotes(fields.accessNotes,decemberOffer),
       propertyAddress: es ? formatSpanishAddress(es) : fields.propertyAddress.trim(),
       propertyAddressEs: es ? { ...es, postalCode: es.postalCode || null } : null,
       contactEmail: fields.contactEmail.trim().toLowerCase(),

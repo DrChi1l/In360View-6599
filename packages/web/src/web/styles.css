@@ -225,19 +225,41 @@
 .christmas-street-lights { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; pointer-events:none; mix-blend-mode:screen; }
 .christmas-house-lights { opacity:0; animation:christmas-switch-on 2.6s cubic-bezier(.22,.61,.36,1) both; }
 @keyframes christmas-switch-on { 0% { opacity:0; } 100% { opacity:.85; } }
-.christmas-flight { position:absolute; top:5%; left:0; width:clamp(210px,26vw,375px); animation:christmas-fly 38s linear -3.8s infinite; opacity:0; will-change:transform,opacity; }
-.christmas-sleigh-art { position:relative; width:100%; height:auto; overflow:visible; filter:drop-shadow(0 2px 3px #080b29aa); animation:christmas-bob 4.8s ease-in-out infinite; }
-.christmas-sleigh-trail { position:absolute; right:92%; top:59%; width:32%; height:9%; border-radius:100%; background:linear-gradient(90deg,transparent,rgba(236,220,177,.09),rgba(244,228,195,.35)); filter:blur(3px); transform:rotate(-5deg); transform-origin:right center; }
-.christmas-reindeer-legs { transform-box:fill-box; transform-origin:center top; animation:christmas-gallop 1.25s ease-in-out infinite alternate; }
-@keyframes christmas-fly { 0%,4% { left:0; transform:translate3d(-120%,12px,0); opacity:0; } 10% { opacity:.95; } 30% { opacity:1; } 51% { opacity:.95; } 58%,100% { left:100%; transform:translate3d(12%,-5px,0); opacity:0; } }
-@keyframes christmas-bob { 0%,100% { transform:translateY(0) rotate(-1deg); } 50% { transform:translateY(-4px) rotate(.5deg); } }
-@keyframes christmas-gallop { from { transform:rotate(-3deg); } to { transform:rotate(5deg); } }
-@media(max-width:640px){ .christmas-flight{top:3%;width:235px;} }
 .christmas-hero-decor[data-motion="off"] .christmas-house-lights{animation:none;opacity:.85;}
-.christmas-hero-decor[data-motion="off"] .christmas-flight{display:none;}
-.christmas-hero-decor[data-motion="off"] .christmas-sleigh-art,.christmas-hero-decor[data-motion="off"] .christmas-reindeer-legs{animation:none;}
 .christmas-motion-toggle{position:absolute;right:12px;bottom:10px;z-index:4;display:inline-flex;align-items:center;gap:6px;color:#fff;background:rgba(11,3,51,.72);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:6px 11px;font-size:11px;line-height:16px;cursor:pointer;}
 .christmas-motion-toggle:hover{background:#12065c;}
 .christmas-motion-toggle:focus-visible{outline:2px solid #fff;outline-offset:3px;}
 @media(max-width:640px){.christmas-motion-toggle{right:8px;bottom:7px;}}
 
+
+/* December homepage: the original photograph gradually becomes a blue-hour street. */
+.christmas-night .christmas-night-photo{animation:in360-nightfall 3.8s ease-out both;opacity:1}
+@keyframes in360-nightfall{from{filter:brightness(.86) saturate(.87)}to{filter:brightness(.47) saturate(.65) contrast(1.08) hue-rotate(8deg)}}
+.christmas-night .christmas-night-shade{background:linear-gradient(180deg,rgba(5,15,33,.34),rgba(8,20,38,.35) 48%,rgba(5,14,27,.72));}
+.christmas-garlands{position:absolute;inset:0 0 auto;width:100%;height:80px;filter:drop-shadow(0 4px 5px #0005)}
+.christmas-bulb{animation:in360-bulb 4.8s ease-in-out infinite alternate}
+@keyframes in360-bulb{0%,100%{opacity:.83}50%{opacity:1}}
+.christmas-gift-wrap{display:flex;justify-content:center;margin-top:24px}
+.christmas-gift-trigger{display:flex;flex-direction:column;align-items:center;gap:5px;border:0;background:none;color:#fff3d9;font-size:13px;font-weight:600;letter-spacing:.035em;cursor:pointer;padding:5px 14px 6px;text-shadow:0 1px 5px #091220}
+.christmas-gift-trigger .christmas-gift-art{width:72px;height:62px;filter:drop-shadow(0 6px 12px #0008);animation:in360-gift-float 3.8s ease-in-out infinite}
+.christmas-gift-trigger span{border-bottom:1px solid #f0d8a76b;padding-bottom:3px}
+.christmas-gift-trigger:hover span{border-color:#fff3d9}
+.christmas-gift-trigger:focus-visible,.christmas-offer-book:focus-visible,.christmas-offer-close:focus-visible{outline:2px solid #cba66a;outline-offset:4px}
+@keyframes in360-gift-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.christmas-offer-dialog{position:fixed;inset:0;margin:auto;padding:0;width:min(440px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;border:1px solid #d8c8a7;border-radius:18px;background:#fffdf8;color:#18382b;box-shadow:0 22px 80px #0005}
+.christmas-offer-dialog::backdrop{background:#081321b8;backdrop-filter:blur(5px)}
+.christmas-offer-dialog[open]{animation:in360-unwrap .32s ease-out both}
+@keyframes in360-unwrap{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+.christmas-offer-panel{position:relative;text-align:center;padding:32px 26px 28px}
+.christmas-offer-panel .christmas-gift-art{width:78px;height:66px;margin:0 auto 12px;display:block}
+.christmas-offer-close{position:absolute;top:10px;right:13px;width:36px;height:36px;color:#355345;font-size:25px;line-height:1;background:none;border:0;cursor:pointer}
+.christmas-offer-kicker{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#746040;font-weight:600}
+.christmas-offer-panel h2{font-family:Georgia,serif;font-size:58px;line-height:1.12;font-weight:400;margin:10px 0;color:#18382b}
+.christmas-offer-copy{font-size:19px;font-weight:600;line-height:1.45}
+.christmas-offer-terms{font-size:12px;color:#56645c;line-height:1.6;margin:16px 0 22px}
+.christmas-offer-book{width:100%;border-radius:8px;padding:13px 18px;background:#173c2c;color:#fff;display:flex;justify-content:center;gap:12px;font-size:14px;font-weight:600;cursor:pointer}
+.christmas-offer-book:hover{background:#28513d}
+.christmas-night:has(.christmas-hero-decor[data-motion="off"]) .christmas-night-photo{animation:none;filter:brightness(.47) saturate(.65) contrast(1.08) hue-rotate(8deg)}
+.christmas-night:has(.christmas-hero-decor[data-motion="off"]) .christmas-gift-art,.christmas-hero-decor[data-motion="off"] .christmas-bulb{animation:none}
+@media(max-width:640px){.christmas-garlands{height:55px}.christmas-gift-wrap{margin-top:18px}.christmas-gift-trigger .christmas-gift-art{width:62px;height:54px}.christmas-motion-toggle{font-size:10px}}
+@media(prefers-reduced-motion:reduce){.christmas-night .christmas-night-photo{animation:none;filter:brightness(.47) saturate(.65) contrast(1.08) hue-rotate(8deg)}.christmas-gift-art,.christmas-bulb,.christmas-offer-dialog[open]{animation:none!important}}

@@ -39,7 +39,7 @@ function Stat({
 
 export default function Dashboard() {
   const me = useMe();
-  return me.data?.role === "agency" ? <AgencyHome /> : <ClerkDashboard />;
+  return (me.data?.role === "agency" || me.data?.role === "landlord") ? <AgencyHome /> : <ClerkDashboard />;
 }
 
 function ClerkDashboard() {

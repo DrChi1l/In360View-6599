@@ -149,7 +149,6 @@ async function copyStructureFromReport(sourceReportId: string, targetReportId: s
 }
 
 function midTermAccess(user: { id: string; role?: string | null; email: string }) {
-  if (user.role === "admin") return undefined;
   const owns = eq(schema.properties.userId, user.id);
   if (user.role === "agency") return or(owns, eq(schema.properties.agencyUserId, user.id));
   if (user.role === "landlord" && user.email.trim()) {
@@ -179,7 +178,7 @@ export const reports = {
     )
     .handler(async ({ input, context }) => {
       const where = [];
-      if (context.user.role !== "admin") where.push(eq(schema.reports.userId, context.user.id));
+      where.push(eq(schema.reports.userId, context.user.id));
       if (input.propertyId) where.push(eq(schema.reports.propertyId, input.propertyId));
       if (input.type) where.push(eq(schema.reports.type, input.type));
       if (input.status) where.push(eq(schema.reports.status, input.status));
@@ -377,7 +376,7 @@ export const reports = {
         const [source] = await db.select({ id: schema.reports.id }).from(schema.reports).where(and(
           eq(schema.reports.id, input.baseReportId),
           eq(schema.reports.propertyId, property.id),
-          context.user.role==="admin"?undefined:eq(schema.reports.userId,context.user.id),
+          eq(schema.reports.userId,context.user.id),
           inArray(schema.reports.type, ["check_in", "mid_term"]),
           sql`not exists (select 1 from ${schema.rooms} where ${schema.rooms.reportId} = ${schema.reports.id} and ${schema.rooms.roomType} = ${checklistRoomType})`,
         ));
@@ -616,7 +615,7 @@ export const reports = {
         .where(
           and(
             eq(schema.reports.propertyId, input.propertyId),
-            context.user.role==="admin"?undefined:eq(schema.reports.userId,context.user.id),
+            eq(schema.reports.userId,context.user.id),
             inArray(schema.reports.type, ["check_in", "mid_term"]),
             sql`not exists (select 1 from ${schema.rooms} where ${schema.rooms.reportId} = ${schema.reports.id} and ${schema.rooms.roomType} = ${checklistRoomType})`,
           ),

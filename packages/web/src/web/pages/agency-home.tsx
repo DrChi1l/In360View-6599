@@ -1,3 +1,5 @@
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { orpc, client } from "../lib/api";
 import { useState } from "react";
 import { Link } from "wouter";
 import { CalendarPlus, Check, Receipt } from "lucide-react";
@@ -52,6 +54,8 @@ const reportSteps = (status: string, doneRooms: number, rooms: number): Step[] =
 
 export default function AgencyHome() {
   const portal = usePortal();
+  const shared=useQuery(orpc.documents.sharedReports.queryOptions());
+  const download=useMutation({mutationFn:(id:string)=>client.documents.sharedDownload({reportId:id}),onSuccess:result=>{window.location.assign(result.url)}});
   const data = portal.data;
   const [booking, setBooking] = useState(false);
   const invoice = data?.latestInvoice;
@@ -78,6 +82,11 @@ export default function AgencyHome() {
       {data && (
         <div className="space-y-6">
           <Link href="/mid-term/new"><Button>Create Mid-Term Inspection</Button></Link>
+          <section><h2 className="mb-2 text-[15px] font-semibold text-ink-900">Published reports</h2>
+            <ErrorNote error={shared.error || download.error}/>{shared.isLoading&&<Loading/>}
+            {!shared.isLoading&&!shared.error&&!shared.data?.length&&<Card className="p-4 text-sm text-ink-500">No reports have been published to your account yet.</Card>}
+            <div className="space-y-2">{shared.data?.map(r=><Card key={r.id} className="p-4"><div className="font-semibold">{r.addressLine1}, {r.postcode}</div><div className="text-xs text-ink-500">{REPORT_TYPE_LABELS[r.type as ReportType]} · {formatDate(r.inspectionDate)} · {r.reference}</div><Button size="sm" variant="outline" className="mt-2" disabled={download.isPending} onClick={()=>download.mutate(r.id)}>Download final PDF</Button></Card>)}</div>
+          </section>
           <section>
             <h2 className="mb-2 text-[15px] font-semibold text-ink-900">Latest invoice</h2>
             {invoice ? (

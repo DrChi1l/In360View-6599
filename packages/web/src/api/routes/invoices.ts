@@ -44,7 +44,7 @@ async function clerkClient(userId: string, clientId: string) {
   return client;
 }
 function manageableBy(user: InvoiceUser, id: string) {
-  return and(eq(schema.invoices.id, id), user.role === "admin" ? undefined : eq(schema.invoices.createdBy, user.id));
+  return and(eq(schema.invoices.id, id), eq(schema.invoices.createdBy, user.id));
 }
 
 
@@ -95,9 +95,8 @@ async function jobLines(where: ReturnType<typeof and>) {
 
 /** Admins see all; clerks see their issued invoices and non-draft invoices addressed to them. */
 function visibleTo(user: { id: string; role?: string | null }, id?: string) {
-  if (user.role === "admin") return id ? eq(schema.invoices.id, id) : undefined;
   const received = and(eq(schema.invoices.clientUserId, user.id), ne(schema.invoices.status, "draft"));
-  const own = user.role === "clerk" ? or(eq(schema.invoices.createdBy, user.id), received) : received;
+  const own = (user.role === "clerk" || user.role === "admin") ? or(eq(schema.invoices.createdBy, user.id), received) : received;
   return id ? and(eq(schema.invoices.id, id), own) : own;
 }
 
@@ -143,7 +142,7 @@ export const invoices = {
         client ? clientMatch(client) : or(eq(schema.properties.agencyUserId, input.clientUserId), eq(schema.reports.userId, input.clientUserId))!,
         eligibleStatus(),
       ];
-      if (client) conds.push(eq(schema.reports.userId, context.user.id));
+      conds.push(eq(schema.reports.userId, context.user.id));
       if (input.reportId) conds.push(eq(schema.reports.id, input.reportId));
       else if (input.month) {
         const { start, end } = monthRange(input.month);
@@ -204,8 +203,8 @@ export const invoices = {
     )
     .handler(async ({ input, context }) => {
       const clerk = context.user.role === "clerk";
-      if (clerk) {
-        const client = input.clientUserId ? await clerkClient(context.user.id, input.clientUserId) : null;
+      {
+        const client = clerk && input.clientUserId ? await clerkClient(context.user.id, input.clientUserId) : null;
         const refs = [...new Set(input.lines.flatMap(l => l.reportId ? [l.reportId] : []))];
         if (refs.length) {
           const jobs = await db.select({ id: schema.reports.id }).from(schema.reports)

@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
@@ -10,7 +10,7 @@ import { newId } from "../lib/ids";
 import { buildReportPdf, type PdfReportData } from "../lib/pdf";
 import { emailConfigured, sendEmail, escapeHtml } from "../lib/email";
 import { getObjectBytes, presignGet, putObject } from "../lib/s3";
-import { authed } from "../middleware/auth";
+import { adminOnly, authed } from "../middleware/auth";
 import { loadReport } from "./reports";
 import { tenantReviewRecord } from "../lib/tenant-review";
 import { deliveryProblem } from "../lib/delivery-policy";
@@ -153,7 +153,87 @@ async function storePdf(report: typeof schema.reports.$inferSelect, options:{cle
   return {key,generatedAt:saved[0].generatedAt,bytes,url,downloadUrl};
 }
 
+const publicationType = "report_publication";
+const publicationId = (reportId:string, clientId:string) => "publication:" + reportId + ":" + clientId;
+const clientRoles = ["agency","landlord"];
+const clientFields = {id:schema.profiles.id,name:schema.profiles.name,email:schema.profiles.email,companyName:schema.profiles.companyName,role:schema.profiles.role};
+
 export const documents = {
+  clients: adminOnly.handler(async () => db.select(clientFields).from(schema.profiles)
+    .where(and(inArray(schema.profiles.role,clientRoles),eq(schema.profiles.disabled,false)))
+    .orderBy(schema.profiles.companyName,schema.profiles.name)),
+
+  publications: adminOnly.input(z.object({reportId:z.string()})).handler(async ({input,context}) => {
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    if(report.userId!==context.user.id) throw new ORPCError("FORBIDDEN");
+    return db.select({clientId:schema.auditLog.userId,at:schema.auditLog.createdAt})
+      .from(schema.auditLog).where(and(eq(schema.auditLog.entityType,publicationType),eq(schema.auditLog.entityId,report.id)));
+  }),
+
+  publish: adminOnly.input(z.object({reportId:z.string(),clientId:z.string().uuid()})).handler(async ({input,context}) => {
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    if(report.userId!==context.user.id) throw new ORPCError("FORBIDDEN");
+    const [recipient]=await db.select(clientFields).from(schema.profiles).where(and(eq(schema.profiles.id,input.clientId),
+      inArray(schema.profiles.role,clientRoles),eq(schema.profiles.disabled,false)));
+    if(!recipient) throw new ORPCError("NOT_FOUND",{message:"Choose an active agency or landlord account."});
+    if(!report.lockedAt||report.status!=="signed") throw new ORPCError("CONFLICT",{message:"Finalise and lock the report before publishing."});
+    const review=await tenantReviewRecord(report.id);
+    const signatures=await db.select().from(schema.signatures).where(eq(schema.signatures.reportId,report.id));
+    const effective=review?.status==="submitted"&&review.signatureKey?[...signatures.filter(s=>s.signerRole!=="tenant"),{signerRole:"tenant"}]:signatures;
+    const state=review?.status==="submitted"&&review.finalRecord?"finalised":review?.status??null;
+    const problem=deliveryProblem(report,effective,"final",state);
+    if(problem) throw new ORPCError("CONFLICT",{message:problem});
+    const key=review?.status==="submitted"?review.finalRecord?.key:report.pdfKey;
+    const finalKey=key??(await storePdf(report,{strictSignatures:report.type!=="mid_term"})).key;
+    if(!await getObjectBytes(finalKey)) throw new ORPCError("PRECONDITION_FAILED",{message:"The final PDF is unavailable."});
+    await db.transaction(async tx=>{
+      await tx.insert(schema.auditLog).values({id:publicationId(report.id,recipient.id),userId:recipient.id,
+        entityType:publicationType,entityId:report.id,action:"active",detail:finalKey})
+        .onConflictDoUpdate({target:schema.auditLog.id,set:{detail:finalKey,createdAt:new Date()}});
+      await tx.insert(schema.auditLog).values({id:newId("aud"),userId:context.user.id,entityType:"report",entityId:report.id,action:"published",detail:recipient.id});
+    });
+    return {ok:true};
+  }),
+
+  revokePublication: adminOnly.input(z.object({reportId:z.string(),clientId:z.string().uuid()})).handler(async ({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    if(report.userId!==context.user.id) throw new ORPCError("FORBIDDEN");
+    await db.transaction(async tx=>{
+      await tx.delete(schema.auditLog).where(and(eq(schema.auditLog.id,publicationId(report.id,input.clientId)),eq(schema.auditLog.entityType,publicationType)));
+      await tx.insert(schema.auditLog).values({id:newId("aud"),userId:context.user.id,entityType:"report",entityId:report.id,action:"publication_revoked",detail:input.clientId});
+    });
+    return {ok:true};
+  }),
+
+  sharedReports: authed.handler(async ({context})=>{
+    if(!clientRoles.includes(context.user.role??"")) return [];
+    return db.select({id:schema.reports.id,type:schema.reports.type,reference:schema.reports.reference,
+      inspectionDate:schema.reports.inspectionDate,addressLine1:schema.properties.addressLine1,
+      postcode:schema.properties.postcode,publishedAt:schema.auditLog.createdAt})
+      .from(schema.auditLog).innerJoin(schema.reports,eq(schema.reports.id,schema.auditLog.entityId))
+      .innerJoin(schema.properties,eq(schema.properties.id,schema.reports.propertyId))
+      .where(and(eq(schema.auditLog.entityType,publicationType),eq(schema.auditLog.userId,context.user.id),
+        eq(schema.auditLog.action,"active"),eq(schema.reports.status,"signed"),sql`${schema.reports.lockedAt} is not null`))
+      .orderBy(desc(schema.auditLog.createdAt));
+  }),
+
+  sharedDownload: authed.input(z.object({reportId:z.string()})).handler(async ({input,context})=>{
+    if(!clientRoles.includes(context.user.role??"")) throw new ORPCError("FORBIDDEN");
+    const [grant]=await db.select({key:schema.auditLog.detail}).from(schema.auditLog)
+      .innerJoin(schema.reports,eq(schema.reports.id,schema.auditLog.entityId))
+      .where(and(eq(schema.auditLog.id,publicationId(input.reportId,context.user.id)),eq(schema.auditLog.entityType,publicationType),
+        eq(schema.auditLog.userId,context.user.id),eq(schema.auditLog.action,"active"),eq(schema.reports.status,"signed"),sql`${schema.reports.lockedAt} is not null`));
+    if(!grant?.key) throw new ORPCError("NOT_FOUND");
+    return {url:await presignGet(grant.key,60,true)};
+  }),
+
+  deliveryHistory: adminOnly.input(z.object({reportId:z.string()})).handler(async ({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    if(report.userId!==context.user.id) throw new ORPCError("FORBIDDEN");
+    return db.select({id:schema.auditLog.id,action:schema.auditLog.action,detail:schema.auditLog.detail,at:schema.auditLog.createdAt})
+      .from(schema.auditLog).where(and(eq(schema.auditLog.entityType,"report"),eq(schema.auditLog.entityId,report.id),
+      inArray(schema.auditLog.action,["published","publication_revoked","emailed","emailed_clerk_copy"]))).orderBy(desc(schema.auditLog.createdAt)).limit(50);
+  }),
   /** Renders (or re-renders) the report PDF, stores it and returns a signed URL. */
   generate: authed.input(z.object({ reportId: z.string() })).handler(async ({ input, context }) => {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
@@ -201,6 +281,7 @@ export const documents = {
         reportId: z.string(),
         to: z.array(z.string().email()).min(1).max(5),
         message: z.string().max(2000).optional().nullable(),
+        subject: z.string().trim().min(1).max(200).regex(/^[^\r\n]+$/).optional(),
         mode: z.enum(["final","clerk_copy"]).default("final"),
       }),
     )
@@ -233,7 +314,7 @@ export const documents = {
       try {
         const result = await sendEmail({
           to: input.to, replyTo: context.user.email,
-          subject: `${label} report${input.mode==="clerk_copy"?" (clerk-signed copy)":""} — ${address}`,
+          subject: input.subject ?? `${label} report${input.mode==="clerk_copy"?" (clerk-signed copy)":""} — ${address}`,
           html: `<p>Please find the ${label} report for ${escapeHtml(address)} attached.</p>${input.mode==="clerk_copy"?"<p>The clerk has signed; no tenant signature or agreement is recorded.</p>":""}<p style="white-space:pre-wrap">${escapeHtml(input.message ?? "")}</p>`,
           attachments: [{ filename: `${report.reference ?? report.id}.pdf`, contentType: "application/pdf", path: attachmentUrl }],
         });

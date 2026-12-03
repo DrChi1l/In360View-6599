@@ -174,7 +174,7 @@ export const photos = {
       if (input.alarmId) where.push(eq(schema.photos.alarmId, input.alarmId));
       if (input.propertyId) where.push(eq(schema.photos.propertyId, input.propertyId));
       if (!where.length) throw new ORPCError("BAD_REQUEST", { message: "A scope is required" });
-      if(context.user.role!=="admin")where.push(or(sql`exists (select 1 from ${schema.reports} where ${schema.reports.id}=${schema.photos.reportId} and ${schema.reports.userId}=${context.user.id})`,and(isNull(schema.photos.reportId),sql`exists (select 1 from ${schema.properties} where ${schema.properties.id}=${schema.photos.propertyId} and ${schema.properties.userId}=${context.user.id})`)));
+      where.push(or(sql`exists (select 1 from ${schema.reports} where ${schema.reports.id}=${schema.photos.reportId} and ${schema.reports.userId}=${context.user.id})`,and(isNull(schema.photos.reportId),sql`exists (select 1 from ${schema.properties} where ${schema.properties.id}=${schema.photos.propertyId} and ${schema.properties.userId}=${context.user.id})`)));
 
       const rows = await db
         .select()

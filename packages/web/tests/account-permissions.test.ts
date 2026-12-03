@@ -6,8 +6,8 @@ for(const role of ["admin","clerk","agency","landlord"] as const){
   expect(allowedReportTypes(role)).toEqual(full?["check_in","check_out","mid_term"]:["mid_term"]);
   expect(canIssueInvoices(role)).toBe(full);
   expect(ownsRecord({id:"own",role},"own")).toBe(true);
-  expect(ownsRecord({id:"own",role},"other")).toBe(role==="admin");
-  expect(canManageInvoice(role,"own","other")).toBe(role==="admin");
+  expect(ownsRecord({id:"own",role},"other")).toBe(false);
+  expect(canManageInvoice(role,"own","other")).toBe(false);
   expect(canManageInvoice(role,"own","own")).toBe(full);
   expect(canSelfChangeRole(role,"admin")).toBe(role==="admin");
   expect(canSelfChangeRole(role,"clerk")).toBe(role==="clerk");

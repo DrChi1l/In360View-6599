@@ -1,3 +1,4 @@
+import Clients from "./pages/clients";
 import MarketingPage from "./pages/marketing";
 import GuruDemo from "./pages/guru-demo";
 import GuruManagement from "./pages/guru-management";
@@ -129,6 +130,7 @@ function App() {
           </Protected>
         </Route>
 
+        <Route path="/clients"><Protected><Clients /></Protected></Route>
         <Route path="/reports">
           <Protected>
             <Reports />

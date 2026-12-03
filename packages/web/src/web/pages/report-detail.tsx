@@ -6,6 +6,8 @@ import { ReportLogo } from "../components/report-logo";
 import { MidTermCover } from "../components/mid-term-cover";
 import { MidTermSection } from "../components/mid-term-section";
 import { checklistRoomType } from "../../api/lib/mid-term";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { orpc, client } from "../lib/api";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
@@ -200,7 +202,7 @@ export default function ReportDetail({ id }: { id?: string }) {
           </Card>
 
           {dirty.length > 0 && <p className="text-sm">Save your edited sections before finishing or exporting.</p>}
-          <fieldset disabled={dirty.length > 0}><Pdf key={report.id} reportId={report.id} contact={property.landlordEmail} checklist={checklist} clerkCopy={report.type!=="mid_term"&&signatures.some(s=>s.signerRole==="clerk")&&!signatures.some(s=>s.signerRole==="tenant")} /></fieldset>
+          <fieldset disabled={dirty.length > 0}><Pdf key={report.id} reportId={report.id} contact={property.landlordEmail} checklist={checklist} canPublish={me.data?.role==="admin"&&me.data?.id===report.userId} locked={locked} clerkCopy={report.type!=="mid_term"&&signatures.some(s=>s.signerRole==="clerk")&&!signatures.some(s=>s.signerRole==="tenant")} /></fieldset>
 
           {!locked && (
             <Card className="p-4">
@@ -943,11 +945,21 @@ function Alarms({ reportId, rows, locked }: { reportId: string; rows: AlarmRow[]
 
 /* ------------------------------------------------------------------- pdf */
 
-function Pdf({ reportId, contact, checklist, clerkCopy }: { reportId: string; contact: string | null; checklist: boolean; clerkCopy:boolean }) {
+function Pdf({ reportId, contact, checklist, clerkCopy, canPublish, locked }: { reportId: string; contact: string | null; checklist: boolean; clerkCopy:boolean; canPublish:boolean; locked:boolean }) {
   const pdf = useReportPdf(reportId);
   const generate = useGeneratePdf(reportId);
   const email = useEmailReport();
   const [to, setTo] = useState(contact ?? "");
+  const [subject,setSubject]=useState("");
+  const [clientId,setClientId]=useState("");
+  const qc=useQueryClient();
+  const clients=useQuery(orpc.documents.clients.queryOptions({enabled:canPublish}));
+  const publications=useQuery(orpc.documents.publications.queryOptions({input:{reportId},enabled:canPublish}));
+  const history=useQuery(orpc.documents.deliveryHistory.queryOptions({input:{reportId},enabled:canPublish}));
+  const refreshDelivery=()=>{void qc.invalidateQueries({queryKey:orpc.documents.key()})};
+  const publish=useMutation({mutationFn:()=>client.documents.publish({reportId,clientId}),onSuccess:refreshDelivery});
+  const revoke=useMutation({mutationFn:(id:string)=>client.documents.revokePublication({reportId,clientId:id}),onSuccess:refreshDelivery});
+  const active=publications.data?.some(p=>p.clientId===clientId);
   const [message, setMessage] = useState("");
   const [showEmail, setShowEmail] = useState(false);
   const [exportError, setExportError] = useState("");
@@ -966,6 +978,18 @@ function Pdf({ reportId, contact, checklist, clerkCopy }: { reportId: string; co
     <Card className="p-4">
       <SectionTitle className="mb-3 text-[15px]">PDF report</SectionTitle>
       <div className="flex flex-col gap-2">
+        {canPublish&&<div className="space-y-2 border-b border-ink-100 pb-3">
+          <SectionTitle>Client distribution</SectionTitle>
+          <Field label="Designated client"><Select value={clientId} onChange={e=>{setClientId(e.target.value);const c=clients.data?.find(x=>x.id===e.target.value);if(c)setTo(c.email);}}>
+            <option value="">Choose agency or landlord</option>{clients.data?.map(c=><option key={c.id} value={c.id}>{c.companyName||c.name} ({c.role})</option>)}
+          </Select></Field>
+          <p className="text-xs text-ink-500">Publishing and emailing are independent. Finalise and lock the report before publishing.</p>
+          <Button type="button" disabled={!locked||!clientId||active||publish.isPending||revoke.isPending} onClick={async()=>{if(await readyToExport()&&window.confirm("Publish this final PDF to the selected account?"))publish.mutate();}}>{active?"Published to this client":publish.isPending?"Publishing…":"Publish final PDF"}</Button>
+          <Button type="button" variant="outline" onClick={()=>setShowEmail(true)}>Email PDF instead or as well</Button>
+          {publications.data?.map(p=><div key={p.clientId} className="flex items-center justify-between gap-2 text-xs"><span>{clients.data?.find(c=>c.id===p.clientId)?.companyName||clients.data?.find(c=>c.id===p.clientId)?.name||"Client account"}</span><Button type="button" size="sm" variant="outline" disabled={revoke.isPending} onClick={()=>{if(p.clientId&&window.confirm("Remove this report from the client portal? Previously downloaded copies cannot be revoked."))revoke.mutate(p.clientId);}}>Revoke</Button></div>)}
+          <ErrorNote error={clients.error||publications.error||publish.error||revoke.error||history.error}/>
+          {!!history.data?.length&&<details className="text-xs text-ink-500"><summary>Delivery history</summary>{history.data.map(h=><p key={h.id} className="mt-1">{formatDate(h.at)} · {h.action.replaceAll("_"," ")} · {clients.data?.find(c=>c.id===h.detail)?.name||h.detail}</p>)}</details>}
+        </div>}
         <Link href={`/reports/${reportId}/view`}>
           <Button variant="outline" className="w-full justify-start border-ink-200">
             <FileText className="size-4" />
@@ -1021,7 +1045,7 @@ function Pdf({ reportId, contact, checklist, clerkCopy }: { reportId: string; co
               }
               if (!await readyToExport()) return;
               if(clerkCopy&&!window.confirm("Send a clerk-signed copy without tenant agreement?"))return;
-              email.mutate({ reportId, to: recipients, message, mode:clerkCopy?"clerk_copy":"final" }, { onSuccess: () => setSent(true) });
+              email.mutate({ reportId, to: recipients, message, subject:subject.trim()||undefined, mode:clerkCopy?"clerk_copy":"final" }, { onSuccess: () => {setSent(true);refreshDelivery();} });
             }}
           >
             <Field label="Recipients" hint="Separate several addresses with commas.">
@@ -1033,6 +1057,7 @@ function Pdf({ reportId, contact, checklist, clerkCopy }: { reportId: string; co
                 onChange={(e) => setTo(e.target.value)}
               />
             </Field>
+            <Field label="Subject"><Input value={subject} maxLength={200} placeholder="Default report subject" onChange={e=>setSubject(e.target.value)}/></Field>
             <Field label="Message"><Textarea value={message} maxLength={2000} onChange={e => setMessage(e.target.value)} /></Field>
             <ErrorNote error={email.error} />
             {sent && <p className="text-[13px] text-ok" role="status">Accepted by Resend for delivery.{email.data?.providerId ? " Reference: " + email.data.providerId : ""}</p>}

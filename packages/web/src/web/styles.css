@@ -283,18 +283,7 @@
 /* Photographic Christmas street: the actual lights emerge through a dusk-to-night crossfade. */
 .christmas-street-scene{position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .35s}
 .christmas-street-scene[data-loaded="yes"]{opacity:1}
-.christmas-street-dusk,.christmas-street-evening{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 48%}
-.christmas-street-dusk{filter:brightness(1.38) contrast(.72) saturate(.58);animation:in360-photo-dusk 7s ease-in-out both}
-.christmas-street-evening{filter:brightness(.92) saturate(1.1);opacity:0;animation:in360-photo-lights 7s ease-in-out both}
-@keyframes in360-photo-dusk{0%,15%{filter:brightness(1.38) contrast(.72) saturate(.58)}100%{filter:brightness(.82) contrast(.98) saturate(.92)}}
-@keyframes in360-photo-lights{0%,28%{opacity:0}100%{opacity:1}}
 .christmas-night .christmas-night-shade{background:linear-gradient(90deg,rgba(5,13,30,.25),rgba(5,13,30,.56) 31%,rgba(5,13,30,.62) 50%,rgba(5,13,30,.56) 69%,rgba(5,13,30,.25)),linear-gradient(0deg,#080e22b0,transparent 45%)}
-.christmas-photo-credit{position:absolute;z-index:4;bottom:12px;left:12px;color:#fff;font-size:10px;background:#0d092caa;padding:3px 6px;border-radius:3px;max-width:55%;line-height:1.3}
-.christmas-photo-credit a{text-decoration:underline}
-.christmas-night:has(.christmas-hero-decor[data-motion="off"]) .christmas-street-dusk{animation:none}
-.christmas-night:has(.christmas-hero-decor[data-motion="off"]) .christmas-street-evening{animation:none;opacity:1}
-@media(prefers-reduced-motion:reduce){.christmas-street-dusk,.christmas-street-evening{animation:none!important}.christmas-street-evening{opacity:1}}
-@media(max-width:640px){.christmas-street-dusk,.christmas-street-evening{object-position:50% 45%}.christmas-photo-credit{font-size:9px;left:7px;bottom:7px}}
 
 /* Paired Christmas imagery: start with an unlit winter afternoon, then
    dissolve into the matching illuminated village. No artificial roof/window overlays. */

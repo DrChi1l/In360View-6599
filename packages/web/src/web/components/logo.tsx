@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { useLang } from "../lib/i18n";
 
 type LogoProps = {
   /** Lockup height in px — the mark and the wordmark scale from this. */
@@ -13,6 +14,7 @@ type LogoProps = {
  * set white on indigo at any size. See design.md §2.
  */
 export function Logo({ size = 28, tone = "dark", withTagline = false, className }: LogoProps) {
+  const {lang}=useLang();
   const text = tone === "dark" ? "text-brand-800" : "text-white";
   return (
     <span className={cn("inline-flex flex-col", className)}>
@@ -38,7 +40,7 @@ export function Logo({ size = 28, tone = "dark", withTagline = false, className 
           )}
           style={{ fontSize: Math.max(8, size * 0.28), letterSpacing: "0.16em" }}
         >
-          Inventories · Inspections · Floorplans
+          {lang==="es"?"Inventarios · Inspecciones · Planos":"Inventories · Inspections · Floorplans"}
         </span>
       )}
       <span className="sr-only">In360View</span>

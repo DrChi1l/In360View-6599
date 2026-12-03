@@ -1,5 +1,5 @@
 import { decemberOfferActive } from "../../api/lib/december-offer";
-import { bookingServices, type QuoteSelection } from "../lib/public-pricing";
+import { bookingServices, type QuoteSelection, type BookingQuote } from "../lib/public-pricing";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock, ExternalLink, ShieldCheck, X } from "lucide-react";
@@ -111,10 +111,10 @@ const COPY = {
   es: {
     furnishing: { Unfurnished: "Sin amueblar", "Part furnished": "Parcialmente amueblado", "Fully furnished": "Totalmente amueblado" },
     inspection: {
-      "Inventory Only": "Solo inventario",
-      "Check-In Inventory": "Inventario de entrada (check-in)",
-      "Check-Out Inventory": "Inventario de salida (check-out)",
-      "Mid-Term Inspection": "Inspección intermedia",
+      "Inventory Only": "Inventario sin entrega de llaves",
+      "Check-In Inventory": "Inventario de entrada",
+      "Check-Out Inventory": "Inventario de salida",
+      "Mid-Term Inspection": "Inspección periódica durante el alquiler",
     },
     prevMonth: "Mes anterior",
     nextMonth: "Mes siguiente",
@@ -151,8 +151,8 @@ const COPY = {
     studio: "Estudio",
     choose: "Elija…",
     bigQuote: "Para 6 dormitorios o más le confirmaremos un presupuesto a medida antes de la visita.",
-    furnishingLabel: "Amueblado",
-    inspectionLabel: "Tipo de inspección",
+    furnishingLabel: "Mobiliario de la vivienda",
+    inspectionLabel: "Servicio solicitado",
     tenantHeading: "Datos del inquilino (opcional)",
     tenantName: "Nombre completo del inquilino",
     tenantEmail: "Correo electrónico del inquilino",
@@ -191,7 +191,7 @@ const COPY = {
     agree: "Aceptar y enviar la reserva",
     dialogTitle: "Reserve un inventario o una inspección",
     dialogIntro:
-      "Elija fecha y hora, cuéntenos cómo es el inmueble y cómo acceder a las llaves, y le confirmaremos la reserva por correo electrónico.",
+      "Seleccione el país del inmueble, la fecha, la hora y los datos de acceso. Nuestro equipo le confirmará la visita por correo electrónico.",
     closeDialog: "Cerrar el formulario de reserva",
   },
 };
@@ -334,7 +334,7 @@ const EMPTY_FORM = {
   accessNotes: "",
 };
 
-function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { name?: string; email?: string; phone?: string }; quote?: Pick<QuoteSelection,"service"|"bedrooms">; decemberOffer?: boolean }) {
+function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { name?: string; email?: string; phone?: string }; quote?: BookingQuote; decemberOffer?: boolean }) {
   const { lang } = useLang();
   const c = COPY[lang];
   const request = useRequestBooking();
@@ -347,13 +347,9 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
     contactEmail: defaults?.email ?? "",
     contactPhone: defaults?.phone ?? "",
   }));
-  // Spanish speakers usually book a Spanish property, but either can be chosen.
-  const [country, setCountry] = useState<PropertyCountry>(quote ? "GB" : lang === "es" ? "ES" : "GB");
-  const [countryTouched, setCountryTouched] = useState(!!quote);
+  // Language and property country are independent. UK is the office's default.
+  const [country, setCountry] = useState<PropertyCountry>(quote?.country??"GB");
   const [esAddress, setEsAddress] = useState<SpanishAddressDraft>(EMPTY_SPANISH_ADDRESS);
-  useEffect(() => {
-    if (!countryTouched) setCountry(lang === "es" ? "ES" : "GB");
-  }, [lang, countryTouched]);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ reference: string; email: string; emailed: boolean } | null>(null);
   const [reviewing, setReviewing] = useState(false);
@@ -520,7 +516,7 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
                   aria-pressed={country === k}
                   onClick={() => {
                     setCountry(k);
-                    setCountryTouched(true);
+                    
                   }}
                   className={cn(
                     "h-9 rounded-[8px] text-[14px] font-medium transition-colors",
@@ -924,12 +920,12 @@ export function BookingDialog({
   onClose: () => void;
   /** Pre-fills the contact details (agency portal). */
   defaults?: { name?: string; email?: string; phone?: string };
-  quote?: Pick<QuoteSelection,"service"|"bedrooms">;
+  quote?: BookingQuote;
   decemberOffer?: boolean;
 }) {
   const c = useCopy(COPY);
   const {lang}=useLang();
-  const langOfferText=()=>lang==="es"?"Oferta de diciembre: 50% de descuento en tu primer inventario. Confirmaremos la elegibilidad.":"December offer requested: 50% off your first inventory. Eligibility will be confirmed when booking.";
+  const langOfferText=()=>lang==="es"?"Oferta de diciembre: 50 % de descuento en su primer inventario. Confirmaremos que cumple las condiciones al gestionar la reserva.":"December offer requested: 50% off your first inventory. Eligibility will be confirmed when booking.";
   useEffect(() => {
     if (!open) return;
     const root = document.documentElement;
@@ -960,7 +956,7 @@ export function BookingDialog({
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto bg-white px-5 py-5 sm:bg-canvas sm:px-7 sm:py-6">
         {decemberOffer&&decemberOfferActive()&&<p className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">{c.dialogTitle && (langOfferText())}</p>}
-        <BookingForm key={(quote?quote.service+":"+quote.bedrooms:"standard")+":"+decemberOffer} defaults={defaults} quote={quote} decemberOffer={decemberOffer} />
+        <BookingForm key={(quote?quote.service+":"+quote.bedrooms+":"+quote.country:"standard")+":"+decemberOffer} defaults={defaults} quote={quote} decemberOffer={decemberOffer} />
       </div>
     </Modal>
   );
@@ -970,13 +966,13 @@ export function BookingDialog({
 export function useBookingDialog() {
   const [open, setOpen] = useState(false);
   const [decemberOffer,setDecemberOffer]=useState(false);
-  const [quote,setQuote] = useState<Pick<QuoteSelection,"service"|"bedrooms">>();
+  const [quote,setQuote] = useState<BookingQuote>();
   useEffect(() => {
     const url = new URL(window.location.href);
     if (url.hash === "#book" || url.searchParams.has("book")) {
       const svc=url.searchParams.get("quoteService"),beds=url.searchParams.get("quoteBeds");
-      if((svc==="check_in"||svc==="check_out"||svc==="mid_term"||svc==="inventory_only")&&beds!==null&&/^[0-6]$/.test(beds))setQuote({service:svc,bedrooms:Number(beds)});
-      url.searchParams.delete("quoteService"); url.searchParams.delete("quoteBeds");
+      if((svc==="check_in"||svc==="check_out"||svc==="mid_term"||svc==="inventory_only")&&beds!==null&&/^[0-6]$/.test(beds))setQuote({service:svc,bedrooms:Number(beds),country:url.searchParams.get("quoteCountry")==="ES"?"ES":"GB"});
+      url.searchParams.delete("quoteService"); url.searchParams.delete("quoteBeds"); url.searchParams.delete("quoteCountry");
       setOpen(true);
       url.hash = "";
       url.searchParams.delete("book");
@@ -988,7 +984,7 @@ export function useBookingDialog() {
     quote,
     decemberOffer,
     showDecemberOffer: useCallback(()=>{setQuote(undefined);setDecemberOffer(decemberOfferActive());setOpen(true);},[]),
-    showQuote: useCallback((q:QuoteSelection)=>{setDecemberOffer(false);setQuote({service:q.service,bedrooms:q.bedrooms});setOpen(true);},[]),
+    showQuote: useCallback((q:QuoteSelection)=>{setDecemberOffer(false);setQuote({service:q.service,bedrooms:q.bedrooms,country:q.country??"GB"});setOpen(true);},[]),
     show: useCallback(() => {setDecemberOffer(false);setQuote(undefined);setOpen(true);}, []),
     hide: useCallback(() => setOpen(false), []),
   };

@@ -1,13 +1,13 @@
 export const FAQ = {
   en: [
-    ["What services do you offer?", "We offer check-in and check-out inventories and mid-term inspections."],
+    ["What services do you offer?", "We offer standalone inventories, check-in and check-out inventories and mid-term inspections in the United Kingdom and Spain. We are based in the UK."],
     ["How much does an inventory cost?", "Rates depend on property size and location. Please see our current price list."],
     ["How do I book?", "Use Book an inspection to request a date. The team confirms the visit by email."],
     ["Can I track a booking?", "Use My bookings or the private link in your booking email. Guru cannot access your booking details."],
     ["What is a check-out?", "A check-out records the property's condition at the end of a tenancy, with reference to the check-in report where available."],
   ],
   es: [
-    ["¿Qué servicios ofrecen?", "Ofrecemos inventarios de entrada y salida e inspecciones intermedias."],
+    ["¿Qué servicios ofrecen?", "Realizamos inventarios sin entrega de llaves, inventarios de entrada y salida e inspecciones periódicas en el Reino Unido y España. Nuestra sede está en el Reino Unido."],
     ["¿Cuánto cuesta un inventario?", "Los precios dependen del tamaño y la ubicación del inmueble. Consulte nuestra lista de precios."],
     ["¿Cómo puedo reservar?", "Pulse Reservar una inspección para solicitar una fecha. El equipo confirmará la visita por correo electrónico."],
     ["¿Cómo consulto mi reserva?", "Use Mis reservas o el enlace privado de su correo de reserva. Guru no accede a los datos de su reserva."],

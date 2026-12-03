@@ -56,13 +56,13 @@ export function DecemberGift({spanish=false,onBook}:{spanish?:boolean;onBook:()=
  if(!decemberOfferActive())return null;
  const close=()=>dialog.current?.close();
  return <div className="christmas-gift-wrap">
- <button ref={trigger} type="button" className="christmas-gift-trigger" onClick={()=>dialog.current?.showModal()} aria-haspopup="dialog"><GiftArt/><span>{spanish?"Descubre tu oferta de diciembre":"Unwrap your December offer"}</span></button>
+ <button ref={trigger} type="button" className="christmas-gift-trigger" onClick={()=>dialog.current?.showModal()} aria-haspopup="dialog"><GiftArt/><span>{spanish?"Descubra su oferta de diciembre":"Unwrap your December offer"}</span></button>
  <dialog ref={dialog} className="christmas-offer-dialog" aria-labelledby="december-offer-title" onClose={()=>trigger.current?.focus()} onClick={e=>{if(e.target===e.currentTarget)close();}}>
  <div className="christmas-offer-panel"><button type="button" className="christmas-offer-close" onClick={close} aria-label={spanish?"Cerrar":"Close"}>×</button><GiftArt/>
  <p className="christmas-offer-kicker">{spanish?"Una oferta especial":"A little Christmas gift from In360View"}</p>
- <h2 id="december-offer-title">{spanish?"50% de descuento":"50% off"}</h2>
- <p className="christmas-offer-copy">{spanish?"Tu primer inventario de cualquier tipo con nosotros.":"Your first inventory of any kind with us."}</p>
- <p className="christmas-offer-terms">{spanish?"Solicita tu reserva durante diciembre de 2026. Oferta para nuevos clientes de inventario; confirmaremos los requisitos al reservar.":"Request your booking during December 2026. First-inventory eligibility will be confirmed when we arrange your booking."}</p>
+ <h2 id="december-offer-title">{spanish?"50 % de descuento":"50% off"}</h2>
+ <p className="christmas-offer-copy">{spanish?"En su primer inventario con nosotros, sea cual sea el tipo.":"Your first inventory of any kind with us."}</p>
+ <p className="christmas-offer-terms">{spanish?"Solicite su reserva durante diciembre de 2026. Confirmaremos que cumple las condiciones de la promoción al gestionar su reserva.":"Request your booking during December 2026. First-inventory eligibility will be confirmed when we arrange your booking."}</p>
  <button type="button" className="christmas-offer-book" onClick={()=>{close();onBook();}}>{spanish?"Reservar con la oferta":"Book with this offer"} <span aria-hidden="true">→</span></button>
  </div></dialog>
  </div>;

@@ -56,7 +56,7 @@ export function spanishDraftToInput(d: SpanishAddressDraft) {
 const COPY = {
   en: {
     search: "Find the address",
-    searchPlaceholder: "e.g. Calle Mayor 12, Madrid",
+    searchPlaceholder: "e.g. Calle Mayor 12, Sagunto",
     searchHint: "Spanish addresses are found by street, number and municipality — no postcode needed.",
     searching: "Searching…",
     none: "No match. Try adding the town, or fill in the fields below.",
@@ -83,7 +83,7 @@ const COPY = {
   },
   es: {
     search: "Buscar la dirección",
-    searchPlaceholder: "p. ej., Calle Mayor 12, Madrid",
+    searchPlaceholder: "p. ej., Calle Mayor 12, Sagunto",
     searchHint: "En España la dirección se busca por calle, número y municipio; no hace falta el código postal.",
     searching: "Buscando…",
     none: "Sin resultados. Añada el municipio o rellene los campos de abajo.",

@@ -43,7 +43,7 @@ const COPY = {
     heroA: "Professional property inventories",
     heroB: "you can rely on",
     heroBody:
-      "In360View gives UK landlords and letting agents fast, photo-backed inventory reports with digital signatures — book online in seconds.",
+      "Based in the United Kingdom, In360View provides professional property inventories and inspections for landlords and letting agents in the UK and Spain. Book online and receive clear photographic reports.",
     heroCta: "Book an inspection",
     servicesTitle: "What we do",
     servicesIntro: "A complete inventory and inspection service for the rental sector.",
@@ -103,9 +103,9 @@ const COPY = {
       "Professional PDF reports with digital review and signatures",
     ],
     footerBody:
-      "Professional property inventories, inspections and condition reports for UK landlords, letting agents and inventory clerks.",
+      "UK-based property inventory and inspection company serving landlords, letting agents and inventory clerks in the United Kingdom and Spain.",
     contact: "Get in touch",
-    country: "United Kingdom",
+    country: "Based in the United Kingdom · Services in the UK and Spain",
     bookings: "Bookings",
     footerBook: "Book an inspection",
     footerMine: "Check a booking",
@@ -116,12 +116,12 @@ const COPY = {
     docTitle: "In360View — Inventarios, inspecciones e informes de inmuebles",
     nav: { services: "Servicios", why: "Por qué elegirnos", prices: "Precios", pricesPdf: "Precios en PDF", book: "Reservar", mine: "Mis reservas", signIn: "Iniciar sesión" },
     badge: "Inventarios · Inspecciones · Informes",
-    heroA: "Inventarios profesionales de inmuebles",
-    heroB: "en los que puede confiar",
+    heroA: "Inventarios e inspecciones de viviendas",
+    heroB: "con total confianza",
     heroBody:
-      "In360View ofrece a propietarios y agencias de alquiler del Reino Unido informes de inventario rápidos, respaldados con fotografías y con firma digital. Reserve por internet en minutos.",
+      "In360View es una empresa con sede en el Reino Unido que realiza inventarios e inspecciones de viviendas en el Reino Unido y en España. Ofrecemos a propietarios y agencias inmobiliarias informes detallados con fotografías y un sistema de reservas en línea.",
     heroCta: "Reservar una inspección",
-    servicesTitle: "Qué hacemos",
+    servicesTitle: "Nuestros servicios",
     servicesIntro: "Un servicio completo de inventarios e inspecciones para el sector del alquiler.",
     services: [
       {
@@ -129,20 +129,20 @@ const COPY = {
         body: "Inventarios detallados, estancia por estancia, que protegen a propietarios e inquilinos al principio y al final de cada arrendamiento.",
       },
       {
-        title: "Inspecciones intermedias",
-        body: "Visitas periódicas para registrar el estado del inmueble, detectar necesidades de mantenimiento y mantener el arrendamiento en orden.",
+        title: "Inspecciones periódicas durante el alquiler",
+        body: "Visitamos la vivienda durante el alquiler para comprobar su estado y detectar posibles necesidades de mantenimiento.",
       },
       {
         title: "Registros fotográficos",
-        body: "Pruebas fotográficas con fecha y hora de cada estancia y elemento, guardadas con el inmueble durante todo el arrendamiento.",
+        body: "Documentación fotográfica de las estancias y sus elementos, con fecha y hora, asociada al inmueble.",
       },
       {
         title: "Observaciones de estado y seguridad",
-        body: "Documente el estado visible y observaciones de seguridad. Un inventario no sustituye los certificados obligatorios.",
+        body: "Registramos el estado visible del inmueble y las observaciones de seguridad pertinentes. El inventario no sustituye los certificados exigidos por la normativa aplicable.",
       },
     ] as Item[],
-    whyTitle: "Por qué elegir nuestra empresa de inventarios",
-    whyIntro: "Pensada para la rapidez, la precisión y una protección total.",
+    whyTitle: "Por qué confiar en In360View",
+    whyIntro: "Agilidad, precisión y documentación clara para cada alquiler.",
     reasons: [
       {
         title: "Entrega rápida",
@@ -158,7 +158,7 @@ const COPY = {
       },
       {
         title: "Enfoque profesional",
-        body: "Consulte nuestro enfoque profesional y documentación de seguros vigente.",
+        body: "Consulte con nuestro equipo la documentación de seguros y las condiciones del servicio.",
       },
       {
         title: "Reserva fácil por internet",
@@ -169,19 +169,19 @@ const COPY = {
         body: "Los datos estructurados de cada informe facilitan las comparaciones, las reinspecciones y la automatización futura.",
       },
     ] as Item[],
-    workflowTitle: "Pruebas claras cuando se cuestiona el estado.",
+    workflowTitle: "Un registro claro del estado de cada vivienda.",
     workflowBody:
-      "Inspectores, agencias y propietarios organizan inspecciones, pruebas y revisión digital en In360View.",
+      "Inspectores, agencias inmobiliarias y propietarios pueden gestionar las visitas, las fotografías y la revisión de informes desde In360View.",
     workflow: [
-      "Inspecciones de entrada, de salida e intermedias en un solo lugar",
-      "Estado y limpieza de cada estancia, registrados con unos toques",
+      "Inventarios de entrada, de salida e inspecciones periódicas en una misma plataforma",
+      "Registro del estado y la limpieza de cada estancia de forma sencilla",
       "Fotografías organizadas por estancia y elemento",
       "Informes PDF profesionales con revisión y firma digital",
     ],
     footerBody:
-      "Inventarios, inspecciones e informes de estado profesionales para propietarios, agencias de alquiler e inspectores de inventario del Reino Unido.",
+      "Empresa con sede en el Reino Unido, especializada en inventarios, inspecciones e informes del estado de viviendas en el Reino Unido y en España.",
     contact: "Contacto",
-    country: "Reino Unido",
+    country: "Sede en el Reino Unido · Servicios en el Reino Unido y España",
     bookings: "Reservas",
     footerBook: "Reservar una inspección",
     footerMine: "Consultar una reserva",
@@ -194,7 +194,7 @@ export default function Landing() {
   const booking = useBookingDialog();
   const c = useCopy(COPY);
   const { lang } = useLang();
-  usePublicSeo(lang==="es"?"Inventarios e inspecciones de inmuebles":"Property inventories in Ealing, Buckinghamshire and Berkshire",c.heroBody,"/");
+  usePublicSeo(lang==="es"?"Inventarios e inspecciones en el Reino Unido y España":"Property inventories and inspections in the UK and Spain",c.heroBody,"/");
   const [location, setLocation] = useLocation();
   const [authOpen, setAuthOpen] = useState(location === "/sign-in");
   useEffect(()=>{if(window.location.hash==="#services")requestAnimationFrame(()=>document.getElementById("services")?.scrollIntoView({block:"start"}));},[]);
@@ -354,7 +354,7 @@ export default function Landing() {
               </li>
               <li className="flex items-center gap-2.5">
                 <Phone className="size-4 text-white/50" />
-                <a className="hover:text-white" href="tel:07990060618">
+                <a className="hover:text-white" href="tel:+447990060618">
                   07990 060618
                 </a>
               </li>

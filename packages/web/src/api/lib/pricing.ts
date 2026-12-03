@@ -18,7 +18,8 @@ export function suggestArea(p:{city?:string|null;addressLine1?:string|null;addre
  if(/\b(ealing|greenford|northolt|southall|hanwell|perivale|acton)\b/.test(city))return "ealing";
  if(/\b(high wycombe|buckinghamshire|beaconsfield|amersham|chesham|marlow|gerrards cross|princes risborough|aylesbury|burnham|bourne end|little chalfont|chinnor|wooburn)\b/.test(city))return "bucks";
  if(/\b(berkshire|slough|reading|maidenhead|windsor|bracknell|wokingham|newbury|thatcham|ascot|crowthorne|sandhurst|datchet|langley|colnbrook)\b/.test(city))return "berks";
- const district=(p.postcode??"").trim().toUpperCase().match(/^[A-Z]{1,2}\d[A-Z\d]*/)?.[0]??"";
+ const postcode=(p.postcode??"").trim().toUpperCase().replace(/\s/g,"");
+ const district=postcode.match(/^([A-Z]{1,2}\d[A-Z\d]?)\d[A-Z]{2}$/)?.[1]??(p.postcode??"").trim().toUpperCase().split(/\s+/)[0];
  if(["W5","W7","W13","UB2","UB5","UB6"].includes(district))return "ealing";
  if(["HP5","HP6","HP7","HP8","HP9","HP10","HP11","HP12","HP13","HP14","HP15","HP16","HP17","HP18","HP19","HP20","HP21","HP22","HP27","SL8","SL9"].includes(district))return "bucks";
  if(["SL1","SL2","SL3","SL4","SL5","SL6","RG1","RG2","RG4","RG5","RG6","RG12","RG14","RG19","RG40","RG41","RG42","RG45"].includes(district))return "berks";

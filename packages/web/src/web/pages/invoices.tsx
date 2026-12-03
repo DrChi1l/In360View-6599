@@ -12,6 +12,7 @@ import {
   useInvoices,
 } from "../queries/invoices";
 import { useMe } from "../queries/account";
+import { AREA_LABELS, estimateQuote, type Area, type Service } from "../../api/lib/pricing";
 import { canIssueInvoices } from "../../api/lib/domain";
 import { formatDate } from "../lib/format";
 
@@ -178,7 +179,8 @@ function CreateInvoice({ onDone, isClerk }: { onDone: () => void; isClerk: boole
             </div>
           ))}
         </div>
-        <Button size="sm" variant="outline" className="mt-2" onClick={() => setLines((ls) => [...ls, { description: "", rate: 0, qty: 1 }])}>
+        {lines.filter(l=>l.reportId).map(l=>{const job=candidates.data?.find(c=>c.reportId===l.reportId);if(!job)return null;return <div key={l.reportId} className="flex flex-wrap items-center gap-2 text-xs"><span>{job.description} · {job.bedrooms} bedrooms · {job.area?AREA_LABELS[job.area]:"Area not recognised"}</span><Select aria-label="Confirm pricing area" value="" onChange={e=>{const area=e.target.value as Area;if(!area)return;setLines(ls=>ls.map(line=>line.reportId===l.reportId?{...line,rate:estimateQuote({area,bedrooms:job.bedrooms,service:job.type as Service})}:line));}}><option value="">Apply area rate</option>{Object.entries(AREA_LABELS).map(([a,label])=><option value={a} key={a}>{label}</option>)}</Select></div>})}
+        <Button size="sm" variant="outline" className="mt-2" onClick={() => setLines((ls) => [...ls, { description: "", rate: null, qty: 1 }])}>
           <Plus className="size-3" /> Add line
         </Button>
       </div>

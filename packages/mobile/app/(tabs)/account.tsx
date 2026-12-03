@@ -29,6 +29,7 @@ export default function Account(){
  <Section title="Workspace"/>
  <View style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:3,overflow:"hidden"}}>
  <MenuRow label="Properties" icon="home-outline" onPress={()=>router.push("/(tabs)/explore")}/>
+ <MenuRow label="Invoices" icon="receipt-outline" onPress={()=>router.push("/invoices")}/>
  <MenuRow label="Reports" icon="document-text-outline" onPress={()=>router.push("/(tabs)/reports")}/>
  <MenuRow label="Diary management" icon="calendar-outline" onPress={()=>router.push("/diary")}/>
  {q.data?.role==="admin"&&<MenuRow label="Clients" icon="people-outline" onPress={()=>router.push("/clients")}/>}

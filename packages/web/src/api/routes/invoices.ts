@@ -23,7 +23,8 @@ function clientMatch(client: { id: string; email: string; role: string }) {
     eq(schema.properties.agencyUserId, client.id),
     client.role === "landlord" && client.email.trim()
       ? sql`lower(trim(${schema.properties.landlordEmail})) = ${client.email.trim().toLowerCase()}`
-      : undefined
+      : undefined,
+    sql`exists (select 1 from ${schema.auditLog} where ${schema.auditLog.entityType}='report_publication' and ${schema.auditLog.entityId}=${schema.reports.id} and ${schema.auditLog.userId}=${client.id} and ${schema.auditLog.action}='active')`
   )!;
 }
 // The clerk may select only accounts associated with their properties or inspections.
@@ -142,7 +143,7 @@ export const invoices = {
       const client = input.clientUserId ? (context.user.role === "clerk" ? await clerkClient(context.user.id,input.clientUserId) : (await db.select({id:schema.profiles.id,email:schema.profiles.email,role:schema.profiles.role}).from(schema.profiles).where(eq(schema.profiles.id,input.clientUserId)))[0]) : null;
       if(input.clientUserId&&!client)throw new ORPCError("NOT_FOUND",{message:"Client not found."});
       const conds = [eligibleStatus()];
-      if(client)conds.push(or(clientMatch(client),sql`exists (select 1 from ${schema.auditLog} where ${schema.auditLog.entityType}='report_publication' and ${schema.auditLog.entityId}=${schema.reports.id} and ${schema.auditLog.userId}=${client.id} and ${schema.auditLog.action}='active')`)!);
+      if(client)conds.push(clientMatch(client));
       conds.push(eq(schema.reports.userId, context.user.id));
       if (input.reportId) conds.push(eq(schema.reports.id, input.reportId));
       else if (input.month) {
@@ -205,7 +206,8 @@ export const invoices = {
     .handler(async ({ input, context }) => {
       const clerk = context.user.role === "clerk";
       {
-        const client = clerk && input.clientUserId ? await clerkClient(context.user.id, input.clientUserId) : null;
+        const client = input.clientUserId ? (clerk ? await clerkClient(context.user.id,input.clientUserId) : (await db.select({id:schema.profiles.id,email:schema.profiles.email,role:schema.profiles.role}).from(schema.profiles).where(eq(schema.profiles.id,input.clientUserId)))[0]) : null;
+        if(input.clientUserId&&!client)throw new ORPCError("NOT_FOUND",{message:"Client not found."});
         const refs = [...new Set(input.lines.flatMap(l => l.reportId ? [l.reportId] : []))];
         if (refs.length) {
           const jobs = await db.select({ id: schema.reports.id }).from(schema.reports)

@@ -322,7 +322,7 @@ export const properties = {
 
   reschedule: authed.input(z.object({
     id: z.string(), scheduledFor: z.number().int().finite(),
-    type: z.enum(["check_in", "check_out", "mid_term"]), notes: z.string().max(1000).nullable(),
+    type: z.enum(["check_in", "check_out", "mid_term", "inventory_only"]), notes: z.string().max(1000).nullable(),
   })).handler(async ({ input, context }) => {
     const s = schema.scheduledInspections;
     const [row] = await db.select().from(s).where(eq(s.id, input.id));
@@ -342,7 +342,7 @@ export const properties = {
     .input(
       z.object({
         propertyId: z.string(),
-        type: z.enum(["check_in", "check_out", "mid_term"]),
+        type: z.enum(["check_in", "check_out", "mid_term", "inventory_only"]),
         scheduledFor: z.number().int().finite(),
         notes: z.string().max(1000).optional().nullable(),
       }),

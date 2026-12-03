@@ -23,8 +23,9 @@ import {
 } from "../../api/lib/domain";
 
 const TYPE_META: Record<ReportType, { icon: typeof LogIn; blurb: string }> = {
+  inventory_only: { icon: LogIn, blurb: "A full property inventory and schedule of condition without a tenant check-in." },
   check_in: { icon: LogIn, blurb: "A full inventory at the start of the tenancy." },
-  check_out: { icon: LogOut, blurb: "Compare the property against an earlier check-in." },
+  check_out: { icon: LogOut, blurb: "Compare the property against an earlier inventory or check-in." },
   mid_term: { icon: RotateCw, blurb: "A periodic visit part-way through the tenancy." },
 };
 
@@ -214,7 +215,7 @@ export default function NewReport({ propertyId: initialId, midTermOnly = false }
               <Loading label="Finding earlier reports…" className="py-6" />
             ) : !candidates.data?.length ? (
               <p className="rounded-[10px] bg-warn-soft px-3 py-2 text-[13px] text-warn">
-                There is no check-in on this property yet. The check-out will be built from the room templates
+                There is no baseline inventory on this property yet. The check-out will be built from the room templates
                 instead.
               </p>
             ) : (

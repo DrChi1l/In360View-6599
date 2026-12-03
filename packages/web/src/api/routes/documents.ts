@@ -176,7 +176,7 @@ export const documents = {
     const [recipient]=await db.select(clientFields).from(schema.profiles).where(and(eq(schema.profiles.id,input.clientId),
       inArray(schema.profiles.role,clientRoles),eq(schema.profiles.disabled,false)));
     if(!recipient) throw new ORPCError("NOT_FOUND",{message:"Choose an active agency or landlord account."});
-    if(!report.lockedAt||report.status!=="signed") throw new ORPCError("CONFLICT",{message:"Finalise and lock the report before publishing."});
+    if(!report.lockedAt||(report.status!=="signed"&&!(report.type==="mid_term"&&report.status==="completed"))) throw new ORPCError("CONFLICT",{message:"Finalise and lock the report before publishing."});
     const review=await tenantReviewRecord(report.id);
     const signatures=await db.select().from(schema.signatures).where(eq(schema.signatures.reportId,report.id));
     const effective=review?.status==="submitted"&&review.signatureKey?[...signatures.filter(s=>s.signerRole!=="tenant"),{signerRole:"tenant"}]:signatures;
@@ -213,7 +213,7 @@ export const documents = {
       .from(schema.auditLog).innerJoin(schema.reports,eq(schema.reports.id,schema.auditLog.entityId))
       .innerJoin(schema.properties,eq(schema.properties.id,schema.reports.propertyId))
       .where(and(eq(schema.auditLog.entityType,publicationType),eq(schema.auditLog.userId,context.user.id),
-        eq(schema.auditLog.action,"active"),eq(schema.reports.status,"signed"),sql`${schema.reports.lockedAt} is not null`))
+        eq(schema.auditLog.action,"active"),sql`(${schema.reports.status} = 'signed' or (${schema.reports.type} = 'mid_term' and ${schema.reports.status} = 'completed'))`,sql`${schema.reports.lockedAt} is not null`))
       .orderBy(desc(schema.auditLog.createdAt));
   }),
 
@@ -222,7 +222,7 @@ export const documents = {
     const [grant]=await db.select({key:schema.auditLog.detail}).from(schema.auditLog)
       .innerJoin(schema.reports,eq(schema.reports.id,schema.auditLog.entityId))
       .where(and(eq(schema.auditLog.id,publicationId(input.reportId,context.user.id)),eq(schema.auditLog.entityType,publicationType),
-        eq(schema.auditLog.userId,context.user.id),eq(schema.auditLog.action,"active"),eq(schema.reports.status,"signed"),sql`${schema.reports.lockedAt} is not null`));
+        eq(schema.auditLog.userId,context.user.id),eq(schema.auditLog.action,"active"),sql`(${schema.reports.status} = 'signed' or (${schema.reports.type} = 'mid_term' and ${schema.reports.status} = 'completed'))`,sql`${schema.reports.lockedAt} is not null`));
     if(!grant?.key) throw new ORPCError("NOT_FOUND");
     return {url:await presignGet(grant.key,60,true)};
   }),
@@ -309,7 +309,7 @@ export const documents = {
       const key = finalKey ?? (input.mode==="clerk_copy" ? (await storePdf(report,{clerkCopy:true,strictSignatures:true})).key : useStored && report.pdfKey ? report.pdfKey : (await storePdf(report,{strictSignatures:report.type!=="mid_term"})).key);
       const attachmentUrl = await presignGet(key, 3600);
       const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");
-      const label = report.type === "check_in" ? "Check-In" : report.type === "check_out" ? "Check-Out" : "Mid-Term";
+      const label = report.type === "check_in" ? "Check-In" : report.type === "check_out" ? "Check-Out" : report.type === "inventory_only" ? "Inventory Only" : "Mid-Term";
       let providerId: string | undefined;
       try {
         const result = await sendEmail({

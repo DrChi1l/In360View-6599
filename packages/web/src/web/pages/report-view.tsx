@@ -267,7 +267,7 @@ export default function ReportView({ id }: { id?: string }) {
               <CircularReportLogo key={data.logoUrl ?? "default"} url={data.logoUrl} />
             </div>
             <p className="mt-5 text-[10px] font-semibold tracking-[0.18em] text-brand-800 uppercase">Inventories · Inspections · Reports</p>
-            <p className="mt-5 text-xl font-bold text-brand-900 sm:text-2xl">{typeLabel}{report.type === "mid_term" ? " report" : " inventory report"}</p>
+            <p className="mt-5 text-xl font-bold text-brand-900 sm:text-2xl">{typeLabel}{report.type === "mid_term" || report.type === "inventory_only" ? " report" : " inventory report"}</p>
             <h1 className="mt-2 text-lg font-semibold text-brand-900 sm:text-xl">{property.addressLine1}</h1>
             <p className="mt-1 text-sm text-brand-800">{[property.addressLine2, property.city, property.postcode].filter(Boolean).join(", ")}</p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-brand-800">
@@ -434,7 +434,7 @@ export default function ReportView({ id }: { id?: string }) {
                               )}
                               {previous?.description && previous.description !== item.description && (
                                 <span className="mt-1.5 block border-l-2 border-ink-200 pl-2 text-[12px] text-ink-500">
-                                  At check-in: {previous.description}
+                                  At baseline inspection: {previous.description}
                                 </span>
                               )}
                               {!item.description && !item.notes && !previous?.description && "—"}

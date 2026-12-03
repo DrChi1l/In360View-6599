@@ -3,7 +3,7 @@ import {allowedReportTypes,canIssueInvoices,canManageInvoice,canSelfChangeRole,o
 for(const role of ["admin","clerk","agency","landlord"] as const){
  test(role+" permissions",()=>{
   const full=role==="admin"||role==="clerk";
-  expect(allowedReportTypes(role)).toEqual(full?["check_in","check_out","mid_term"]:["mid_term"]);
+  expect(allowedReportTypes(role)).toEqual(full?["check_in","check_out","mid_term","inventory_only"]:["mid_term"]);
   expect(canIssueInvoices(role)).toBe(full);
   expect(ownsRecord({id:"own",role},"own")).toBe(true);
   expect(ownsRecord({id:"own",role},"other")).toBe(false);

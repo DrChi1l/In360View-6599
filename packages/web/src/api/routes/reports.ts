@@ -168,7 +168,7 @@ export const reports = {
       z
         .object({
           propertyId: z.string().optional(),
-          type: z.enum(["check_in", "check_out", "mid_term"]).optional(),
+          type: z.enum(["check_in", "check_out", "mid_term", "inventory_only"]).optional(),
           status: z.enum(["draft", "completed", "signed"]).optional(),
           from: z.number().optional(),
           to: z.number().optional(),
@@ -351,7 +351,7 @@ export const reports = {
     .input(
       z.object({
         propertyId: z.string(),
-        type: z.enum(["check_in", "check_out", "mid_term"]),
+        type: z.enum(["check_in", "check_out", "mid_term", "inventory_only"]),
         baseReportId: z.string().optional().nullable(),
         inspectionDate: z.number().optional(),
         tenantPresent: z.boolean().default(false),
@@ -377,7 +377,7 @@ export const reports = {
           eq(schema.reports.id, input.baseReportId),
           eq(schema.reports.propertyId, property.id),
           eq(schema.reports.userId,context.user.id),
-          inArray(schema.reports.type, ["check_in", "mid_term"]),
+          inArray(schema.reports.type, ["check_in", "mid_term", "inventory_only"]),
           sql`not exists (select 1 from ${schema.rooms} where ${schema.rooms.reportId} = ${schema.reports.id} and ${schema.rooms.roomType} = ${checklistRoomType})`,
         ));
         if (!source) throw new ORPCError("BAD_REQUEST", { message: "Choose an eligible previous inspection for this property." });
@@ -616,7 +616,7 @@ export const reports = {
           and(
             eq(schema.reports.propertyId, input.propertyId),
             eq(schema.reports.userId,context.user.id),
-            inArray(schema.reports.type, ["check_in", "mid_term"]),
+            inArray(schema.reports.type, ["check_in", "mid_term", "inventory_only"]),
             sql`not exists (select 1 from ${schema.rooms} where ${schema.rooms.reportId} = ${schema.reports.id} and ${schema.rooms.roomType} = ${checklistRoomType})`,
           ),
         )

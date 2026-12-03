@@ -18,6 +18,7 @@ export const REPORT_READING_NOTE = "Ratings and notes reflect only the recorded 
 export const GRADE_GUIDE = "Condition: excellent, good, fair, poor, damaged. Cleanliness: clean, generally clean, fair, poor, very poor. N/A means not applicable; not recorded means no assessment was supplied. Ratings describe recorded observations, not a guarantee of safety or operation.";
 export const SIGNATURE_GUIDE = "Each signature records the named person's own declaration. A signature by one party is not confirmation that other parties have agreed. A finalised report is locked; any later correction must be recorded separately.";
 export function reportPurpose(type: string) {
+ if (type === "inventory_only") return "Records the property, contents, condition and cleanliness as observed on the inspection date. This standalone inventory is a baseline for a new tenancy; it does not record a tenant check-in, key handover or tenant agreement.";
  if (type === "check_out") return "Records the property at the end of the tenancy and compares recorded findings with the available earlier inspection. Differences do not establish liability or the amount of a deposit deduction.";
  if (type === "mid_term") return "Records visible conditions and observations during the tenancy. It is not a full inventory or a compliance assessment.";
  return "Records the property, contents, condition and cleanliness at the start of the tenancy, as documented at the inspection. The record provides a baseline for later comparison.";

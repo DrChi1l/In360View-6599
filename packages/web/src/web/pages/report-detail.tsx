@@ -164,7 +164,7 @@ export default function ReportDetail({ id }: { id?: string }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          {report.type!=="mid_term"&&<TenantShare reportId={report.id} completed={report.status !== "draft" && !dirty.length} email={property.tenantEmail} />}
+          {report.type!=="mid_term"&&report.type!=="inventory_only"&&<TenantShare reportId={report.id} completed={report.status !== "draft" && !dirty.length} email={property.tenantEmail} />}
           {!locked && !checklist && <GuruReview reportId={report.id} reportType={report.type}
             rooms={rooms} photos={query.data.photos} unsaved={dirty.length > 0} />}
           <Card className="p-4">
@@ -202,7 +202,7 @@ export default function ReportDetail({ id }: { id?: string }) {
           </Card>
 
           {dirty.length > 0 && <p className="text-sm">Save your edited sections before finishing or exporting.</p>}
-          <fieldset disabled={dirty.length > 0}><Pdf key={report.id} reportId={report.id} contact={property.landlordEmail} checklist={checklist} canPublish={me.data?.role==="admin"&&me.data?.id===report.userId} locked={locked} clerkCopy={report.type!=="mid_term"&&signatures.some(s=>s.signerRole==="clerk")&&!signatures.some(s=>s.signerRole==="tenant")} /></fieldset>
+          <fieldset disabled={dirty.length > 0}><Pdf key={report.id} reportId={report.id} contact={property.landlordEmail} checklist={checklist} canPublish={me.data?.role==="admin"&&me.data?.id===report.userId} locked={locked} clerkCopy={report.type!=="mid_term"&&report.type!=="inventory_only"&&signatures.some(s=>s.signerRole==="clerk")&&!signatures.some(s=>s.signerRole==="tenant")} /></fieldset>
 
           {!locked && (
             <Card className="p-4">

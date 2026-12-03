@@ -230,6 +230,7 @@ const ROLE_LABELS: Record<string, string> = {
 function documentTitle(type: string) {
   if (type === "check_out") return "Check-out report";
   if (type === "mid_term") return "Mid-term inspection";
+  if (type === "inventory_only") return "Inventory only report";
   return "Inventory & check-in report";
 }
 
@@ -569,7 +570,7 @@ async function drawCover(
   let y = logoY - 40;
   center("PROPERTY CONDITION RECORD", y, 8, d.regular, INK_SOFT);
   y -= 32;
-  const title = data.report.type === "check_out" ? "CHECK-OUT REPORT" : "CHECK-IN REPORT";
+  const title = data.report.type === "check_out" ? "CHECK-OUT REPORT" : data.report.type === "inventory_only" ? "INVENTORY REPORT" : "CHECK-IN REPORT";
   const titleSize = 25;
   for (const line of d.wrap(title, d.bold, titleSize, CONTENT_W)) {
     center(line, y, titleSize);
@@ -920,8 +921,9 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
     }
   }
   const signedRoles=new Set(data.signatures.map(s=>s.signerRole));
-  const pending=data.report.type==="mid_term"?[]:["clerk","tenant"].filter(role=>!signedRoles.has(role)).map(role=>ROLE_LABELS[role]);
+  const pending=data.report.type==="mid_term"?[]:(data.report.type==="inventory_only"?["clerk"]:["clerk","tenant"]).filter(role=>!signedRoles.has(role)).map(role=>ROLE_LABELS[role]);
   if(data.report.type==="mid_term") d.text("Tenant signature is optional and records attendance only; it is not a requirement for issuing this inspection.",{size:9,colour:INK_SOFT,gapAfter:7});
+  if(data.report.type==="inventory_only") d.text("Standalone inventory only. No tenant check-in or tenant agreement is implied; the clerk signs the recorded observations.",{size:9,colour:INK_SOFT,gapAfter:7});
   if(data.clerkCopy) d.text("Clerk-signed copy issued without tenant signature. No tenant agreement is implied.",{size:10,font:d.bold,gapAfter:8});
   if(pending.length) d.text("No signature recorded for: "+pending.join(", ")+".",{size:9,colour:INK_SOFT,gapAfter:7});
   if(data.tenantReview) d.text(data.finalReview?"Final review completed. Both required signatures are recorded.":"Tenant response locked on submission. Staff review is "+(data.tenantReview.groups.some(g=>!g.history.length)?"in progress.":"complete; awaiting final issue."),{size:9,font:d.bold,colour:BRAND_900,gapAfter:8});

@@ -4,10 +4,11 @@
  * (mobile via `@template/web`) so every client speaks the same language.
  */
 
-export const REPORT_TYPES = ["check_in", "check_out", "mid_term"] as const;
+export const REPORT_TYPES = ["check_in", "check_out", "mid_term", "inventory_only"] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
 export const REPORT_TYPE_LABELS: Record<ReportType, string> = {
+  inventory_only: "Inventory Only",
   check_in: "Check-In",
   check_out: "Check-Out",
   mid_term: "Mid-Term Inspection",
@@ -315,7 +316,7 @@ export function isClerkInvoice(number: string) {
 /** Standard unsigned inventories use their owner's current account logo; mid-term and signed reports keep their choice. */
 export function resolveReportBranding(report: { type: string; reportLogo: string | null; lockedAt: unknown }, accountLogo: string | null | undefined) {
   if (report.lockedAt) return report.reportLogo ?? DEFAULT_REPORT_LOGO;
-  if (report.type === "check_in" || report.type === "check_out") return accountLogo || report.reportLogo || DEFAULT_REPORT_LOGO;
+  if (report.type === "check_in" || report.type === "check_out" || report.type === "inventory_only") return accountLogo || report.reportLogo || DEFAULT_REPORT_LOGO;
   return report.reportLogo ?? accountLogo ?? DEFAULT_REPORT_LOGO;
 }
 export function reportPdfBrandingCurrent(report: { type?:string;reportLogo: string | null; lockedAt: unknown; pdfKey: string | null }, resolved: string) {
@@ -324,5 +325,5 @@ export function reportPdfBrandingCurrent(report: { type?:string;reportLogo: stri
 
 /** One ownership rule for report and property access; clients never choose their own admin status. */
 export function ownsRecord(user:{id:string;role?:string|null},ownerId:string|null|undefined){return Boolean(ownerId&&user.id===ownerId);}
-export function allowedReportTypes(role:string|null|undefined):("check_in"|"check_out"|"mid_term")[]{return midTermOnlyRole(role)?["mid_term"]:["check_in","check_out","mid_term"];}
+export function allowedReportTypes(role:string|null|undefined):ReportType[]{return midTermOnlyRole(role)?["mid_term"]:[...REPORT_TYPES];}
 export function validPhotoObjectKey(key:string,ownerId:string,propertyId:string,reportId?:string){const prefix=reportId?`${ownerId}/properties/${propertyId}/reports/${reportId}/`:`${ownerId}/properties/${propertyId}/front/`;return key.startsWith(prefix)&&(reportId?/^ph_[a-z0-9]+(?:_thumb)?\.(?:jpg|png|webp)$/i:/^fr_[a-z0-9]+(?:_thumb)?\.(?:jpg|png|webp)$/i).test(key.slice(prefix.length));}

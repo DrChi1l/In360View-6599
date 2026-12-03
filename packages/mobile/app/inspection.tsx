@@ -100,7 +100,7 @@ export default function Inspection(){
  <Section title="04   Review & delivery"/>
  {!locked&&d.report.status==="draft"&&<Action kind="primary" icon="checkmark-circle-outline" label="Mark report completed" disabled={work.busy||!total||done!==total} onPress={()=>work.run(async()=>{await client.reports.complete({id});await refresh();})}/>}
  {!locked&&d.report.status==="draft"&&done!==total&&<Line muted>Complete every room before finalising the inspection.</Line>}
- <NavRow title={d.report.type==="mid_term"?"Preview, PDF & email":"Signatures, PDF & delivery"} detail={d.report.type==="mid_term"?"Tenant signature optional · preview and email":"Preview, collect signatures and issue report"} icon="document-text-outline" onPress={()=>router.push({pathname:"/delivery",params:{id}})}/>
+ <NavRow title={d.report.type==="mid_term"?"Preview, PDF & delivery":"Signatures, PDF & delivery"} detail={d.report.type==="mid_term"?"Tenant signature optional · preview and email":"Preview, collect signatures and issue report"} icon="document-text-outline" onPress={()=>router.push({pathname:"/delivery",params:{id}})}/>
  {d.pdfUrl&&<Action kind="secondary" icon="document-outline" label="Open existing PDF" onPress={()=>void Linking.openURL(d.pdfUrl!)}/>}
  <Action kind="quiet" icon="open-outline" label="Open on website" onPress={()=>void Linking.openURL("https://www.in360view.co.uk/view/"+encodeURIComponent(id))}/>
  </>}

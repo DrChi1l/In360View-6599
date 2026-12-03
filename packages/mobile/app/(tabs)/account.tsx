@@ -31,6 +31,8 @@ export default function Account(){
  <MenuRow label="Properties" icon="home-outline" onPress={()=>router.push("/(tabs)/explore")}/>
  <MenuRow label="Reports" icon="document-text-outline" onPress={()=>router.push("/(tabs)/reports")}/>
  <MenuRow label="Diary management" icon="calendar-outline" onPress={()=>router.push("/diary")}/>
+ {q.data?.role==="admin"&&<MenuRow label="Clients" icon="people-outline" onPress={()=>router.push("/clients")}/>}
+ {(q.data?.role==="agency"||q.data?.role==="landlord")&&<MenuRow label="Published reports" icon="document-text-outline" onPress={()=>router.push("/published-reports")}/>}
  {q.data?.role==="admin"&&<MenuRow label="Website bookings" icon="briefcase-outline" onPress={()=>router.push({pathname:"/diary",params:{mode:"bookings"}})}/>}
  </View>
  <Section title="In360View"/>

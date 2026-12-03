@@ -1,3 +1,4 @@
+import { UK_RATES, AREA_LABELS } from "../lib/public-pricing";
 import { PublicQuote } from "../components/public-quote";
 import { usePublicSeo } from "../lib/public-seo";
 import { GuruChat } from "../components/guru-chat";
@@ -20,7 +21,7 @@ const COPY = {
     back: "Back to home",
     eyebrow: "Inventories · Inspections · Reports",
     intro:
-      "Check-in and check-out inventory rates for up to 4 bedrooms and 5 bedrooms, covering Buckinghamshire, Ealing Borough and Berkshire, plus mid-term inspection rates. Six bedrooms and above are quoted on request, and mid-term package prices depend on location and booking. Click the sheet to download it as a PDF, or use the buttons below to open or save it on your phone.",
+      "Inventory Only, check-in and check-out rates for up to 4 bedrooms and 5 bedrooms, covering Buckinghamshire, Ealing Borough and Berkshire, plus mid-term inspection rates. Six bedrooms and above are quoted on request, and mid-term package prices depend on location and booking. Click the sheet to download it as a PDF, or use the buttons below to open or save it on your phone.",
     englishOnly: null as string | null,
     openPdf: "Open PDF",
     downloadPdf: "Download PDF",
@@ -41,7 +42,7 @@ const COPY = {
     back: "Volver al inicio",
     eyebrow: "Inventarios · Inspecciones · Informes",
     intro:
-      "Tarifas de inventarios de entrada y de salida para inmuebles de hasta 4 dormitorios y de 5 dormitorios, para Buckinghamshire, el distrito de Ealing y Berkshire, además de las tarifas de inspecciones intermedias. Para inmuebles de seis dormitorios o más se elabora un presupuesto a medida, y los precios de los paquetes de inspección intermedia dependen de la ubicación y de la reserva. Haga clic en la tabla para descargarla en PDF, o use los botones de abajo para abrirla o guardarla en el móvil.",
+      "Tarifas de solo inventario, inventarios de entrada y de salida para inmuebles de hasta 4 dormitorios y de 5 dormitorios, para Buckinghamshire, el distrito de Ealing y Berkshire, además de las tarifas de inspecciones intermedias. Para inmuebles de seis dormitorios o más se elabora un presupuesto a medida, y los precios de los paquetes de inspección intermedia dependen de la ubicación y de la reserva. Haga clic en la tabla para descargarla en PDF, o use los botones de abajo para abrirla o guardarla en el móvil.",
     englishOnly: "La lista de precios está en inglés. Los importes están en libras esterlinas (£).",
     openPdf: "Abrir PDF",
     downloadPdf: "Descargar PDF",
@@ -101,37 +102,8 @@ export default function Prices() {
           </a>
         </div>
 
-        <figure className="mt-8">
-          <a
-            href={PRICE_LIST_PDF}
-            download="In360View-Price-List.pdf"
-            aria-label={c.downloadAria}
-            className="group relative mx-auto block max-w-2xl overflow-hidden rounded-[18px] border border-ink-100 bg-brand-50 shadow-soft transition hover:border-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
-          >
-            <img
-              src="/images/price-list.png"
-              alt={c.alt}
-              className="block w-full"
-              width={1696}
-              height={2400}
-            />
-            <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-ink-900/90 px-3.5 py-2 text-[13px] font-medium text-white shadow-soft backdrop-blur transition group-hover:bg-ink-900">
-              <Download className="size-4" />
-              {c.downloadPdf}
-            </span>
-          </a>
-          <figcaption className="mt-3 text-[13px] text-ink-500">
-            {c.captionA}{" "}
-            <a
-              href={PRICE_LIST_PDF}
-              download="In360View-Price-List.pdf"
-              className="font-medium text-brand-800 underline underline-offset-2 hover:text-brand-900"
-            >
-              {c.captionLink}
-            </a>
-            .
-          </figcaption>
-        </figure>
+        <div className="mt-8 grid gap-4">{(Object.keys(UK_RATES) as (keyof typeof UK_RATES)[]).map(area=><section key={area} className="overflow-hidden rounded-xl border border-ink-200"><h2 className="bg-brand-800 px-5 py-3 text-lg font-semibold text-white">{AREA_LABELS[area]}</h2><table className="w-full text-sm"><thead><tr className="bg-brand-50"><th className="p-3 text-left">Service</th><th className="p-3 text-right">Up to 4 beds</th><th className="p-3 text-right">5 beds</th></tr></thead><tbody>{(["check_in","inventory_only","check_out"] as const).map(service=><tr key={service} className="border-t border-ink-100"><td className="p-3">{service==="check_in"?"Check-In":service==="inventory_only"?"Inventory Only":"Check-Out"}</td>{UK_RATES[area][service].map((rate,i)=><td key={i} className="p-3 text-right font-semibold">£{rate}</td>)}</tr>)}</tbody></table></section>)}<p className="text-sm text-ink-700">Mid-Term Inspection: £50. Packages from £25 depending on location and booking. Six or more bedrooms and special requirements: quoted on request.</p></div>
+
 
         <div className="mt-8 flex flex-col gap-3 rounded-[18px] border border-ink-100 bg-white p-6 shadow-soft sm:flex-row sm:items-center sm:justify-between">
           <div>

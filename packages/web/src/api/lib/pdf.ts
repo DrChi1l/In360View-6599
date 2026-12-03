@@ -552,8 +552,8 @@ async function drawCover(
     for (const line of preparedLines) { if(y<118) break; center(line,y,preparedSize,d.regular,INK);y-=preparedSize+4; }
     y-=9;
     if(y>=100)center("Inspection date: "+shortDate(data.report.inspectionDate),y,10,d.regular,INK_SOFT);
-    const logoY=68;
-    if(images.logo){const size=images.logo.scaleToFit(128,36);page.drawImage(images.logo,{x:(A4.w-size.width)/2,y:logoY-size.height/2,...size});}
+    const logoY=72;
+    if(images.logo){const size=images.logo.scaleToFit(190,64);page.drawImage(images.logo,{x:(A4.w-size.width)/2,y:logoY-size.height/2,...size});}
     else center("In360View",logoY-5,15);
     center("Reference: "+(data.report.reference??data.report.id.slice(0,8).toUpperCase()),28,8,d.regular,INK_SOFT);
     return;
@@ -1156,7 +1156,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   if (midTerm) {
     d.pages.forEach((page, index) => {
       if (index === 0) return;
-      drawCircularLogo(page, logo, d.bold, M.left + FOOTER_LOGO_DIAMETER / 2, 27, FOOTER_LOGO_DIAMETER);
+      if(logo){const size=logo.scaleToFit(100,28);page.drawImage(logo,{x:M.left,y:26-size.height/2,...size});}else page.drawText("In360View",{x:M.left,y:23,size:9,font:d.bold,color:BRAND});
       const label = `Page ${index + 1} of ${d.pages.length}`;
       page.drawText(label, { x: A4.w - M.right - d.regular.widthOfTextAtSize(label, 8), y: 26, size: 8, font: d.regular, color: INK_SOFT });
     });

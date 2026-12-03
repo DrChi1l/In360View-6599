@@ -40,7 +40,8 @@ const tariff=await PDFDocument.create();const page=tariff.addPage([595.28,841.89
 // The JPEG is generated locally before Vite copies public assets; no external requests at runtime.
 const socialRoot=new URL("../public/",import.meta.url);
 const socialFont=new URL("./fonts/Poppins-SemiBold.ttf",import.meta.url).pathname;
-const socialPhoto=await sharp(await readFile(new URL("./images/social-uk-houses.jpg",socialRoot))).rotate().resize(660,630,{fit:"cover",position:"centre"}).jpeg({quality:92}).toBuffer();
+// Use the checked-in festive British village artwork, already deployed successfully.
+const socialPhoto=await sharp(await readFile(new URL("./images/christmas-night.webp",socialRoot))).rotate().resize(660,630,{fit:"cover",position:"centre"}).jpeg({quality:92}).toBuffer();
 const socialLogo=await sharp(logo).trim({background:"#ffffff",threshold:10}).resize({width:438,withoutEnlargement:true}).png().toBuffer();
 const logoMeta=await sharp(socialLogo).metadata();
 const socialText=async(text:string,width:number,height:number,size:number,colour:string)=>sharp({text:{text:`<span foreground="${colour}">${text}</span>`,font:`Poppins SemiBold ${size}`,fontfile:socialFont,width,height,align:"centre",rgba:true,dpi:72}}).png().toBuffer();
@@ -50,4 +51,4 @@ const sub=await socialText("United Kingdom  ·  Spain",440,32,21,"#12065c");
 const domain=await socialText("in360view.co.uk",410,32,22,"#ffffff");
 const panel=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630"><defs><linearGradient id="fade"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect width="542" height="630" fill="white"/><rect x="540" width="115" height="630" fill="url(#fade)"/><rect x="67" y="334" width="75" height="4" rx="2" fill="#00afc8"/><rect x="147" y="334" width="75" height="4" rx="2" fill="#f5c449"/><rect x="227" y="334" width="75" height="4" rx="2" fill="#d81b60"/><rect x="66" y="478" width="410" height="68" rx="9" fill="#12065c"/></svg>`);
 const socialJpeg=await sharp({create:{width:1200,height:630,channels:3,background:"#ffffff"}}).composite([{input:socialPhoto,left:540,top:0},{input:panel,left:0,top:0},{input:socialLogo,left:66,top:86},{input:title1,left:51,top:212},{input:title2,left:51,top:268},{input:sub,left:58,top:367},{input:domain,left:66,top:496}]).jpeg({quality:88,mozjpeg:true}).toBuffer();
-const shareMeta=await sharp(socialJpeg).metadata();assert.equal(shareMeta.width,1200);assert.equal(shareMeta.height,630);assert.ok(socialJpeg.length<500000);await writeFile(new URL("share-in360view-v2.jpg",socialRoot),socialJpeg);console.log("Branded social preview generated",socialJpeg.length,"bytes",logoMeta.width,logoMeta.height);
+const shareMeta=await sharp(socialJpeg).metadata();assert.equal(shareMeta.width,1200);assert.equal(shareMeta.height,630);assert.ok(socialJpeg.length<500000);await writeFile(new URL("share-in360view-v3.jpg",socialRoot),socialJpeg);console.log("Branded social preview generated",socialJpeg.length,"bytes",logoMeta.width,logoMeta.height);

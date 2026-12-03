@@ -320,7 +320,7 @@ export function resolveReportBranding(report: { type: string; reportLogo: string
   return report.reportLogo ?? accountLogo ?? DEFAULT_REPORT_LOGO;
 }
 export function reportPdfBrandingCurrent(report: { type?:string;reportLogo: string | null; lockedAt: unknown; pdfKey: string | null }, resolved: string) {
-  return Boolean(report.pdfKey && (report.lockedAt || (report.reportLogo === resolved && report.pdfKey.includes(report.type==="mid_term"?"/mid-term-fade/branding-v8/":"/branding-v8/"))));
+  return Boolean(report.pdfKey && (report.lockedAt || (report.reportLogo === resolved && report.pdfKey.includes(report.type==="mid_term"?"/mid-term-fade/branding-v9/":"/branding-v8/"))));
 }
 
 /** One ownership rule for report and property access; clients never choose their own admin status. */

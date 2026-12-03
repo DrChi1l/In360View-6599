@@ -2,7 +2,8 @@
 export const DEFAULT_RATES: Record<string, number> = {
   check_in: 125,
   check_out: 100,
-  mid_term: 100,
+  inventory_only: 115,
+  mid_term: 50,
 };
 
 /** Printed under PAYMENT INFO. Override any line with the matching environment variable. */

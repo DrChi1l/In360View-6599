@@ -39,7 +39,9 @@ export async function buildInvoicePdf(data: InvoicePdfData): Promise<Uint8Array>
   const MIN_ROWS = 8;
 
   let page = doc.addPage([W, H]);
+  const printable=(s:string)=>Array.from(s.normalize("NFC")).map(c=>regular.getCharacterSet().includes(c.codePointAt(0)!)?c:"?").join("");
   const text = (t: string, x: number, y: number, size = 10, font = regular, spacing = 0) => {
+    t=printable(t);
     if (!spacing) {
       page.drawText(t, { x, y, size, font, color: INK });
       return;
@@ -53,18 +55,19 @@ export async function buildInvoicePdf(data: InvoicePdfData): Promise<Uint8Array>
     }
   };
   const rightText = (t: string, x: number, y: number, size = 10, font = regular) =>
-    text(t, x - font.widthOfTextAtSize(t, size), y, size, font);
+    text(t, x - font.widthOfTextAtSize(printable(t), size), y, size, font);
   /** Truncates to a width so a long address never runs into the Rate column. */
   const fit = (t: string, max: number, size: number) => {
-    let s = t;
-    while (s.length > 1 && regular.widthOfTextAtSize(s, size) > max) s = s.slice(0, -1);
-    return s === t ? t : `${s.trimEnd()}…`;
+    let s = printable(t);
+    const original=s;
+    while (s.length > 1 && regular.widthOfTextAtSize(s + (s===original?"":"…"), size) > max) s = s.slice(0, -1);
+    return s === original ? original : `${s.trimEnd()}…`;
   };
 
-  const logo: PDFImage | undefined = data.logoBytes ? await doc.embedPng(data.logoBytes) : undefined;
+  const logo: PDFImage | undefined = data.logoBytes ? await (data.logoBytes[0]===0xff&&data.logoBytes[1]===0xd8?doc.embedJpg(data.logoBytes):doc.embedPng(data.logoBytes)) : undefined;
   const drawLogo = () => {
     if (logo) {
-      const size = logo.scaleToFit(180, 44);
+      const size = logo.scaleToFit(130, 42);
       page.drawImage(logo, { x: left, y: H - 40 - size.height, ...size });
     } else {
       text("In360View", left, H - 62, 22, bold);
@@ -80,7 +83,7 @@ export async function buildInvoicePdf(data: InvoicePdfData): Promise<Uint8Array>
   let y = H - 215;
   text("ISSUED TO:", left, y, 10, bold, 1.5);
   const addr = [data.clientName, ...(data.clientAddress ?? "").split(/\n|,\s*/).filter(Boolean)];
-  addr.slice(0, 5).forEach((l, i) => text(l, left, y - 16 - i * 14, 10, regular, 0.8));
+  addr.slice(0, 5).forEach((l, i) => text(fit(l,225,10), left, y - 16 - i * 14, 10, regular));
   text("INVOICE NO:", right - 160, y, 10, bold, 1.5);
   rightText(data.number, right, y, 10, bold);
   rightText(`DATE:   ${dmy(data.issueDate)}`, right, y - 52, 10);
@@ -108,9 +111,9 @@ export async function buildInvoicePdf(data: InvoicePdfData): Promise<Uint8Array>
     text(`${n}.`, left + 6, top - 17, 8);
     if (l) {
       text(fit(l.description, col.rate - left - 44, 10), left + 34, top - 17, 10);
-      text(money(l.rate), col.rate, top - 17, 11);
+      rightText(money(l.rate), col.qty - 9, top - 17, 10);
       text(String(l.qty), col.qty + 8, top - 17, 11);
-      text(money(l.rate * l.qty), col.total, top - 17, 11);
+      rightText(money(l.rate * l.qty), right - 8, top - 17, 10);
     }
     top -= ROW;
   };
@@ -123,7 +126,7 @@ export async function buildInvoicePdf(data: InvoicePdfData): Promise<Uint8Array>
   }
   page.drawLine({ start: { x: left + 10, y: top - 8 }, end: { x: right, y: top - 8 }, thickness: 0.8, color: INK });
   text("TOTAL", col.qty - 40, top - 30, 10, bold, 1.5);
-  text(money(data.total), col.total, top - 30, 10, bold);
+  rightText(money(data.total), right - 8, top - 30, 10, bold);
 
   const payY = top - 80;
   text("PAYMENT INFO:", left, payY, 10, bold, 1.5);

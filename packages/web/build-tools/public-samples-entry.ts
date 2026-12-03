@@ -1,5 +1,6 @@
 import { mkdir,readFile,writeFile } from "node:fs/promises";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { UK_RATES, AREA_LABELS } from "../src/api/lib/pricing";
 import assert from "node:assert/strict";
 import sharp from "sharp";
 import { buildReportPdf,type PdfReportData } from "../src/api/lib/pdf";
@@ -31,3 +32,6 @@ for(const [type,file] of [["check_in","check-in"],["check_out","check-out"],["mi
  const bytes=await doc.save();assert(doc.getPageCount()>=2);await writeFile(new URL(file+".pdf",out),bytes);
  console.log("Public synthetic sample generated:",file,doc.getPageCount(),"pages",bytes.length);
 }
+
+// Regenerate the downloadable tariff from the same source used by booking and invoicing.
+const tariff=await PDFDocument.create();const page=tariff.addPage([595.28,841.89]);const regular=await tariff.embedFont(StandardFonts.Helvetica),bold=await tariff.embedFont(StandardFonts.HelveticaBold);const ink=rgb(.07,.024,.361),grey=rgb(.28,.30,.34);const brandImage=await tariff.embedPng(logo);const brandSize=brandImage.scaleToFit(155,50);page.drawImage(brandImage,{x:44,y:800-brandSize.height,...brandSize});const write=(s:string,x:number,y:number,size=11,b=false,colour=grey)=>page.drawText(s,{x,y,size,font:b?bold:regular,color:colour});write("UK PRICE LIST",44,725,29,true,ink);write("Inventories • Inspections • Reports",44,701,11);let y=663;for(const area of Object.keys(UK_RATES) as (keyof typeof UK_RATES)[]){page.drawRectangle({x:44,y:y-9,width:507,height:30,color:ink});write(AREA_LABELS[area],56,y,14,true,rgb(1,1,1));y-=33;write("Service",56,y,10,true);write("Up to 4 bedrooms",310,y,10,true);write("5 bedrooms",460,y,10,true);for(const [key,label] of [["check_in","Check-In Inventory"],["inventory_only","Inventory Only"],["check_out","Check-Out Inventory"]] as const){y-=27;page.drawLine({start:{x:44,y:y-8},end:{x:551,y:y-8},thickness:.5,color:rgb(.85,.85,.88)});write(label,56,y,11,key==="inventory_only",ink);write("£"+UK_RATES[area][key][0],350,y,11,true,ink);write("£"+UK_RATES[area][key][1],480,y,11,true,ink);}y-=50;}write("Mid-Term Inspection: £50",44,y,14,true,ink);write("Mid-term packages from £25 depending on location and booking.",44,y-24,10);write("Six or more bedrooms and special requirements: quote on request.",44,y-42,10);write("www.in360view.co.uk",44,35,10,true,ink);await writeFile(new URL("../public/in360view-price-list.pdf",import.meta.url),await tariff.save());console.log("UK tariff PDF regenerated from agreed rates");

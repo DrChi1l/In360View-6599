@@ -17,7 +17,7 @@ export function useInvoiceCandidates(input: { clientUserId: string; month?: stri
   return useQuery(
     orpc.invoices.candidates.queryOptions({
       input: input ?? { clientUserId: "" },
-      enabled: Boolean(input?.clientUserId && (input.month || input.reportId)),
+      enabled: Boolean(input && (input.month || input.reportId)),
     }),
   );
 }

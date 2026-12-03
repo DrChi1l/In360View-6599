@@ -134,7 +134,7 @@ async function storePdf(report: typeof schema.reports.$inferSelect, options:{cle
     throw pdfFailure("RENDER",reference,cause,hint);
   }
   console.info("PDF_EXPORT_RENDERED",{reference,bytes:bytes.byteLength});
-  const layoutFolder = report.type === "mid_term" ? "mid-term-fade/branding-v8/" : "branding-v8/";
+  const layoutFolder = report.type === "mid_term" ? "mid-term-fade/branding-v9/" : "branding-v8/";
   const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
   try { await putObject(key, bytes, "application/pdf"); }
   catch(cause) { throw pdfFailure("STORAGE",reference,cause, /EntityTooLarge/i.test(cause instanceof Error?cause.name:"")?"The report exceeds the storage file-size limit even after PDF compression":"The PDF was rendered but storage could not save it"); }
@@ -303,7 +303,7 @@ export const documents = {
       if(problem)throw new ORPCError("CONFLICT",{message:problem});
       const finalKey=review?.status==="submitted"?review.finalRecord?.key:null;
       const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
-      const layoutFolder = report.type === "mid_term" ? "mid-term-fade/branding-v8/" : "branding-v8/";
+      const layoutFolder = report.type === "mid_term" ? "mid-term-fade/branding-v9/" : "branding-v8/";
       const useStored = reportPdfBrandingCurrent(report, await resolveReportLogo(report)) && (report.lockedAt || (report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh));
       // Explicit clerk-only delivery never reuses an old PDF that might imply agreement.
       const key = finalKey ?? (input.mode==="clerk_copy" ? (await storePdf(report,{clerkCopy:true,strictSignatures:true})).key : useStored && report.pdfKey ? report.pdfKey : (await storePdf(report,{strictSignatures:report.type!=="mid_term"})).key);

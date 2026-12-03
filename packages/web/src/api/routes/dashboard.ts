@@ -6,9 +6,8 @@ import { authed } from "../middleware/auth";
 /** Everything the home screen shows, in one round trip. */
 export const dashboard = {
   summary: authed.handler(async ({ context }) => {
-    const isAdmin = context.user.role === "admin";
-    const mineProperties = isAdmin ? undefined : eq(schema.properties.userId, context.user.id);
-    const mineReports = isAdmin ? undefined : eq(schema.reports.userId, context.user.id);
+    const mineProperties = eq(schema.properties.userId, context.user.id);
+    const mineReports = eq(schema.reports.userId, context.user.id);
 
     const [[propertyCounts], [reportCounts]] = await Promise.all([
       db
@@ -66,7 +65,7 @@ export const dashboard = {
         and(
           eq(schema.scheduledInspections.status, "scheduled"),
           gte(schema.scheduledInspections.scheduledFor, new Date(Date.now() - 86_400_000)),
-          isAdmin ? undefined : eq(schema.scheduledInspections.userId, context.user.id),
+          eq(schema.scheduledInspections.userId, context.user.id),
         ),
       )
       .orderBy(asc(schema.scheduledInspections.scheduledFor))
@@ -76,9 +75,7 @@ export const dashboard = {
       .select({ total: sql<number>`count(*)` })
       .from(schema.photos)
       .where(
-        isAdmin
-          ? undefined
-          : sql`${schema.photos.propertyId} in (select ${schema.properties.id} from ${schema.properties} where ${schema.properties.userId} = ${context.user.id})`,
+        sql`${schema.photos.propertyId} in (select ${schema.properties.id} from ${schema.properties} where ${schema.properties.userId} = ${context.user.id})`,
       );
 
     return {

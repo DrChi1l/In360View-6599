@@ -12,7 +12,7 @@ test("clerks manage their own issued invoices only",()=>{
   expect(canManageInvoice("clerk","a","b")).toBe(false);
   expect(canManageInvoice("agency","a","a")).toBe(false);
   expect(canManageInvoice("landlord","a","a")).toBe(false);
-  expect(canManageInvoice("admin","a","b")).toBe(true);
+  expect(canManageInvoice("admin","a","b")).toBe(false);
 });
 test("clerk invoices use a separate numbering series",()=>{
   expect(isClerkInvoice("CL-00001")).toBe(true);

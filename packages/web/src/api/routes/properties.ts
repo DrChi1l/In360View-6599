@@ -29,7 +29,7 @@ const propertyInput = z.object({
 
 /** Properties the signed-in user may see: their own, or everything for an admin. */
 function ownershipFilter(userId: string, role?: string | null) {
-  return role === "admin" ? undefined : eq(schema.properties.userId, userId);
+  return eq(schema.properties.userId, userId);
 }
 
 /**
@@ -120,13 +120,13 @@ export const properties = {
         photoCount: sql<number>`(select count(*) from photos where photos.report_id = reports.id)`,
       })
       .from(schema.reports)
-      .where(and(eq(schema.reports.propertyId,input.id),context.user.role==="admin"?undefined:eq(schema.reports.userId,context.user.id)))
+      .where(and(eq(schema.reports.propertyId,input.id),eq(schema.reports.userId,context.user.id)))
       .orderBy(desc(schema.reports.inspectionDate));
 
     const recentPhotos = await db
       .select()
       .from(schema.photos)
-      .where(and(eq(schema.photos.propertyId,input.id),context.user.role==="admin"?undefined:or(sql`${schema.photos.reportId} is null`,sql`exists (select 1 from ${schema.reports} where ${schema.reports.id}=${schema.photos.reportId} and ${schema.reports.userId}=${context.user.id})`)))
+      .where(and(eq(schema.photos.propertyId,input.id),or(sql`${schema.photos.reportId} is null`,sql`exists (select 1 from ${schema.reports} where ${schema.reports.id}=${schema.photos.reportId} and ${schema.reports.userId}=${context.user.id})`)))
       .orderBy(desc(schema.photos.createdAt))
       .limit(24);
 
@@ -167,7 +167,9 @@ export const properties = {
   /** Admin only: which agency account this property is managed for (null clears it). */
   setAgency: adminOnly
     .input(z.object({ propertyId: z.string(), agencyUserId: z.string().nullable() }))
-    .handler(async ({ input }) => {
+    .handler(async ({ input, context }) => {
+      await assertPropertyAccess(input.propertyId,context.user.id,context.user.role);
+      if(input.agencyUserId){const [agency]=await db.select({id:schema.profiles.id}).from(schema.profiles).where(and(eq(schema.profiles.id,input.agencyUserId),eq(schema.profiles.role,"agency"),eq(schema.profiles.disabled,false)));if(!agency)throw new ORPCError("BAD_REQUEST",{message:"Choose an active agency."});}
       const [row] = await db
         .update(schema.properties)
         .set({ agencyUserId: input.agencyUserId, updatedAt: new Date() })
@@ -314,7 +316,7 @@ export const properties = {
       addressLine1: schema.properties.addressLine1, postcode: schema.properties.postcode,
     }).from(s).innerJoin(schema.properties, eq(schema.properties.id, s.propertyId))
       .where(and(gte(s.scheduledFor, new Date(input.from)), lt(s.scheduledFor, new Date(input.to)),
-        context.user.role === "admin" ? undefined : and(eq(s.userId, context.user.id), eq(schema.properties.userId, context.user.id))))
+        and(eq(s.userId, context.user.id), eq(schema.properties.userId, context.user.id))))
       .orderBy(asc(s.scheduledFor), asc(s.id));
   }),
 
@@ -325,7 +327,7 @@ export const properties = {
     const s = schema.scheduledInspections;
     const [row] = await db.select().from(s).where(eq(s.id, input.id));
     if (!row) throw new ORPCError("NOT_FOUND");
-    if (context.user.role !== "admin" && row.userId !== context.user.id) throw new ORPCError("FORBIDDEN");
+    if (row.userId !== context.user.id) throw new ORPCError("FORBIDDEN");
     await assertPropertyAccess(row.propertyId, context.user.id, context.user.role);
     if (row.status !== "scheduled") throw new ORPCError("CONFLICT", { message: "Only scheduled appointments can be edited." });
     const when = new Date(input.scheduledFor);
@@ -369,7 +371,7 @@ export const properties = {
       .from(schema.scheduledInspections)
       .where(eq(schema.scheduledInspections.id, input.id));
     if (!row) throw new ORPCError("NOT_FOUND");
-    if (row.userId !== context.user.id && context.user.role !== "admin") throw new ORPCError("FORBIDDEN");
+    if (row.userId !== context.user.id) throw new ORPCError("FORBIDDEN");
     await assertPropertyAccess(row.propertyId, context.user.id, context.user.role);
     if (row.status !== "scheduled") throw new ORPCError("CONFLICT", { message: "Only scheduled appointments can be cancelled." });
     await db

@@ -15,7 +15,6 @@ export const search = {
       const term = input.q.trim();
       if (term.length < 2) return { properties: [], reports: [] };
       const q = `%${term}%`;
-      const isAdmin = context.user.role === "admin";
 
       const propertyRows = await db
         .select({
@@ -31,7 +30,7 @@ export const search = {
         .from(schema.properties)
         .where(
           and(
-            isAdmin ? undefined : eq(schema.properties.userId, context.user.id),
+            eq(schema.properties.userId, context.user.id),
             or(
               ilike(schema.properties.addressLine1, q),
               ilike(schema.properties.addressLine2, q),
@@ -62,7 +61,7 @@ export const search = {
         .innerJoin(schema.properties, eq(schema.properties.id, schema.reports.propertyId))
         .where(
           and(
-            isAdmin ? undefined : eq(schema.reports.userId, context.user.id),
+            eq(schema.reports.userId, context.user.id),
             or(
               ilike(schema.reports.reference, q),
               ilike(schema.reports.id, q),

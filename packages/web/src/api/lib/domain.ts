@@ -305,7 +305,7 @@ export function canIssueInvoices(role: string | null | undefined) {
   return role === "admin" || role === "clerk";
 }
 export function canManageInvoice(role: string | null | undefined, userId: string, createdBy: string | null | undefined) {
-  return role === "admin" || (role === "clerk" && createdBy === userId);
+  return (role === "admin" || role === "clerk") && createdBy === userId;
 }
 /** Separate series so independent clerk invoices never inherit operator payment instructions. */
 export function isClerkInvoice(number: string) {
@@ -323,6 +323,6 @@ export function reportPdfBrandingCurrent(report: { type?:string;reportLogo: stri
 }
 
 /** One ownership rule for report and property access; clients never choose their own admin status. */
-export function ownsRecord(user:{id:string;role?:string|null},ownerId:string|null|undefined){return user.role==="admin"||Boolean(ownerId&&user.id===ownerId);}
+export function ownsRecord(user:{id:string;role?:string|null},ownerId:string|null|undefined){return Boolean(ownerId&&user.id===ownerId);}
 export function allowedReportTypes(role:string|null|undefined):("check_in"|"check_out"|"mid_term")[]{return midTermOnlyRole(role)?["mid_term"]:["check_in","check_out","mid_term"];}
 export function validPhotoObjectKey(key:string,ownerId:string,propertyId:string,reportId?:string){const prefix=reportId?`${ownerId}/properties/${propertyId}/reports/${reportId}/`:`${ownerId}/properties/${propertyId}/front/`;return key.startsWith(prefix)&&(reportId?/^ph_[a-z0-9]+(?:_thumb)?\.(?:jpg|png|webp)$/i:/^fr_[a-z0-9]+(?:_thumb)?\.(?:jpg|png|webp)$/i).test(key.slice(prefix.length));}

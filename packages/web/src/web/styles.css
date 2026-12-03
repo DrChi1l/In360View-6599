@@ -263,3 +263,19 @@
 .christmas-night:has(.christmas-hero-decor[data-motion="off"]) .christmas-gift-art,.christmas-hero-decor[data-motion="off"] .christmas-bulb{animation:none}
 @media(max-width:640px){.christmas-garlands{height:55px}.christmas-gift-wrap{margin-top:18px}.christmas-gift-trigger .christmas-gift-art{width:62px;height:54px}.christmas-motion-toggle{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.christmas-night .christmas-night-photo{animation:none;filter:brightness(.47) saturate(.65) contrast(1.08) hue-rotate(8deg)}.christmas-gift-art,.christmas-bulb,.christmas-offer-dialog[open]{animation:none!important}}
+
+/* Branded December gift: navy, ivory and metallic gold, scaled to the hero. */
+.christmas-gift-wrap{margin-top:20px}
+.christmas-gift-trigger{gap:7px;padding:0 20px 9px;font-size:15px;letter-spacing:.025em;color:#fff}
+.christmas-gift-trigger .christmas-gift-art{width:158px;height:141px;filter:drop-shadow(0 12px 16px #08051e88)}
+.christmas-gift-trigger span{background:rgba(13,9,44,.78);border:1px solid #d5b06d99;border-radius:8px;padding:10px 19px;text-shadow:none;box-shadow:0 5px 16px #0003;transition:background .2s,border-color .2s}
+.christmas-gift-trigger:hover span{background:#12065c;border-color:#e8ca8f}
+.christmas-offer-dialog{background:#fff;color:#12065c;border-color:#d5b06d;border-radius:14px}
+.christmas-offer-panel .christmas-gift-art{width:145px;height:129px;margin-bottom:8px}
+.christmas-offer-panel h2{font-family:inherit;font-weight:800;color:#12065c;letter-spacing:-.045em}
+.christmas-offer-kicker{color:#8b652e}
+.christmas-offer-close{color:#12065c}
+.christmas-offer-terms{color:#57566a}
+.christmas-offer-book{background:#12065c;border:1px solid #12065c}
+.christmas-offer-book:hover{background:#29206f}
+@media(max-width:640px){.christmas-gift-wrap{margin-top:16px}.christmas-gift-trigger{font-size:14px}.christmas-gift-trigger .christmas-gift-art{width:128px;height:114px}.christmas-gift-trigger span{padding:9px 14px}.christmas-offer-panel .christmas-gift-art{width:125px;height:111px}}

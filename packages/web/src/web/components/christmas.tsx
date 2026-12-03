@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { decemberOfferActive } from "../../api/lib/december-offer";
 import { NaturalSnow } from "./natural-snow";
 
@@ -49,13 +49,33 @@ function Garlands(){
  </g>)}
  </svg>;
 }
-function GiftArt(){return <svg viewBox="0 0 100 84" className="christmas-gift-art" aria-hidden="true" fill="none">
- <defs><linearGradient id="gift-box" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#355b4b"/><stop offset="1" stopColor="#102c24"/></linearGradient><linearGradient id="gift-ribbon" x1="0" x2="1"><stop stopColor="#a57a38"/><stop offset=".45" stopColor="#f4dc9e"/><stop offset="1" stopColor="#b78c49"/></linearGradient></defs>
- <path d="M50 25C19 22 17 1 35 9c7 3 11 10 15 16C77 22 83 1 65 9c-7 3-11 10-15 16Z" stroke="url(#gift-ribbon)" strokeWidth="4" strokeLinejoin="round"/>
- <rect x="17" y="34" width="66" height="45" rx="3" fill="url(#gift-box)" stroke="#c9a86a" strokeWidth="1"/>
- <rect x="12" y="25" width="76" height="14" rx="3" fill="#426751" stroke="#d6b67d" strokeWidth="1"/>
- <path d="M44 25h12v54H44z" fill="url(#gift-ribbon)"/><path d="M18 51h25m14 0h25" stroke="#b4c2a8" opacity=".15"/>
- </svg>;}
+function GiftArt(){
+ const id=useId().replace(/:/g,"");
+ return <svg viewBox="0 0 200 178" className="christmas-gift-art" aria-hidden="true" fill="none">
+ <defs>
+ <linearGradient id={id+"front"} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#34316a"/><stop offset=".4" stopColor="#18134c"/><stop offset="1" stopColor="#0d092c"/></linearGradient>
+ <linearGradient id={id+"side"} x1="0" x2="1" y1="0" y2="1"><stop stopColor="#171342"/><stop offset="1" stopColor="#080820"/></linearGradient>
+ <linearGradient id={id+"gold"} x1="0" x2="1" y1="0" y2=".4"><stop stopColor="#a97b35"/><stop offset=".25" stopColor="#d5b06d"/><stop offset=".52" stopColor="#fff0bf"/><stop offset=".8" stopColor="#d4ac5e"/><stop offset="1" stopColor="#a97b35"/></linearGradient>
+ <linearGradient id={id+"lid"} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fdfbf7"/><stop offset="1" stopColor="#d8d9e5"/></linearGradient>
+ <radialGradient id={id+"glow"}><stop stopColor="#e7c78c" stopOpacity=".30"/><stop offset="1" stopColor="#e7c78c" stopOpacity="0"/></radialGradient>
+ </defs>
+ <ellipse cx="100" cy="148" rx="94" ry="30" fill={`url(#${id}glow)`}/>
+ <path d="M35 71L133 79V162L35 149Z" fill={`url(#${id}front)`} stroke="#c5a56d" strokeOpacity=".65"/>
+ <path d="M133 79L171 58V143L133 162Z" fill={`url(#${id}side)`} stroke="#b59a63" strokeOpacity=".55"/>
+ <path d="M81 75L98 76V157L81 155Z" fill={`url(#${id}gold)`}/>
+ <path d="M149 70L159 64V149L149 155Z" fill={`url(#${id}gold)`}/>
+ <path d="M28 53L66 32L177 45L138 68Z" fill={`url(#${id}lid)`} stroke="#e6d5af"/>
+ <path d="M28 53L138 68V87L28 72Z" fill="#faf8f4" stroke="#d7c7a8"/>
+ <path d="M138 68L177 45V65L138 87Z" fill="#d4d4e0" stroke="#d2bc91"/>
+ <path d="M77 60L96 63V82L77 79Z" fill={`url(#${id}gold)`}/>
+ <path d="M77 60L117 38L135 40L96 63Z" fill={`url(#${id}gold)`}/>
+ <path d="M48 42L158 57L168 51L57 37Z" fill={`url(#${id}gold)`}/>
+ <path d="M100 48C74 42 45 13 65 9C79 6 92 25 100 48C117 14 140 5 150 15C159 26 128 45 100 48Z" stroke={`url(#${id}gold)`} strokeWidth="7" strokeLinejoin="round"/>
+ <path d="M100 46Q90 62 65 64M101 46Q124 56 141 53" stroke={`url(#${id}gold)`} strokeWidth="5" strokeLinecap="round"/>
+ <ellipse cx="100" cy="47" rx="7" ry="5" fill={`url(#${id}gold)`}/>
+ <path d="M45 95L72 99M45 101L65 104" stroke="#f4deb2" strokeOpacity=".38" strokeWidth="1.2"/>
+ </svg>;
+}
 export function DecemberGift({spanish=false,onBook}:{spanish?:boolean;onBook:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null);
  const trigger=useRef<HTMLButtonElement>(null);

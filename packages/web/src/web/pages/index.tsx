@@ -84,7 +84,7 @@ function ClerkDashboard() {
             {data.recentReports.length === 0 ? (
               <Card>
                 <EmptyState
-                  title="No inspections yet. Add a property, then start a Check-In."
+                  title="No inspections yet. Add a property, then start an inventory or inspection."
                   action={
                     <Link href="/properties/new">
                       <Button size="sm" className="rounded-[10px]">

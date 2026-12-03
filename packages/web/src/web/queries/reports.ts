@@ -3,7 +3,7 @@ import { orpc } from "../lib/api";
 
 export type ReportFilters = {
   propertyId?: string;
-  type?: "check_in" | "check_out" | "mid_term";
+  type?: "check_in" | "check_out" | "mid_term" | "inventory_only";
   status?: "draft" | "completed" | "signed";
   from?: number;
   to?: number;

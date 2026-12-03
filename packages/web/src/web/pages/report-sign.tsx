@@ -182,8 +182,9 @@ export default function ReportSign({ id }: { id?: string }) {
   const signedRoles = new Set(existing.map((s) => s.signerRole));
   const remoteTenant=existing.some(s=>s.remote);
   const mid=row.type==="mid_term";
-  const canLock=row.status!=="draft"&&(mid||(signedRoles.has("clerk")&&signedRoles.has("tenant")));
-  const effectiveRole=mid?"tenant":role;
+  const standalone=row.type==="inventory_only";
+  const canLock=row.status!=="draft"&&(mid||(signedRoles.has("clerk")&&(standalone||signedRoles.has("tenant"))));
+  const effectiveRole=standalone?"clerk":mid?"tenant":role;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -249,7 +250,7 @@ export default function ReportSign({ id }: { id?: string }) {
               </div>
 
               <div className="grid gap-2 sm:grid-cols-2">
-                {ROLES.filter(option=>!mid||option.value==="tenant").map((option) => {
+                {ROLES.filter(option=>standalone?option.value==="clerk":!mid||option.value==="tenant").map((option) => {
                   const active = effectiveRole === option.value;
                   return (
                     <button
@@ -309,12 +310,12 @@ export default function ReportSign({ id }: { id?: string }) {
                 {padError && <ErrorNote error={new Error(padError)} />}
                 <ErrorNote error={create.error} />
 
-                <Button type="submit" disabled={create.isPending||(role==="tenant"&&remoteTenant)}>
+                <Button type="submit" disabled={create.isPending||(effectiveRole==="tenant"&&remoteTenant)}>
                   <PenLine className="size-4" />
                   {create.isPending
                     ? "Saving signature…"
-                    : signedRoles.has(role)
-                      ? `Replace ${ROLES.find((r) => r.value === role)?.label.toLowerCase()} signature`
+                    : signedRoles.has(effectiveRole)
+                      ? `Replace ${ROLES.find((r) => r.value === effectiveRole)?.label.toLowerCase()} signature`
                       : "Save signature"}
                 </Button>
               </form>
@@ -325,7 +326,7 @@ export default function ReportSign({ id }: { id?: string }) {
             <SectionTitle className="mb-2">Signatures on file</SectionTitle>
             {existing.length === 0 ? (
               <Card className="px-4 py-8 text-center text-[13px] text-ink-500">
-                No signatures recorded. Mid-term signatures are optional; inventories require clerk and tenant signatures for finalisation.
+                {standalone?"No signatures recorded. Only the clerk needs to sign this inventory-only report.":mid?"No signatures recorded. Mid-term signatures are optional.":"No signatures recorded. Check-in and check-out require clerk and tenant signatures for finalisation."}
               </Card>
             ) : (
               <div className="flex flex-col gap-2">
@@ -399,7 +400,7 @@ export default function ReportSign({ id }: { id?: string }) {
             <Card className="flex flex-col gap-3 p-4">
               <SectionTitle className="text-[15px]">Lock the report</SectionTitle>
               <p className="text-[13px] text-ink-500">
-                Locking makes the report permanently read-only. Mid-term inspections do not require signatures.
+                Locking makes the report permanently read-only. {standalone?"Only the clerk signature is required; no tenant check-in or agreement is implied.":"Mid-term inspections do not require signatures."}
               </p>
               {confirmLock ? (
                 <div className="flex flex-col gap-2">
@@ -429,7 +430,7 @@ export default function ReportSign({ id }: { id?: string }) {
                 </Button>
               )}
               {!canLock && (
-                <p className="text-[12px] text-ink-500">Complete the inspection and obtain both signatures for finalisation, or issue a clerk-signed copy.</p>
+                <p className="text-[12px] text-ink-500">{standalone?"Complete the inventory and obtain the clerk signature before finalising.":mid?"Complete the inspection before locking.":"Complete the inspection and obtain both signatures for finalisation, or issue a clerk-signed copy."}</p>
               )}
               <ErrorNote error={finalise.error} />
             </Card>

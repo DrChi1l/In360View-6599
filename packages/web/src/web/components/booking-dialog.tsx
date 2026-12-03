@@ -22,12 +22,13 @@ import { postcodeMatchesProvince, type PropertyCountry } from "../../api/lib/spa
 
 /** Stored values stay in English for the office; only the labels are translated. */
 const FURNISHING = ["Unfurnished", "Part furnished", "Fully furnished"];
-const INSPECTION_TYPES = ["Check-In Inventory", "Check-Out Inventory", "Mid-Term Inspection"];
+const INSPECTION_TYPES = ["Check-In Inventory", "Check-Out Inventory", "Mid-Term Inspection", "Inventory Only"];
 
 const COPY = {
   en: {
     furnishing: { Unfurnished: "Unfurnished", "Part furnished": "Part furnished", "Fully furnished": "Fully furnished" },
     inspection: {
+      "Inventory Only": "Inventory Only (quote on request)",
       "Check-In Inventory": "Check-In Inventory",
       "Check-Out Inventory": "Check-Out Inventory",
       "Mid-Term Inspection": "Mid-Term Inspection",
@@ -109,6 +110,7 @@ const COPY = {
   es: {
     furnishing: { Unfurnished: "Sin amueblar", "Part furnished": "Parcialmente amueblado", "Fully furnished": "Totalmente amueblado" },
     inspection: {
+      "Inventory Only": "Solo inventario (presupuesto a consultar)",
       "Check-In Inventory": "Inventario de entrada (check-in)",
       "Check-Out Inventory": "Inventario de salida (check-out)",
       "Mid-Term Inspection": "Inspección intermedia",

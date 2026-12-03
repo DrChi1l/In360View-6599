@@ -225,6 +225,7 @@ export async function appSendTenantLink(c: Context) {
     const found = await appReport(c, body.data.reportId);
     if ("fail" in found) return found.fail;
     const { user, report } = found;
+    if(report.type==="inventory_only")throw new ORPCError("BAD_REQUEST",{message:"Inventory-only reports do not use tenant check-in signing links."});
     await tenantLimit(c.req.raw.headers, "app-send", 60, user.id);
     if (report.status === "draft")
       throw new ORPCError("CONFLICT", { message: "Complete this inspection before sharing it with the tenant." });
@@ -334,6 +335,7 @@ export const tenantReport = {
   /** Owner/admin only. The signed original is never modified. */
   publish: authed.input(z.object({ reportId: z.string(), email:z.string().email().max(254).optional(), origin:z.string().max(300).optional() })).handler(async ({input,context})=>{
     const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    if(report.type==="inventory_only")throw new ORPCError("BAD_REQUEST",{message:"Inventory-only reports do not use tenant check-in signing links."});
     if(report.status==="draft")throw new ORPCError("CONFLICT",{message:"Complete the inspection before sharing."});
     await tenantLimit(context.headers,"staff-send",60,context.user.id);
     const issued=await issueTenantLink(await buildTenantSnapshot(report),report.id,input.email);

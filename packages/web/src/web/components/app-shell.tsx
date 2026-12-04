@@ -6,6 +6,7 @@ import { useMe } from "../queries/account";
 import { initials } from "../lib/format";
 import { Logo } from "./logo";
 import { SyncIndicator } from "./sync-indicator";
+import { GuruLauncher } from "./guru-launcher";
 
 const NAV = [
   { href: "/", label: "Home", icon: Home },
@@ -164,6 +165,7 @@ export function AppShell({
         </main>
       </div>
       <BottomNav />
+      <GuruLauncher />
     </div>
   );
 }

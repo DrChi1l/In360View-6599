@@ -1,6 +1,5 @@
 import { ReportLogo } from "../components/report-logo";
 import { midTermOnlyRole, canSelfChangeRole } from "../../api/lib/domain";
-import { Link } from "wouter";
 import { useEffect, useState } from "react";
 import { Check, LogOut, Save } from "lucide-react";
 import { AppShell } from "../components/app-shell";
@@ -147,12 +146,6 @@ export default function Account() {
 
         <ReportLogo currentUrl={profile.logoUrl} accountScope={midTermOnlyRole(profile.role) ? "mid_term" : "all"} />
 
-        {profile.role === "admin" && <Card className="p-4">
-          <p className="text-[14px] font-medium text-ink-900">Guru Management</p>
-          <p className="mt-1 text-[12px] text-ink-500">Inspect Guru's current features and built-in inventory vocabulary.</p>
-          <Link href="/guru-management" className="mt-3 inline-block text-sm font-semibold text-brand-800 underline">Open Guru Management</Link>
-          <Link href="/guru-training" className="mt-3 block text-sm font-semibold text-brand-800 underline">Open Guru Training Centre</Link>
-        </Card>}
 
         <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">

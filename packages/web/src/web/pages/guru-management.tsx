@@ -1,4 +1,6 @@
 import { Link } from "wouter";
+import {useQuery} from "@tanstack/react-query";
+import {client} from "../lib/api";
 import { ShieldCheck, Sparkles, CheckCircle2, FlaskConical } from "lucide-react";
 import { AppShell } from "../components/app-shell";
 import { Card, SectionTitle } from "../components/ui/field";
@@ -16,6 +18,7 @@ const available = [
 ];
 export default function GuruManagement() {
   const me = useMe();
+  const cloud=useQuery({queryKey:["guru-cloud-status",me.data?.id],queryFn:()=>client.guruTraining.cloudStatus(),enabled:me.data?.role==="admin",staleTime:0});
   if (me.isLoading || me.isPending) return <AppShell title="Guru Management" back="/account"><Loading /></AppShell>;
   if (me.error || me.data?.role !== "admin") return <AppShell title="Guru Management" back="/account"><ErrorNote error={new Error("Administrator access required.")} /></AppShell>;
   return <AppShell title="Guru Management" subtitle="Beta capabilities and inventory vocabulary" back="/account">
@@ -23,8 +26,8 @@ export default function GuruManagement() {
       <Link href="/guru-training" className="block rounded-xl bg-brand-800 p-4 text-white"><p className="font-semibold">Guru Training Centre</p><p className="mt-1 text-xs text-white/80">Teach Guru with approved photos, manage examples and evaluate Ollama.</p></Link>
       <Card className="p-4">
         <div className="flex items-center gap-2 text-brand-800"><ShieldCheck className="size-5" /><SectionTitle>Operating mode</SectionTitle></div>
-        <p className="mt-2 text-sm font-semibold">Local rules · No external inference calls</p>
-        <p className="mt-1 text-xs text-ink-700">No paid AI API or model server is connected to these Guru features. Existing website hosting and storage costs still apply.</p>
+        <p className="mt-2 text-sm font-semibold">Guided tools + optional hosted AI pilot</p>
+        <p className="mt-1 text-xs text-ink-700">Public chat, report review and standard Smart Fill still use guided rules. The Training Centre offers explicit, metered cloud vision requests for approved, de-identified images.</p>
       </Card>
       <Card className="p-4">
         <SectionTitle>Implemented features</SectionTitle>
@@ -42,9 +45,10 @@ export default function GuruManagement() {
       </Card>
       <Card className="p-4">
         <div className="flex items-center gap-2"><FlaskConical className="size-5 text-brand-800"/><SectionTitle>Experimental model</SectionTitle></div>
-        <p className="mt-2 text-sm">Advanced rewriting and photograph analysis are not enabled on this website.</p>
-        <p className="mt-1 text-xs text-ink-700">The independent local prototype must be evaluated before customer use. This page does not expose report data, configure an AI provider or track usage.</p>
+        <p className="mt-2 text-sm">{cloud.isPending?"Checking hosted model configuration…":cloud.isError?"Could not check hosted model configuration.":cloud.data?.configured?"Hosted Qwen vision is configured for optional tests.":"Hosted vision credentials are not configured."}</p>
+        <p className="mt-1 text-xs text-ink-700">{cloud.data?cloud.data.model+" · "+cloud.data.used+"/"+cloud.data.limit+" monthly pilot attempts. Configuration is not proof of successful inference.":"Cloud usage is not currently available."}</p>
       </Card>
+      <p className="text-xs text-ink-500">No automatic analysis of customer reports or model-weight training. Correct and approve examples in the Training Centre; the native photo sorter is still separate.</p>
       <Link href="/guru-demo" className="block text-center text-sm text-brand-800 underline">Open synthetic Guru demo</Link>
       <Link href="/account" className="block text-center text-sm text-brand-800 underline">Back to account</Link>
     </div>

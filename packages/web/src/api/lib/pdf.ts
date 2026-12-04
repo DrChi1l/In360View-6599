@@ -552,12 +552,12 @@ async function drawCover(
     y-=10;
     for (const line of preparedLines) { if(y<118) break; center(line,y,preparedSize,d.regular,INK);y-=preparedSize+4; }
     y-=9;
-    if(y>=100)center("Inspection date: "+shortDate(data.report.inspectionDate),y,10,d.regular,INK_SOFT);
-    const logoY=72;
-    if(images.logo){const size=images.logo.scaleToFit(190,64);page.drawImage(images.logo,{x:(A4.w-size.width)/2,y:logoY-size.height/2,...size});}
+    if(y>=132)center("Inspection date: "+shortDate(data.report.inspectionDate),y,10,d.regular,INK_SOFT);
+    const logoY=data.galleryUrl?100:72;
+    if(images.logo){const size=images.logo.scaleToFit(190,data.galleryUrl?42:64);page.drawImage(images.logo,{x:(A4.w-size.width)/2,y:logoY-size.height/2,...size});}
     else center("In360View",logoY-5,15);
     center("Reference: "+(data.report.reference??data.report.id.slice(0,8).toUpperCase()),28,8,d.regular,INK_SOFT);
-    if(data.galleryUrl){center("VIEW PHOTO GALLERY",48,9,d.bold,BRAND);drawLink(d,data.galleryUrl,{x:190,y:43,width:215,height:17});}
+    if(data.galleryUrl){center("VIEW PHOTO GALLERY",53,9,d.bold,BRAND);drawLink(d,data.galleryUrl,{x:190,y:46,width:215,height:17});}
     return;
   }
   if (images.cover) await drawFadedCoverPhoto(d, images.cover);
@@ -984,7 +984,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
 
   d.newPage();
   await drawCover(d, data, { cover, logo });
-  if(data.galleryUrl&&cover&&data.property.frontPhotoKey)drawLink(d,galleryImageLink(data.galleryUrl,"cover")!,{x:0,y:A4.h-(midTerm?485:535),width:A4.w,height:midTerm?485:535});
+  if(data.galleryUrl&&data.property.frontPhotoKey){const link=galleryImageLink(data.galleryUrl,"cover")!;if(cover)drawLink(d,link,{x:0,y:A4.h-(midTerm?485:535),width:A4.w,height:midTerm?485:535});else {d.page.drawText("View cover photograph",{x:M.left,y:A4.h-65,size:10,font:d.bold,color:BRAND});drawLink(d,link,{x:M.left,y:A4.h-70,width:160,height:18});}}
   // Every report type has a dedicated cover; content starts on page two.
   d.newPage();
 

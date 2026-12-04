@@ -18,6 +18,22 @@ async function authorisePhoto(photo:typeof schema.photos.$inferSelect,user:Photo
   if(edit&&photo.clientId==="mid-term-cover")throw new ORPCError("BAD_REQUEST",{message:"Edit the cover in Report cover settings."});
 }
 export const photos = {
+  /** Lightweight manifest for manual device sync; no photo URLs or bytes. */
+  offlineState: authed.input(z.object({reportId:z.string()})).handler(async ({input,context})=>{
+    if(!["clerk","admin"].includes(context.user.role??""))throw new ORPCError("FORBIDDEN");
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    const [roomRows,itemRows,photos]=await Promise.all([
+      db.select({id:schema.rooms.id}).from(schema.rooms).where(eq(schema.rooms.reportId,report.id)),
+      db.select({id:schema.items.id,roomId:schema.items.roomId}).from(schema.items).where(eq(schema.items.reportId,report.id)),
+      db.select({clientId:schema.photos.clientId,roomId:schema.photos.roomId,itemId:schema.photos.itemId}).from(schema.photos).where(eq(schema.photos.reportId,report.id)),
+    ]);
+    const items=new Map<string,{id:string}[]>();
+    for(const row of itemRows) {
+      const group=items.get(row.roomId)??[];group.push({id:row.id});items.set(row.roomId,group);
+    }
+    return {editable:!report.lockedAt&&report.status==="draft",rooms:roomRows.map(r=>({id:r.id,items:items.get(r.id)??[]})),photos};
+  }),
+
   /**
    * Step 1 of an upload: the client asks for presigned PUT URLs and uploads
    * straight to storage — bytes never pass through the API. Both the
@@ -91,6 +107,13 @@ export const photos = {
         if (existing) return { ...existing, thumbUrl: await presignGet(existing.thumbKey ?? existing.storageKey) };
       }
 
+      const fromOffline=input.clientId?.startsWith("offline-")===true;
+      if(fromOffline&&report.status!=="draft")throw new ORPCError("CONFLICT",{message:"This report is no longer an editable draft."});
+      if(fromOffline&&input.itemId){
+        const duplicates=await db.select({id:schema.photos.id}).from(schema.photos)
+          .where(and(eq(schema.photos.reportId,report.id),eq(schema.photos.itemId,input.itemId))).limit(15);
+        if(duplicates.length>=15)throw new ORPCError("CONFLICT",{message:"This item has reached its 15-photo limit."});
+      }
       const validKey=(key:string)=>validPhotoObjectKey(key,report.userId,report.propertyId,report.id);
       if(!validKey(input.storageKey)||(input.thumbKey&&!validKey(input.thumbKey)))throw new ORPCError("BAD_REQUEST",{message:"Photo storage key is not valid for this report."});
       if(input.clientId==="mid-term-cover")throw new ORPCError("BAD_REQUEST",{message:"Use report cover settings for the cover photograph."});

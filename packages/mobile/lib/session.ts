@@ -22,6 +22,7 @@ function publish(s:Session|null){
 }
 export function useSession(){return useSyncExternalStore(fn=>{listeners.add(fn);return()=>{listeners.delete(fn);};},()=>current,()=>null);}
 export function accessToken(){return current&&current.expiresAt>Date.now()?current.token:null;}
+export function sessionUserId(){return accessToken()?current?.userId??null:null;}
 export function expireSession(){if(current&&!accessToken())publish(null);}
 type SignUpDetails={email:string;password:string;name:string;role:"clerk"|"agency"|"landlord";companyName:string};
 type Provider="google"|"apple";

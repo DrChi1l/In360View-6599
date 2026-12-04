@@ -94,10 +94,14 @@ export const inspection = {
   removeRoom: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
     const { room, report } = await loadRoom(input.id, context.user.id, context.user.role);
     assertEditable(report);
-    await db.delete(schema.items).where(eq(schema.items.roomId, room.id));
-    await db.delete(schema.photos).where(eq(schema.photos.roomId, room.id));
-    await db.delete(schema.rooms).where(eq(schema.rooms.id, room.id));
-    await touchReport(report.id);
+    await db.transaction(async tx=>{
+      const [current]=await tx.select().from(schema.reports).where(eq(schema.reports.id,report.id)).for("update");
+      if(!current)throw new ORPCError("NOT_FOUND");assertEditable(current);
+      await tx.delete(schema.photos).where(eq(schema.photos.roomId,room.id));
+      await tx.delete(schema.items).where(eq(schema.items.roomId,room.id));
+      await tx.delete(schema.rooms).where(eq(schema.rooms.id,room.id));
+      await tx.update(schema.reports).set({updatedAt:new Date()}).where(eq(schema.reports.id,report.id));
+    });
     return { ok: true };
   }),
 
@@ -230,9 +234,13 @@ export const inspection = {
     if (!item) throw new ORPCError("NOT_FOUND");
     const report = await loadReport(item.reportId, context.user.id, context.user.role);
     assertEditable(report);
-    await db.delete(schema.photos).where(eq(schema.photos.itemId, item.id));
-    await db.delete(schema.items).where(eq(schema.items.id, item.id));
-    await touchReport(report.id);
+    await db.transaction(async tx=>{
+      const [current]=await tx.select().from(schema.reports).where(eq(schema.reports.id,report.id)).for("update");
+      if(!current)throw new ORPCError("NOT_FOUND");assertEditable(current);
+      await tx.delete(schema.photos).where(eq(schema.photos.itemId,item.id));
+      await tx.delete(schema.items).where(eq(schema.items.id,item.id));
+      await tx.update(schema.reports).set({updatedAt:new Date()}).where(eq(schema.reports.id,report.id));
+    });
     return { ok: true };
   }),
 };

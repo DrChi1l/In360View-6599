@@ -42,12 +42,8 @@ export const photos = {
           const base = `${report.userId}/properties/${report.propertyId}/reports/${report.id}/${newId("ph")}`;
           const storageKey = `${base}.${ext}`;
           const thumbKey = `${base}_thumb.${ext}`;
-          return {
-            storageKey,
-            thumbKey,
-            uploadUrl: await presignPut(storageKey, input.contentType),
-            thumbUploadUrl: await presignPut(thumbKey, input.contentType),
-          };
+          const [uploadUrl,thumbUploadUrl]=await Promise.all([presignPut(storageKey,input.contentType),presignPut(thumbKey,input.contentType)]);
+          return {storageKey,thumbKey,uploadUrl,thumbUploadUrl};
         }),
       );
     }),
@@ -121,7 +117,7 @@ export const photos = {
         .where(scope);
 
       const id = newId("pho");
-      await db.insert(schema.photos).values({
+      const [row]=await db.insert(schema.photos).values({
         id,
         propertyId: report.propertyId,
         reportId: report.id,
@@ -139,10 +135,9 @@ export const photos = {
         caption: input.caption ?? null,
         clientId: input.clientId ?? null,
         sortOrder: Number(max ?? -1) + 1,
-      });
+      }).returning();
       await db.update(schema.reports).set({ updatedAt: new Date() }).where(eq(schema.reports.id, report.id));
 
-      const [row] = await db.select().from(schema.photos).where(eq(schema.photos.id, id));
       return { ...row, thumbUrl: await presignGet(row.thumbKey ?? row.storageKey) };
     }),
 

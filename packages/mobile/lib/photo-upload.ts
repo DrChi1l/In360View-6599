@@ -12,3 +12,19 @@ export async function uploadWithRetry(send:()=>Promise<{ok:boolean;status:number
   await delay(400*2**attempt);
  }
 }
+
+/** Keep a bounded window of photo preparation/transfers running while registering in
+ * capture order. A failed upload or registration never discards another photo. */
+export async function orderedPhotoPipeline<T,R>(items:readonly T[],transfer:(item:T,index:number)=>Promise<R>,register:(result:R,index:number)=>Promise<void>,concurrency=3):Promise<PromiseSettledResult<void>[]>{
+ if(!Number.isInteger(concurrency)||concurrency<1||concurrency>3)throw Error("Invalid photo concurrency");
+ const jobs=new Map<number,Promise<PromiseSettledResult<R>>>();
+ const start=(i:number)=>{if(i<items.length)jobs.set(i,Promise.resolve().then(()=>transfer(items[i],i)).then(value=>({status:"fulfilled" as const,value}),reason=>({status:"rejected" as const,reason})));};
+ for(let i=0;i<concurrency;i++)start(i);
+ const results:PromiseSettledResult<void>[]=[];
+ for(let i=0;i<items.length;i++){
+  const uploaded=await jobs.get(i)!;jobs.delete(i);start(i+concurrency);
+  if(uploaded.status==="rejected"){results.push(uploaded);continue;}
+  try{await register(uploaded.value,i);results.push({status:"fulfilled",value:undefined});}catch(reason){results.push({status:"rejected",reason});}
+ }
+ return results;
+}

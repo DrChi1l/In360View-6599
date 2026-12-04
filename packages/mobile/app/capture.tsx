@@ -6,12 +6,13 @@ import {useQuery,useQueryClient} from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import * as ImagePicker from "expo-image-picker";
 import {File} from "expo-file-system";
+import {fetch as nativeFetch} from "expo/fetch";
 import {manipulateAsync,SaveFormat} from "expo-image-manipulator";
 import {client} from "@/lib/api";
 import {Screen,Action,Line,Panel,Progress} from "@/components/mobile-ui";
 import {Field,useWork} from "@/components/editor-ui";
 import {useColors} from "@/hooks/use-colors";
-import {uploadWithRetry,parallelPair} from "@/lib/photo-upload";
+import {uploadWithRetry,orderedPhotoPipeline} from "@/lib/photo-upload";
 import {classifyPhoto,guruVisionAvailable,compareWithConfirmed,rankReferences,referenceStatus,learnReference} from "@/lib/guru-vision";
 import {useSession} from "@/lib/session";
 import {suggestPhotoItem,rankPhotoItems,referenceKeys,referenceClassNames,visualChoices,chooseReference,type ReferenceChoice,type RankedPhotoItem,type VisionLabel} from "@/lib/guru-photo-match";
@@ -85,14 +86,14 @@ export default function Capture(){
  const existing=initialCount.current??0;
  const remaining=Math.max(0,cap-existing-uploaded-pending.length);
  const selected=visible.find(p=>p.id===active)??visible[0];
- const refresh=()=>{void cache.invalidateQueries({refetchType:"none"});if(propertyId)void cache.invalidateQueries({queryKey:["property",propertyId]});else if(reportId)void cache.invalidateQueries({queryKey:["inspection",reportId]});};
+ const refresh=()=>{if(propertyId)void cache.invalidateQueries({queryKey:["property",propertyId]});else if(reportId){void cache.invalidateQueries({queryKey:["inspection",reportId]});void cache.invalidateQueries({queryKey:["guru-room",reportId],refetchType:"none"});void cache.invalidateQueries({queryKey:["item-photo-count",reportId],refetchType:"none"});void cache.invalidateQueries({refetchType:"none",predicate:q=>["reports","dashboard","delivery"].includes(String(q.queryKey[0]))});}};
  const back=()=>{if(work.busy)return;if(pending.length)Alert.alert("Discard unsaved photographs?","Photographs already uploaded will remain in the report.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:()=>{refresh();router.back();}}]);else{refresh();router.back();}};
  const add=(photos:PendingPhoto[])=>{P(old=>[...old,...photos.slice(0,Math.max(0,cap-existing-uploaded-old.length))]);if(guru)setPhotoView("waiting");A(photos[0]?.id??null);};
  const pick=()=>void work.run(async()=>{if(!countReady||remaining<1)return;const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:remaining>1,selectionLimit:remaining,quality:1});if(result.canceled)return;add(result.assets.slice(0,remaining).map(a=>({uri:a.uri,id:Crypto.randomUUID(),caption:"",width:a.width})));R(false);M("review");});
  const openedLibrary=useRef(false);
  useEffect(()=>{if(params.source==="library"&&countReady&&remaining>0&&!openedLibrary.current){openedLibrary.current=true;pick();}},[params.source,countReady,remaining]);
  const snap=()=>void work.run(async()=>{if(!ready||remaining<1)return;const photo=await camera.current?.takePictureAsync({quality:.9});if(!photo)throw Error("Camera did not return a photograph.");add([{uri:photo.uri,id:Crypto.randomUUID(),caption:"",width:photo.width}]);if(remaining===1){R(false);M("review");}});
- const put=async(url:string,uri:string)=>{const data=await new File(uri).arrayBuffer();await uploadWithRetry(()=>fetch(url,{method:"PUT",headers:{"Content-Type":"image/jpeg"},body:data}));};
+ const put=async(url:string,uri:string)=>{const file=new File(uri);await uploadWithRetry(()=>nativeFetch(url,{method:"PUT",headers:{"Content-Type":"image/jpeg"},body:file}));};
  const save=()=>void work.run(async()=>{if(!propertyId&&!reportId)throw Error("No photograph destination selected.");if(!pending.length)return;if(guru&&unresolved)throw Error("Review all unassigned photos before uploading.");B(true);R(false);M("review");
  try{
   const batch=[...pending];setUploadProgress({done:0,total:batch.length});
@@ -102,31 +103,26 @@ export default function Capture(){
   for(let offset=0;offset<batch.length;offset+=20){
    const group=batch.slice(offset,offset+20);
    const destinations=propertyId?[await client.properties.frontPhotoPresign({propertyId,contentType:"image/jpeg"})]:await client.photos.presign({reportId:reportId!,count:group.length,contentType:"image/jpeg"});
-   for(let n=0;n<group.length;n+=2){
-    const results=await parallelPair(group.slice(n,n+2),async(photo,index)=>{
-     const p=destinations[n+index];if(!p)throw Error("No upload destination returned.");
+   const results=await orderedPhotoPipeline(group,async(photo,index)=>{
+     const p=destinations[index];if(!p)throw Error("No upload destination returned.");
      let full:Awaited<ReturnType<typeof manipulateAsync>>|undefined,thumb:Awaited<ReturnType<typeof manipulateAsync>>|undefined;
      try{
+      // Preserve the existing evidence resolution and JPEG settings.
       full=await manipulateAsync(photo.uri,[{resize:{width:Math.min(photo.width||1600,1600)}}],{compress:.82,format:SaveFormat.JPEG});
       thumb=await manipulateAsync(full.uri,[{resize:{width:Math.min(full.width,400)}}],{compress:.70,format:SaveFormat.JPEG});
-      await Promise.all([put(p.uploadUrl,full.uri),put(p.thumbUploadUrl,thumb.uri)]);
+      const transferred=await Promise.allSettled([put(p.uploadUrl,full.uri),put(p.thumbUploadUrl,thumb.uri)]);
+      const failure=transferred.find(r=>r.status==="rejected");if(failure?.status==="rejected")throw failure.reason;
       return {photo,p,width:full.width,height:full.height};
      }finally{if(full)removeTemp(full.uri,photo.uri);if(thumb)removeTemp(thumb.uri,photo.uri);}
-    });
-    // Register serially to preserve destination ordering and stable client IDs.
-    for(const r of results){
-     if(r.status==="rejected"){failures++;continue;}
-     const {photo,p,width,height}=r.value;
-     try{
+    },async({photo,p,width,height})=>{
       if(propertyId)await client.properties.frontPhotoSet({propertyId,storageKey:p.storageKey,thumbKey:p.thumbKey,width,height});
       else await client.photos.register({reportId:reportId!,roomId,itemId:guru?photo.assignment??null:itemId,meterId,keyId,alarmId,storageKey:p.storageKey,thumbKey:p.thumbKey,contentType:"image/jpeg",width,height,caption:photo.caption,clientId:photo.id});
       P(old=>old.filter(x=>x.id!==photo.id));U(v=>v+1);setUploadProgress(v=>({...v,done:v.done+1}));
-     }catch{failures++;}
-    }
-   }
+    });
+    failures+=results.filter(r=>r.status==="rejected").length;
   }
   if(failures)throw Error(failures+" photograph"+(failures===1?"":"s")+" could not be saved. Retry remaining photos; saved photos will not be duplicated.");
-  refresh();router.back();
+  router.back();
  }finally{B(false);refresh();}
  });
  return <Screen compact title={guru?"Guru photo sorting":propertyId?"Property cover photograph":"Photograph evidence"} subtitle={guru?"Capture or import up to 80 room photos":itemId?"Up to 15 photos per item":propertyId?"One cover photograph":"Capture or import up to 15 photos at a time"}>

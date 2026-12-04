@@ -9,3 +9,10 @@ import {mayPublish,isRecipientRole,filterRecipients,recipientEmails} from "../li
 import {test as deliveryTest,expect as deliveryExpect} from "bun:test";
 deliveryTest("client distribution respects account ownership and role",()=>{deliveryExpect(mayPublish({id:"a",role:"admin"},"a")).toBe(true);deliveryExpect(mayPublish({id:"a",role:"admin"},"b")).toBe(false);deliveryExpect(mayPublish({id:"a",role:"clerk"},"a")).toBe(false);deliveryExpect(isRecipientRole("agency")).toBe(true);deliveryExpect(isRecipientRole("landlord")).toBe(true);deliveryExpect(isRecipientRole("admin")).toBe(false);});
 deliveryTest("recipient filtering and email validation",()=>{const rows=[{id:"a",name:"Agent",companyName:"Example Agency",email:"a@example.com",role:"agency"},{id:"b",name:"Clerk",companyName:null,email:"b@example.com",role:"clerk"}];deliveryExpect(filterRecipients(rows,"example agency").length).toBe(1);deliveryExpect(filterRecipients(rows,"").length).toBe(1);deliveryExpect(recipientEmails("a@example.com; b@example.com, a@example.com")).toEqual(["a@example.com","b@example.com"]);deliveryExpect(recipientEmails("invalid")).toBeNull();});
+
+import {orderedPhotoPipeline} from "../lib/photo-upload";
+test("rolling photo pipeline overlaps transfers and registration, preserves order and isolates failures",async()=>{
+ let active=0,peak=0;const registered:number[]=[];const started:number[]=[];
+ const result=await orderedPhotoPipeline([0,1,2,3,4,5],async n=>{active++;peak=Math.max(peak,active);started.push(n);await new Promise(r=>setTimeout(r,n===0?10:1));active--;if(n===2)throw Error("transfer");return n;},async n=>{registered.push(n);if(n===0)expect(started).toContain(3);if(n===4)throw Error("register");});
+ expect(peak).toBeLessThanOrEqual(3);expect(registered).toEqual([0,1,3,4,5]);expect(result.map(r=>r.status)).toEqual(["fulfilled","fulfilled","rejected","fulfilled","rejected","fulfilled"]);
+});

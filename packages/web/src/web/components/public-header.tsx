@@ -13,7 +13,8 @@ export function PublicHeader({onBook,onSignIn}:{onBook:()=>void;onSignIn?:()=>vo
  const groups=[{id:"services",label:es?"Servicios":"Services",items:[
  {href:"/#services",label:es?"Inventarios e inspecciones":"Inventories & inspections",icon:ClipboardList},
  {href:"/sample-reports",label:es?"Ejemplos de informes":"Sample reports",icon:FileText},
- {href:"/areas",label:es?"Zonas de cobertura":"Areas we cover",icon:MapPin}
+ {href:"/areas",label:es?"Zonas de cobertura":"Areas we cover",icon:MapPin},
+ {href:"/#faq",label:es?"Preguntas frecuentes":"Inventory FAQs",icon:FileText}
  ]},{id:"solutions",label:es?"Soluciones":"Solutions",items:[
  {href:"/letting-agents",label:es?"Agencias inmobiliarias":"Letting agents",icon:Building2},
  {href:"/landlords",label:es?"Propietarios":"Landlords",icon:House},

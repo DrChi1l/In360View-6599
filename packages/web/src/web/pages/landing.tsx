@@ -1,3 +1,4 @@
+import {InventoryFAQ} from "../components/inventory-faq";
 import { MarketingHomeSections } from "../components/marketing-sections";
 import { useLang } from "../lib/i18n";
 import { usePublicSeo } from "../lib/public-seo";
@@ -197,7 +198,7 @@ export default function Landing() {
   usePublicSeo(lang==="es"?"Inventarios e inspecciones en el Reino Unido y España":"Property inventories and inspections in the UK and Spain",c.heroBody,"/");
   const [location, setLocation] = useLocation();
   const [authOpen, setAuthOpen] = useState(location === "/sign-in");
-  useEffect(()=>{if(window.location.hash==="#services")requestAnimationFrame(()=>document.getElementById("services")?.scrollIntoView({block:"start"}));},[]);
+  useEffect(()=>{if(["#services","#faq"].includes(window.location.hash))requestAnimationFrame(()=>document.getElementById(window.location.hash.slice(1))?.scrollIntoView({block:"start"}));},[]);
 
   useEffect(() => {
     if (location === "/sign-in") setAuthOpen(true);
@@ -335,6 +336,7 @@ export default function Landing() {
         </div>
       </section>
 
+      <InventoryFAQ/>
       <footer className="bg-brand-900 px-5 py-14 text-white">
         <div className="mx-auto grid max-w-6xl gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr]">
           <div>
@@ -390,7 +392,7 @@ export default function Landing() {
             </ul>
           </div>
         </div>
-        <div className="mx-auto mt-8 flex max-w-6xl flex-wrap gap-5 text-sm text-white/80"><Link href="/about">{lang==="es"?"Nosotros":"About us"}</Link><Link href="/contact">{lang==="es"?"Contacto":"Contact"}</Link><Link href="/inventory-clerks">{lang==="es"?"Inspectores":"Inventory clerks"}</Link><Link href="/areas">{lang==="es"?"Cobertura":"Coverage"}</Link></div>
+        <div className="mx-auto mt-8 flex max-w-6xl flex-wrap gap-5 text-sm text-white/80"><Link href="/about">{lang==="es"?"Nosotros":"About us"}</Link><Link href="/contact">{lang==="es"?"Contacto":"Contact"}</Link><Link href="/inventory-clerks">{lang==="es"?"Inspectores":"Inventory clerks"}</Link><Link href="/areas">{lang==="es"?"Cobertura":"Coverage"}</Link><a href="/#faq">{lang==="es"?"Preguntas frecuentes":"FAQs"}</a></div>
         <p className="mx-auto mt-12 max-w-6xl border-t border-white/10 pt-6 text-[13px] text-white/45">
           © {new Date().getFullYear()} In360View. {c.rights}
         </p>

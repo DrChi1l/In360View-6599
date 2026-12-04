@@ -6,7 +6,7 @@ export const UK_RATES={
 } as const;
 export type Area=keyof typeof UK_RATES;
 export type Service=keyof typeof UK_RATES.ealing|"mid_term";
-export const AREA_LABELS:Record<Area,string>={ealing:"Ealing Borough",bucks:"Buckinghamshire",berks:"Berkshire"};
+export const AREA_LABELS:Record<Area,string>={ealing:"Ealing",bucks:"Buckinghamshire",berks:"Berkshire"};
 export const SERVICE_LABELS:Record<Service,string>={check_in:"Check-In Inventory",inventory_only:"Inventory Only",check_out:"Check-Out Inventory",mid_term:"Mid-Term Inspection"};
 export function estimateQuote(q:{area:Area;bedrooms:number;service:Service}):number|null{
  if(!Number.isInteger(q.bedrooms)||q.bedrooms<0||q.bedrooms>=6)return null;

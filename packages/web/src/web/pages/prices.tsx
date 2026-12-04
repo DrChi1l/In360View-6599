@@ -17,7 +17,7 @@ export default function Prices() {
  const title=es?"Tarifas de inventarios e inspecciones":"Inventory and inspection prices";
  const intro=es?"Somos una empresa con sede en el Reino Unido y prestamos servicios en el Reino Unido y España. Consulte las tarifas de cada país en su moneda correspondiente.":"We are based in the United Kingdom and provide services in the UK and Spain. View the local rates and currency for each country.";
  usePublicSeo(title,intro,"/prices");
- const rows=country==="GB"?(Object.keys(UK_RATES) as (keyof typeof UK_RATES)[]).map(a=>({label:es&&a==="ealing"?"Distrito de Ealing":AREA_LABELS[a],rates:UK_RATES[a]})):(Object.keys(SPAIN_RATES) as (keyof typeof SPAIN_RATES)[]).map(a=>({label:SPAIN_AREAS[a],rates:{...SPAIN_RATES[a],inventory_only:[null,null,null]}}));
+ const rows=country==="GB"?(Object.keys(UK_RATES) as (keyof typeof UK_RATES)[]).map(a=>({label:es&&a==="ealing"?"Ealing":AREA_LABELS[a],rates:UK_RATES[a]})):(Object.keys(SPAIN_RATES) as (keyof typeof SPAIN_RATES)[]).map(a=>({label:SPAIN_AREAS[a],rates:{...SPAIN_RATES[a],inventory_only:[null,null,null]}}));
  const beds=country==="GB"?(es?["Hasta 4 dormitorios","5 dormitorios"]:["Up to 4 bedrooms","5 bedrooms"]):(es?["Hasta 2","3–4","5"]:["Up to 2","3–4","5"]);
  const format=(v:number|null)=>v===null?(es?"Consultar":"On enquiry"):country==="GB"?"£"+v:v+" €";
  return <div className="min-h-screen bg-white"><BookingDialog open={booking.open} onClose={booking.hide} quote={booking.quote}/>{!booking.open&&<GuruChat onBook={booking.show}/>}<PublicHeader onBook={booking.show}/>

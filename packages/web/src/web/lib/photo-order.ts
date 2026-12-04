@@ -67,8 +67,10 @@ export function orderReportPhotos({
     used.add(frontPhoto.id);
   }
 
+  const byRoom=new Map<string,OrderablePhoto[]>();
+  for(const photo of photos){if(!photo.roomId)continue;const list=byRoom.get(photo.roomId)??[];list.push(photo);byRoom.set(photo.roomId,list);}
   for (const room of rooms) {
-    const roomPhotos = photos.filter((p) => p.roomId === room.id);
+    const roomPhotos = byRoom.get(room.id)??[];
 
     for (const photo of roomPhotos.filter((p) => !p.itemId).sort(bySortOrder)) {
       ordered.push(toLightbox(photo, room.name));

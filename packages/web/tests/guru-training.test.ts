@@ -17,3 +17,6 @@ test("training save accepts short codes, spaces and phone form values",()=>{
  expect(guruExampleErrors({...payload,permission:false})).toContain("permission");
  expect(guruExampleErrors({...payload,image:""})).toContain("image");
 });
+
+import {matchGuruItem,guruRoom} from "../src/web/lib/guru-sort";
+test("sort only maps a unique intended subject to an existing room item",()=>{const items=[{id:"a",name:"Floor"},{id:"b",name:"Door"},{id:"c",name:"Door handle"}];expect(matchGuruItem("Flooring",items)).toBe("a");expect(matchGuruItem("Door handle",items)).toBe("c");expect(matchGuruItem("Door frame",items)).toBe("");expect(matchGuruItem("Other / uncertain",items)).toBe("");expect(matchGuruItem("Door",[{id:"a",name:"Door"},{id:"b",name:"Door"}])).toBe("");expect(guruRoom("Kitchen diner")).toBe("Kitchen");});

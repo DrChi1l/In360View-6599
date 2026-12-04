@@ -221,22 +221,22 @@ export const reports = {
   /** Full report tree — rooms, items and photo metadata (thumbnails presigned). */
   get: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
     const report = await loadReport(input.id, context.user.id, context.user.role);
-    const [property] = await db
+    const [[property],roomRows,itemRows,photoRows,signatureRows,meters,keys,alarms] = await Promise.all([
+      db
       .select()
       .from(schema.properties)
-      .where(eq(schema.properties.id, report.propertyId));
-
-    const roomRows = await db
+      .where(eq(schema.properties.id, report.propertyId)),
+      db
       .select()
       .from(schema.rooms)
       .where(eq(schema.rooms.reportId, report.id))
-      .orderBy(schema.rooms.sortOrder);
-    const itemRows = await db
+      .orderBy(schema.rooms.sortOrder),
+      db
       .select()
       .from(schema.items)
       .where(eq(schema.items.reportId, report.id))
-      .orderBy(schema.items.sortOrder);
-    const photoRows = await db
+      .orderBy(schema.items.sortOrder),
+      db
       .select({
         id: schema.photos.id,
         clientId: schema.photos.clientId,
@@ -255,21 +255,21 @@ export const reports = {
       })
       .from(schema.photos)
       .where(eq(schema.photos.reportId, report.id))
-      .orderBy(schema.photos.sortOrder);
-
-    const signatureRows = await db
+      .orderBy(schema.photos.sortOrder),
+      db
       .select()
       .from(schema.signatures)
-      .where(eq(schema.signatures.reportId, report.id));
-    const meters = await db
+      .where(eq(schema.signatures.reportId, report.id)),
+      db
       .select()
       .from(schema.meterReadings)
-      .where(eq(schema.meterReadings.reportId, report.id));
-    const keys = await db.select().from(schema.keySets).where(eq(schema.keySets.reportId, report.id));
-    const alarms = await db
+      .where(eq(schema.meterReadings.reportId, report.id)),
+      db.select().from(schema.keySets).where(eq(schema.keySets.reportId, report.id)),
+      db
       .select()
       .from(schema.alarmChecks)
-      .where(eq(schema.alarmChecks.reportId, report.id));
+      .where(eq(schema.alarmChecks.reportId, report.id))
+    ]);
 
     // Previous check-in data for a check-out comparison.
     let previousItems: Record<string, { condition: string | null; cleanliness: string | null; description: string | null }> = {};
@@ -288,7 +288,9 @@ export const reports = {
 
     const coverRow = report.type === "mid_term" ? photoRows.find(p => p.clientId === "mid-term-cover") : undefined;
     const photos = await Promise.all(
-      photoRows.filter(p => p.id !== coverRow?.id).map(async (p) => ({
+      photoRows.filter(p => p.id !== coverRow?.id).map(async (p) => {
+        const [thumbUrl,fullUrl]=await Promise.all([presignGet(p.thumbKey??p.storageKey),presignGet(p.storageKey)]);
+        return {
         id: p.id,
         roomId: p.roomId,
         itemId: p.itemId,
@@ -299,9 +301,9 @@ export const reports = {
         sortOrder: p.sortOrder,
         width: p.width,
         height: p.height,
-        thumbUrl: await presignGet(p.thumbKey ?? p.storageKey),
-        fullUrl: await presignGet(p.storageKey),
-      })),
+        thumbUrl,
+        fullUrl,
+      };}),
     );
 
     const review=await tenantReviewRecord(report.id);

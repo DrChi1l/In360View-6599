@@ -24,7 +24,8 @@ export function useReport(id: string | undefined) {
     orpc.reports.get.queryOptions({
       input: { id: id ?? "" },
       enabled: Boolean(id),
-      staleTime: 2_000,
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
     }),
   );
 }

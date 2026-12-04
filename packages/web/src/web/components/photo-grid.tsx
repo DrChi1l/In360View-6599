@@ -4,12 +4,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { orpc } from "../lib/api";
 import { enqueuePhoto, onPhotoUploaded, pendingFor, retryFailed, beginPhotoPreparation, endPhotoPreparation, type QueuedPhoto } from "../lib/photo-queue";
-import { usePhotos, useRemovePhoto, useUpdateCaption } from "../queries/photos";
+import { useRemovePhoto, useUpdateCaption } from "../queries/photos";
 import { useReport } from "../queries/reports";
 import { orderReportPhotos } from "../lib/photo-order";
 import { Spinner } from "./empty-state";
 import { PhotoLightbox, type LightboxPhoto } from "./photo-lightbox";
 import { Button } from "./ui/button";
+
+const refreshTimers=new WeakMap<ReturnType<typeof useQueryClient>,Map<string,ReturnType<typeof setTimeout>>>();
+function refreshReportOnce(cache:ReturnType<typeof useQueryClient>,reportId:string){let timers=refreshTimers.get(cache);if(!timers){timers=new Map();refreshTimers.set(cache,timers);}if(timers.has(reportId))return;timers.set(reportId,setTimeout(()=>{timers!.delete(reportId);void cache.invalidateQueries({queryKey:orpc.photos.key()});void cache.invalidateQueries({queryKey:orpc.reports.get.key({input:{id:reportId}})});void cache.invalidateQueries({queryKey:orpc.documents.key()});},300));}
 
 type Scope = {
   reportId: string;
@@ -29,18 +32,18 @@ function usePendingPhotos(scope: Scope) {
       meterId: scope.meterId,
       keyId: scope.keyId,
       alarmId: scope.alarmId,
-    }).then(setPending);
+    }).then(next=>setPending(old=>old.length===next.length&&old.every((r,i)=>r.id===next[i].id&&r.attempts===next[i].attempts&&r.lastError===next[i].lastError)?old:next));
   }, [scope.reportId, scope.roomId, scope.itemId, scope.meterId, scope.keyId, scope.alarmId]);
 
   useEffect(() => {
     reload();
-    const off = onPhotoUploaded(() => reload());
+    const off = onPhotoUploaded(id => {if(id===scope.reportId)reload();});
     const timer = window.setInterval(reload, 4000);
     return () => {
       off();
       window.clearInterval(timer);
     };
-  }, [reload]);
+  }, [reload,scope.reportId]);
 
   return { pending, reload };
 }
@@ -73,31 +76,20 @@ export function PhotoGrid({
   emptyLabel?: string;
 }) {
   const queryClient = useQueryClient();
-  const query = usePhotos(
-    {
-      reportId: scope.reportId,
-      roomId: scope.roomId ?? undefined,
-      itemId: scope.itemId ?? undefined,
-      meterId: scope.meterId ?? undefined,
-      keyId: scope.keyId ?? undefined,
-      alarmId: scope.alarmId ?? undefined,
-    },
-    { limit: 60 },
-  );
+  const query = useReport(scope.reportId);
   const { pending, reload } = usePendingPhotos(scope);
   const [viewer, setViewer] = useState<{ index: number; ordered: boolean } | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileErrors, setFileErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(0);
+  const [visible,setVisible]=useState(60);
 
   useEffect(
     () =>
       onPhotoUploaded((reportId) => {
         if (reportId !== scope.reportId) return;
-        void queryClient.invalidateQueries({ queryKey: orpc.photos.key() });
-        void queryClient.invalidateQueries({queryKey:orpc.reports.get.key({input:{id:reportId}})});
-        void queryClient.invalidateQueries({queryKey:orpc.documents.key()});
+        refreshReportOnce(queryClient,reportId);
       }),
     [queryClient, scope.reportId],
   );
@@ -108,30 +100,22 @@ export function PhotoGrid({
    * in this one grid. The report query is already cached by the page, so the
    * ordered list costs nothing extra.
    */
-  const report = useReport(scope.reportId);
+  const report = query;
   const ordered = useMemo(
     () =>
-      orderReportPhotos({
+      viewer?.ordered ? orderReportPhotos({
         frontPhoto: report.data?.frontPhoto ?? null,
         rooms: report.data?.rooms ?? [],
         photos: report.data?.photos ?? [],
-      }),
-    [report.data],
+      }) : [],
+    [report.data,viewer?.ordered],
   );
 
   // Room-level grids must not swallow the photos attached to their items.
-  const linkedScope = Boolean(scope.meterId || scope.keyId || scope.alarmId);
-  const photos = (query.data?.photos ?? []).filter((p) =>
-    linkedScope
-      ? true
-      : p.meterId || p.keyId || p.alarmId
-        ? false
-        : scope.itemId
-          ? p.itemId === scope.itemId
-          : scope.roomId
-            ? p.itemId === null
-            : true,
-  );
+  const photos = useMemo(()=>(query.data?.photos??[]).filter(p=>{
+    if(scope.meterId||scope.keyId||scope.alarmId)return (!scope.meterId||p.meterId===scope.meterId)&&(!scope.keyId||p.keyId===scope.keyId)&&(!scope.alarmId||p.alarmId===scope.alarmId);
+    return !p.meterId&&!p.keyId&&!p.alarmId&&(p.roomId??null)===(scope.roomId??null)&&(p.itemId??null)===(scope.itemId??null);
+  }),[query.data?.photos,scope.roomId,scope.itemId,scope.meterId,scope.keyId,scope.alarmId]);
 
   const removePhoto = useRemovePhoto(scope.reportId);
   const updateCaption = useUpdateCaption(scope.reportId);
@@ -147,7 +131,8 @@ export function PhotoGrid({
   const viewerPhotos = viewer?.ordered ? ordered : scopeList;
 
   function openPhoto(id: string) {
-    const index = ordered.findIndex((p) => p.id === id);
+    const list=orderReportPhotos({frontPhoto:report.data?.frontPhoto??null,rooms:report.data?.rooms??[],photos:report.data?.photos??[]});
+    const index = list.findIndex((p) => p.id === id);
     if (index >= 0) return setViewer({ index, ordered: true });
     setViewer({ index: Math.max(0, scopeList.findIndex((p) => p.id === id)), ordered: false });
   }
@@ -254,7 +239,7 @@ export function PhotoGrid({
           {pending.map((entry) => (
             <QueuedThumb key={entry.id} entry={entry} />
           ))}
-          {photos.map((photo) => (
+          {photos.slice(0,visible).map((photo) => (
             <button
               key={photo.id}
               type="button"
@@ -278,12 +263,7 @@ export function PhotoGrid({
         </div>
       )}
 
-      {query.data?.nextOffset != null && (
-        <p className="mt-2 text-[12px] text-ink-500">
-          Showing the first {photos.length} photos of this section.
-        </p>
-      )}
-
+      {photos.length>visible&&<Button type="button" size="sm" variant="outline" onClick={()=>setVisible(n=>n+60)} className="mt-2">Show more photos ({photos.length-visible})</Button>}
       {viewer && viewerPhotos.length > 0 && (
         <PhotoLightbox
           photos={viewerPhotos}

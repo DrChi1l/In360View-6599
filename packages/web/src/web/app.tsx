@@ -1,38 +1,40 @@
-import Clients from "./pages/clients";
-import MarketingPage from "./pages/marketing";
-import GuruDemo from "./pages/guru-demo";
-import GuruTraining from "./pages/guru-training";
-import GuruManagement from "./pages/guru-management";
+import {lazy,Suspense} from "react";
+import {Loading} from "./components/empty-state";
+const Clients=lazy(()=>import("./pages/clients"));
+const MarketingPage=lazy(()=>import("./pages/marketing"));
+const GuruDemo=lazy(()=>import("./pages/guru-demo"));
+const GuruTraining=lazy(()=>import("./pages/guru-training"));
+const GuruManagement=lazy(()=>import("./pages/guru-management"));
 import { Redirect, Route, Switch } from "wouter";
 import { Provider } from "./components/provider";
 import { GuestOnly, Protected } from "./components/protected";
 import { authClient } from "./lib/auth";
 import { AgentFeedback } from "@runablehq/website-runtime";
 
-import Landing from "./pages/landing";
-import Prices from "./pages/prices";
-import Terms from "./pages/terms";
-import Dashboard from "./pages/index";
-import Properties from "./pages/properties";
-import PropertyForm from "./pages/property-form";
-import PropertyDetail from "./pages/property-detail";
-import Bookings from "./pages/bookings";
-import Reports from "./pages/reports";
-import ReportDetail from "./pages/report-detail";
-import RoomDetail from "./pages/room-detail";
-import ReportSign from "./pages/report-sign";
-import ReportView from "./pages/report-view";
-import SearchPage from "./pages/search";
-import Account from "./pages/account";
-import NewReport from "./pages/new-report";
-import TenantReport from "./pages/tenant-report";
-import Invoices from "./pages/invoices";
-import InvoiceView from "./pages/invoice-view";
-import MyBookings from "./pages/my-bookings";
+const Landing=lazy(()=>import("./pages/landing"));
+const Prices=lazy(()=>import("./pages/prices"));
+const Terms=lazy(()=>import("./pages/terms"));
+const Dashboard=lazy(()=>import("./pages/index"));
+const Properties=lazy(()=>import("./pages/properties"));
+const PropertyForm=lazy(()=>import("./pages/property-form"));
+const PropertyDetail=lazy(()=>import("./pages/property-detail"));
+const Bookings=lazy(()=>import("./pages/bookings"));
+const Reports=lazy(()=>import("./pages/reports"));
+const ReportDetail=lazy(()=>import("./pages/report-detail"));
+const RoomDetail=lazy(()=>import("./pages/room-detail"));
+const ReportSign=lazy(()=>import("./pages/report-sign"));
+const ReportView=lazy(()=>import("./pages/report-view"));
+const SearchPage=lazy(()=>import("./pages/search"));
+const Account=lazy(()=>import("./pages/account"));
+const NewReport=lazy(()=>import("./pages/new-report"));
+const TenantReport=lazy(()=>import("./pages/tenant-report"));
+const Invoices=lazy(()=>import("./pages/invoices"));
+const InvoiceView=lazy(()=>import("./pages/invoice-view"));
+const MyBookings=lazy(()=>import("./pages/my-bookings"));
 
 function HomeRoute() {
   const session = authClient.useSession();
-  if (session.isPending) return <Landing />;
+  if (session.isPending) return <div className="min-h-screen grid place-items-center"><Loading label="Opening In360View…"/></div>;
   if (session.data?.user) {
     return (
       <Protected>
@@ -46,6 +48,7 @@ function HomeRoute() {
 function App() {
   return (
     <Provider>
+      <Suspense fallback={<div className="min-h-screen grid place-items-center"><Loading label="Opening page…"/></div>}>
       <Switch>
         <Route path="/t/:token">
           {(params) => <TenantReport token={params.token} />}
@@ -208,6 +211,7 @@ function App() {
           </Protected>
         </Route>
       </Switch>
+      </Suspense>
       {/* Do not remove — off by default, activated by parent iframe via postMessage */}
       {import.meta.env.DEV && <AgentFeedback />}
     </Provider>

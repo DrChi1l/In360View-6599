@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { midTermSections } from "../../api/lib/mid-term";
 import { useSaveRoomBatch } from "../queries/inspection";
+import { GuruPhotoSort } from "./guru-photo-sort";
 import { PhotoGrid } from "./photo-grid";
 import { Button } from "./ui/button";
 import { Card, Field, Textarea } from "./ui/field";
@@ -96,6 +97,7 @@ export function MidTermSection({
         </Button>
       )}
       <ErrorNote error={save.error} />
+      <GuruPhotoSort reportId={reportId} roomId={room.id} roomName={room.name} items={room.items} locked={locked}/>
       <PhotoGrid
         scope={{ reportId, roomId: room.id, itemId: null }}
         locked={locked}

@@ -9,7 +9,7 @@
  */
 
 import { client } from "./api";
-import { prepareImage } from "./images";
+import { prepareImage, type PreparedImage } from "./images";
 import { supabase } from "./auth";
 
 const DB_NAME = "in360view-photos";
@@ -135,7 +135,7 @@ export async function pendingFor(
   itemId?: string | null,
   link: { meterId?: string | null; keyId?: string | null; alarmId?: string | null } = {},
 ) {
-  const entries = await allEntries();
+  const entries = await tx<QueuedPhoto[]>("readonly",store=>store.index("reportId").getAll(reportId)).catch(()=>[]);
   const linked = link.meterId || link.keyId || link.alarmId;
   return entries
     .filter((e) => e.reportId === reportId)
@@ -144,7 +144,7 @@ export async function pendingFor(
         ? (link.meterId ? e.meterId === link.meterId : true) &&
           (link.keyId ? e.keyId === link.keyId : true) &&
           (link.alarmId ? e.alarmId === link.alarmId : true)
-        : true,
+        : !e.meterId&&!e.keyId&&!e.alarmId,
     )
     .filter((e) => (linked || roomId === undefined ? true : e.roomId === roomId))
     .filter((e) => (linked || itemId === undefined ? true : e.itemId === itemId))
@@ -163,7 +163,11 @@ export type EnqueueTarget = {
 
 /** Compresses and stores one captured file. Resolves once it is safely on disk. */
 export async function enqueuePhoto(file: Blob, target: EnqueueTarget) {
-  const prepared = await prepareImage(file);
+  return enqueuePreparedPhoto(await prepareImage(file),target);
+}
+
+/** Reuse a reviewed image without decoding or lowering evidence quality again. */
+export async function enqueuePreparedPhoto(prepared:PreparedImage,target:EnqueueTarget) {
   const entry: QueuedPhoto = {
     id: `q_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`,
     reportId: target.reportId,

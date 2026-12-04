@@ -25,6 +25,7 @@ import {
   CleanlinessPicker,
   ConditionPicker,
 } from "../components/chip-picker";
+import { GuruPhotoSort } from "../components/guru-photo-sort";
 import { PhotoGrid } from "../components/photo-grid";
 import { SwipeRow } from "../components/swipe-row";
 import { useReport } from "../queries/reports";
@@ -254,6 +255,7 @@ export default function RoomDetail({ reportId, roomId }: { reportId?: string; ro
         <section>
           <SectionTitle className="mb-2">Room photos</SectionTitle>
           <Card className="p-3">
+            <GuruPhotoSort reportId={report.id} roomId={room.id} roomName={room.name} items={room.items} locked={locked}/>
             <PhotoGrid
               scope={{ reportId: report.id, roomId: room.id, itemId: null }}
               locked={locked}

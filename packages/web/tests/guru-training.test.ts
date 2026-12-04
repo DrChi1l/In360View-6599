@@ -3,3 +3,6 @@ import {groupSplit,accuracy,GURU_LABELS} from "../src/api/lib/guru-training";
 test("group split stays stable for the same property",()=>{expect(groupSplit("Property-001")).toBe(groupSplit(" property-001 "));expect(new Set(Array.from({length:100},(_,i)=>groupSplit("group-"+i))).size).toBe(2);});
 test("accuracy excludes untested examples and tracks two predictions",()=>{expect(accuracy([{label:"Door handle",baseline:"Door",assisted:"Door handle"},{label:"Flooring",baseline:null,assisted:null}])).toEqual({tested:1,baselineCorrect:0,assistedCorrect:1});});
 test("taxonomy separates intended fixture from surrounding items",()=>{expect(GURU_LABELS).toContain("Door frame");expect(GURU_LABELS).toContain("Door handle");expect(new Set(GURU_LABELS).size).toBe(GURU_LABELS.length);});
+
+import {parseGuruLabel} from "../src/api/lib/guru-cloud";
+test("cloud predictions are restricted to known labels",()=>{expect(parseGuruLabel("Door handle")).toBe("Door handle");expect(parseGuruLabel("  flooring ")).toBe("Flooring");expect(parseGuruLabel("unknown object")).toBe("Other / uncertain");});

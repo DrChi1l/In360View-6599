@@ -453,3 +453,5 @@ export const guruTrainingExamples = pgTable("guru_training_examples",{
  createdAt:timestamp("created_at",{withTimezone:true,mode:"date"}).notNull().defaultNow(),
  baseline:text("baseline"),assisted:text("assisted"),model:text("model"),evaluatedAt:timestamp("evaluated_at",{withTimezone:true,mode:"date"}),referenceIds:jsonb("reference_ids").$type<string[]>(),
 },t=>[index("guru_training_owner_idx").on(t.ownerId,t.createdAt)]);
+
+export const guruCloudAttempts=pgTable("guru_cloud_attempts",{id:text("id").primaryKey(),ownerId:text("owner_id").notNull(),createdAt:timestamp("created_at",{withTimezone:true,mode:"date"}).notNull().defaultNow()},t=>[index("guru_cloud_attempts_date_idx").on(t.createdAt)]);

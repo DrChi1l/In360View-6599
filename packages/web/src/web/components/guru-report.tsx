@@ -1,4 +1,7 @@
 import { useState } from "react";
+import {useQuery} from "@tanstack/react-query";
+import {useMe} from "../queries/account";
+import {client} from "../lib/api";
 import { Sparkles } from "lucide-react";
 import { Button } from "./ui/button";
 import { appendGuruNote, guruNote, observationsForItem, tidyGuruNote } from "../lib/guru";
@@ -14,6 +17,8 @@ type Props = {
 export function GuruReport({ itemName, condition, cleanliness, notes, onApply }: Props) {
   const [observed, setObserved] = useState<string[]>([]);
   const [show, setShow] = useState(false);
+  const me=useMe();
+  const library=useQuery({queryKey:["guru-approved-wording",me.data?.id,itemName],queryFn:()=>client.guruTraining.approvedWording({item:itemName}),enabled:show&&me.data?.role==="admin"&&!!itemName.trim()});
   const options = observationsForItem(itemName);
   const suggestion = guruNote(condition, cleanliness, observed.filter(value => options.includes(value)));
   const combined = appendGuruNote(notes, suggestion);
@@ -41,6 +46,7 @@ export function GuruReport({ itemName, condition, cleanliness, notes, onApply }:
             {label}
           </button>)}
         </div>
+        {!!library.data?.length&&<details className="rounded-lg bg-white p-3"><summary className="cursor-pointer text-sm font-medium">Your approved wording examples</summary><p className="mt-2 text-xs text-ink-700">Reference only. Adapt to the current item; do not copy observations that you have not verified.</p>{library.data.map((v,i)=><p key={i} className="mt-2 border-t border-ink-100 pt-2 text-sm">{v}</p>)}</details>}
         <div className="rounded-lg bg-white p-3 text-sm text-ink-900" aria-live="polite">
           {suggestion || "Select a condition, cleanliness rating or observed defect to create a suggestion."}
         </div>

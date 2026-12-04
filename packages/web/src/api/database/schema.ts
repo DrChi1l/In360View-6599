@@ -455,3 +455,5 @@ export const guruTrainingExamples = pgTable("guru_training_examples",{
 },t=>[index("guru_training_owner_idx").on(t.ownerId,t.createdAt)]);
 
 export const guruCloudAttempts=pgTable("guru_cloud_attempts",{id:text("id").primaryKey(),ownerId:text("owner_id").notNull(),createdAt:timestamp("created_at",{withTimezone:true,mode:"date"}).notNull().defaultNow()},t=>[index("guru_cloud_attempts_date_idx").on(t.createdAt)]);
+
+export const reportPhotoGalleries=pgTable("report_photo_galleries",{id:text("id").primaryKey(),reportId:text("report_id").notNull().references(()=>reports.id,{onDelete:"cascade"}),manifest:jsonb("manifest").notNull().$type<import("../lib/gallery-manifest").GalleryManifest>(),createdAt:timestamp("created_at",{withTimezone:true,mode:"date"}).defaultNow().notNull(),revokedAt:timestamp("revoked_at",{withTimezone:true,mode:"date"})},t=>[index("report_photo_galleries_report_idx").on(t.reportId)]);

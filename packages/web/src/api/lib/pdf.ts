@@ -39,7 +39,7 @@ import {
   TERMS_INTRO,
   pickCoverPhoto,
 } from "./legal";
-import { photoOpenUrl } from "./links";
+import {galleryImageLink} from "./gallery-manifest";
 import { getObjectBytes } from "./s3";
 import { isWebp, webpToJpeg, cleanTenantImage } from "./tenant-image";
 
@@ -192,6 +192,7 @@ export type PdfReportData = {
   finalReview?: boolean;
   strictSignatures?: boolean;
   clerkCopy?: boolean;
+  galleryUrl?: string | null;
 };
 
 /* -------------------------------------------------------------- utilities */
@@ -556,6 +557,7 @@ async function drawCover(
     if(images.logo){const size=images.logo.scaleToFit(190,64);page.drawImage(images.logo,{x:(A4.w-size.width)/2,y:logoY-size.height/2,...size});}
     else center("In360View",logoY-5,15);
     center("Reference: "+(data.report.reference??data.report.id.slice(0,8).toUpperCase()),28,8,d.regular,INK_SOFT);
+    if(data.galleryUrl){center("VIEW PHOTO GALLERY",48,9,d.bold,BRAND);drawLink(d,data.galleryUrl,{x:190,y:43,width:215,height:17});}
     return;
   }
   if (images.cover) await drawFadedCoverPhoto(d, images.cover);
@@ -602,6 +604,7 @@ async function drawCover(
     }
   });
   // Party information is retained in the report summary/body rather than crowding the hero cover.
+  if(data.galleryUrl){center("VIEW PHOTO GALLERY",49,9,d.bold,BRAND);drawLink(d,data.galleryUrl,{x:190,y:43,width:215,height:17});}
   center("Produced using In360View", 25, 8, d.regular, INK_SOFT);
 }
 
@@ -658,22 +661,26 @@ function legalBlock(d: Doc, title: string, body: string, opts: { heading?: "caps
   } else {
     d.text(title.toUpperCase(), { size: 9, font: d.bold, colour: INK, gapAfter: 2 });
   }
-  d.text(body, { size: 8.2, colour: INK_MID, gapAfter: 9 });
+  d.text(body, { size: 9.2, colour: INK_MID, gapAfter: 9 });
 }
 
 function drawFrontMatter(d: Doc, type: string) {
-  sectionHeading(d, "Inspection scope & guidance");
+  sectionHeading(d, "Disclaimer & inspection scope");
+  d.text(DISCLAIMER_INTRO,{size:9.5,gapAfter:8});
   d.text(reportPurpose(type), { size: 10, gapAfter: 9 });
   d.text(REPORT_READING_NOTE, { size: 9.5, gapAfter: 7 });
   d.text(GRADE_GUIDE, { size: 9.5, gapAfter: 12 });
-  for (const point of DISCLAIMER_POINTS.filter(p => !["Assumed good order", "Condition and cleanliness grading", "Impartiality"].includes(p.title))) {
+  for (const point of DISCLAIMER_POINTS) {
     legalBlock(d, point.title, point.body);
   }
   sectionHeading(d, "Safety notices");
   for (const notice of SAFETY_NOTICES) legalBlock(d, notice.title, notice.body);
-  sectionHeading(d, "Terms & conditions");
+  sectionHeading(d, "Report use & review");
   d.text(TERMS_INTRO, { size: 9, gapAfter: 8 });
   for (const term of TERMS) legalBlock(d, term.title, term.body);
+  sectionHeading(d,"Inspection guidance");
+  const title=type==="mid_term"?"The mid-term":type==="check_out"?"The check-out":type==="inventory_only"?"The inventory":"The check-in";
+  for(const note of GUIDANCE_NOTES.filter(n=>n.title===title||(type!=="mid_term"&&type!=="inventory_only"&&["End-of-tenancy preparation","Fair wear and tear"].includes(n.title))))legalBlock(d,note.title,note.body);
 }
 
 /* --------------------------------------------------------- contents page */
@@ -836,7 +843,7 @@ function drawPhotoPairs(d: Doc, images: GridImage[]) {
   for(let i=0;i<images.length;i+=2) {
     const pair=images.slice(i,i+2).map(p=>{
       const size=p.image ? p.image.scaleToFit(cellW-12,maxH) : { width:cellW-12,height:76 };
-      const captions=d.wrap(p.caption,d.bold,9,cellW-12);
+      const captions=d.wrap(p.caption+(p.url?" · View photo":""),d.bold,9,cellW-12);
       const sub=d.wrap([p.sub,p.recordedAt?"Recorded "+ukDateTime(p.recordedAt):null,!p.image?"Image unavailable in this export; verify the original record.":null].filter(Boolean).join(" · "),d.regular,8,cellW-12);
       return {...p,...size,captions,sub};
     });
@@ -860,7 +867,7 @@ function drawPhotoPairs(d: Doc, images: GridImage[]) {
     pair.forEach((p,n)=>{
       const left=M.left+n*(cellW+gap),x=left+(cellW-p.width)/2,y=top-6-p.height;
       drawEvidenceImage(d,p.image,x,y,p.width,p.height);
-      if(p.url)drawLink(d,p.url,{x,y,width:p.width,height:p.height});
+      if(p.url)drawLink(d,p.url,{x:left,y:y-14-p.captions.length*12,width:cellW,height:p.height+14+p.captions.length*12});
       let cy=y-13;
       for(const line of p.captions){d.page.drawText(line,{x:left+6,y:cy,size:9,font:d.bold,color:BRAND_900});cy-=12;}
       for(const line of p.sub){d.page.drawText(line,{x:left+6,y:cy,size:8,font:d.regular,color:INK_SOFT});cy-=11;}
@@ -977,6 +984,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
 
   d.newPage();
   await drawCover(d, data, { cover, logo });
+  if(data.galleryUrl&&cover&&data.property.frontPhotoKey)drawLink(d,galleryImageLink(data.galleryUrl,"cover")!,{x:0,y:A4.h-(midTerm?485:535),width:A4.w,height:midTerm?485:535});
   // Every report type has a dedicated cover; content starts on page two.
   d.newPage();
 
@@ -996,10 +1004,11 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     }
   } else {
     drawSummary(d,data);
-    d.text("Photo references identify the evidence associated with each entry. Select an embedded image to open the available original.",{size:9,colour:INK_SOFT,gapAfter:5});
+    d.text("Photo references identify the evidence associated with each entry.",{size:9,colour:INK_SOFT,gapAfter:5});
     contentsIndex=d.pages.length;
     d.newPage();
   }
+  if(data.galleryUrl){d.ensure(54);const y=d.y;d.text("View private photo gallery — browse by room or select any linked photograph.",{size:10,font:d.bold,colour:BRAND,gapAfter:5});drawLink(d,data.galleryUrl,{x:M.left,y:d.y,width:CONTENT_W,height:y-d.y});d.text("Links allow anyone holding this report to view its stored evidence. Share only with authorised recipients; access is subject to revocation and retention.",{size:8.5,colour:INK_SOFT,gapAfter:8});}
   /* Rooms */
   const isCheckOut = data.report.type === "check_out";
   const MAX_PHOTOS = 700;
@@ -1045,7 +1054,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     const images:GridImage[]=[];
     for(const section of sections) for(const p of section.photos){
       const image=await loadImage(p);
-      images.push({image,caption:"E"+String(images.length+1).padStart(2,"0"),sub:[section.title,p.caption].filter(Boolean).join(" · "),recordedAt:p.createdAt,url:photoOpenUrl(p.id)});
+      images.push({image,caption:"E"+String(images.length+1).padStart(2,"0"),sub:[section.title,p.caption].filter(Boolean).join(" · "),recordedAt:p.createdAt,url:galleryImageLink(data.galleryUrl,p.id)});
     }
     drawPhotoPairs(d,images);
   }
@@ -1087,7 +1096,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
       const images:GridImage[]=[];
       for(const p of roomPhotos){
         const image=await loadImage(p);
-        images.push({image,caption:refs.get(p.id)!,sub:[p.itemId?"Item "+itemRefs.get(p.itemId):room.name+" overview",p.caption].filter(Boolean).join(" · "),recordedAt:p.createdAt,url:photoOpenUrl(p.id)});
+        images.push({image,caption:refs.get(p.id)!,sub:[p.itemId?"Item "+itemRefs.get(p.itemId):room.name+" overview",p.caption].filter(Boolean).join(" · "),recordedAt:p.createdAt,url:galleryImageLink(data.galleryUrl,p.id)});
       }
       d.ensure(40+Math.min(210,images[0]?.image?.scaleToFit((CONTENT_W-16)/2-12,210).height??0));
       d.text(room.name+" — photographic evidence",{size:10,font:d.bold,colour:BRAND_900,gapAfter:6});
@@ -1106,7 +1115,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     const images: GridImage[] = [];
     for (const p of loose) {
       const image = await loadImage(p);
-      images.push({ image, caption: `A${images.length + 1}`, sub: p.caption, recordedAt: p.createdAt, url: photoOpenUrl(p.id) });
+      images.push({ image, caption: `A${images.length + 1}`, sub: p.caption, recordedAt: p.createdAt, url: galleryImageLink(data.galleryUrl,p.id) });
     }
     drawPhotoPairs(d, images);
   }
@@ -1126,7 +1135,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
         const bytes=p.storageKey?await readObject(p.storageKey):null;
         const image=bytes?await displayImage(bytes):null;
         if(data.finalReview&&!image)throw new Error("A tenant photograph is unavailable. The final report has not been issued.");
-        images.push({image,caption:"Tenant evidence",sub:p.caption||null});
+        images.push({image,caption:"Tenant evidence",sub:p.caption||null,url:galleryImageLink(data.galleryUrl,"tenant-"+p.assetId)});
       }
       drawPhotoPairs(d,images);
       if(!g.history.length)d.text("Staff decision: awaiting review",{size:9,font:d.bold,gapAfter:8});
@@ -1140,10 +1149,8 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   }
   if (!midTerm || data.signatures.length || data.tenantReview) await drawSignatures(d, data, doc, readObject);
 
-  if (!midTerm) {
-    d.newPage();
-    drawFrontMatter(d,data.report.type);
-  }
+  d.newPage();
+  drawFrontMatter(d,data.report.type);
   if(contentsIndex!==undefined){
     const count=Math.max(1,Math.ceil(d.outline.length/CONTENTS_ROWS));
     for(const entry of d.outline) if(entry.page>contentsIndex) entry.page+=count;

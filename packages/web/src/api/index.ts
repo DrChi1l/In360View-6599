@@ -9,6 +9,7 @@ import { documents } from "./routes/documents";
 import { invoices } from "./routes/invoices";
 import { inspection } from "./routes/inspection";
 import { myBookings } from "./routes/my-bookings";
+import {reportGallery} from "./routes/report-gallery";
 import { photoOpen } from "./routes/photo-open";
 import { photos } from "./routes/photos";
 import { portal } from "./routes/portal";
@@ -64,6 +65,7 @@ app.get("/api/app/tenant-link/:reportId", appTenantLinkStatus);
 // Photograph links inside downloaded report PDFs — redirects to a freshly
 // presigned storage URL so the link never expires.
 app.get("/api/photos/:id/open", photoOpen);
+app.get("/api/report-gallery/:token",reportGallery);
 
 
 export default app;

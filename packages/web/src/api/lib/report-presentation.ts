@@ -15,7 +15,7 @@ export function cleanAddress(parts: (string | null | undefined)[]) {
  return parts.map(p => p?.trim() ?? "").filter(p => p && !/^(?:[-—–]+|n\/?a)$/i.test(p)).join(", ");
 }
 export const REPORT_READING_NOTE = "Ratings and notes reflect only the recorded observations. An unassessed template item does not confirm presence, absence, condition or cleanliness. Room ratings do not establish the condition of each individual item.";
-export const GRADE_GUIDE = "Condition: excellent, good, fair, poor, damaged. Cleanliness: clean, generally clean, fair, poor, very poor. N/A means not applicable; not recorded means no assessment was supplied. Ratings describe recorded observations, not a guarantee of safety or operation.";
+export const GRADE_GUIDE = "Condition: excellent (little or no visible wear), good (minor wear), fair (noticeable wear), poor (substantial deterioration), damaged (recorded damage). Cleanliness: clean (no significant visible soiling), generally clean (minor traces), fair (some visible dust or marks), poor (substantial soiling), very poor (extensive soiling). N/A means not applicable; not recorded means no assessment was supplied. Ratings do not guarantee safety or operation.";
 export const SIGNATURE_GUIDE = "Each signature records the named person's own declaration. A signature by one party is not confirmation that other parties have agreed. A finalised report is locked; any later correction must be recorded separately.";
 export function reportPurpose(type: string) {
  if (type === "inventory_only") return "Records the property, contents, condition and cleanliness as observed on the inspection date. This standalone inventory is a baseline for a new tenancy; it does not record a tenant check-in, key handover or tenant agreement.";

@@ -13,6 +13,7 @@ import { getObjectBytes, presignGet, putObject } from "../lib/s3";
 import { adminOnly, authed } from "../middleware/auth";
 import { loadReport } from "./reports";
 import { tenantReviewRecord } from "../lib/tenant-review";
+import {prepareReportGallery,persistReportGallery} from "../lib/report-gallery";
 import { deliveryProblem } from "../lib/delivery-policy";
 
 /** Collects everything the PDF builder needs for one report. */
@@ -123,8 +124,9 @@ async function storePdf(report: typeof schema.reports.$inferSelect, options:{cle
   let data: Awaited<ReturnType<typeof collectReportData>>;
   try { data = await collectReportData(report.id); }
   catch(cause) { throw pdfFailure("DATA",reference,cause,"Inspection data could not be loaded"); }
+  const gallery=prepareReportGallery(data);
   let bytes: Uint8Array;
-  try { bytes = await buildReportPdf({...data, ...options}); }
+  try { bytes = await buildReportPdf({...data, ...options,galleryUrl:gallery?.url}); }
   catch(cause) {
     const message = cause instanceof Error ? cause.message : "";
     const hint = /700-image/i.test(message) ? "The inspection exceeds the 700-photo PDF limit"
@@ -134,7 +136,7 @@ async function storePdf(report: typeof schema.reports.$inferSelect, options:{cle
     throw pdfFailure("RENDER",reference,cause,hint);
   }
   console.info("PDF_EXPORT_RENDERED",{reference,bytes:bytes.byteLength});
-  const layoutFolder = report.type === "mid_term" ? "mid-term-fade/branding-v9/" : "branding-v8/";
+  const layoutFolder = report.type === "mid_term" ? "mid-term-fade/branding-v10/" : "branding-v10/";
   const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
   try { await putObject(key, bytes, "application/pdf"); }
   catch(cause) { throw pdfFailure("STORAGE",reference,cause, /EntityTooLarge/i.test(cause instanceof Error?cause.name:"")?"The report exceeds the storage file-size limit even after PDF compression":"The PDF was rendered but storage could not save it"); }
@@ -144,9 +146,13 @@ async function storePdf(report: typeof schema.reports.$inferSelect, options:{cle
   catch(cause) { throw pdfFailure("LINK",reference,cause,"The PDF was created but a secure download link could not be issued"); }
   let saved: {generatedAt: Date | null}[];
   try {
-    saved = await db.update(schema.reports).set({ ...(data.resolvedLogoKey ? { reportLogo: data.resolvedLogoKey } : {}), pdfKey: key, pdfGeneratedAt: sql`now() at time zone 'utc'` })
+    saved = await db.transaction(async tx=>{
+      const rows=await tx.update(schema.reports).set({ ...(data.resolvedLogoKey ? { reportLogo: data.resolvedLogoKey } : {}), pdfKey: key, pdfGeneratedAt: sql`now() at time zone 'utc'` })
       .where(and(eq(schema.reports.id, report.id), eq(schema.reports.updatedAt, report.updatedAt)))
       .returning({ generatedAt: schema.reports.pdfGeneratedAt });
+      if(rows.length)await persistReportGallery(gallery,tx);
+      return rows;
+    });
   } catch(cause) { throw pdfFailure("SAVE",reference,cause,"The PDF was created but the report record could not be updated"); }
   if(!saved.length) throw new ORPCError("CONFLICT",{message:"The inspection changed during export. Please retry."});
   console.info("PDF_EXPORT_COMPLETE",{reference});
@@ -159,6 +165,18 @@ const clientRoles = ["agency","landlord"];
 const clientFields = {id:schema.profiles.id,name:schema.profiles.name,email:schema.profiles.email,companyName:schema.profiles.companyName,role:schema.profiles.role};
 
 export const documents = {
+  galleryStatus:authed.input(z.object({reportId:z.string()})).handler(async({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    if(report.userId!==context.user.id)throw new ORPCError("FORBIDDEN");
+    const [row]=await db.select({count:sql<number>`count(*)::int`}).from(schema.reportPhotoGalleries).where(and(eq(schema.reportPhotoGalleries.reportId,report.id),sql`${schema.reportPhotoGalleries.revokedAt} is null`));
+    return {active:row?.count??0};
+  }),
+  revokeGalleries:authed.input(z.object({reportId:z.string()})).handler(async({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    if(report.userId!==context.user.id)throw new ORPCError("FORBIDDEN");
+    await db.update(schema.reportPhotoGalleries).set({revokedAt:new Date()}).where(and(eq(schema.reportPhotoGalleries.reportId,report.id),sql`${schema.reportPhotoGalleries.revokedAt} is null`));
+    return {ok:true};
+  }),
   clients: adminOnly.handler(async () => db.select(clientFields).from(schema.profiles)
     .where(and(inArray(schema.profiles.role,clientRoles),eq(schema.profiles.disabled,false)))
     .orderBy(schema.profiles.companyName,schema.profiles.name)),
@@ -303,7 +321,7 @@ export const documents = {
       if(problem)throw new ORPCError("CONFLICT",{message:problem});
       const finalKey=review?.status==="submitted"?review.finalRecord?.key:null;
       const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
-      const layoutFolder = report.type === "mid_term" ? "mid-term-fade/branding-v9/" : "branding-v8/";
+      const layoutFolder = report.type === "mid_term" ? "mid-term-fade/branding-v10/" : "branding-v10/";
       const useStored = reportPdfBrandingCurrent(report, await resolveReportLogo(report)) && (report.lockedAt || (report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh));
       // Explicit clerk-only delivery never reuses an old PDF that might imply agreement.
       const key = finalKey ?? (input.mode==="clerk_copy" ? (await storePdf(report,{clerkCopy:true,strictSignatures:true})).key : useStored && report.pdfKey ? report.pdfKey : (await storePdf(report,{strictSignatures:report.type!=="mid_term"})).key);

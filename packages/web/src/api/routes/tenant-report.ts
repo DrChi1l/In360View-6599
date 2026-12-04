@@ -1,3 +1,4 @@
+import {prepareReportGallery,persistReportGallery} from "../lib/report-gallery";
 import { buildReportPdf } from "../lib/pdf";
 import { createHash } from "node:crypto";
 import { and } from "drizzle-orm";
@@ -278,7 +279,9 @@ async function renderReview(report:ReportRow,review:SubmittedTenantReview,finalR
  if(!review.signatureKey)throw new ORPCError("CONFLICT",{message:"Tenant signature image is unavailable."});
  data.signatures=data.signatures.filter(s=>s.signerRole!=="tenant");
  data.signatures.push({signerRole:"tenant",signerName:review.name,signerEmail:review.sentTo,statement:review.declaration,signedAt:new Date(review.submittedAt!),storageKey:review.signatureKey});
- try{return await buildReportPdf({...data,report:finalReview?{...data.report,status:"signed",lockedAt:data.report.lockedAt??new Date()}:data.report,tenantReview:review,finalReview});}
+ const pdfData={...data,report:finalReview?{...data.report,status:"signed",lockedAt:data.report.lockedAt??new Date()}:data.report,tenantReview:review,finalReview};
+ const gallery=prepareReportGallery(pdfData);
+ try{return {bytes:await buildReportPdf({...pdfData,galleryUrl:gallery?.url}),gallery};}
  catch(cause){throw new ORPCError("PRECONDITION_FAILED",{message:"The reviewed PDF could not be generated. Check the required signature images and evidence before finalising."});}
 }
 async function tenantAction<T>(stage:string,action:()=>Promise<T>):Promise<T>{
@@ -356,9 +359,10 @@ export const tenantReport = {
     const review=await tenantReviewRecord(report.id);
     if(!review||review.status!=="submitted")throw new ORPCError("CONFLICT",{message:"The tenant has not submitted their signed response."});
     if(review.finalRecord)return {url:await presignGet(review.finalRecord.key,3600,true)};
-    const bytes=await renderReview(report,review,false);
+    const {bytes,gallery}=await renderReview(report,review,false);
     const key="properties/"+report.propertyId+"/reports/"+report.id+"/tenant-reviewed/"+newId("pdf")+".pdf";
     await putObject(key,bytes,"application/pdf");
+    await persistReportGallery(gallery);
     return {url:await presignGet(key,3600,true)};
   }),
   finaliseReview: authed.input(z.object({reportId:z.string(),shareId:z.string()})).handler(async({input,context})=>{
@@ -368,7 +372,7 @@ export const tenantReport = {
     if(review.finalRecord)return {ok:true};
     if(review.groups.some(g=>!g.history.length))throw new ORPCError("CONFLICT",{message:"Review every tenant observation before finalising."});
     if(!review.signatureKey)throw new ORPCError("CONFLICT",{message:"The tenant signature is missing."});
-    const bytes=await renderReview(report,review,true);
+    const {bytes,gallery}=await renderReview(report,review,true);
     const key="properties/"+report.propertyId+"/reports/"+report.id+"/tenant-final/"+newId("pdf")+".pdf";
     await putObject(key,bytes,"application/pdf");
     await db.transaction(async tx=>{
@@ -377,6 +381,7 @@ export const tenantReport = {
       if(!share||!current||current.status!=="submitted"||current.shareId!==review.shareId||JSON.stringify(current)!==JSON.stringify(review))throw new ORPCError("CONFLICT",{message:"Review changed while preparing the PDF. Please retry."});
       const [locked]=await tx.update(schema.reports).set({status:"signed",lockedAt:report.lockedAt??new Date(),completedAt:report.completedAt??new Date(),pdfKey:key,pdfGeneratedAt:new Date(),updatedAt:new Date()}).where(and(eq(schema.reports.id,report.id),eq(schema.reports.updatedAt,report.updatedAt))).returning({id:schema.reports.id});
       if(!locked)throw new ORPCError("CONFLICT",{message:"Inspection changed while preparing the PDF. Please retry."});
+      await persistReportGallery(gallery,tx);
       await tx.insert(schema.auditLog).values({id:newId("aud"),userId:context.user.id,entityType:"tenant_review",entityId:review.shareId,action:"finalised",detail:JSON.stringify({key,at:new Date().toISOString()})});
     });
     return {ok:true};

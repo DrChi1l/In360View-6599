@@ -973,10 +973,13 @@ function Pdf({ reportId, contact, checklist, clerkCopy, canPublish, locked }: { 
     return true;
   }
   const [sent, setSent] = useState(false);
+  const galleryStatus=useQuery(orpc.documents.galleryStatus.queryOptions({input:{reportId},staleTime:15000}));
+  const revokeGallery=useMutation({mutationFn:()=>client.documents.revokeGalleries({reportId}),onSuccess:()=>void galleryStatus.refetch()});
 
   return (
     <Card className="p-4">
       <SectionTitle className="mb-3 text-[15px]">PDF report</SectionTitle>
+      <details className="mb-3 rounded-lg border border-ink-100 p-3 text-xs"><summary className="cursor-pointer font-semibold">Private photo galleries</summary><p className="mt-2 text-ink-700">New PDFs link to room folders and full stored photographs. Anyone holding a PDF link can view that export’s evidence. Share securely. {galleryStatus.data?galleryStatus.data.active+" active gallery link(s).":""}</p>{!!galleryStatus.data?.active&&<Button className="mt-2" type="button" size="sm" variant="outline" disabled={revokeGallery.isPending} onClick={()=>{if(window.confirm("Revoke ALL gallery links for this report? Recipients of existing PDFs will lose gallery access; their downloaded files remain unchanged."))revokeGallery.mutate();}}>Revoke all gallery links</Button>}<ErrorNote error={revokeGallery.error}/></details>
       <div className="flex flex-col gap-2">
         {canPublish&&<div className="space-y-2 border-b border-ink-100 pb-3">
           <SectionTitle>Client distribution</SectionTitle>
@@ -999,7 +1002,7 @@ function Pdf({ reportId, contact, checklist, clerkCopy, canPublish, locked }: { 
         <Button
           className="justify-start"
           disabled={generate.isPending}
-          onClick={async () => { if (await readyToExport()) {setFresh(null);generate.mutate({ reportId }, { onSuccess: result => setFresh({url:result.url,downloadUrl:result.downloadUrl}) });} }}
+          onClick={async () => { if (await readyToExport()) {setFresh(null);generate.mutate({ reportId }, { onSuccess: result => {setFresh({url:result.url,downloadUrl:result.downloadUrl});void galleryStatus.refetch();} });} }}
         >
           {generate.isPending ? <Spinner /> : <FileDown className="size-4" />}
           {generate.isPending?"Preparing PDF…":pdf.data?.url?"Regenerate PDF":"Generate PDF"}

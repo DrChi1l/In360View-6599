@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { PNG } from "pngjs";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFName, PDFDict, PDFString } from "pdf-lib";
 import { buildReportPdf, type PdfReportData } from "../src/api/lib/pdf";
 // The exporter accepts an injected object reader for isolated tests: no customer records or storage calls.
 const now=new Date("2026-11-17T13:56:00Z");
@@ -51,3 +51,26 @@ for(const front of [null,"fixture/available.png"]){const data={...unsignedMid,re
 for(const type of ["check_in","check_out","mid_term","inventory_only"]){const data={...unsignedMid,report:{...unsignedMid.report,type,clerkName:"Ștefan 李",summaryNotes:"Inspection complete ✅"},property:{...unsignedMid.property,addressLine1:"1 Șoseaua 李"},rooms:[{...sample.rooms[0],name:"Kitchen 🔧",notes:"Wall mark ✅"}]};assert((await PDFDocument.load(await buildReportPdf(data,reader))).getPageCount()>=2);console.log("Unicode PDF smoke passed",type);}
 
 const standalone={...sample,report:{...sample.report,type:"inventory_only",status:"signed",lockedAt:now},signatures:[{...sample.signatures[0],storageKey:"fixture/available.png"}],strictSignatures:true};const standalonePdf=await PDFDocument.load(await buildReportPdf(standalone,reader));assert(standalonePdf.getPageCount()>=2);assert(standalonePdf.getTitle()?.startsWith("Inventory Only"));console.log("Standalone inventory final PDF passed with clerk signature only");
+
+import {buildGalleryManifest,galleryImageLink} from "../src/api/lib/gallery-manifest";
+const galleryUrl="https://www.in360view.co.uk/api/report-gallery/"+"a".repeat(64);
+for(const type of ["check_in","check_out","inventory_only","mid_term"]){
+ const photos=Array.from({length:101},(_,i)=>({...sample.photos[0],id:"photo-"+i,storageKey:"fixture/available.png",caption:"Synthetic evidence "+i}));
+ const data={...sample,report:{...sample.report,type},property:{...sample.property,frontPhotoKey:"fixture/available.png"},photos,galleryUrl,logoBytes:image};
+ const manifest=buildGalleryManifest(data);
+ assert.equal(manifest.folders.find(r=>r.name==="Kitchen")?.images.length,101);
+ assert.equal(galleryImageLink(galleryUrl,"photo-100"),galleryUrl+"?photo=photo-100");
+ // Render 3 images for each report type; manifest tests cover pagination-sized room.
+ const result=await PDFDocument.load(await buildReportPdf({...data,photos:photos.slice(0,3)},reader));
+ const urls:string[]=[];
+ for(const page of result.getPages())for(const ref of page.node.Annots()?.asArray()??[]){
+  const annot=result.context.lookup(ref,PDFDict);
+  const action=annot.lookupMaybe(PDFName.of("A"),PDFDict);
+  const uri=action?.lookupMaybe(PDFName.of("URI"),PDFString);
+  if(uri)urls.push(uri.decodeText());
+ }
+ assert(urls.includes(galleryUrl),"Missing cover/gallery link "+type);
+ for(const p of photos.slice(0,3))assert(urls.includes(galleryUrl+"?photo="+p.id),"Missing image link "+type);
+ assert(urls.includes(galleryUrl+"?photo=cover"));
+ console.log("Gallery URI smoke passed",type,urls.length);
+}

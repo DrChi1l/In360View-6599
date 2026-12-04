@@ -52,13 +52,13 @@ test("mid-term selections and locked reports retain branding",()=>{
  expect(resolveReportBranding({type:"check_in",reportLogo:"branding/old.png",lockedAt:new Date()},"branding/new.png")).toBe("branding/old.png");
 });
 test("outdated unsigned PDFs are not offered after logo changes",()=>{
- const report={reportLogo:"branding/old.png",lockedAt:null,pdfKey:"reports/branding-v8/example.pdf"};
+ const report={reportLogo:"branding/old.png",lockedAt:null,pdfKey:"reports/branding-v10/example.pdf"};
  expect(reportPdfBrandingCurrent(report,"branding/new.png")).toBe(false);
  expect(reportPdfBrandingCurrent(report,"branding/old.png")).toBe(true);
  expect(reportPdfBrandingCurrent({...report,pdfKey:"reports/branding-v7/example.pdf"},"branding/old.png")).toBe(false);
  expect(reportPdfBrandingCurrent({...report,lockedAt:new Date()},"branding/new.png")).toBe(true);
 });
 
-test("mid-term cover revision invalidates old unlocked PDFs but preserves locked documents",()=>{const report={type:"mid_term",reportLogo:DEFAULT_REPORT_LOGO,lockedAt:null,pdfKey:"reports/mid-term-square/branding-v8/example.pdf"};expect(reportPdfBrandingCurrent(report,DEFAULT_REPORT_LOGO)).toBe(false);expect(reportPdfBrandingCurrent({...report,pdfKey:"reports/mid-term-fade/branding-v9/example.pdf"},DEFAULT_REPORT_LOGO)).toBe(true);expect(reportPdfBrandingCurrent({...report,lockedAt:new Date()},DEFAULT_REPORT_LOGO)).toBe(true);});
+test("mid-term cover revision invalidates old unlocked PDFs but preserves locked documents",()=>{const report={type:"mid_term",reportLogo:DEFAULT_REPORT_LOGO,lockedAt:null,pdfKey:"reports/mid-term-square/branding-v8/example.pdf"};expect(reportPdfBrandingCurrent(report,DEFAULT_REPORT_LOGO)).toBe(false);expect(reportPdfBrandingCurrent({...report,pdfKey:"reports/mid-term-fade/branding-v10/example.pdf"},DEFAULT_REPORT_LOGO)).toBe(true);expect(reportPdfBrandingCurrent({...report,lockedAt:new Date()},DEFAULT_REPORT_LOGO)).toBe(true);});
 
 test("invoice PDF supports approved rates and long multi-page invoices",async()=>{const lines=Array.from({length:30},(_,i)=>({description:"Inventory Only — 123 Example Avenue, London "+i,rate:115,qty:1}));const bytes=await buildInvoicePdf({number:"TEST-INV",clientName:"Example agency",clientAddress:"123 Example Road, London",issueDate:new Date("2026-12-03"),lines,total:3450,paymentInfo:["Example payment details"],logoBytes:await loadLogoBytes()});const doc=await PDFDocument.load(bytes);expect(doc.getPageCount()).toBeGreaterThan(1);expect(doc.getTitle()).toBe("Invoice TEST-INV");});

@@ -7,12 +7,11 @@ import { guruCloudAttempts as attempts, guruTrainingExamples as examples } from 
 import { adminOnly } from "../middleware/auth";
 import { newId } from "../lib/ids";
 import { cleanTenantImage } from "../lib/tenant-image";
-import { GURU_LABELS,GURU_ROOMS,normaliseGroup,groupSplit,accuracy } from "../lib/guru-training";
+import { GURU_LABELS,GURU_ROOMS,normaliseGroup,groupSplit,accuracy,guruExampleSchema } from "../lib/guru-training";
 
 import { GURU_CLOUD_MODEL,GURU_CLOUD_MONTHLY_LIMIT,guruCloudConfigured,suggestCloudLabel } from "../lib/guru-cloud";
 
 const label=z.enum(GURU_LABELS),room=z.enum(GURU_ROOMS);
-const group=z.string().trim().min(3).max(40).regex(/^[a-zA-Z0-9_-]+$/,"Use an anonymous group code, not a property address.");
 const own=(owner:string,id:string)=>and(eq(examples.ownerId,owner),eq(examples.id,id));
 const summary={id:examples.id,propertyGroup:examples.propertyGroup,split:examples.split,room:examples.room,label:examples.label,description:examples.description,framing:examples.framing,createdAt:examples.createdAt,baseline:examples.baseline,assisted:examples.assisted,model:examples.model,evaluatedAt:examples.evaluatedAt};
 const monthStart=()=>{const d=new Date();return new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1));};
@@ -44,7 +43,7 @@ export const guruTraining={
   const test=rows.filter(r=>r.split==="test");
   return {rows,trainCount:rows.length-test.length,testCount:test.length,...accuracy(test)};
  }),
- create:adminOnly.input(z.object({propertyGroup:group,room,label,description:z.string().trim().max(1500),framing:z.enum(["overview","detail","ambiguous"]),image:z.string().min(4).max(2_000_000),permission:z.literal(true)})).handler(async({context,input})=>{
+ create:adminOnly.input(guruExampleSchema).handler(async({context,input})=>{
   const owner=context.user.id;let jpeg:Buffer;
   try{jpeg=await cleanTenantImage(Buffer.from(input.image,"base64"),"photo",{maxSide:1024,quality:83,maxBytes:250000});}catch{throw new ORPCError("BAD_REQUEST",{message:"Could not decode the image. Try a JPEG or PNG photograph."});}
   const hash=createHash("sha256").update(jpeg).digest("hex"),propertyGroup=normaliseGroup(input.propertyGroup);

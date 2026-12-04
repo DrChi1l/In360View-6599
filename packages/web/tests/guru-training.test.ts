@@ -6,3 +6,14 @@ test("taxonomy separates intended fixture from surrounding items",()=>{expect(GU
 
 import {parseGuruLabel} from "../src/api/lib/guru-cloud";
 test("cloud predictions are restricted to known labels",()=>{expect(parseGuruLabel("Door handle")).toBe("Door handle");expect(parseGuruLabel("  flooring ")).toBe("Flooring");expect(parseGuruLabel("unknown object")).toBe("Other / uncertain");});
+
+import {guruExampleSchema,guruGroupSchema,guruExampleErrors} from "../src/api/lib/guru-training";
+test("training save accepts short codes, spaces and phone form values",()=>{
+ const payload={propertyGroup:"Property 001",room:"Entrance / hallway",label:"Door handle",description:"",framing:"detail",image:"abcd",permission:true};
+ expect(guruExampleSchema.parse(payload).propertyGroup).toBe("property-001");
+ expect(guruGroupSchema.parse("1")).toBe("1");
+ expect(groupSplit("Property 001")).toBe(groupSplit("property-001"));
+ expect(guruExampleErrors({...payload,propertyGroup:"flat / 1"})).toContain("propertyGroup");
+ expect(guruExampleErrors({...payload,permission:false})).toContain("permission");
+ expect(guruExampleErrors({...payload,image:""})).toContain("image");
+});

@@ -1,5 +1,6 @@
 import type { RouterClient } from "@orpc/server";
 import { createApp } from "./__core/app";
+import { guruTraining } from "./routes/guru-training";
 import { account } from "./routes/account";
 import { addresses } from "./routes/addresses";
 import { bookings } from "./routes/bookings";
@@ -30,6 +31,7 @@ import {
 export const router = {
   ping,
   account,
+  guruTraining,
   dashboard,
   bookings,
   myBookings,

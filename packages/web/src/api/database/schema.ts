@@ -444,3 +444,12 @@ export const invoices = pgTable(
   },
   (t) => [index("invoices_client_idx").on(t.clientUserId), index("invoices_issue_idx").on(t.issueDate)],
 );
+
+/** Operator-owned consented training data; no customer reports are imported automatically. */
+export const guruTrainingExamples = pgTable("guru_training_examples",{
+ id:text("id").primaryKey(),ownerId:text("owner_id").notNull(),propertyGroup:text("property_group").notNull(),
+ split:text("split").notNull(),room:text("room").notNull(),label:text("label").notNull(),description:text("description").notNull(),
+ framing:text("framing").notNull(),imageJpeg:text("image_jpeg").notNull(),imageHash:text("image_hash").notNull(),
+ createdAt:timestamp("created_at",{withTimezone:true,mode:"date"}).notNull().defaultNow(),
+ baseline:text("baseline"),assisted:text("assisted"),model:text("model"),evaluatedAt:timestamp("evaluated_at",{withTimezone:true,mode:"date"}),referenceIds:jsonb("reference_ids").$type<string[]>(),
+},t=>[index("guru_training_owner_idx").on(t.ownerId,t.createdAt)]);

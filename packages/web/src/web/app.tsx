@@ -1,6 +1,7 @@
 import Clients from "./pages/clients";
 import MarketingPage from "./pages/marketing";
 import GuruDemo from "./pages/guru-demo";
+import GuruTraining from "./pages/guru-training";
 import GuruManagement from "./pages/guru-management";
 import { Redirect, Route, Switch } from "wouter";
 import { Provider } from "./components/provider";
@@ -188,6 +189,8 @@ function App() {
             <SearchPage />
           </Protected>
         </Route>
+
+        <Route path="/guru-training"><Protected><GuruTraining /></Protected></Route>
 
         <Route path="/guru-management">
           <Protected><GuruManagement /></Protected>

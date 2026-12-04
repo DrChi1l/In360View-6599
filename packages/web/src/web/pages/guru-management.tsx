@@ -20,6 +20,7 @@ export default function GuruManagement() {
   if (me.error || me.data?.role !== "admin") return <AppShell title="Guru Management" back="/account"><ErrorNote error={new Error("Administrator access required.")} /></AppShell>;
   return <AppShell title="Guru Management" subtitle="Beta capabilities and inventory vocabulary" back="/account">
     <div className="space-y-4">
+      <Link href="/guru-training" className="block rounded-xl bg-brand-800 p-4 text-white"><p className="font-semibold">Guru Training Centre</p><p className="mt-1 text-xs text-white/80">Teach Guru with approved photos, manage examples and evaluate Ollama.</p></Link>
       <Card className="p-4">
         <div className="flex items-center gap-2 text-brand-800"><ShieldCheck className="size-5" /><SectionTitle>Operating mode</SectionTitle></div>
         <p className="mt-2 text-sm font-semibold">Local rules · No external inference calls</p>

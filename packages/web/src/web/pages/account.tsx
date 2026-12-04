@@ -151,6 +151,7 @@ export default function Account() {
           <p className="text-[14px] font-medium text-ink-900">Guru Management</p>
           <p className="mt-1 text-[12px] text-ink-500">Inspect Guru's current features and built-in inventory vocabulary.</p>
           <Link href="/guru-management" className="mt-3 inline-block text-sm font-semibold text-brand-800 underline">Open Guru Management</Link>
+          <Link href="/guru-training" className="mt-3 block text-sm font-semibold text-brand-800 underline">Open Guru Training Centre</Link>
         </Card>}
 
         <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">

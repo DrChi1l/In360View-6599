@@ -4,10 +4,10 @@ import { Link } from "wouter";
 import { useLang } from "../lib/i18n";
 import { estimateQuote,estimateSpainQuote,bookingHref,SPAIN_AREAS,SERVICE_ES,type Area,type SpainArea,type Service,type QuoteSelection } from "../lib/public-pricing";
 import { Button } from "./ui/button";
-export function PublicQuote({onBook,country:initialCountry}:{onBook?:(q:QuoteSelection)=>void;country?:"GB"|"ES"}) {
+export function PublicQuote({onBook,country:initialCountry,initialArea="ealing",initialSpainArea="sagunto"}:{onBook?:(q:QuoteSelection)=>void;country?:"GB"|"ES";initialArea?:Area;initialSpainArea?:SpainArea}) {
  const {lang}=useLang(),es=lang==="es";
  const [country,setCountry]=useState<"GB"|"ES">(initialCountry??"GB");
- const [area,setArea]=useState<Area>("ealing"),[spainArea,setSpainArea]=useState<SpainArea>("sagunto"),[bedrooms,setBedrooms]=useState(2),[service,setService]=useState<Service>("check_in");
+ const [area,setArea]=useState<Area>(initialArea),[spainArea,setSpainArea]=useState<SpainArea>(initialSpainArea),[bedrooms,setBedrooms]=useState(2),[service,setService]=useState<Service>("check_in");
  const q:QuoteSelection={area,bedrooms,service,country,spainArea};const price=country==="GB"?estimateQuote(q):estimateSpainQuote({area:spainArea,bedrooms,service});
  const field="w-full min-h-12 rounded-xl border border-ink-200 bg-white px-3 text-sm text-ink-900";
  return <section id="quote" className="rounded-[26px] border border-ink-100 bg-white p-5 shadow-soft sm:p-8">

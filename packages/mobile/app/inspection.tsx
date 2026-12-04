@@ -99,6 +99,7 @@ export default function Inspection(){
  {d.report.type==="mid_term"&&<NavRow title="Report cover & branding" detail="Front photograph, prepared by and logo" icon="image-outline" onPress={()=>router.push({pathname:"/report-details",params:{id}})}/>}
  <NavRow title="Inspection details" detail="Tenant presence, summary, meters, keys and alarms" icon="key-outline" onPress={()=>router.push({pathname:"/report-details",params:{id}})}/>
  <Section title="03   Evidence"/>
+ {!locked&&d.report.status==="draft"&&<NavRow title="Prepare for offline use" detail="Download this report before your visit and sync saved photos later." icon="cloud-offline-outline" onPress={()=>router.push({pathname:"/offline",params:{reportId:id}})}/>}
  {!locked&&<Action kind="secondary" icon="camera-outline" label="Take or upload report photographs" onPress={()=>router.push({pathname:"/capture",params:{reportId:id}})}/>}
  <NavRow title={evidence?"Hide evidence gallery":"Evidence gallery"} detail={photos.length+" photographs"} icon="images-outline" onPress={()=>E(!evidence)}/>
  {evidence&&<View style={{gap:10}}>{photos.map(p=><Panel key={p.id}><Image source={{uri:p.thumbUrl}} style={{width:"100%",height:180,borderRadius:6}} resizeMode="contain"/><Line muted>{p.caption??"Inspection evidence"}</Line>{!locked&&<Action kind="danger" label="Remove photograph" onPress={()=>confirm("Remove photograph?",()=>work.run(async()=>{await client.photos.remove({id:p.id});await refresh();}))}/>}</Panel>)}</View>}

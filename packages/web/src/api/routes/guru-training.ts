@@ -16,16 +16,16 @@ const own=(owner:string,id:string)=>and(eq(examples.ownerId,owner),eq(examples.i
 const summary={id:examples.id,propertyGroup:examples.propertyGroup,split:examples.split,room:examples.room,label:examples.label,description:examples.description,framing:examples.framing,createdAt:examples.createdAt,baseline:examples.baseline,assisted:examples.assisted,model:examples.model,evaluatedAt:examples.evaluatedAt};
 const monthStart=()=>{const d=new Date();return new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1));};
 export const guruTraining={
- cloudStatus:adminOnly.handler(async()=>{
+ cloudStatus:adminOnly.handler(async({context})=>{
   const [row]=await db.select({n:sql<number>`count(*)::int`}).from(attempts).where(gte(attempts.createdAt,monthStart()));
-  return {configured:guruCloudConfigured(),model:GURU_CLOUD_MODEL,used:row?.n??0,limit:GURU_CLOUD_MONTHLY_LIMIT};
+  return {configured:guruCloudConfigured(context.headers),model:GURU_CLOUD_MODEL,used:row?.n??0,limit:GURU_CLOUD_MONTHLY_LIMIT};
  }),
  approvedWording:adminOnly.input(z.object({item:z.string().trim().min(1).max(200)})).handler(async({context,input})=>{
   const rows=await db.select({label:examples.label,description:examples.description}).from(examples).where(and(eq(examples.ownerId,context.user.id),eq(examples.split,"train"),sql`lower(${examples.label}) = lower(${input.item})`)).orderBy(desc(examples.createdAt)).limit(20);
   return [...new Set(rows.map(r=>r.description.trim()).filter(Boolean))].slice(0,5);
  }),
  cloudSuggest:adminOnly.input(z.object({image:z.string().min(4).max(2_000_000),room,framing:z.enum(["overview","detail","ambiguous"]),deidentified:z.literal(true),allowMeteredRequest:z.literal(true),referenceIds:z.array(z.string().max(100)).max(3)})).handler(async({context,input})=>{
-  if(!guruCloudConfigured())throw new ORPCError("BAD_REQUEST",{message:"Cloud credentials are not configured."});
+  if(!guruCloudConfigured(context.headers))throw new ORPCError("BAD_REQUEST",{message:"Cloud credentials are not configured."});
   let jpeg:Buffer;try{jpeg=await cleanTenantImage(Buffer.from(input.image,"base64"),"photo",{maxSide:768,quality:78,maxBytes:180000});}catch{throw new ORPCError("BAD_REQUEST",{message:"Invalid photograph."});}
   const references:{label:string;image:string}[]=[];
   for(const id of new Set(input.referenceIds)){const [r]=await db.select({label:examples.label,image:examples.imageJpeg,split:examples.split}).from(examples).where(own(context.user.id,id));if(!r||r.split!=="train")throw new ORPCError("BAD_REQUEST",{message:"Reference not available in your training library."});references.push({label:r.label,image:r.image});}
@@ -35,7 +35,7 @@ export const guruTraining={
    if((row?.n??0)>=GURU_CLOUD_MONTHLY_LIMIT)throw new ORPCError("BAD_REQUEST",{message:"Monthly pilot limit reached. Manual reporting and local learning remain available."});
    await tx.insert(attempts).values({id:newId("gca"),ownerId:context.user.id});
   });
-  try{return {label:await suggestCloudLabel(jpeg.toString("base64"),input.room,input.framing,references),model:GURU_CLOUD_MODEL,referenceCount:references.length};}catch(e){throw new ORPCError("BAD_GATEWAY",{message:e instanceof Error?e.message:"Cloud suggestion unavailable."});}
+  try{return {label:await suggestCloudLabel(jpeg.toString("base64"),input.room,input.framing,references,context.headers),model:GURU_CLOUD_MODEL,referenceCount:references.length};}catch(e){throw new ORPCError("BAD_GATEWAY",{message:e instanceof Error?e.message:"Cloud suggestion unavailable."});}
  }),
 
  list:adminOnly.handler(async({context})=>{

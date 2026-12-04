@@ -4,7 +4,7 @@ test("group split stays stable for the same property",()=>{expect(groupSplit("Pr
 test("accuracy excludes untested examples and tracks two predictions",()=>{expect(accuracy([{label:"Door handle",baseline:"Door",assisted:"Door handle"},{label:"Flooring",baseline:null,assisted:null}])).toEqual({tested:1,baselineCorrect:0,assistedCorrect:1});});
 test("taxonomy separates intended fixture from surrounding items",()=>{expect(GURU_LABELS).toContain("Door frame");expect(GURU_LABELS).toContain("Door handle");expect(new Set(GURU_LABELS).size).toBe(GURU_LABELS.length);});
 
-import {parseGuruLabel} from "../src/api/lib/guru-cloud";
+import {parseGuruLabel,guruCloudConfigured} from "../src/api/lib/guru-cloud";
 test("cloud predictions are restricted to known labels",()=>{expect(parseGuruLabel("Door handle")).toBe("Door handle");expect(parseGuruLabel("  flooring ")).toBe("Flooring");expect(parseGuruLabel("unknown object")).toBe("Other / uncertain");});
 
 import {guruExampleSchema,guruGroupSchema,guruExampleErrors} from "../src/api/lib/guru-training";
@@ -29,4 +29,13 @@ test("report vocabulary maps combined categories without ambiguous guessing",()=
  expect(matchGuruItem("Window sill",[{id:"a",name:"Windows and Sills"}])).toBe("a");
  expect(matchGuruItem("Worktop",[{id:"a",name:"Kitchen Worksurfaces"}])).toBe("a");
  expect(INVENTORY_VISION_GUIDANCE).toContain("tenant responsibility");
+});
+
+test("Guru recognises a Vercel function request credential without trusting it off-platform",()=>{
+ const headers=new Headers({"x-vercel-oidc-token":"test-token"});
+ expect(guruCloudConfigured(headers,{VERCEL:"1"})).toBe(true);
+ expect(guruCloudConfigured(headers,{})).toBe(false);
+ expect(guruCloudConfigured(new Headers(),{VERCEL:"1"})).toBe(false);
+ expect(guruCloudConfigured(undefined,{AI_GATEWAY_API_KEY:"local-key"})).toBe(true);
+ expect(guruCloudConfigured(undefined,{VERCEL_OIDC_TOKEN:"local-oidc"})).toBe(true);
 });

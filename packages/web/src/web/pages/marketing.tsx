@@ -6,6 +6,7 @@ import { Button } from "../components/ui/button";
 import { MarketingNav,ReportCards,SigningDemo,SoftwareDemo,TrackingDemo } from "../components/marketing-sections";
 import { PublicQuote } from "../components/public-quote";
 import { useLang } from "../lib/i18n";
+import { getLocalSearchPage } from "../lib/local-search-copy";
 import { usePublicSeo } from "../lib/public-seo";
 import { locations, coverageTowns, coverageTownSlug, isSpanishCoverage, coveragePricingArea, coverageSpainArea } from "../lib/marketing-content";
 type Copy={title:string;intro:string;points:string[];esTitle:string;esIntro:string;esPoints:string[]};
@@ -20,9 +21,9 @@ const pages:Record<string,Copy>={
  contact:{title:"Contact In360View",intro:"Speak to our team about bookings, coverage, report examples or agency partnerships.",points:["For an existing booking, quote your reference","For a new inspection, include your postcode and required service","For an agency partnership, tell us your coverage area and expected booking volume"],esTitle:"Contacto con In360View",esIntro:"Contacte con nuestro equipo en el Reino Unido para consultar reservas, cobertura en ambos países, informes o colaboraciones con agencias inmobiliarias.",esPoints:["Para reservas existentes, indique la referencia","Para nuevas visitas, indique código postal y servicio","Para colaboraciones, indique zona y volumen previsto"]},
 };
 export default function MarketingPage({page,area}:{page:string;area?:string}){
- const {lang}=useLang(),es=lang==="es";const booking=useBookingDialog();const local=area?locations[area]:undefined;
- const data=pages[page]??pages.areas;const title=local?(es?"Inventarios en ":"Property inventories in ")+local.name:es?data.esTitle:data.title;
- const intro=local?(es?local.esContext:local.context):es?data.esIntro:data.intro;
+ const {lang}=useLang(),es=lang==="es";const booking=useBookingDialog();const local=area?locations[area]:undefined;const localSearch=getLocalSearchPage(area);
+ const data=pages[page]??pages.areas;const title=local?(es?"Inventarios en "+local.name:localSearch?.title??"Property inventories in "+local.name):es?data.esTitle:data.title;
+ const intro=local?(es?local.esContext:localSearch?.description??local.context):es?data.esIntro:data.intro;
  const points=local?(es?["Inventarios de entrada y salida","Inspecciones periódicas durante el alquiler","Confirme disponibilidad y cobertura con el código postal"]:["Check-in and check-out inventories","Mid-term property inspections","Confirm availability and coverage using your full postcode"]):es?data.esPoints:data.points;
  const path=local?"/areas/"+area:"/"+page;usePublicSeo(title,intro,path);
  const partnership=page==="letting-agents";
@@ -31,6 +32,7 @@ export default function MarketingPage({page,area}:{page:string;area?:string}){
  <PublicHeader onBook={booking.show}/>
  <main><section className="bg-brand-900 px-5 py-16 text-white sm:py-24"><div className="mx-auto max-w-6xl"><Link href="/" className="text-sm text-white/70 hover:text-white">{es?"Inicio":"Home"} / In360View</Link><h1 className="mt-6 max-w-3xl text-4xl font-semibold leading-tight sm:text-5xl">{title}</h1><p className="mt-5 max-w-2xl text-lg leading-relaxed text-white/80">{intro}</p><div className="mt-8 flex flex-wrap gap-3"><Button className="bg-white text-brand-900 hover:bg-brand-50" onClick={booking.show}>{es?"Solicitar reserva":"Request an inspection"}<ArrowRight className="size-4"/></Button><a href={mail} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/30 px-4 text-sm font-semibold text-white"><Mail className="size-4"/>{partnership?(es?"Consultar colaboración":"Discuss a partnership"):(es?"Contactar":"Contact us")}</a></div></div></section>
  <section className="mx-auto max-w-6xl px-5 py-12"><div className="grid gap-3 sm:grid-cols-2">{points.map(p=><div key={p} className="flex gap-3 rounded-xl border border-ink-100 p-5 text-sm font-medium"><CheckCircle2 className="size-5 shrink-0 text-brand-800"/>{p}</div>)}</div></section>
+ {localSearch&&<section className="mx-auto max-w-6xl px-5 pb-10"><h2 className="text-xl font-semibold">{es?"Prepare su inspección":"Plan your inspection"}</h2><p className="mt-3 max-w-2xl text-sm leading-relaxed">{es?localSearch.esAgencyNote:localSearch.agencyNote}</p><div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold text-brand-800"><Link href="/sample-reports">{es?"Ver ejemplos de informes":"View sample reports"} →</Link><Link href="/letting-agents">{es?"Servicios para agencias":"Services for letting agents"} →</Link></div></section>}
  {(local||page==="areas"||page==="landlords")&&<section className="mx-auto max-w-6xl px-5 pb-12"><PublicQuote key={area??page} country={isSpanishCoverage(area)?"ES":"GB"} initialArea={coveragePricingArea(area)} initialSpainArea={coverageSpainArea(area)}/></section>}
  {(page==="areas"||local)&&<section className="mx-auto max-w-6xl px-5 pb-12"><h2 className="text-xl font-semibold">{es?"Explorar zonas":"Explore our coverage"}</h2><div className="mt-4 grid gap-3 sm:grid-cols-3">{coverageTowns.map(([name])=><Link key={name} href={"/areas/"+coverageTownSlug(name)} className="flex items-center gap-2 rounded-xl border border-ink-100 p-4 text-sm font-medium"><MapPin className="size-4 text-brand-800"/>{name}<ArrowRight className="ml-auto size-4"/></Link>)}</div></section>}
  {page==="sample-reports"&&<section className="mx-auto max-w-6xl px-5 pb-12"><ReportCards/><div className="mt-8 max-w-xl"><SigningDemo/></div></section>}

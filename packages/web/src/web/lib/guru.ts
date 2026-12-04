@@ -1,19 +1,20 @@
 import { CLEANLINESS_LABELS, CONDITION_LABELS } from "../../api/lib/domain";
 
 export const OBSERVATION_GROUPS = {
-  general: ["Light scratches", "Scuff marks", "Chipped finish", "Staining", "Cracking", "Discolouration", "Dust present", "Residue present"],
-  decoration: ["Paint flaking", "Picture hook holes", "Uneven paint finish", "Wallpaper lifting", "Indentations"],
-  flooring: ["Wear to finish", "Loose floor covering", "Frayed edges", "Gaps between boards", "Indentations"],
-  windows: ["Marks to glass", "Damaged seal", "Condensation between panes", "Frayed fabric", "Missing fitting"],
-  kitchen: ["Grease deposits", "Food residue", "Burn marks", "Swollen edging", "Loose handle"],
-  bathroom: ["Limescale deposits", "Discoloured grout", "Split sealant", "Surface corrosion", "Water marks"],
+  general: ["Surface smudges", "Loose debris", "Drip marks", "Light scratches", "Scuff marks", "Chipped finish", "Staining", "Cracking", "Discolouration", "Dust present", "Residue present"],
+  decoration: ["Paint flaking", "Picture hook holes", "Uneven paint finish", "Filled fixing holes", "Rawl plugs visible", "Patchy decoration", "Wallpaper lifting", "Indentations"],
+  flooring: ["Wear to finish", "Loose floor covering", "Frayed edges", "Gaps between boards", "Missing grout", "Cracked floor tile", "Paint splashes", "Furniture indentations", "Indentations"],
+  windows: ["Marks to glass", "Chipped sill", "Dust in window tracks", "Scratched frame", "Damaged seal", "Condensation between panes", "Frayed fabric", "Missing fitting"],
+  kitchen: ["Grease deposits", "Food residue", "Burn marks", "Swollen edging", "Loose handle", "Chipped worktop edge", "Marks inside cupboard", "Worn cabinet finish"],
+  bathroom: ["Limescale deposits", "Discoloured grout", "Split sealant", "Surface corrosion", "Water marks", "Missing grout", "Mould-like surface staining"],
   furniture: ["Fabric pilling", "Tears to fabric", "Loose fitting", "Indentations", "Wear to upholstery", "Surface scratches", "Loose upholstery seam", "Marks to mattress cover"],
   door: ["Tarnished handle", "Chipped frame", "Scratched door panel", "Rust to hinge", "Marks around lock", "Loose handle", "Deteriorated seal"],
-  electrical: ["Marked faceplate", "Cracked casing", "Dust on fitting", "Missing cover", "Paint marks to fitting"],
+  electrical: ["Marked faceplate", "Cracked casing", "Dust on fitting", "Missing cover", "Paint marks to fitting", "Paint transfer to faceplate", "Missing lightbulb", "Marks around fitting"],
   laundry: ["Residue in detergent drawer", "Mould visible on door seal", "Marks on drum", "Debris in filter", "Marks to casing"],
-  appliances: ["Food residue", "Carbon deposits", "Grease on filter", "Marks to shelf", "Cracked drawer", "Discoloured seal"],
+  appliances: ["Food residue", "Carbon deposits", "Grease on filter", "Marks to shelf", "Cracked drawer", "Discoloured seal", "Staining between oven glazing", "Wear to oven door seal", "Rust to appliance edge", "Residue on oven shelving"],
   outdoor: ["Weeds between paving", "Oil marks on surface", "Loose paving", "Weathered fencing", "Vegetation overgrowth", "Surface cracking"],
   sanitary: ["Soap residue", "Limescale on tap", "Discoloured sealant", "Marks to shower screen", "Stained grout", "Chipped sanitary surface"],
+  heating: ["Chipped radiator paint", "Marks to radiator panel", "Dust between radiator fins", "Missing valve cap", "Visible staining below valve"],
   fabricDetail: ["Filled fixing holes", "Patchy paint finish", "Marks to skirting", "Cobwebs", "Chipped plaster", "Paint transfer"],
 } as const;
 export const OBSERVATIONS: readonly string[] = [...new Set(Object.values(OBSERVATION_GROUPS).flat())];
@@ -33,6 +34,7 @@ export function observationsForItem(name: string): readonly string[] {
   if (/oven|hob|extractor|fridge|freezer|dishwasher|microwave/.test(value)) groups.push("appliances");
   if (/driveway|garden|patio|deck|fenc|gate|external|exterior|parking/.test(value)) groups.push("outdoor");
   if (/sink|basin|bath|shower|toilet|wc|grout|sealant|bathroom fixings/.test(value)) groups.push("sanitary");
+  if (/radiator|heating|boiler/.test(value)) groups.push("heating");
   if (/wall|ceiling|skirting|plaster|decorat/.test(value)) groups.push("fabricDetail");
   return [...new Set(groups.flatMap(group => [...OBSERVATION_GROUPS[group]]))];
 }

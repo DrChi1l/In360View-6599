@@ -35,6 +35,7 @@ export default function GuruManagement() {
           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand-800" /><div><p className="text-sm font-medium">{title}</p><p className="text-xs text-ink-700">{body}</p></div>
         </li>)}</ul>
       </Card>
+      <Card className="p-4"><SectionTitle>Inventory knowledge v1</SectionTitle><p className="mt-2 text-sm">Generalised reporting vocabulary and visual subject rules derived from ten supplied inventory reports (1,289 pages). Used by hosted photo suggestions and Smart Fill. No client images or identifying report content imported. Model-weight training and measured accuracy remain pending.</p></Card>
       <Card className="p-4">
         <div className="flex items-center gap-2"><Sparkles className="size-5 text-brand-800"/><SectionTitle>Built-in vocabulary</SectionTitle></div>
         <p className="mt-2 text-xs text-ink-700">Read-only preview of the current code-based library. Nothing is applied automatically.</p>

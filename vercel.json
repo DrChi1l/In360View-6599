@@ -6,6 +6,18 @@
       "destination": "/api"
     },
     {
+      "source": "/areas/greenford",
+      "destination": "/_local/greenford.html"
+    },
+    {
+      "source": "/areas/ealing",
+      "destination": "/_local/ealing.html"
+    },
+    {
+      "source": "/areas/high-wycombe",
+      "destination": "/_local/high-wycombe.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

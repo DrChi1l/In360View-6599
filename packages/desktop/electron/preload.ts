@@ -1,11 +1,19 @@
 import { ipcRenderer, contextBridge } from "electron";
-import { createManagedAuthBridge } from "@runablehq/managed-auth/desktop/preload";
+import { desktopLinkChannels } from "./link-channels";
 
-// window.managedAuth — { openExternal, onDeepLink, getRedirectTarget }, backed by
-// the IPC surface createManagedDeepLinks registers in main.ts. Managed sign-in
-// reads this key; keep it (`bun run lint` enforces the import).
-const managedAuth = createManagedAuthBridge();
-contextBridge.exposeInMainWorld("managedAuth", managedAuth);
+let linkListeners = 0;
+function onDeepLink(callback: (url: string) => void) {
+  const listener = (_event: Electron.IpcRendererEvent, url: string) => callback(url);
+  ipcRenderer.on(desktopLinkChannels.received, listener);
+  if (++linkListeners === 1) ipcRenderer.send(desktopLinkChannels.subscribe);
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    ipcRenderer.removeListener(desktopLinkChannels.received, listener);
+    if (--linkListeners === 0) ipcRenderer.send(desktopLinkChannels.unsubscribe);
+  };
+}
 
 contextBridge.exposeInMainWorld("electronAPI", {
   platform: process.platform,
@@ -19,7 +27,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   writeFile: (path: string, data: string) => ipcRenderer.invoke("fs:write", path, data),
 
   // Shell — opens in the user's default browser, http(s) only (enforced in the main process)
-  openExternal: managedAuth.openExternal,
+  openExternal: (url: string): Promise<void> => ipcRenderer.invoke(desktopLinkChannels.external, url),
 
   // Notifications
   showNotification: (title: string, body: string) =>
@@ -30,6 +38,6 @@ contextBridge.exposeInMainWorld("electronAPI", {
   maximize: () => ipcRenderer.invoke("window:maximize"),
   close: () => ipcRenderer.invoke("window:close"),
 
-  // OS deep links on the app's runable-<APPLICATION_ID> scheme (same stream managed auth uses)
-  onDeepLink: managedAuth.onDeepLink,
+  // OS deep links on the project-owned desktop scheme.
+  onDeepLink,
 });

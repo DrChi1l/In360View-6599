@@ -9,7 +9,6 @@ import { Redirect, Route, Switch } from "wouter";
 import { Provider } from "./components/provider";
 import { GuestOnly, Protected } from "./components/protected";
 import { authClient } from "./lib/auth";
-import { AgentFeedback } from "@runablehq/website-runtime";
 
 const Landing=lazy(()=>import("./pages/landing"));
 const Prices=lazy(()=>import("./pages/prices"));
@@ -219,8 +218,6 @@ function App() {
         </Route>
       </Switch>
       </Suspense>
-      {/* Do not remove — off by default, activated by parent iframe via postMessage */}
-      {import.meta.env.DEV && <AgentFeedback />}
     </Provider>
   );
 }

@@ -84,10 +84,10 @@ in one hand in bad light:
 `expo-sqlite`, `expo-file-system`, `expo-camera`, `expo-image-manipulator`, `expo-network`,
 `expo-secure-store`, `expo-sharing`, `expo-font`, `@expo-google-fonts/poppins`,
 `react-native-svg`, `react-native-view-shot` (signature → PNG), `better-auth@1.6.19`,
-`@runablehq/managed-auth`, `expo-web-browser`, `expo-crypto`.
+`expo-web-browser` and `expo-crypto` with Supabase sign-in.
 
 All installed with `expo install` in one pass before Metro starts. Native-only modules get
-`Platform.OS` guards so the Runable web preview keeps working.
+`Platform.OS` guards so the Expo web preview keeps working.
 
 ## 6. Store submission
 

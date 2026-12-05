@@ -1,48 +1,69 @@
 import { app, BrowserWindow } from "electron";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { createManagedDeepLinks } from "@runablehq/managed-auth/desktop/main";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createDesktopLinks } from "./desktop-links";
+import { DESKTOP_PROTOCOL } from "./link-urls";
 import { registerIpcHandlers } from "./ipc";
-
-// Fully editable Electron main process — own the window, lifecycle, menus, tray,
-// and IPC (starter handlers in ./ipc.ts). One platform call is enforced by
-// `bun run lint`: createManagedDeepLinks. It registers the app's
-// runable-<APPLICATION_ID> deep-link protocol, forwards deep links to the
-// renderer, and backs managed sign-in (skills/app/references/desktop.md).
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const isDev = process.env.NODE_ENV !== "production";
 const WEB_DEV_URL = process.env.WEBSITE_URL ?? "http://localhost:3000";
-const WEB_DIST = path.join(__dirname, "../web-dist");
+const WEB_ENTRY = path.join(__dirname, "../web-dist/index.html");
 
 let win: BrowserWindow | null = null;
 const getWindow = () => win;
 
-const deepLinks = createManagedDeepLinks({
-  applicationId: process.env.APPLICATION_ID,
-  getWindow,
-});
+function isTrustedRendererUrl(value: string) {
+  try {
+    const url = new URL(value);
+    if (isDev) return ["https:", "http:"].includes(url.protocol) && url.origin === new URL(WEB_DEV_URL).origin;
+    url.hash = "";
+    url.search = "";
+    return url.href === pathToFileURL(WEB_ENTRY).href;
+  } catch {
+    return false;
+  }
+}
+
+const deepLinks = createDesktopLinks(getWindow, isTrustedRendererUrl);
+
+function registerProtocol() {
+  if (process.defaultApp && process.argv[1]) {
+    app.setAsDefaultProtocolClient(DESKTOP_PROTOCOL, process.execPath, [path.resolve(process.argv[1])]);
+  } else {
+    app.setAsDefaultProtocolClient(DESKTOP_PROTOCOL);
+  }
+}
 
 function createWindow() {
   win = new BrowserWindow({
     width: 1200,
     height: 800,
     webPreferences: {
-      preload: path.join(__dirname, "preload.mjs"),
+      preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
+      sandbox: true,
       nodeIntegration: false,
     },
+  });
+
+  win.webContents.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
+    if (isMainFrame && !isInPlace) deepLinks.resetRenderer();
+  });
+  win.on("closed", () => {
+    deepLinks.resetRenderer();
+    win = null;
   });
 
   if (isDev) {
     win.loadURL(WEB_DEV_URL);
   } else {
-    win.loadFile(path.join(WEB_DIST, "index.html"));
+    win.loadFile(WEB_ENTRY);
   }
 }
 
-registerIpcHandlers(getWindow);
+registerIpcHandlers(getWindow, isTrustedRendererUrl);
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
@@ -60,10 +81,23 @@ app.on("activate", () => {
 // Windows/Linux deliver deep links as argv — of a second instance while the app
 // is running, of this instance on cold start. Keep one instance and forward both.
 if (app.requestSingleInstanceLock()) {
-  app.on("second-instance", (_event, argv) => deepLinks.handleArgv(argv));
+  // Register before ready: macOS can deliver the event during a cold start.
+  app.on("open-url", (event, url) => {
+    event.preventDefault();
+    deepLinks.receive(url);
+  });
+  app.on("second-instance", (_event, argv) => {
+    const existing = getWindow();
+    if (existing && !existing.isDestroyed()) {
+      if (existing.isMinimized()) existing.restore();
+      existing.focus();
+    }
+    deepLinks.receiveArgv(argv);
+  });
   app.whenReady().then(() => {
+    registerProtocol();
     createWindow();
-    deepLinks.handleArgv(process.argv);
+    deepLinks.receiveArgv(process.argv);
   });
 } else {
   app.quit();

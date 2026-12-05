@@ -6,7 +6,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient,QueryClientProvider } from "@tanstack/react-query";
 import { ErrorBoundary } from "../components/__ErrorBoundary";
-import { isWeb,startWebSafeArea } from "../lib/__web-safe-area";
+import { isWeb,startWebSafeArea } from "../lib/web-preview-safe-area";
 import { expireSession,useSession } from "../lib/session";
 const queryClient=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:15000,gcTime:60000}}});
 function Navigation(){

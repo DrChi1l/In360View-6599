@@ -19,7 +19,6 @@ export default defineConfig(({ mode }) => {
     plugins: [
       honoDevPlugin(),
       react(),
-      // Do not load the optional site analytics on signed or private routes.
       tailwind(),
       assetOptimizerPlugin(),
     ],

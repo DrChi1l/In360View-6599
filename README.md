@@ -1,6 +1,6 @@
-# App template
+# In360View
 
-Runable copies this Bun and Turborepo project into each new sandbox.
+Web, mobile and desktop workspaces for inventory and property inspections. Install dependencies with `bun install --frozen-lockfile` from the repository root.
 
 The root package commands are the external contract:
 
@@ -16,4 +16,4 @@ Deployment tools depend on these command names. Their implementations may change
 
 The web package owns the API, database, and shared web interface. The mobile package is an Expo client. The desktop package is an Electron shell around the web app. Services use the fixed ports defined in `__ports.cjs`, and the web health endpoint is `/api/health`.
 
-Secrets belong in the root `.env` file. Browser values must use the `VITE_` prefix. Commands prefixed with `internal:` are for template maintenance.
+Secrets belong in the root `.env` file. Browser values must use the `VITE_` prefix. Commands prefixed with `internal:` are for local maintenance.

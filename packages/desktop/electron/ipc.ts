@@ -1,13 +1,24 @@
-import { ipcMain, dialog, Notification, type BrowserWindow } from "electron";
+import { ipcMain, dialog, Notification, shell, type BrowserWindow } from "electron";
 import fs from "node:fs/promises";
+import { desktopLinkChannels } from "./link-channels";
+import { parseExternalUrl } from "./link-urls";
 
-// Starter IPC handlers backing window.electronAPI (see preload.ts and
-// packages/web/src/web/lib/desktop.ts). Fully editable — change, remove, or add
-// handlers to fit the app; keep the preload methods and web types in sync.
-// openExternal and onDeepLink come from @runablehq/managed-auth (wired in
-// preload.ts), not from here.
+// IPC backing window.electronAPI; keep preload and renderer types in sync.
+export function registerIpcHandlers(
+  getWindow: () => BrowserWindow | null,
+  isTrustedRendererUrl: (url: string) => boolean,
+) {
+  ipcMain.handle(desktopLinkChannels.external, async (event, value: unknown) => {
+    const win = getWindow();
+    const frame = event.senderFrame;
+    if (!win || win.isDestroyed() || !frame || frame !== win.webContents.mainFrame || !isTrustedRendererUrl(frame.url)) {
+      throw new Error("External browser requests are only allowed from the desktop app.");
+    }
+    const url = parseExternalUrl(value);
+    if (!url) throw new Error("Only HTTP(S) URLs can be opened.");
+    await shell.openExternal(url);
+  });
 
-export function registerIpcHandlers(getWindow: () => BrowserWindow | null) {
   // Dialog
   ipcMain.handle("dialog:open", async (_, opts) => {
     const result = await dialog.showOpenDialog(opts);

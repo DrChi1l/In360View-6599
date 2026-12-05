@@ -1,3 +1,2 @@
-// Runable assigns these ports when it creates the app and derives every preview URL from them, so
-// they are fixed for the app's lifetime — changing one orphans the URL the user already has.
-module.exports = require("./.runable/ports.json");
+// Shared local service ports. Keep these stable for client and development server configuration.
+module.exports = Object.freeze({ website: 4200, mobile: 4300, desktop: 4400 });

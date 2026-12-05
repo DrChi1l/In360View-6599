@@ -68,3 +68,27 @@ test("visual and semantic disagreement must be reviewed",()=>{
  const h={category:"floor",distance:.1,groups:3,eligible:true};
  expect(chooseReference([h],items("Floor","Walls"),{id:"1",name:"Walls",score:.9,label:"wall",direct:true})).toBeNull();
 });
+
+import {sortRoomPhoto} from "../lib/guru-photo-match";
+test("clear off-centre subject survives when centre crops only show material",()=>{
+ const result=sortRoomPhoto([V("oven","full"),V("wood","centre"),V("metal","detail")],items("Oven","Worktop"));
+ expect(result.match?.name).toBe("Oven");
+ expect(result.candidates[0]?.name).toBe("Oven");
+});
+test("cropping isn't required for a clear intact photo",()=>{
+ expect(sortRoomPhoto([V("window sill","full")],items("Door","Windows & sills")).match?.name).toBe("Windows & sills");
+});
+test("competing whole-frame subjects are not guessed",()=>{
+ const result=sortRoomPhoto([V("oven","full"),V("hob","full",.91)],items("Oven","Hob"));
+ expect(result.match).toBeNull();
+ expect(result.candidates).toHaveLength(2);
+});
+test("whole image and conflicting close-ups go to review",()=>{
+ expect(sortRoomPhoto([V("oven","full"),V("hob","centre"),V("hob","detail")],items("Oven","Hob")).match).toBeNull();
+});
+test("wide room photograph isn't assigned to a single visible item by default",()=>{
+ expect(sortRoomPhoto([V("kitchen","full"),V("oven","full"),V("cabinet","centre",.50)],items("Oven","Kitchen Units")).match).toBeNull();
+});
+test("wide context plus corroborated focal detail can identify the intended item",()=>{
+ expect(sortRoomPhoto([V("hallway","full"),V("floor","full"),V("door jamb","centre"),V("door frame","detail")],items("Floor","Door frame")).match?.name).toBe("Door frame");
+});

@@ -15,7 +15,7 @@ import {useColors} from "@/hooks/use-colors";
 import {uploadWithRetry,orderedPhotoPipeline} from "@/lib/photo-upload";
 import {classifyPhoto,guruVisionAvailable,compareWithConfirmed,rankReferences,referenceStatus,learnReference} from "@/lib/guru-vision";
 import {useSession} from "@/lib/session";
-import {suggestPhotoItem,rankPhotoItems,referenceKeys,referenceClassNames,visualChoices,chooseReference,type ReferenceChoice,type RankedPhotoItem,type VisionLabel} from "@/lib/guru-photo-match";
+import {sortRoomPhoto,referenceKeys,referenceClassNames,visualChoices,chooseReference,type ReferenceChoice,type RankedPhotoItem,type VisionLabel} from "@/lib/guru-photo-match";
 
 type PendingPhoto={uri:string;id:string;caption:string;width?:number;assignment?:string|null;suggestion?:string;analysisStatus?:"matched"|"unmatched"|"failed"|"manual";candidates?:RankedPhotoItem[];labels?:VisionLabel[];visualCandidates?:ReferenceChoice[];learned?:boolean};
 export default function Capture(){
@@ -46,30 +46,33 @@ export default function Capture(){
    try{for(let i=0;i<batch.length;i++){
      setAnalysing(i+1);
      const photo=batch[i];A(photo.id);
+     const analysisFiles=new Set<string>();
      try{
        const image=await manipulateAsync(photo.uri,[{resize:{width:Math.min(photo.width||1024,1024)}}],{compress:.85,format:SaveFormat.JPEG});
+       analysisFiles.add(image.uri);
        const labels:VisionLabel[]=(await classifyPhoto(image.uri)).map(l=>({...l,view:"full"}));
-       // Inventory clerks normally compose around the intended subject.
-       // Always examine the centre, even if the full frame has a confident background label.
+       // The intact frame supplies context. Crops help identify details or conflicting evidence.
        if(image.width>=160&&image.height>=160){
          for(const [view,fraction] of [["centre",.60],["detail",.40]] as const){
            try{
              const width=Math.floor(image.width*fraction),height=Math.floor(image.height*fraction);
              const crop=await manipulateAsync(image.uri,[{crop:{originX:Math.floor((image.width-width)/2),originY:Math.floor((image.height-height)/2),width,height}}],{compress:.90,format:SaveFormat.JPEG});
+             analysisFiles.add(crop.uri);
              labels.push(...(await classifyPhoto(crop.uri)).map(l=>({...l,view})));
            }catch{/* Do not substitute background recognition for missing focal evidence. */}
          }
        }
-       const semantic=suggestPhotoItem(labels,roomItems,{requireCentre:true});
+       const {match:semantic,candidates:ranked}=sortRoomPhoto(labels,roomItems);
        const hits=scope?await rankReferences(image.uri,scope).catch(()=>[]):[];
        const visualCandidates=visualChoices(hits,roomItems).slice(0,4);
        const visual=chooseReference(hits,roomItems,semantic);
        const conflict=!!hits[0]?.eligible&&!visual;
        const result=visual??(!conflict?semantic:null);
-       const candidates=rankPhotoItems(labels,roomItems).slice(0,5);
-       if(result&&(result.id===null||(used.get(result.id)??0)<15)){if(result.id!==null)used.set(result.id,(used.get(result.id)??0)+1);matched++;P(old=>old.map(p=>p.id===photo.id?{...p,assignment:result.id,suggestion:(visual?"Visual reference match: ":"Centre-focused match: ")+result.label,analysisStatus:"matched",candidates,labels,visualCandidates}:p));}
+       const candidates=ranked.slice(0,5);
+       if(result&&(result.id===null||(used.get(result.id)??0)<15)){if(result.id!==null)used.set(result.id,(used.get(result.id)??0)+1);matched++;P(old=>old.map(p=>p.id===photo.id?{...p,assignment:result.id,suggestion:(visual?"Visual reference match: ":"Photo match: ")+result.label,analysisStatus:"matched",candidates,labels,visualCandidates}:p));}
        else P(old=>old.map(p=>p.id===photo.id?{...p,analysisStatus:"unmatched",candidates,labels,visualCandidates,suggestion:result?"Suggested item already has 15 photos. Choose another destination.":"No reliable item match. Choose a destination."}:p));
      }catch{failed++;P(old=>old.map(p=>p.id===photo.id?{...p,analysisStatus:"failed",suggestion:"Recognition failed. Retry or choose a destination."}:p));}
+     finally{for(const uri of analysisFiles)if(uri!==photo.uri)try{new File(uri).delete();}catch{}}
    }}finally{setAnalysing(0);setPhotoView(batch.length>matched?"review":"assigned");setAnalysisMessage(matched+" suggested · "+(batch.length-matched)+" need review"+(failed?" ("+failed+" could not be analysed)":"")+". Confirm the assignments before uploading.");}
  });
  const similarTo=async(photo:PendingPhoto)=>{const refs=pending.filter(p=>p.id!==photo.id&&p.analysisStatus==="manual"&&typeof p.assignment==="string").slice(-12);if(!refs.length){Alert.alert("No confirmed reference yet","Manually assign a photograph to an item first.");return;}await work.run(async()=>{const result=await compareWithConfirmed(photo.uri,refs.map(p=>({uri:p.uri,itemId:p.assignment!})));if(!result){setAnalysisMessage("No close reference found. Choose an item manually.");return;}const name=roomItems.find(i=>i.id===result.itemId)?.name;if(!name)return;P(old=>old.map(p=>p.id===photo.id?{...p,suggestion:"Similar to your confirmed "+name+" photo — check before assigning.",candidates:[{id:result.itemId,name,score:0,label:"Clerk-confirmed reference",direct:false},...(p.candidates??[]).filter(c=>c.id!==result.itemId)].slice(0,5)}:p));});};
@@ -128,7 +131,7 @@ export default function Capture(){
  return <Screen compact title={guru?"Guru photo sorting":propertyId?"Property cover photograph":"Photograph evidence"} subtitle={guru?"Capture or import up to 80 room photos":itemId?"Up to 15 photos per item":propertyId?"One cover photograph":"Capture or import up to 15 photos at a time"}>
  <Action kind="quiet" icon="chevron-back" label="Back" disabled={work.busy} onPress={back}/>
  {work.error&&<Panel><Line>{work.error}</Line><Line muted>Any successfully saved photos are retained. Retry the remaining photographs.</Line></Panel>}
- {guru&&<Panel><Line>Guru prioritises the centre of each photo and uses the wider image for context. Check every suggestion before saving.</Line><Line muted>{refStatus.data?.references||refStatus.data?.learned?((refStatus.data.references+refStatus.data.learned)+" private visual references available"):"No visual library imported. Open Guru to import the report reference pack."}</Line>{roomQuery.isError&&<Action label="Retry loading room" onPress={()=>void roomQuery.refetch()}/>}</Panel>}
+ {guru&&<Panel><Line>Guru checks the whole photo and uses close-up details to check its suggestion. Review each placement before saving.</Line><Line muted>{refStatus.data?.references||refStatus.data?.learned?((refStatus.data.references+refStatus.data.learned)+" private visual references available"):"No visual library imported. Open Guru to import the report reference pack."}</Line>{roomQuery.isError&&<Action label="Retry loading room" onPress={()=>void roomQuery.refetch()}/>}</Panel>}
  {(itemId||guru)&&!countReady?<Panel><Line>{guru?(roomQuery.isError?"Unable to load room.":roomQuery.data?.report.lockedAt?"Report is signed and locked.":"Loading room items…"):countQuery.isError?"Unable to check existing photographs.":"Checking existing photographs…"}</Line>{countQuery.isError&&<Action label="Retry" onPress={()=>void countQuery.refetch()}/>}</Panel>:<>
  <Panel><Progress value={existing+uploaded+pending.length} total={cap}/><Line muted>{existing+uploaded} saved · {guru?assigned.length+" ready to upload":pending.length+" ready to upload"} · {remaining} slots remaining</Line></Panel>
  <View style={{flexDirection:"row",gap:8}}>

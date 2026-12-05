@@ -172,6 +172,36 @@ export function suggestPhotoItem(labels:readonly VisionLabel[],items:readonly Ph
  return best;
 }
 
+// On-device classifiers provide labels, not object locations. Start with the
+// intact frame so an off-centre subject survives; use crops to verify or flag
+// competing interpretations, not as a prerequisite for every clear photograph.
+export function sortRoomPhoto(labels:readonly VisionLabel[],items:readonly PhotoItem[]){
+ const entries=collectEvidence(labels,items);
+ const full=entries.filter(e=>e.views.full?.direct).sort((a,b)=>b.views.full!.score-a.views.full!.score);
+ const scene=labels.some(l=>(!l.view||l.view==="full")&&l.confidence>=.65&&tokens(l.label).some(t=>overview.has(t)));
+ const best=full[0];
+ const cropStrong=(e:ItemEvidence,k:"centre"|"detail",n=.76)=>!!e.views[k]?.direct&&e.views[k]!.score>=n;
+ const competingCrop=(e:ItemEvidence)=>entries.some(other=>other.item.id!==e.item.id&&
+   (["centre","detail"] as const).some(k=>cropStrong(other,k)&&other.views[k]!.score>=(e.views[k]?.score??0)-.05));
+ const fullClear=!!best&&best.views.full!.score>=.84&&(!full[1]||best.views.full!.score-full[1].views.full!.score>=.18);
+ const candidates=entries.map(e=>{
+   const f=e.views.full,c=e.views.centre,d=e.views.detail;
+   const evidence=[f,c,d].filter((v):v is Evidence=>!!v).sort((a,b)=>b.score-a.score)[0];
+   return {...e.item,label:evidence?.label??"",direct:!!evidence?.direct,
+     score:Math.max(.84*(f?.score??0),.66*(c?.score??0),.60*(d?.score??0))+.10*(c?.score??0)+.08*(d?.score??0)};
+ }).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
+ let match:RankedPhotoItem|null=null;
+ if(fullClear&&best&&(!scene||cropStrong(best,"centre")||cropStrong(best,"detail"))&&!competingCrop(best)){
+   match={...best.item,label:best.views.full!.label,score:best.views.full!.score,direct:true};
+ }else if(!fullClear||scene){
+   const focused=suggestPhotoItem(labels,items,{requireCentre:true});
+   const entry=focused&&entries.find(e=>e.item.id===focused.id);
+   // A wide scene needs both close views before proposing a specific item.
+   if(focused&&entry&&(!scene||(cropStrong(entry,"centre")&&cropStrong(entry,"detail"))))match=focused;
+ }
+ return {match,candidates};
+}
+
 export const referenceClassNames:Record<string,string>={
  door:"Door & hardware",doorFrame:"Door frame",skirting:"Skirting",window:"Windows & sills",wall:"Walls",
  ceiling:"Ceiling",floor:"Floor covering",lighting:"Light fittings",electrics:"Sockets & switches",heating:"Radiator",

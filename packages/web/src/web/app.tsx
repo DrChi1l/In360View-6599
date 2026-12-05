@@ -14,6 +14,7 @@ import { AgentFeedback } from "@runablehq/website-runtime";
 const Landing=lazy(()=>import("./pages/landing"));
 const Prices=lazy(()=>import("./pages/prices"));
 const Terms=lazy(()=>import("./pages/terms"));
+const Privacy=lazy(()=>import("./pages/privacy"));
 const Dashboard=lazy(()=>import("./pages/index"));
 const Properties=lazy(()=>import("./pages/properties"));
 const PropertyForm=lazy(()=>import("./pages/property-form"));
@@ -67,6 +68,12 @@ function App() {
         </Route>
         <Route path="/es/terms">
           <Redirect to="/terms" replace />
+        </Route>
+        <Route path="/es/privacy">
+          <Redirect to="/privacy" replace />
+        </Route>
+        <Route path="/privacy">
+          <Privacy />
         </Route>
         <Route path="/sign-in">
           <GuestOnly>

@@ -110,7 +110,7 @@ const COPY = {
     bookings: "Bookings",
     footerBook: "Book an inspection",
     footerMine: "Check a booking",
-    terms: "Terms & privacy",
+    terms: "Booking terms",
     rights: "All rights reserved.",
   },
   es: {
@@ -186,7 +186,7 @@ const COPY = {
     bookings: "Reservas",
     footerBook: "Reservar una inspección",
     footerMine: "Consultar una reserva",
-    terms: "Condiciones y privacidad",
+    terms: "Condiciones de reserva",
     rights: "Todos los derechos reservados.",
   },
 };
@@ -384,6 +384,7 @@ export default function Landing() {
                   {c.terms}
                 </Link>
               </li>
+              <li><Link href="/privacy" className="hover:text-white">{lang==="es"?"Aviso de privacidad":"Privacy notice"}</Link></li>
               <li>
                 <button type="button" className="hover:text-white" onClick={() => setAuthOpen(true)}>
                   {c.nav.signIn}

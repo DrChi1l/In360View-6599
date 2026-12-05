@@ -439,6 +439,12 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
 
   return (
     <Card className="border-0 p-0 shadow-none sm:border sm:p-7 sm:shadow-soft">
+      <p className="mb-5 text-[13px] leading-relaxed text-ink-700">
+        {lang === "es" ? "Consulte cómo usamos sus datos para gestionar su visita en el " : "See how we use booking details to arrange your visit in our "}
+        <a href="/terms#privacy" className="font-medium text-brand-800 underline" target="_blank" rel="noopener noreferrer">
+          {lang === "es" ? "aviso de privacidad de reservas" : "booking privacy notice"}
+        </a>.
+      </p>
       <form className="grid gap-7 lg:grid-cols-2 lg:gap-9" onSubmit={submit}>
         <div className="grid content-start gap-5">
           <div>

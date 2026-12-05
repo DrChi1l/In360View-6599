@@ -68,6 +68,11 @@ export function AuthPanel({ mode, onModeChange }: { mode: AuthMode; onModeChange
           : "Register with your email to start managing property inspections."}
       </p>
 
+      <p className="mt-3 text-[13px] leading-relaxed text-ink-700">
+        See how we use your account details in our{" "}
+        <a href="/privacy" className="font-medium text-brand-800 underline" target="_blank" rel="noopener noreferrer">Privacy notice</a>.
+      </p>
+
       <form className="mt-6 grid gap-3.5" onSubmit={submit}>
         {mode === "signup" && (
           <>

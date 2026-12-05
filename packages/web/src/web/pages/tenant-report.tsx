@@ -287,6 +287,10 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
           not change the inspector’s original record.
           {!locked && " Save your response before leaving the page."}
         </div>
+        <p className="mt-3 text-sm leading-relaxed text-ink-700">
+          The person who sent this link can explain who will receive the response and handle questions about the inspection. See our{" "}
+          <a href="/privacy#report-data" className="font-medium text-brand-800 underline" target="_blank" rel="noopener noreferrer">privacy notice for report evidence</a>.
+        </p>
       </section>
 
       {locked && (

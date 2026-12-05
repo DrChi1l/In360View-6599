@@ -329,7 +329,40 @@ const copy:Record<string,[string,string]>={
   "Try again": [
     "Încearcă din nou",
     "Intentar de nuevo"
-  ]
+  ],
+  "Manage your property portfolio": ["Gestionează portofoliul de proprietăți","Gestiona tu cartera de propiedades"],
+  "Search properties": ["Caută proprietăți","Buscar propiedades"],
+  "Address, postcode, tenant": ["Adresă, cod poștal, chiriaș","Dirección, código postal, inquilino"],
+  "Clear search": ["Șterge căutarea","Borrar búsqueda"],
+  "properties": ["proprietăți","propiedades"],
+  "Add property": ["Adaugă proprietate","Añadir propiedad"],
+  "Open": ["Deschide","Abrir"],
+  "Postcode unavailable": ["Cod poștal indisponibil","Código postal no disponible"],
+  "report": ["raport","informe"],
+  "reports": ["rapoarte","informes"],
+  "Tenant": ["Chiriaș","Inquilino"],
+  "No matching properties.": ["Nu există proprietăți care corespund căutării.","No hay propiedades que coincidan."],
+  "Inventories, check-ins, check-outs and mid-term inspections": ["Inventare, predări, preluări și inspecții periodice","Inventarios de entrada, salida e inspecciones periódicas"],
+  "All": ["Toate","Todos"],
+  "Draft": ["În lucru","Borrador"],
+  "Inventory Only": ["Doar inventar","Solo inventario"],
+  "Check-in": ["Predare către chiriaș","Entrada"],
+  "Check-out": ["Preluare de la chiriaș","Salida"],
+  "Mid-term inspection": ["Inspecție periodică","Inspección periódica"],
+  "photos": ["fotografii","fotos"],
+  "rooms": ["camere","estancias"],
+  "of": ["din","de"],
+  "rooms complete": ["camere finalizate","estancias completadas"],
+  "Prepare offline": ["Pregătește pentru lucru offline","Preparar sin conexión"],
+  "No reports in this category.": ["Nu există rapoarte în această categorie.","No hay informes en esta categoría."],
+  "Offline edits are saved locally. Automatic synchronisation is not enabled.": ["Modificările offline sunt salvate local. Sincronizarea automată nu este activată.","Los cambios sin conexión se guardan localmente. La sincronización automática no está activada."],
+  "WORKSPACE": ["SPAȚIU DE LUCRU","ESPACIO DE TRABAJO"],
+  "Unable to load from In360View. Check your connection and account access.": ["Datele nu au putut fi încărcate din In360View. Verifică conexiunea și accesul la cont.","No se pudieron cargar los datos de In360View. Comprueba tu conexión y el acceso a tu cuenta."],
+  "complete": ["finalizate","completado"],
+  "draft": ["în lucru","borrador"],
+  "completed": ["finalizat","completado"],
+  "signed": ["semnat","firmado"],
+  "Open report at": ["Deschide raportul de la","Abrir informe de"]
 };
 export function resolveLanguage(value:string|undefined):Language {const s=(value??"").toLowerCase().split(/[-_]/)[0];return s==="ro"||s==="es"?s:"en";}
 function systemLanguage():Language {

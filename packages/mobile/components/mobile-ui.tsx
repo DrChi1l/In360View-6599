@@ -1,3 +1,4 @@
+import {useLanguage} from "@/lib/language";
 import type { ReactNode } from "react";
 import { ActivityIndicator,Image,Pressable,RefreshControl,StyleSheet,Text,View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -7,12 +8,12 @@ import { useColors } from "@/hooks/use-colors";
 import {KeyboardScroll} from "@/components/keyboard-scroll";
 export const brand="#12065C";
 export function Screen({title,subtitle,children,header,refreshing,onRefresh,topAction,compact=false,scrollEnabled=true}:{title:string;subtitle?:string;children:ReactNode;header?:ReactNode;refreshing?:boolean;onRefresh?:()=>void;topAction?:ReactNode;compact?:boolean;scrollEnabled?:boolean}){
- const c=useColors();
+ const c=useColors();const {t}=useLanguage();
  return <SafeAreaView edges={compact?["top","left","right","bottom"]:["top","left","right"]} style={{flex:1,backgroundColor:"#FFFFFF"}}>
  <StatusBar style="dark"/>
  <View style={{height:40,backgroundColor:"#FFFFFF",borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:"#E5E7EB",paddingHorizontal:14,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
   <Image accessibilityLabel="In360View" source={require("../../web/public/images/logo-wordmark.png")} style={{width:134,height:28}} resizeMode="contain"/>
-  <Text style={{fontSize:11,fontWeight:"600",color:"#626878",letterSpacing:.4}}>WORKSPACE</Text>
+  <Text style={{fontSize:11,fontWeight:"600",color:"#626878",letterSpacing:.4}}>{t("WORKSPACE")}</Text>
  </View>
  <KeyboardScroll style={{flex:1,backgroundColor:c.background}} scrollEnabled={scrollEnabled} keyboardShouldPersistTaps="handled" refreshControl={onRefresh?<RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.primary}/>:undefined} contentContainerStyle={{paddingBottom:40,flexGrow:1}} showsVerticalScrollIndicator={false}>
  <View style={{backgroundColor:c.card,paddingHorizontal:14,paddingTop:compact?10:12,paddingBottom:10,gap:4,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:c.border}}>
@@ -33,7 +34,7 @@ export function Section({title,detail,action}:{title:string;detail?:string;actio
 export function NavRow({title,detail,icon,onPress,accessory}:{title:string;detail?:string;icon:keyof typeof Ionicons.glyphMap;onPress:()=>void;accessory?:ReactNode}){const c=useColors();return <ListCard label={title} onPress={onPress}><View style={{flexDirection:"row",alignItems:"center",gap:12}}><View style={{height:30,width:30,borderRadius:3,backgroundColor:c.accent,alignItems:"center",justifyContent:"center"}}><Ionicons name={icon} size={18} color={c.primary}/></View><View style={{flex:1,gap:2}}><Text style={{fontSize:14,fontWeight:"600",letterSpacing:-.2,color:c.foreground}}>{title}</Text>{detail&&<Text style={{color:c.mutedForeground,fontSize:12,lineHeight:16}}>{detail}</Text>}</View>{accessory}<Ionicons name="chevron-forward" size={17} color={c.mutedForeground}/></View></ListCard>;}
 export function Progress({value,total}:{value:number;total:number}){const c=useColors();const pct=total?Math.max(0,Math.min(100,100*value/total)):0;return <View style={{gap:8}}><View style={{flexDirection:"row",justifyContent:"space-between"}}><Text style={{fontSize:13,color:c.mutedForeground}}>{value} of {total} complete</Text><Text style={{fontSize:13,fontWeight:"700",color:c.primary}}>{Math.round(pct)}%</Text></View><View style={{height:7,borderRadius:4,backgroundColor:c.secondary,overflow:"hidden"}}><View style={{height:7,width:(pct+"%") as `${number}%`,borderRadius:4,backgroundColor:c.primary}}/></View></View>;}
 
-export function QueryState({loading,error,retry}:{loading:boolean;error:boolean;retry:()=>void}){const c=useColors();if(loading)return <ActivityIndicator color={c.primary}/>;return error?<Panel><Line>Unable to load from In360View. Check your connection and account access.</Line><Action label="Try again" onPress={retry}/></Panel>:null;}
+export function QueryState({loading,error,retry}:{loading:boolean;error:boolean;retry:()=>void}){const c=useColors();const {t}=useLanguage();if(loading)return <ActivityIndicator color={c.primary}/>;return error?<Panel><Line>{t("Unable to load from In360View. Check your connection and account access.")}</Line><Action label={t("Try again")} onPress={retry}/></Panel>:null;}
 export function ListCard({children,onPress,label}:{children:ReactNode;onPress:()=>void;label:string}){const c=useColors();return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({pressed})=>({backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:3,padding:10,gap:5,minHeight:44,opacity:pressed?.76:1})}>{children}</Pressable>;}
-export function StatusChip({status}:{status:string}){const scheme=status==="signed"?{bg:"#E0F3EA",fg:"#08754D"}:status==="completed"?{bg:"#E5EFFD",fg:"#175DB2"}:{bg:"#FFF2DB",fg:"#915B0E"};return <View style={{alignSelf:"flex-start",backgroundColor:scheme.bg,borderRadius:2,paddingVertical:3,paddingHorizontal:6}}><Text style={{fontSize:11,fontWeight:"700",color:scheme.fg,textTransform:"capitalize"}}>{status}</Text></View>;}
+export function StatusChip({status}:{status:string}){const {t}=useLanguage();const scheme=status==="signed"?{bg:"#E0F3EA",fg:"#08754D"}:status==="completed"?{bg:"#E5EFFD",fg:"#175DB2"}:{bg:"#FFF2DB",fg:"#915B0E"};return <View style={{alignSelf:"flex-start",backgroundColor:scheme.bg,borderRadius:2,paddingVertical:3,paddingHorizontal:6}}><Text style={{fontSize:11,fontWeight:"700",color:scheme.fg,textTransform:"capitalize"}}>{t(status)}</Text></View>;}
 export const reportType=(v:string)=>({inventory_only:"Inventory Only",check_in:"Check-in",check_out:"Check-out",mid_term:"Mid-term inspection"}[v]??v);

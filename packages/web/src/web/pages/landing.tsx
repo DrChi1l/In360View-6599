@@ -196,21 +196,21 @@ const COPY = {
     "why": "De ce noi",
     "prices": "Tarife",
     "pricesPdf": "Tarife PDF",
-    "book": "Rezervă",
+    "book": "Programează",
     "mine": "Programările mele",
     "signIn": "Autentificare"
   },
   "badge": "Inventariere · Inspecții · Rapoarte",
   "heroA": "Inventarierea și verificarea locuințelor",
   "heroB": "cu profesionalism și atenție la detalii",
-  "heroBody": "In360View își desfășoară activitatea în Regatul Unit, Spania și România. Oferim servicii profesionale de inventariere și verificare a stării locuințelor în vestul Londrei, Buckinghamshire, Berkshire, zona Valencia și județul Cluj. Programați o vizită online sau contactați-ne pentru a stabili detaliile.",
+  "heroBody": "In360View își desfășoară activitatea în Regatul Unit, Spania și România. Oferim servicii profesionale de inventariere și verificare a stării locuințelor în vestul Londrei, Buckinghamshire, Berkshire, zona Valencia și județul Cluj. Programează o vizită online sau contactează-ne pentru detalii.",
   "heroCta": "Programează o inspecție",
   "servicesTitle": "Serviciile noastre",
   "servicesIntro": "Servicii complete de inventariere și inspecție pentru proprietăți închiriate.",
   "services": [
     {
-      "title": "Inventariere la predarea și restituirea locuinței",
-      "body": "Consemnăm starea locuinței și a bunurilor, cameră cu cameră, la începutul și la finalul perioadei de închiriere."
+      "title": "Inventariere la predare-primire și la restituirea locuinței",
+      "body": "Întocmim rapoarte detaliate privind starea locuinței, inventarul bunurilor și dotările, utile la predarea-primirea imobilului și la finalul închirierii."
     },
     {
       "title": "Inspecții periodice",
@@ -245,7 +245,7 @@ const COPY = {
       "body": "Solicită informații despre serviciile și documentele noastre de asigurare."
     },
     {
-      "title": "Rezervare online simplă",
+      "title": "Programare online simplă",
       "body": "Alege data, completează detaliile și solicită o vizită online."
     },
     {
@@ -256,7 +256,7 @@ const COPY = {
   "workflowTitle": "Dovezi clare privind starea locuinței.",
   "workflowBody": "Inspectorii imobiliari, agențiile și proprietarii pot gestiona programările, fotografiile și verificarea rapoartelor din aceeași platformă.",
   "workflow": [
-    "Inventariere la predarea și restituirea locuinței și inspecții periodice într-un singur loc",
+    "Rapoarte de predare-primire, de restituire și de inspecție periodică, într-o singură platformă",
     "Înregistrarea stării și curățeniei fiecărei camere",
     "Fotografii organizate pe camere și obiecte",
     "Rapoarte PDF profesionale, cu posibilitatea de verificare și semnare digitală"

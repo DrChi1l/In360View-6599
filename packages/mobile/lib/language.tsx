@@ -1,0 +1,354 @@
+import {createContext,useContext,useEffect,useState,useRef,useCallback,type ReactNode} from "react";
+import {AppState,NativeModules,Platform} from "react-native";
+import * as SecureStore from "expo-secure-store";
+export type Language="en"|"ro"|"es";
+export type Preference=Language|"system";
+export const options=[{id:"system",flag:"",label:"System language"},{id:"en",flag:"🇬🇧",label:"English"},{id:"ro",flag:"🇷🇴",label:"Română"},{id:"es",flag:"🇪🇸",label:"Español"}] as const;
+const KEY="in360view.language.v1";
+const copy:Record<string,[string,string]>={
+  "Language": [
+    "Limbă",
+    "Idioma"
+  ],
+  "System language": [
+    "Limba telefonului",
+    "Idioma del dispositivo"
+  ],
+  "Home": [
+    "Acasă",
+    "Inicio"
+  ],
+  "Properties": [
+    "Proprietăți",
+    "Propiedades"
+  ],
+  "Reports": [
+    "Rapoarte",
+    "Informes"
+  ],
+  "Account": [
+    "Cont",
+    "Cuenta"
+  ],
+  "Settings": [
+    "Setări",
+    "Configuración"
+  ],
+  "Sync settings": [
+    "Setări de sincronizare",
+    "Configuración de sincronización"
+  ],
+  "Legal & privacy": [
+    "Aspecte juridice și confidențialitate",
+    "Legal y privacidad"
+  ],
+  "What's new": [
+    "Noutăți",
+    "Novedades"
+  ],
+  "Manage your workspace": [
+    "Gestionează spațiul de lucru",
+    "Gestiona tu espacio de trabajo"
+  ],
+  "Back to account": [
+    "Înapoi la cont",
+    "Volver a la cuenta"
+  ],
+  "Offline workspace": [
+    "Spațiu de lucru offline",
+    "Espacio de trabajo sin conexión"
+  ],
+  "Workspace": [
+    "Spațiu de lucru",
+    "Espacio de trabajo"
+  ],
+  "Invoices": [
+    "Facturi",
+    "Facturas"
+  ],
+  "Diary management": [
+    "Gestionarea programărilor",
+    "Gestión de agenda"
+  ],
+  "Clients": [
+    "Clienți",
+    "Clientes"
+  ],
+  "Published reports": [
+    "Rapoarte publicate",
+    "Informes publicados"
+  ],
+  "Website bookings": [
+    "Rezervări online",
+    "Reservas web"
+  ],
+  "New features": [
+    "Funcții noi",
+    "Nuevas funciones"
+  ],
+  "Support": [
+    "Asistență",
+    "Soporte"
+  ],
+  "Log out": [
+    "Deconectare",
+    "Cerrar sesión"
+  ],
+  "Profile": [
+    "Profil",
+    "Perfil"
+  ],
+  "Name": [
+    "Nume",
+    "Nombre"
+  ],
+  "Company": [
+    "Companie",
+    "Empresa"
+  ],
+  "Telephone": [
+    "Telefon",
+    "Teléfono"
+  ],
+  "Save changes": [
+    "Salvează modificările",
+    "Guardar cambios"
+  ],
+  "Saving…": [
+    "Se salvează…",
+    "Guardando…"
+  ],
+  "Online reports": [
+    "Rapoarte online",
+    "Informes en línea"
+  ],
+  "Offline drafts": [
+    "Ciorne offline",
+    "Borradores sin conexión"
+  ],
+  "Manage downloaded reports": [
+    "Gestionează rapoartele descărcate",
+    "Gestionar informes descargados"
+  ],
+  "Create your account": [
+    "Creează-ți contul",
+    "Crea tu cuenta"
+  ],
+  "Welcome back": [
+    "Bine ai revenit",
+    "Bienvenido de nuevo"
+  ],
+  "Start your In360View workspace.": [
+    "Creează spațiul tău de lucru In360View.",
+    "Crea tu espacio de trabajo In360View."
+  ],
+  "Sign in to your In360View workspace.": [
+    "Autentifică-te în spațiul tău In360View.",
+    "Accede a tu espacio de trabajo In360View."
+  ],
+  "Sign up": [
+    "Înregistrare",
+    "Registrarse"
+  ],
+  "Log in": [
+    "Autentificare",
+    "Iniciar sesión"
+  ],
+  "Full name": [
+    "Nume complet",
+    "Nombre completo"
+  ],
+  "Your name": [
+    "Numele tău",
+    "Tu nombre"
+  ],
+  "Account type": [
+    "Tip de cont",
+    "Tipo de cuenta"
+  ],
+  "Inventory clerk": [
+    "Inspector imobiliar",
+    "Inspector de inventarios"
+  ],
+  "Estate agent": [
+    "Agent imobiliar",
+    "Agente inmobiliario"
+  ],
+  "Landlord": [
+    "Proprietar",
+    "Propietario"
+  ],
+  "Company (optional)": [
+    "Companie (opțional)",
+    "Empresa (opcional)"
+  ],
+  "Company name": [
+    "Numele companiei",
+    "Nombre de la empresa"
+  ],
+  "Email address": [
+    "Adresă de e-mail",
+    "Correo electrónico"
+  ],
+  "Password": [
+    "Parolă",
+    "Contraseña"
+  ],
+  "At least 8 characters": [
+    "Cel puțin 8 caractere",
+    "Al menos 8 caracteres"
+  ],
+  "Enter password": [
+    "Introdu parola",
+    "Introduce la contraseña"
+  ],
+  "Hide password": [
+    "Ascunde parola",
+    "Ocultar contraseña"
+  ],
+  "Show password": [
+    "Afișează parola",
+    "Mostrar contraseña"
+  ],
+  "Create account": [
+    "Creează cont",
+    "Crear cuenta"
+  ],
+  "Unlock offline inspections": [
+    "Deblochează inspecțiile offline",
+    "Desbloquear inspecciones sin conexión"
+  ],
+  "Other sign-in options": [
+    "Alte opțiuni de autentificare",
+    "Otras opciones de acceso"
+  ],
+  "Swipe up or tap · Google / Apple": [
+    "Glisează în sus sau atinge · Google / Apple",
+    "Desliza hacia arriba o toca · Google / Apple"
+  ],
+  "Continue with": [
+    "Continuă cu",
+    "Continuar con"
+  ],
+  "Continue with Google": [
+    "Continuă cu Google",
+    "Continuar con Google"
+  ],
+  "Sign in with Apple": [
+    "Autentificare cu Apple",
+    "Iniciar sesión con Apple"
+  ],
+  "Close": [
+    "Închide",
+    "Cerrar"
+  ],
+  "Swipe down to close": [
+    "Glisează în jos pentru a închide",
+    "Desliza hacia abajo para cerrar"
+  ],
+  "Sign in or create an account using your existing account.": [
+    "Autentifică-te sau creează un cont folosind contul existent.",
+    "Accede o crea una cuenta con tu cuenta existente."
+  ],
+  "INVENTORIES · INSPECTIONS · REPORTS": [
+    "INVENTARE · INSPECȚII · RAPOARTE",
+    "INVENTARIOS · INSPECCIONES · INFORMES"
+  ],
+  "Dashboard": [
+    "Panou de control",
+    "Panel"
+  ],
+  "Your inspections at a glance": [
+    "Inspecțiile tale dintr-o privire",
+    "Tus inspecciones de un vistazo"
+  ],
+  "Start an inspection": [
+    "Începe o inspecție",
+    "Iniciar una inspección"
+  ],
+  "Open Guru assistant": [
+    "Deschide asistentul Guru",
+    "Abrir asistente Guru"
+  ],
+  "Sort room photos, review reports and get help": [
+    "Sortează fotografiile, verifică rapoartele și primește ajutor",
+    "Ordena fotos, revisa informes y recibe ayuda"
+  ],
+  "Your workload": [
+    "Activitatea ta",
+    "Tu actividad"
+  ],
+  "Draft reports": [
+    "Rapoarte în lucru",
+    "Informes en borrador"
+  ],
+  "Completed": [
+    "Finalizate",
+    "Completados"
+  ],
+  "Signed": [
+    "Semnate",
+    "Firmados"
+  ],
+  "Upcoming inspections": [
+    "Inspecții viitoare",
+    "Próximas inspecciones"
+  ],
+  "No upcoming inspections listed.": [
+    "Nu există inspecții programate.",
+    "No hay inspecciones programadas."
+  ],
+  "Recent reports": [
+    "Rapoarte recente",
+    "Informes recientes"
+  ],
+  "View all": [
+    "Vezi toate",
+    "Ver todos"
+  ],
+  "No recent reports.": [
+    "Nu există rapoarte recente.",
+    "No hay informes recientes."
+  ],
+  "Sign out?": [
+    "Te deconectezi?",
+    "¿Cerrar sesión?"
+  ],
+  "Saved offline drafts remain on this device.": [
+    "Ciornele offline salvate rămân pe acest dispozitiv.",
+    "Los borradores sin conexión permanecen en este dispositivo."
+  ],
+  "Cancel": [
+    "Anulează",
+    "Cancelar"
+  ],
+  "Sign out": [
+    "Deconectare",
+    "Cerrar sesión"
+  ],
+  "Try again": [
+    "Încearcă din nou",
+    "Intentar de nuevo"
+  ]
+};
+export function resolveLanguage(value:string|undefined):Language {const s=(value??"").toLowerCase().split(/[-_]/)[0];return s==="ro"||s==="es"?s:"en";}
+function systemLanguage():Language {
+ try {
+  const settings=NativeModules.SettingsManager?.settings;
+  const locale=Platform.OS==="ios"?(settings?.AppleLanguages?.[0]??settings?.AppleLocale):Platform.OS==="android"?NativeModules.I18nManager?.localeIdentifier:undefined;
+  return resolveLanguage(locale??Intl.DateTimeFormat().resolvedOptions().locale);
+ } catch {return "en";}
+}
+const valid=(v:unknown):v is Preference=>v==="system"||v==="en"||v==="ro"||v==="es";
+const Context=createContext<{language:Language;preference:Preference;setPreference:(p:Preference)=>void;t:(s:string)=>string}>({language:"en",preference:"system",setPreference:()=>{},t:s=>s});
+async function load(){return Platform.OS==="web"?globalThis.localStorage?.getItem(KEY):SecureStore.getItemAsync(KEY);}
+async function save(p:Preference){if(Platform.OS==="web")globalThis.localStorage?.setItem(KEY,p);else await SecureStore.setItemAsync(KEY,p);}
+export function LanguageProvider({children}:{children:ReactNode}){
+ const [preference,P]=useState<Preference>("system"),[system,S]=useState(systemLanguage);const changed=useRef(false),writes=useRef(Promise.resolve());
+ useEffect(()=>{let alive=true;void load().then(v=>{if(alive&&!changed.current&&valid(v))P(v);}).catch(()=>{});const sub=AppState.addEventListener("change",s=>{if(s==="active")S(systemLanguage());});return()=>{alive=false;sub.remove();};},[]);
+ const setPreference=useCallback((p:Preference)=>{changed.current=true;P(p);if(p==="system")S(systemLanguage());writes.current=writes.current.then(()=>save(p)).catch(()=>{});},[]);
+ const language=preference==="system"?system:preference;
+ const t=useCallback((s:string)=>language==="en"?s:copy[s]?.[language==="ro"?0:1]??s,[language]);
+ return <Context.Provider value={{language,preference,setPreference,t}}>{children}</Context.Provider>;
+}
+export const useLanguage=()=>useContext(Context);

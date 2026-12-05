@@ -1,3 +1,4 @@
+import {LanguageProvider} from "@/lib/language";
 import { useEffect } from "react";
 import { Stack } from "expo-router";
 import { AppState } from "react-native";
@@ -20,5 +21,5 @@ function Navigation(){
 }
 export default function RootLayout(){
  useEffect(()=>{if(isWeb)startWebSafeArea();const sub=AppState.addEventListener("change",s=>{if(s==="active")expireSession();});return()=>sub.remove();},[]);
- return <ErrorBoundary><SafeAreaProvider><QueryClientProvider client={queryClient}><StatusBar style="auto"/><Navigation/></QueryClientProvider></SafeAreaProvider></ErrorBoundary>;
+ return <ErrorBoundary><SafeAreaProvider><QueryClientProvider client={queryClient}><LanguageProvider><StatusBar style="auto"/><Navigation/></LanguageProvider></QueryClientProvider></SafeAreaProvider></ErrorBoundary>;
 }

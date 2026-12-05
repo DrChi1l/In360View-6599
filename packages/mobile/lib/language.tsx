@@ -1,0 +1,483 @@
+import {createContext,useContext,useEffect,useState,useRef,useCallback,type ReactNode} from "react";
+import {AppState,NativeModules,Platform} from "react-native";
+import * as SecureStore from "expo-secure-store";
+export type Language="en"|"ro"|"es";
+export type Preference=Language|"system";
+export const options=[{id:"system",flag:"",label:"System language"},{id:"en",flag:"🇬🇧",label:"English"},{id:"ro",flag:"🇷🇴",label:"Română"},{id:"es",flag:"🇪🇸",label:"Español"}] as const;
+const KEY="in360view.language.v1";
+const copy:Record<string,[string,string]>={
+  "Language": [
+    "Limbă",
+    "Idioma"
+  ],
+  "System language": [
+    "Limba telefonului",
+    "Idioma del dispositivo"
+  ],
+  "Home": [
+    "Acasă",
+    "Inicio"
+  ],
+  "Properties": [
+    "Proprietăți",
+    "Propiedades"
+  ],
+  "Reports": [
+    "Rapoarte",
+    "Informes"
+  ],
+  "Account": [
+    "Cont",
+    "Cuenta"
+  ],
+  "Settings": [
+    "Setări",
+    "Configuración"
+  ],
+  "Sync settings": [
+    "Setări de sincronizare",
+    "Configuración de sincronización"
+  ],
+  "Legal & privacy": [
+    "Aspecte juridice și confidențialitate",
+    "Legal y privacidad"
+  ],
+  "What's new": [
+    "Noutăți",
+    "Novedades"
+  ],
+  "Manage your workspace": [
+    "Gestionează spațiul de lucru",
+    "Gestiona tu espacio de trabajo"
+  ],
+  "Back to account": [
+    "Înapoi la cont",
+    "Volver a la cuenta"
+  ],
+  "Offline workspace": [
+    "Spațiu de lucru offline",
+    "Espacio de trabajo sin conexión"
+  ],
+  "Workspace": [
+    "Spațiu de lucru",
+    "Espacio de trabajo"
+  ],
+  "Invoices": [
+    "Facturi",
+    "Facturas"
+  ],
+  "Diary management": [
+    "Gestionarea programărilor",
+    "Gestión de agenda"
+  ],
+  "Clients": [
+    "Clienți",
+    "Clientes"
+  ],
+  "Published reports": [
+    "Rapoarte publicate",
+    "Informes publicados"
+  ],
+  "Website bookings": [
+    "Rezervări online",
+    "Reservas web"
+  ],
+  "New features": [
+    "Funcții noi",
+    "Nuevas funciones"
+  ],
+  "Support": [
+    "Asistență",
+    "Soporte"
+  ],
+  "Log out": [
+    "Deconectare",
+    "Cerrar sesión"
+  ],
+  "Profile": [
+    "Profil",
+    "Perfil"
+  ],
+  "Name": [
+    "Nume",
+    "Nombre"
+  ],
+  "Company": [
+    "Companie",
+    "Empresa"
+  ],
+  "Telephone": [
+    "Telefon",
+    "Teléfono"
+  ],
+  "Save changes": [
+    "Salvează modificările",
+    "Guardar cambios"
+  ],
+  "Saving…": [
+    "Se salvează…",
+    "Guardando…"
+  ],
+  "Online reports": [
+    "Rapoarte online",
+    "Informes en línea"
+  ],
+  "Offline drafts": [
+    "Ciorne offline",
+    "Borradores sin conexión"
+  ],
+  "Manage downloaded reports": [
+    "Gestionează rapoartele descărcate",
+    "Gestionar informes descargados"
+  ],
+  "Create your account": [
+    "Creează-ți contul",
+    "Crea tu cuenta"
+  ],
+  "Welcome back": [
+    "Bine ai revenit",
+    "Bienvenido de nuevo"
+  ],
+  "Start your In360View workspace.": [
+    "Creează spațiul tău de lucru In360View.",
+    "Crea tu espacio de trabajo In360View."
+  ],
+  "Sign in to your In360View workspace.": [
+    "Autentifică-te în spațiul tău In360View.",
+    "Accede a tu espacio de trabajo In360View."
+  ],
+  "Sign up": [
+    "Înregistrare",
+    "Registrarse"
+  ],
+  "Log in": [
+    "Autentificare",
+    "Iniciar sesión"
+  ],
+  "Full name": [
+    "Nume complet",
+    "Nombre completo"
+  ],
+  "Your name": [
+    "Numele tău",
+    "Tu nombre"
+  ],
+  "Account type": [
+    "Tip de cont",
+    "Tipo de cuenta"
+  ],
+  "Inventory clerk": [
+    "Inspector imobiliar",
+    "Inspector de inventarios"
+  ],
+  "Estate agent": [
+    "Agent imobiliar",
+    "Agente inmobiliario"
+  ],
+  "Landlord": [
+    "Proprietar",
+    "Propietario"
+  ],
+  "Company (optional)": [
+    "Companie (opțional)",
+    "Empresa (opcional)"
+  ],
+  "Company name": [
+    "Numele companiei",
+    "Nombre de la empresa"
+  ],
+  "Email address": [
+    "Adresă de e-mail",
+    "Correo electrónico"
+  ],
+  "Password": [
+    "Parolă",
+    "Contraseña"
+  ],
+  "At least 8 characters": [
+    "Cel puțin 8 caractere",
+    "Al menos 8 caracteres"
+  ],
+  "Enter password": [
+    "Introdu parola",
+    "Introduce la contraseña"
+  ],
+  "Hide password": [
+    "Ascunde parola",
+    "Ocultar contraseña"
+  ],
+  "Show password": [
+    "Afișează parola",
+    "Mostrar contraseña"
+  ],
+  "Create account": [
+    "Creează cont",
+    "Crear cuenta"
+  ],
+  "Unlock offline inspections": [
+    "Deblochează inspecțiile offline",
+    "Desbloquear inspecciones sin conexión"
+  ],
+  "Other sign-in options": [
+    "Alte opțiuni de autentificare",
+    "Otras opciones de acceso"
+  ],
+  "Swipe up or tap · Google / Apple": [
+    "Glisează în sus sau atinge · Google / Apple",
+    "Desliza hacia arriba o toca · Google / Apple"
+  ],
+  "Continue with": [
+    "Continuă cu",
+    "Continuar con"
+  ],
+  "Continue with Google": [
+    "Continuă cu Google",
+    "Continuar con Google"
+  ],
+  "Sign in with Apple": [
+    "Autentificare cu Apple",
+    "Iniciar sesión con Apple"
+  ],
+  "Close": [
+    "Închide",
+    "Cerrar"
+  ],
+  "Swipe down to close": [
+    "Glisează în jos pentru a închide",
+    "Desliza hacia abajo para cerrar"
+  ],
+  "Sign in or create an account using your existing account.": [
+    "Autentifică-te sau creează un cont folosind contul existent.",
+    "Accede o crea una cuenta con tu cuenta existente."
+  ],
+  "INVENTORIES · INSPECTIONS · REPORTS": [
+    "INVENTARE · INSPECȚII · RAPOARTE",
+    "INVENTARIOS · INSPECCIONES · INFORMES"
+  ],
+  "Dashboard": [
+    "Panou de control",
+    "Panel"
+  ],
+  "Your inspections at a glance": [
+    "Inspecțiile tale dintr-o privire",
+    "Tus inspecciones de un vistazo"
+  ],
+  "Start an inspection": [
+    "Începe o inspecție",
+    "Iniciar una inspección"
+  ],
+  "Open Guru assistant": [
+    "Deschide asistentul Guru",
+    "Abrir asistente Guru"
+  ],
+  "Sort room photos, review reports and get help": [
+    "Sortează fotografiile, verifică rapoartele și primește ajutor",
+    "Ordena fotos, revisa informes y recibe ayuda"
+  ],
+  "Your workload": [
+    "Activitatea ta",
+    "Tu actividad"
+  ],
+  "Draft reports": [
+    "Rapoarte în lucru",
+    "Informes en borrador"
+  ],
+  "Completed": [
+    "Finalizate",
+    "Completados"
+  ],
+  "Signed": [
+    "Semnate",
+    "Firmados"
+  ],
+  "Upcoming inspections": [
+    "Inspecții viitoare",
+    "Próximas inspecciones"
+  ],
+  "No upcoming inspections listed.": [
+    "Nu există inspecții programate.",
+    "No hay inspecciones programadas."
+  ],
+  "Recent reports": [
+    "Rapoarte recente",
+    "Informes recientes"
+  ],
+  "View all": [
+    "Vezi toate",
+    "Ver todos"
+  ],
+  "No recent reports.": [
+    "Nu există rapoarte recente.",
+    "No hay informes recientes."
+  ],
+  "Sign out?": [
+    "Te deconectezi?",
+    "¿Cerrar sesión?"
+  ],
+  "Saved offline drafts remain on this device.": [
+    "Ciornele offline salvate rămân pe acest dispozitiv.",
+    "Los borradores sin conexión permanecen en este dispositivo."
+  ],
+  "Cancel": [
+    "Anulează",
+    "Cancelar"
+  ],
+  "Sign out": [
+    "Deconectare",
+    "Cerrar sesión"
+  ],
+  "Try again": [
+    "Încearcă din nou",
+    "Intentar de nuevo"
+  ],
+  "Manage your property portfolio": ["Gestionează portofoliul de proprietăți","Gestiona tu cartera de propiedades"],
+  "Search properties": ["Caută proprietăți","Buscar propiedades"],
+  "Address, postcode, tenant": ["Adresă, cod poștal, chiriaș","Dirección, código postal, inquilino"],
+  "Clear search": ["Șterge căutarea","Borrar búsqueda"],
+  "properties": ["proprietăți","propiedades"],
+  "Add property": ["Adaugă proprietate","Añadir propiedad"],
+  "Open": ["Deschide","Abrir"],
+  "Postcode unavailable": ["Cod poștal indisponibil","Código postal no disponible"],
+  "report": ["raport","informe"],
+  "reports": ["rapoarte","informes"],
+  "Tenant": ["Chiriaș","Inquilino"],
+  "No matching properties.": ["Nu există proprietăți care corespund căutării.","No hay propiedades que coincidan."],
+  "Inventories, check-ins, check-outs and mid-term inspections": ["Inventare, predări, preluări și inspecții periodice","Inventarios de entrada, salida e inspecciones periódicas"],
+  "All": ["Toate","Todos"],
+  "Draft": ["În lucru","Borrador"],
+  "Inventory Only": ["Doar inventar","Solo inventario"],
+  "Check-in": ["Predare către chiriaș","Entrada"],
+  "Check-out": ["Preluare de la chiriaș","Salida"],
+  "Mid-term inspection": ["Inspecție periodică","Inspección periódica"],
+  "photos": ["fotografii","fotos"],
+  "rooms": ["camere","estancias"],
+  "of": ["din","de"],
+  "rooms complete": ["camere finalizate","estancias completadas"],
+  "Prepare offline": ["Pregătește pentru lucru offline","Preparar sin conexión"],
+  "No reports in this category.": ["Nu există rapoarte în această categorie.","No hay informes en esta categoría."],
+  "Offline edits are saved locally. Automatic synchronisation is not enabled.": ["Modificările offline sunt salvate local. Sincronizarea automată nu este activată.","Los cambios sin conexión se guardan localmente. La sincronización automática no está activada."],
+  "WORKSPACE": ["SPAȚIU DE LUCRU","ESPACIO DE TRABAJO"],
+  "Unable to load from In360View. Check your connection and account access.": ["Datele nu au putut fi încărcate din In360View. Verifică conexiunea și accesul la cont.","No se pudieron cargar los datos de In360View. Comprueba tu conexión y el acceso a tu cuenta."],
+  "complete": ["finalizate","completado"],
+  "draft": ["în lucru","borrador"],
+  "completed": ["finalizat","completado"],
+  "signed": ["semnat","firmado"],
+  "Open report at": ["Deschide raportul de la","Abrir informe de"],
+  "Report details": ["Detalii raport","Detalles del informe"],
+  "Back to inspection": ["Înapoi la inspecție","Volver a la inspección"],
+  "Signed report — read only": ["Raport semnat — doar citire","Informe firmado — solo lectura"],
+  "summary": ["Rezumat","Resumen"],
+  "meters": ["Contoare","Contadores"],
+  "keys": ["Chei","Llaves"],
+  "alarms": ["Alarme","Alarmas"],
+  "yes": ["Da","Sí"],
+  "no": ["Nu","No"],
+  "working": ["Funcțional","Funciona"],
+  "not_working": ["Nefuncțional","No funciona"],
+  "missing": ["Lipsește","Ausente"],
+  "not_tested": ["Netestat","No comprobado"],
+  "General observations": ["Observații generale","Observaciones generales"],
+  "Tenant present?": ["Chiriașul este prezent?","¿Está presente el inquilino?"],
+  "Only if the tenant is present may you request an optional signature. You can complete and email the report without it.": ["Poți solicita semnătura opțională numai dacă chiriașul este prezent. Poți finaliza și trimite raportul fără aceasta.","Solo puedes solicitar una firma opcional si el inquilino está presente. Puedes completar y enviar el informe sin ella."],
+  "Weather (optional)": ["Vreme (opțional)","Tiempo (opcional)"],
+  "Summary": ["Rezumat","Resumen"],
+  "Maintenance issues": ["Probleme de întreținere","Problemas de mantenimiento"],
+  "Tenant observations": ["Observațiile chiriașului","Observaciones del inquilino"],
+  "Save inspection details": ["Salvează detaliile inspecției","Guardar detalles de la inspección"],
+  "Meter readings": ["Indexuri contoare","Lecturas de contadores"],
+  "Save readings before adding evidence photographs.": ["Salvează indexurile înainte de a adăuga fotografiile doveditoare.","Guarda las lecturas antes de añadir fotografías."],
+  "Meter type": ["Tip contor","Tipo de contador"],
+  "Serial number": ["Număr de serie","Número de serie"],
+  "Reading": ["Index","Lectura"],
+  "Location": ["Locație","Ubicación"],
+  "Notes": ["Observații","Notas"],
+  "Photograph meter": ["Fotografiază contorul","Fotografiar contador"],
+  "Remove row": ["Elimină rândul","Eliminar fila"],
+  "Add meter": ["Adaugă contor","Añadir contador"],
+  "Save meters": ["Salvează contoarele","Guardar contadores"],
+  "Keys & access": ["Chei și acces","Llaves y acceso"],
+  "Record quantities and save before adding photographs.": ["Înregistrează cantitățile și salvează înainte de a adăuga fotografii.","Registra las cantidades y guarda antes de añadir fotografías."],
+  "Description": ["Descriere","Descripción"],
+  "Quantity": ["Cantitate","Cantidad"],
+  "Photograph keys": ["Fotografiază cheile","Fotografiar llaves"],
+  "Add keys": ["Adaugă chei","Añadir llaves"],
+  "Save keys": ["Salvează cheile","Guardar llaves"],
+  "Safety checks": ["Verificări de siguranță","Comprobaciones de seguridad"],
+  "Only record tests actually performed.": ["Înregistrează doar testele efectuate.","Registra únicamente las pruebas realizadas."],
+  "Alarm type": ["Tip alarmă","Tipo de alarma"],
+  "Photograph alarm": ["Fotografiază alarma","Fotografiar alarma"],
+  "Add alarm": ["Adaugă alarmă","Añadir alarma"],
+  "Save alarms": ["Salvează alarmele","Guardar alarmas"],
+  "Clear text": ["Șterge textul","Borrar texto"],
+  "Clear": ["Șterge","Borrar"],
+  "Preview & delivery": ["Previzualizare și transmitere","Vista previa y entrega"],
+  "Signatures & delivery": ["Semnături și transmitere","Firmas y entrega"],
+  "Mark inspection complete": ["Marchează inspecția ca finalizată","Marcar inspección como completada"],
+  "Optional tenant signature": ["Semnătura opțională a chiriașului","Firma opcional del inquilino"],
+  "01   Signatures": ["01   Semnături","01   Firmas"],
+  "clerk": ["Inspector","Inspector"],
+  "tenant": ["Chiriaș","Inquilino"],
+  "Signer's full name": ["Numele complet al semnatarului","Nombre completo del firmante"],
+  "Signer email (optional)": ["E-mail semnatar (opțional)","Correo del firmante (opcional)"],
+  "Declaration accepted ✓": ["Declarație acceptată ✓","Declaración aceptada ✓"],
+  "Accept declaration": ["Acceptă declarația","Aceptar declaración"],
+  "Clear signature": ["Șterge semnătura","Borrar firma"],
+  "Save signature": ["Salvează semnătura","Guardar firma"],
+  "Skip this section if the tenant does not wish to sign.": ["Omite această secțiune dacă chiriașul nu dorește să semneze.","Omite esta sección si el inquilino no desea firmar."],
+  "Tenant review link": ["Link pentru verificarea de către chiriaș","Enlace de revisión del inquilino"],
+  "Retry tenant review status": ["Verifică din nou starea revizuirii","Volver a consultar el estado de revisión"],
+  "Tenant email": ["E-mail chiriaș","Correo del inquilino"],
+  "Tenant review awaiting response.": ["Se așteaptă răspunsul chiriașului.","Pendiente de respuesta del inquilino."],
+  "Send tenant signing link": ["Trimite linkul de semnare chiriașului","Enviar enlace de firma al inquilino"],
+  "Share private signing link": ["Distribuie linkul privat de semnare","Compartir enlace privado de firma"],
+  "Review comment": ["Comentariu de verificare","Comentario de revisión"],
+  "Accept observation": ["Acceptă observația","Aceptar observación"],
+  "Do not accept": ["Nu accepta","No aceptar"],
+  "Report document": ["Documentul raportului","Documento del informe"],
+  "Generate & preview PDF": ["Generează și previzualizează PDF","Generar y previsualizar PDF"],
+  "Download / share PDF": ["Descarcă / distribuie PDF","Descargar / compartir PDF"],
+  "Preview is available before finalisation, including with only the clerk signature. Original photographs remain unchanged.": ["Previzualizarea este disponibilă înainte de finalizare, inclusiv doar cu semnătura inspectorului. Fotografiile originale rămân neschimbate.","La vista previa está disponible antes de finalizar, incluso solo con la firma del inspector. Las fotografías originales no cambian."],
+  "Lock completed inspection (optional)": ["Blochează inspecția finalizată (opțional)","Bloquear inspección completada (opcional)"],
+  "Finalise inventory only": ["Finalizează doar inventarul","Finalizar solo inventario"],
+  "Finalise both signatures": ["Finalizează ambele semnături","Finalizar ambas firmas"],
+  "Client distribution": ["Distribuire către clienți","Distribución a clientes"],
+  "Change client": ["Schimbă clientul","Cambiar cliente"],
+  "Choose designated client": ["Alege clientul desemnat","Elegir cliente designado"],
+  "Published to this client": ["Publicat pentru acest client","Publicado para este cliente"],
+  "Publish final PDF": ["Publică PDF-ul final","Publicar PDF final"],
+  "Finalise and lock the report before publishing.": ["Finalizează și blochează raportul înainte de publicare.","Finaliza y bloquea el informe antes de publicarlo."],
+  "Revoke publication": ["Revocă publicarea","Revocar publicación"],
+  "Email delivery": ["Transmitere prin e-mail","Envío por correo"],
+  "Recipient email(s)": ["E-mail destinatar(i)","Correo(s) del destinatario"],
+  "Subject (optional)": ["Subiect (opțional)","Asunto (opcional)"],
+  "Message (optional)": ["Mesaj (opțional)","Mensaje (opcional)"],
+  "Use landlord email": ["Folosește e-mailul proprietarului","Usar correo del propietario"],
+  "Use tenant email": ["Folosește e-mailul chiriașului","Usar correo del inquilino"],
+  "Send inspection report": ["Trimite raportul de inspecție","Enviar informe de inspección"],
+  "Send final inventory report": ["Trimite inventarul final","Enviar inventario final"],
+  "Send final signed report": ["Trimite raportul final semnat","Enviar informe final firmado"],
+  "Send clerk-signed copy (tenant unsigned)": ["Trimite copia semnată de inspector (fără semnătura chiriașului)","Enviar copia firmada por el inspector (sin firma del inquilino)"],
+  "Delivery history": ["Istoricul transmiterilor","Historial de envíos"],
+  "No deliveries recorded.": ["Nu există transmiteri înregistrate.","No hay envíos registrados."]
+};
+export function resolveLanguage(value:string|undefined):Language {const s=(value??"").toLowerCase().split(/[-_]/)[0];return s==="ro"||s==="es"?s:"en";}
+function systemLanguage():Language {
+ try {
+  const settings=NativeModules.SettingsManager?.settings;
+  const locale=Platform.OS==="ios"?(settings?.AppleLanguages?.[0]??settings?.AppleLocale):Platform.OS==="android"?NativeModules.I18nManager?.localeIdentifier:undefined;
+  return resolveLanguage(locale??Intl.DateTimeFormat().resolvedOptions().locale);
+ } catch {return "en";}
+}
+const valid=(v:unknown):v is Preference=>v==="system"||v==="en"||v==="ro"||v==="es";
+const Context=createContext<{language:Language;preference:Preference;setPreference:(p:Preference)=>void;t:(s:string)=>string}>({language:"en",preference:"system",setPreference:()=>{},t:s=>s});
+async function load(){return Platform.OS==="web"?globalThis.localStorage?.getItem(KEY):SecureStore.getItemAsync(KEY);}
+async function save(p:Preference){if(Platform.OS==="web")globalThis.localStorage?.setItem(KEY,p);else await SecureStore.setItemAsync(KEY,p);}
+export function LanguageProvider({children}:{children:ReactNode}){
+ const [preference,P]=useState<Preference>("system"),[system,S]=useState(systemLanguage);const changed=useRef(false),writes=useRef(Promise.resolve());
+ useEffect(()=>{let alive=true;void load().then(v=>{if(alive&&!changed.current&&valid(v))P(v);}).catch(()=>{});const sub=AppState.addEventListener("change",s=>{if(s==="active")S(systemLanguage());});return()=>{alive=false;sub.remove();};},[]);
+ const setPreference=useCallback((p:Preference)=>{changed.current=true;P(p);if(p==="system")S(systemLanguage());writes.current=writes.current.then(()=>save(p)).catch(()=>{});},[]);
+ const language=preference==="system"?system:preference;
+ const t=useCallback((s:string)=>language==="en"?s:copy[s]?.[language==="ro"?0:1]??s,[language]);
+ return <Context.Provider value={{language,preference,setPreference,t}}>{children}</Context.Provider>;
+}
+export const useLanguage=()=>useContext(Context);

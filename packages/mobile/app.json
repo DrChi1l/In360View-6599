@@ -20,7 +20,14 @@
     "ios": {
       "bundleIdentifier": "uk.co.in360view.app",
       "supportsTablet": true,
-      "icon": "./assets/app-icon-102.png"
+      "icon": "./assets/app-icon-102.png",
+      "infoPlist": {
+        "CFBundleLocalizations": [
+          "en",
+          "ro",
+          "es"
+        ]
+      }
     },
     "splash": {
       "image": "./assets/splash-icon.png",
@@ -29,7 +36,7 @@
     },
     "name": "In360View",
     "slug": "in360view",
-    "version": "1.0.30",
+    "version": "1.0.31",
     "scheme": "in360view",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",

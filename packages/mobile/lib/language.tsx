@@ -39,7 +39,7 @@ const copy:Record<string,[string,string]>={
     "Configuración de sincronización"
   ],
   "Legal & privacy": [
-    "Aspecte juridice și confidențialitate",
+    "Informații juridice și confidențialitate",
     "Legal y privacidad"
   ],
   "What's new": [
@@ -79,7 +79,7 @@ const copy:Record<string,[string,string]>={
     "Informes publicados"
   ],
   "Website bookings": [
-    "Rezervări online",
+    "Programări online",
     "Reservas web"
   ],
   "New features": [
@@ -123,7 +123,7 @@ const copy:Record<string,[string,string]>={
     "Informes en línea"
   ],
   "Offline drafts": [
-    "Ciorne offline",
+    "Rapoarte în lucru, fără internet",
     "Borradores sin conexión"
   ],
   "Manage downloaded reports": [
@@ -139,11 +139,11 @@ const copy:Record<string,[string,string]>={
     "Bienvenido de nuevo"
   ],
   "Start your In360View workspace.": [
-    "Creează spațiul tău de lucru In360View.",
+    "Configurează-ți contul In360View.",
     "Crea tu espacio de trabajo In360View."
   ],
   "Sign in to your In360View workspace.": [
-    "Autentifică-te în spațiul tău In360View.",
+    "Intră în contul tău In360View.",
     "Accede a tu espacio de trabajo In360View."
   ],
   "Sign up": [
@@ -183,7 +183,7 @@ const copy:Record<string,[string,string]>={
     "Empresa (opcional)"
   ],
   "Company name": [
-    "Numele companiei",
+    "Denumirea firmei",
     "Nombre de la empresa"
   ],
   "Email address": [
@@ -251,7 +251,7 @@ const copy:Record<string,[string,string]>={
     "Accede o crea una cuenta con tu cuenta existente."
   ],
   "INVENTORIES · INSPECTIONS · REPORTS": [
-    "INVENTARE · INSPECȚII · RAPOARTE",
+    "INVENTARIERE · INSPECȚII · RAPOARTE",
     "INVENTARIOS · INSPECCIONES · INFORMES"
   ],
   "Dashboard": [
@@ -259,7 +259,7 @@ const copy:Record<string,[string,string]>={
     "Panel"
   ],
   "Your inspections at a glance": [
-    "Inspecțiile tale dintr-o privire",
+    "Situația inspecțiilor tale",
     "Tus inspecciones de un vistazo"
   ],
   "Start an inspection": [
@@ -291,7 +291,7 @@ const copy:Record<string,[string,string]>={
     "Firmados"
   ],
   "Upcoming inspections": [
-    "Inspecții viitoare",
+    "Inspecții programate",
     "Próximas inspecciones"
   ],
   "No upcoming inspections listed.": [
@@ -315,7 +315,7 @@ const copy:Record<string,[string,string]>={
     "¿Cerrar sesión?"
   ],
   "Saved offline drafts remain on this device.": [
-    "Ciornele offline salvate rămân pe acest dispozitiv.",
+    "Rapoartele salvate local rămân pe acest dispozitiv.",
     "Los borradores sin conexión permanecen en este dispositivo."
   ],
   "Cancel": [
@@ -342,18 +342,18 @@ const copy:Record<string,[string,string]>={
   "reports": ["rapoarte","informes"],
   "Tenant": ["Chiriaș","Inquilino"],
   "No matching properties.": ["Nu există proprietăți care corespund căutării.","No hay propiedades que coincidan."],
-  "Inventories, check-ins, check-outs and mid-term inspections": ["Inventare, predări, preluări și inspecții periodice","Inventarios de entrada, salida e inspecciones periódicas"],
+  "Inventories, check-ins, check-outs and mid-term inspections": ["Inventariere la predare, restituire și inspecții periodice","Inventarios de entrada, salida e inspecciones periódicas"],
   "All": ["Toate","Todos"],
   "Draft": ["În lucru","Borrador"],
-  "Inventory Only": ["Doar inventar","Solo inventario"],
-  "Check-in": ["Predare către chiriaș","Entrada"],
-  "Check-out": ["Preluare de la chiriaș","Salida"],
+  "Inventory Only": ["Inventariere independentă","Solo inventario"],
+  "Check-in": ["Inventariere la predare","Entrada"],
+  "Check-out": ["Raport la restituire","Salida"],
   "Mid-term inspection": ["Inspecție periodică","Inspección periódica"],
   "photos": ["fotografii","fotos"],
   "rooms": ["camere","estancias"],
   "of": ["din","de"],
-  "rooms complete": ["camere finalizate","estancias completadas"],
-  "Prepare offline": ["Pregătește pentru lucru offline","Preparar sin conexión"],
+  "rooms complete": ["încăperi verificate","estancias completadas"],
+  "Prepare offline": ["Pregătește pentru utilizare fără internet","Preparar sin conexión"],
   "No reports in this category.": ["Nu există rapoarte în această categorie.","No hay informes en esta categoría."],
   "Offline edits are saved locally. Automatic synchronisation is not enabled.": ["Modificările offline sunt salvate local. Sincronizarea automată nu este activată.","Los cambios sin conexión se guardan localmente. La sincronización automática no está activada."],
   "WORKSPACE": ["SPAȚIU DE LUCRU","ESPACIO DE TRABAJO"],
@@ -365,7 +365,7 @@ const copy:Record<string,[string,string]>={
   "Open report at": ["Deschide raportul de la","Abrir informe de"],
   "Report details": ["Detalii raport","Detalles del informe"],
   "Back to inspection": ["Înapoi la inspecție","Volver a la inspección"],
-  "Signed report — read only": ["Raport semnat — doar citire","Informe firmado — solo lectura"],
+  "Signed report — read only": ["Raport semnat — nu mai poate fi modificat","Informe firmado — solo lectura"],
   "summary": ["Rezumat","Resumen"],
   "meters": ["Contoare","Contadores"],
   "keys": ["Chei","Llaves"],
@@ -384,8 +384,8 @@ const copy:Record<string,[string,string]>={
   "Maintenance issues": ["Probleme de întreținere","Problemas de mantenimiento"],
   "Tenant observations": ["Observațiile chiriașului","Observaciones del inquilino"],
   "Save inspection details": ["Salvează detaliile inspecției","Guardar detalles de la inspección"],
-  "Meter readings": ["Indexuri contoare","Lecturas de contadores"],
-  "Save readings before adding evidence photographs.": ["Salvează indexurile înainte de a adăuga fotografiile doveditoare.","Guarda las lecturas antes de añadir fotografías."],
+  "Meter readings": ["Indexurile contoarelor","Lecturas de contadores"],
+  "Save readings before adding evidence photographs.": ["Salvează indexurile înainte de a adăuga fotografii.","Guarda las lecturas antes de añadir fotografías."],
   "Meter type": ["Tip contor","Tipo de contador"],
   "Serial number": ["Număr de serie","Número de serie"],
   "Reading": ["Index","Lectura"],
@@ -410,32 +410,32 @@ const copy:Record<string,[string,string]>={
   "Save alarms": ["Salvează alarmele","Guardar alarmas"],
   "Clear text": ["Șterge textul","Borrar texto"],
   "Clear": ["Șterge","Borrar"],
-  "Preview & delivery": ["Previzualizare și transmitere","Vista previa y entrega"],
-  "Signatures & delivery": ["Semnături și transmitere","Firmas y entrega"],
-  "Mark inspection complete": ["Marchează inspecția ca finalizată","Marcar inspección como completada"],
-  "Optional tenant signature": ["Semnătura opțională a chiriașului","Firma opcional del inquilino"],
+  "Preview & delivery": ["Previzualizare și trimitere","Vista previa y entrega"],
+  "Signatures & delivery": ["Semnături și trimitere","Firmas y entrega"],
+  "Mark inspection complete": ["Finalizează inspecția","Marcar inspección como completada"],
+  "Optional tenant signature": ["Semnătura chiriașului (opțională)","Firma opcional del inquilino"],
   "01   Signatures": ["01   Semnături","01   Firmas"],
   "clerk": ["Inspector","Inspector"],
   "tenant": ["Chiriaș","Inquilino"],
   "Signer's full name": ["Numele complet al semnatarului","Nombre completo del firmante"],
-  "Signer email (optional)": ["E-mail semnatar (opțional)","Correo del firmante (opcional)"],
+  "Signer email (optional)": ["Adresa de e-mail a semnatarului (opțional)","Correo del firmante (opcional)"],
   "Declaration accepted ✓": ["Declarație acceptată ✓","Declaración aceptada ✓"],
   "Accept declaration": ["Acceptă declarația","Aceptar declaración"],
   "Clear signature": ["Șterge semnătura","Borrar firma"],
   "Save signature": ["Salvează semnătura","Guardar firma"],
   "Skip this section if the tenant does not wish to sign.": ["Omite această secțiune dacă chiriașul nu dorește să semneze.","Omite esta sección si el inquilino no desea firmar."],
-  "Tenant review link": ["Link pentru verificarea de către chiriaș","Enlace de revisión del inquilino"],
-  "Retry tenant review status": ["Verifică din nou starea revizuirii","Volver a consultar el estado de revisión"],
+  "Tenant review link": ["Link pentru confirmarea raportului de către chiriaș","Enlace de revisión del inquilino"],
+  "Retry tenant review status": ["Verifică din nou stadiul confirmării","Volver a consultar el estado de revisión"],
   "Tenant email": ["E-mail chiriaș","Correo del inquilino"],
   "Tenant review awaiting response.": ["Se așteaptă răspunsul chiriașului.","Pendiente de respuesta del inquilino."],
   "Send tenant signing link": ["Trimite linkul de semnare chiriașului","Enviar enlace de firma al inquilino"],
-  "Share private signing link": ["Distribuie linkul privat de semnare","Compartir enlace privado de firma"],
+  "Share private signing link": ["Trimite linkul privat de semnare","Compartir enlace privado de firma"],
   "Review comment": ["Comentariu de verificare","Comentario de revisión"],
   "Accept observation": ["Acceptă observația","Aceptar observación"],
   "Do not accept": ["Nu accepta","No aceptar"],
-  "Report document": ["Documentul raportului","Documento del informe"],
-  "Generate & preview PDF": ["Generează și previzualizează PDF","Generar y previsualizar PDF"],
-  "Download / share PDF": ["Descarcă / distribuie PDF","Descargar / compartir PDF"],
+  "Report document": ["Raport PDF","Documento del informe"],
+  "Generate & preview PDF": ["Generează și consultă PDF-ul","Generar y previsualizar PDF"],
+  "Download / share PDF": ["Descarcă / trimite PDF-ul","Descargar / compartir PDF"],
   "Preview is available before finalisation, including with only the clerk signature. Original photographs remain unchanged.": ["Previzualizarea este disponibilă înainte de finalizare, inclusiv doar cu semnătura inspectorului. Fotografiile originale rămân neschimbate.","La vista previa está disponible antes de finalizar, incluso solo con la firma del inspector. Las fotografías originales no cambian."],
   "Lock completed inspection (optional)": ["Blochează inspecția finalizată (opțional)","Bloquear inspección completada (opcional)"],
   "Finalise inventory only": ["Finalizează doar inventarul","Finalizar solo inventario"],
@@ -447,8 +447,8 @@ const copy:Record<string,[string,string]>={
   "Publish final PDF": ["Publică PDF-ul final","Publicar PDF final"],
   "Finalise and lock the report before publishing.": ["Finalizează și blochează raportul înainte de publicare.","Finaliza y bloquea el informe antes de publicarlo."],
   "Revoke publication": ["Revocă publicarea","Revocar publicación"],
-  "Email delivery": ["Transmitere prin e-mail","Envío por correo"],
-  "Recipient email(s)": ["E-mail destinatar(i)","Correo(s) del destinatario"],
+  "Email delivery": ["Trimitere prin e-mail","Envío por correo"],
+  "Recipient email(s)": ["Adresele de e-mail ale destinatarilor","Correo(s) del destinatario"],
   "Subject (optional)": ["Subiect (opțional)","Asunto (opcional)"],
   "Message (optional)": ["Mesaj (opțional)","Mensaje (opcional)"],
   "Use landlord email": ["Folosește e-mailul proprietarului","Usar correo del propietario"],
@@ -457,8 +457,8 @@ const copy:Record<string,[string,string]>={
   "Send final inventory report": ["Trimite inventarul final","Enviar inventario final"],
   "Send final signed report": ["Trimite raportul final semnat","Enviar informe final firmado"],
   "Send clerk-signed copy (tenant unsigned)": ["Trimite copia semnată de inspector (fără semnătura chiriașului)","Enviar copia firmada por el inspector (sin firma del inquilino)"],
-  "Delivery history": ["Istoricul transmiterilor","Historial de envíos"],
-  "No deliveries recorded.": ["Nu există transmiteri înregistrate.","No hay envíos registrados."]
+  "Delivery history": ["Istoricul trimiterilor","Historial de envíos"],
+  "No deliveries recorded.": ["Nu au fost înregistrate trimiteri.","No hay envíos registrados."]
 };
 export function resolveLanguage(value:string|undefined):Language {const s=(value??"").toLowerCase().split(/[-_]/)[0];return s==="ro"||s==="es"?s:"en";}
 function systemLanguage():Language {

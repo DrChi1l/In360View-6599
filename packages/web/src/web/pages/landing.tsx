@@ -44,7 +44,7 @@ const COPY = {
     heroA: "Professional property inventories",
     heroB: "you can rely on",
     heroBody:
-      "Based in the United Kingdom, In360View provides professional property inventories and inspections for landlords and letting agents in the UK and Spain. Book online and receive clear photographic reports.",
+      "In360View is based in the United Kingdom, Spain and Romania, providing professional property inventories and inspections in West London, Buckinghamshire, Berkshire, the Valencia area and Cluj County. Book online or contact us to arrange a local visit.",
     heroCta: "Book an inspection",
     servicesTitle: "What we do",
     servicesIntro: "A complete inventory and inspection service for the rental sector.",
@@ -104,9 +104,9 @@ const COPY = {
       "Professional PDF reports with digital review and signatures",
     ],
     footerBody:
-      "UK-based property inventory and inspection company serving landlords, letting agents and inventory clerks in the United Kingdom and Spain.",
+      "Professional property inventory and inspection services based in the UK, Spain and Romania.",
     contact: "Get in touch",
-    country: "Based in the United Kingdom · Services in the UK and Spain",
+    country: "United Kingdom · Spain · Romania (Cluj County)",
     bookings: "Bookings",
     footerBook: "Book an inspection",
     footerMine: "Check a booking",
@@ -120,7 +120,7 @@ const COPY = {
     heroA: "Inventarios e inspecciones de viviendas",
     heroB: "con total confianza",
     heroBody:
-      "In360View es una empresa con sede en el Reino Unido que realiza inventarios e inspecciones de viviendas en el Reino Unido y en España. Ofrecemos a propietarios y agencias inmobiliarias informes detallados con fotografías y un sistema de reservas en línea.",
+      "In360View está presente en el Reino Unido, España y Rumanía. Ofrecemos servicios profesionales de inventario e inspección de inmuebles en el oeste de Londres, Buckinghamshire, Berkshire, la zona de Valencia y el condado de Cluj. Reserve en línea o contacte con nosotros para concertar una visita.",
     heroCta: "Reservar una inspección",
     servicesTitle: "Nuestros servicios",
     servicesIntro: "Un servicio completo de inventarios e inspecciones para el sector del alquiler.",
@@ -180,9 +180,9 @@ const COPY = {
       "Informes PDF profesionales con revisión y firma digital",
     ],
     footerBody:
-      "Empresa con sede en el Reino Unido, especializada en inventarios, inspecciones e informes del estado de viviendas en el Reino Unido y en España.",
+      "Servicios profesionales de inventario e inspección de inmuebles en el Reino Unido, España y Rumanía.",
     contact: "Contacto",
-    country: "Sede en el Reino Unido · Servicios en el Reino Unido y España",
+    country: "Reino Unido · España · Rumanía (Cluj)",
     bookings: "Reservas",
     footerBook: "Reservar una inspección",
     footerMine: "Consultar una reserva",
@@ -190,47 +190,47 @@ const COPY = {
     rights: "Todos los derechos reservados.",
   },
   ro: {
-  "docTitle": "In360View — Inventare, inspecții și rapoarte imobiliare",
+  "docTitle": "In360View — Inventariere, inspecții și rapoarte privind starea imobilelor",
   "nav": {
     "services": "Servicii",
     "why": "De ce noi",
     "prices": "Tarife",
     "pricesPdf": "Tarife PDF",
     "book": "Rezervă",
-    "mine": "Rezervările mele",
+    "mine": "Programările mele",
     "signIn": "Autentificare"
   },
-  "badge": "Inventare · Inspecții · Rapoarte",
-  "heroA": "Inventare imobiliare profesionale",
-  "heroB": "pe care te poți baza",
-  "heroBody": "In360View, cu sediul în Regatul Unit, oferă servicii profesionale de inventariere și inspecție a locuințelor în Regatul Unit și Spania. Rezervă online și primește rapoarte fotografice clare.",
-  "heroCta": "Rezervă o inspecție",
+  "badge": "Inventariere · Inspecții · Rapoarte",
+  "heroA": "Inventarierea și verificarea locuințelor",
+  "heroB": "cu profesionalism și atenție la detalii",
+  "heroBody": "In360View își desfășoară activitatea în Regatul Unit, Spania și România. Oferim servicii profesionale de inventariere și verificare a stării locuințelor în vestul Londrei, Buckinghamshire, Berkshire, zona Valencia și județul Cluj. Programați o vizită online sau contactați-ne pentru a stabili detaliile.",
+  "heroCta": "Programează o inspecție",
   "servicesTitle": "Serviciile noastre",
   "servicesIntro": "Servicii complete de inventariere și inspecție pentru proprietăți închiriate.",
   "services": [
     {
-      "title": "Inventare la predare și preluare",
-      "body": "Inventare detaliate, cameră cu cameră, pentru proprietari și chiriași la începutul și la sfârșitul contractului."
+      "title": "Inventariere la predarea și restituirea locuinței",
+      "body": "Consemnăm starea locuinței și a bunurilor, cameră cu cameră, la începutul și la finalul perioadei de închiriere."
     },
     {
       "title": "Inspecții periodice",
-      "body": "Vizite periodice pentru documentarea stării proprietății și identificarea necesităților de întreținere."
+      "body": "Vizite periodice pentru verificarea stării locuinței și identificarea eventualelor probleme de întreținere."
     },
     {
       "title": "Documentare fotografică",
-      "body": "Fotografii datate, organizate pe camere și obiecte, asociate proprietății."
+      "body": "Fotografii datate, organizate pe încăperi și bunuri, păstrate împreună cu raportul proprietății."
     },
     {
       "title": "Observații privind starea și siguranța",
-      "body": "Documentăm starea vizibilă și observațiile relevante de siguranță. Inventarul nu înlocuiește certificatele obligatorii."
+      "body": "Consemnăm starea vizibilă a imobilului și eventualele probleme de siguranță. Raportul nu înlocuiește verificările și certificatele obligatorii."
     }
   ],
   "whyTitle": "De ce să alegi In360View",
-  "whyIntro": "Rapiditate, precizie și documentare clară.",
+  "whyIntro": "Rapoarte clare, întocmite cu atenție și livrate prompt.",
   "reasons": [
     {
       "title": "Livrare rapidă",
-      "body": "Rapoartele digitale facilitează livrarea promptă. Confirmă termenul la rezervare."
+      "body": "Rapoartele digitale facilitează livrarea promptă. Termenul de livrare se confirmă la programare."
     },
     {
       "title": "Dovezi fotografice",
@@ -249,25 +249,25 @@ const COPY = {
       "body": "Alege data, completează detaliile și solicită o vizită online."
     },
     {
-      "title": "Rapoarte pregătite pentru AI",
-      "body": "Datele structurate facilitează comparațiile, reinspecțiile și automatizarea."
+      "title": "Rapoarte digitale inteligente",
+      "body": "Rapoartele structurate permit compararea stării locuinței în timp și simplifică verificările ulterioare."
     }
   ],
   "workflowTitle": "Dovezi clare privind starea locuinței.",
-  "workflowBody": "Inspectorii, agențiile și proprietarii pot organiza inspecțiile, fotografiile și revizuirea digitală.",
+  "workflowBody": "Inspectorii imobiliari, agențiile și proprietarii pot gestiona programările, fotografiile și verificarea rapoartelor din aceeași platformă.",
   "workflow": [
-    "Inventare la predare și preluare și inspecții periodice într-un singur loc",
+    "Inventariere la predarea și restituirea locuinței și inspecții periodice într-un singur loc",
     "Înregistrarea stării și curățeniei fiecărei camere",
     "Fotografii organizate pe camere și obiecte",
-    "Rapoarte PDF profesionale cu revizuire și semnături digitale"
+    "Rapoarte PDF profesionale, cu posibilitatea de verificare și semnare digitală"
   ],
-  "footerBody": "Companie cu sediul în Regatul Unit, specializată în inventare și inspecții imobiliare în Regatul Unit și Spania.",
+  "footerBody": "Servicii profesionale de inventariere și verificare a stării imobilelor în Regatul Unit, Spania și România.",
   "contact": "Contact",
-  "country": "Sediu în Regatul Unit · Servicii în Regatul Unit și Spania",
+  "country": "Regatul Unit · Spania · România (județul Cluj)",
   "bookings": "Rezervări",
-  "footerBook": "Rezervă o inspecție",
-  "footerMine": "Verifică o rezervare",
-  "terms": "Condiții de rezervare",
+  "footerBook": "Programează o inspecție",
+  "footerMine": "Verifică o programare",
+  "terms": "Condiții de programare",
   "rights": "Toate drepturile rezervate."
 }
 };
@@ -276,7 +276,7 @@ export default function Landing() {
   const booking = useBookingDialog();
   const c = useCopy(COPY);
   const { lang, language } = useLang();
-  usePublicSeo(language==="ro"?"Inventare și inspecții imobiliare":lang==="es"?"Inventarios e inspecciones en el Reino Unido y España":"Property inventories and inspections in the UK and Spain",c.heroBody,"/");
+  usePublicSeo(language==="ro"?"Inventariere și verificarea stării imobilelor":lang==="es"?"Inventarios e inspecciones en el Reino Unido, España y Rumanía":"Property inventories and inspections in the UK, Spain and Romania",c.heroBody,"/");
   const [location, setLocation] = useLocation();
   const [authOpen, setAuthOpen] = useState(location === "/sign-in");
   useEffect(()=>{if(["#services","#faq"].includes(window.location.hash))requestAnimationFrame(()=>document.getElementById(window.location.hash.slice(1))?.scrollIntoView({block:"start"}));},[]);
@@ -345,7 +345,7 @@ export default function Landing() {
               {c.heroCta}
               <ArrowRight className="size-4" />
             </Button>
-            <Link href="/sample-reports" className="inline-flex h-12 items-center rounded-[10px] border border-white/50 bg-white/10 px-5 text-sm font-semibold text-white hover:bg-white/20">{lang==="es"?"Ver ejemplos":"View sample reports"}</Link>
+            <Link href="/sample-reports" className="inline-flex h-12 items-center rounded-[10px] border border-white/50 bg-white/10 px-5 text-sm font-semibold text-white hover:bg-white/20">{language==="ro"?"Vezi exemple de rapoarte":lang==="es"?"Ver ejemplos":"View sample reports"}</Link>
           </div>
           <DecemberGift spanish={lang==="es"} onBook={booking.showDecemberOffer}/>
         </div>
@@ -465,7 +465,7 @@ export default function Landing() {
                   {c.terms}
                 </Link>
               </li>
-              <li><Link href="/privacy" className="hover:text-white">{lang==="es"?"Aviso de privacidad":"Privacy notice"}</Link></li>
+              <li><Link href="/privacy" className="hover:text-white">{language==="ro"?"Informare privind confidențialitatea":lang==="es"?"Aviso de privacidad":"Privacy notice"}</Link></li>
               <li>
                 <button type="button" className="hover:text-white" onClick={() => setAuthOpen(true)}>
                   {c.nav.signIn}
@@ -474,7 +474,7 @@ export default function Landing() {
             </ul>
           </div>
         </div>
-        <div className="mx-auto mt-8 flex max-w-6xl flex-wrap gap-5 text-sm text-white/80"><Link href="/about">{lang==="es"?"Nosotros":"About us"}</Link><Link href="/contact">{lang==="es"?"Contacto":"Contact"}</Link><Link href="/inventory-clerks">{lang==="es"?"Inspectores":"Inventory clerks"}</Link><Link href="/areas">{lang==="es"?"Cobertura":"Coverage"}</Link><a href="/#faq">{lang==="es"?"Preguntas frecuentes":"FAQs"}</a></div>
+        <div className="mx-auto mt-8 flex max-w-6xl flex-wrap gap-5 text-sm text-white/80"><Link href="/about">{language==="ro"?"Despre noi":lang==="es"?"Nosotros":"About us"}</Link><Link href="/contact">{language==="ro"?"Contact":lang==="es"?"Contacto":"Contact"}</Link><Link href="/inventory-clerks">{language==="ro"?"Inspectori imobiliari":lang==="es"?"Inspectores":"Inventory clerks"}</Link><Link href="/areas">{language==="ro"?"Zone deservite":lang==="es"?"Cobertura":"Coverage"}</Link><a href="/#faq">{language==="ro"?"Întrebări frecvente":lang==="es"?"Preguntas frecuentes":"FAQs"}</a></div>
         <p className="mx-auto mt-12 max-w-6xl border-t border-white/10 pt-6 text-[13px] text-white/45">
           © {new Date().getFullYear()} In360View. {c.rights}
         </p>

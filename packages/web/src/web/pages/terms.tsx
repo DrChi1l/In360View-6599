@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link } from "wouter";
 import { ArrowLeft } from "lucide-react";
 import { Logo } from "../components/logo";
@@ -40,6 +41,10 @@ export default function Terms() {
   const c = useCopy(COPY);
   const docs = legalDocs(lang);
   useDocumentTitle(c.docTitle);
+  useEffect(() => {
+    const anchor = window.location.hash.slice(1);
+    if (anchor === "terms" || anchor === "privacy") document.getElementById(anchor)?.scrollIntoView();
+  }, []);
 
   return (
     <div className="min-h-screen bg-white">
@@ -72,6 +77,11 @@ export default function Terms() {
         <h1 className="text-[32px] font-bold leading-tight text-ink-900 sm:text-[40px]">{c.title}</h1>
         <p className="mt-2 text-[14px] text-ink-500">
           {c.updated} {docs.updated}
+        </p>
+
+        <p className="mt-3 text-[14px] leading-relaxed text-ink-700">
+          {lang === "es" ? "Para cuentas y uso del software, consulte el " : "For accounts and software use, see the "}
+          <Link href="/privacy" className="font-medium text-brand-800 underline">{lang === "es" ? "aviso de privacidad de la plataforma" : "platform privacy notice"}</Link>.
         </p>
 
         {docs.translationNotice && (

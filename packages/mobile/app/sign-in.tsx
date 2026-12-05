@@ -1,11 +1,12 @@
 import {useRouter} from "expo-router";
 import {useState,useRef,useEffect} from "react";
-import {Image,Pressable,Text,View,StyleSheet,Linking,Keyboard,PanResponder,BackHandler,ScrollView} from "react-native";
+import {Image,Pressable,Text,View,StyleSheet,Keyboard,PanResponder,BackHandler,ScrollView} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {StatusBar} from "expo-status-bar";
 import {Ionicons} from "@expo/vector-icons";
 import Constants from "expo-constants";
 import {authConfigured,signIn,signUp,signInWithProvider} from "@/lib/session";
+import {LegalLinks} from "@/components/legal-links";
 import {FocusInput,KeyboardScroll} from "@/components/keyboard-scroll";
 const navy="#12065C",ink="#171A26",muted="#626878";
 const roles=[{id:"clerk",label:"Inventory clerk"},{id:"agency",label:"Estate agent"},{id:"landlord",label:"Landlord"}] as const;
@@ -34,15 +35,17 @@ export default function SignIn(){
  <Text style={s.label}>Email address</Text><View style={s.field}><Ionicons name="mail-outline" size={20} color={muted}/><FocusInput accessibilityLabel="Email address" placeholder="name@example.com" placeholderTextColor={muted} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" value={email} onChangeText={E} style={s.input} keyboardAppearance="light"/></View>
  <Text style={s.label}>Password</Text><View style={s.field}><Ionicons name="lock-closed-outline" size={20} color={muted}/><FocusInput accessibilityLabel="Password" placeholder={register?"At least 8 characters":"Enter password"} placeholderTextColor={muted} secureTextEntry={!visible} autoCapitalize="none" autoCorrect={false} autoComplete={register?"new-password":"current-password"} value={password} onChangeText={P} style={s.input} onSubmitEditing={submit} keyboardAppearance="light"/><Pressable accessibilityRole="button" accessibilityLabel={visible?"Hide password":"Show password"} hitSlop={10} onPress={()=>V(v=>!v)}><Ionicons name={visible?"eye-off-outline":"eye-outline"} size={22} color={muted}/></Pressable></View>
  {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}{!!notice&&<Text accessibilityRole="alert" style={s.notice}>{notice}</Text>}{!authConfigured&&<Text style={s.error}>Mobile sign-in configuration is unavailable.</Text>}
+ <LegalLinks color={navy}/>
  <Pressable accessibilityRole="button" disabled={disabled} onPress={submit} style={[s.button,{opacity:disabled?.5:1}]}><Text style={s.buttonText}>{busy||(register?"Create account":"Log in")}</Text></Pressable>
  <Pressable accessibilityRole="button" onPress={()=>router.push("/offline")} disabled={!!busy} style={s.offline}><Ionicons name="lock-closed-outline" color={muted} size={17}/><Text style={s.offlineText}>Unlock offline inspections</Text></Pressable>
  </View>
- <View style={s.footer}><Pressable accessibilityRole="link" onPress={()=>void Linking.openURL("https://www.in360view.co.uk/terms")}><Text style={s.fine}>Terms of service</Text></Pressable><Text style={s.fine}>Version {Constants.nativeAppVersion??"development"} · Build {Constants.nativeBuildVersion??"development"}</Text></View>
+ <View style={s.footer}><Text style={s.fine}>Version {Constants.nativeAppVersion??"development"} · Build {Constants.nativeBuildVersion??"development"}</Text></View>
  <View style={s.launcher} {...up.panHandlers}><Pressable accessibilityRole="button" accessibilityLabel="Other sign-in options, swipe up or tap" disabled={!!busy} onPress={openSocial} style={{alignItems:"center",paddingVertical:10,gap:5}}><View style={s.handle}/><Ionicons name="chevron-up" size={17} color={muted}/><Text style={{fontSize:13,fontWeight:"600",color:ink}}>Other sign-in options</Text><Text style={s.fine}>Swipe up or tap · Google / Apple</Text></Pressable></View>
  </KeyboardScroll></View>
  {social&&<View style={StyleSheet.absoluteFill} accessibilityViewIsModal><Pressable accessibilityRole="button" accessibilityLabel="Close sign-in options" onPress={closeSocial} style={[StyleSheet.absoluteFill,{backgroundColor:"rgba(0,0,0,.30)"}]}/><View style={s.socialSheet}>
  <View style={s.sheetHandle} {...down.panHandlers}><View style={s.handle}/><Text style={s.fine}>Swipe down to close</Text></View>
  <ScrollView bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:18,gap:10}}><View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{fontSize:20,fontWeight:"700",color:ink}}>Continue with</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeSocial} hitSlop={12}><Ionicons name="close-outline" size={24} color={ink}/></Pressable></View><Text style={s.subtitle}>Sign in or create an account using your existing account.</Text>
+ <LegalLinks color={navy}/>
  <Pressable accessibilityRole="button" disabled={!!busy||!authConfigured} onPress={()=>provider("google")} style={s.provider}><Ionicons name="logo-google" size={20} color="#4285F4"/><Text style={{color:"#202124",fontSize:15,fontWeight:"600"}}>Continue with Google</Text></Pressable>
  <Pressable accessibilityRole="button" disabled={!!busy||!authConfigured} onPress={()=>provider("apple")} style={[s.provider,{backgroundColor:"#000",borderColor:"#000"}]}><Ionicons name="logo-apple" size={23} color="white"/><Text style={{color:"white",fontSize:15,fontWeight:"600"}}>Sign in with Apple</Text></Pressable></ScrollView></View></View>}
  </SafeAreaView>;

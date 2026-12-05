@@ -61,6 +61,13 @@ export default function Account() {
   return (
     <AppShell title="Account" subtitle="Your profile and how it appears on reports">
       <div className="flex flex-col gap-4">
+        <Card className="grid gap-2 p-4">
+          <SectionTitle>Privacy &amp; legal</SectionTitle>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium text-brand-800">
+            <a className="underline" href="/privacy">Privacy notice</a>
+            <a className="underline" href="/terms">Booking terms</a>
+          </div>
+        </Card>
         <Card className="flex items-center gap-3 p-4">
           <span className="grid size-12 shrink-0 place-items-center rounded-full bg-brand-800 text-[15px] font-semibold text-white">
             {initials(profile.name)}

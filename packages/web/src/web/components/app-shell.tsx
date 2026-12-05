@@ -1,3 +1,4 @@
+import { LanguageSwitch } from "./language-switch";
 import { Link, useLocation } from "wouter";
 import { CalendarClock, ChevronLeft, FileText, Receipt, Home, Building2, Search, Tag, UserRound, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -152,6 +153,7 @@ export function AppShell({
               {subtitle && <p className="truncate text-[12px] text-ink-500">{subtitle}</p>}
             </div>
             <SyncIndicator className="hidden sm:inline-flex md:hidden" />
+            <LanguageSwitch />
             {actions}
           </div>
         </header>

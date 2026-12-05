@@ -189,13 +189,94 @@ const COPY = {
     terms: "Condiciones de reserva",
     rights: "Todos los derechos reservados.",
   },
+  ro: {
+  "docTitle": "In360View — Inventare, inspecții și rapoarte imobiliare",
+  "nav": {
+    "services": "Servicii",
+    "why": "De ce noi",
+    "prices": "Tarife",
+    "pricesPdf": "Tarife PDF",
+    "book": "Rezervă",
+    "mine": "Rezervările mele",
+    "signIn": "Autentificare"
+  },
+  "badge": "Inventare · Inspecții · Rapoarte",
+  "heroA": "Inventare imobiliare profesionale",
+  "heroB": "pe care te poți baza",
+  "heroBody": "In360View, cu sediul în Regatul Unit, oferă servicii profesionale de inventariere și inspecție a locuințelor în Regatul Unit și Spania. Rezervă online și primește rapoarte fotografice clare.",
+  "heroCta": "Rezervă o inspecție",
+  "servicesTitle": "Serviciile noastre",
+  "servicesIntro": "Servicii complete de inventariere și inspecție pentru proprietăți închiriate.",
+  "services": [
+    {
+      "title": "Inventare la predare și preluare",
+      "body": "Inventare detaliate, cameră cu cameră, pentru proprietari și chiriași la începutul și la sfârșitul contractului."
+    },
+    {
+      "title": "Inspecții periodice",
+      "body": "Vizite periodice pentru documentarea stării proprietății și identificarea necesităților de întreținere."
+    },
+    {
+      "title": "Documentare fotografică",
+      "body": "Fotografii datate, organizate pe camere și obiecte, asociate proprietății."
+    },
+    {
+      "title": "Observații privind starea și siguranța",
+      "body": "Documentăm starea vizibilă și observațiile relevante de siguranță. Inventarul nu înlocuiește certificatele obligatorii."
+    }
+  ],
+  "whyTitle": "De ce să alegi In360View",
+  "whyIntro": "Rapiditate, precizie și documentare clară.",
+  "reasons": [
+    {
+      "title": "Livrare rapidă",
+      "body": "Rapoartele digitale facilitează livrarea promptă. Confirmă termenul la rezervare."
+    },
+    {
+      "title": "Dovezi fotografice",
+      "body": "Observațiile și fotografiile documentează starea proprietății."
+    },
+    {
+      "title": "Semnături digitale",
+      "body": "Revizuirea și semnarea digitală păstrează o evidență clară a aprobării raportului."
+    },
+    {
+      "title": "Abordare profesională",
+      "body": "Solicită informații despre serviciile și documentele noastre de asigurare."
+    },
+    {
+      "title": "Rezervare online simplă",
+      "body": "Alege data, completează detaliile și solicită o vizită online."
+    },
+    {
+      "title": "Rapoarte pregătite pentru AI",
+      "body": "Datele structurate facilitează comparațiile, reinspecțiile și automatizarea."
+    }
+  ],
+  "workflowTitle": "Dovezi clare privind starea locuinței.",
+  "workflowBody": "Inspectorii, agențiile și proprietarii pot organiza inspecțiile, fotografiile și revizuirea digitală.",
+  "workflow": [
+    "Inventare la predare și preluare și inspecții periodice într-un singur loc",
+    "Înregistrarea stării și curățeniei fiecărei camere",
+    "Fotografii organizate pe camere și obiecte",
+    "Rapoarte PDF profesionale cu revizuire și semnături digitale"
+  ],
+  "footerBody": "Companie cu sediul în Regatul Unit, specializată în inventare și inspecții imobiliare în Regatul Unit și Spania.",
+  "contact": "Contact",
+  "country": "Sediu în Regatul Unit · Servicii în Regatul Unit și Spania",
+  "bookings": "Rezervări",
+  "footerBook": "Rezervă o inspecție",
+  "footerMine": "Verifică o rezervare",
+  "terms": "Condiții de rezervare",
+  "rights": "Toate drepturile rezervate."
+}
 };
 
 export default function Landing() {
   const booking = useBookingDialog();
   const c = useCopy(COPY);
-  const { lang } = useLang();
-  usePublicSeo(lang==="es"?"Inventarios e inspecciones en el Reino Unido y España":"Property inventories and inspections in the UK and Spain",c.heroBody,"/");
+  const { lang, language } = useLang();
+  usePublicSeo(language==="ro"?"Inventare și inspecții imobiliare":lang==="es"?"Inventarios e inspecciones en el Reino Unido y España":"Property inventories and inspections in the UK and Spain",c.heroBody,"/");
   const [location, setLocation] = useLocation();
   const [authOpen, setAuthOpen] = useState(location === "/sign-in");
   useEffect(()=>{if(["#services","#faq"].includes(window.location.hash))requestAnimationFrame(()=>document.getElementById(window.location.hash.slice(1))?.scrollIntoView({block:"start"}));},[]);

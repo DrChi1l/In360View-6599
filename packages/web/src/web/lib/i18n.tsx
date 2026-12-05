@@ -1,22 +1,22 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 /**
- * Public-site language. English is the default; Spanish is offered on the
- * marketing pages, price list, terms and booking pop-up. The staff app stays
- * in English.
+ * Language preference for public and staff interfaces. Romanian copy is
+ * introduced incrementally; untranslated bilingual screens fall back to English.
  *
- * Resolution order on first load: `?lang=es|en` in the URL, a saved choice,
+ * Resolution order on first load: `?lang=es|en|ro` in the URL, a saved choice,
  * then the browser language. A choice made with the switcher is remembered.
  */
 export type Lang = "en" | "es";
-export const LANGS: Lang[] = ["en", "es"];
+export type Language = Lang | "ro";
+export const LANGS: Language[] = ["en", "ro", "es"];
 const STORAGE_KEY = "in360view.lang";
 
-export function isLang(value: unknown): value is Lang {
-  return value === "en" || value === "es";
+export function isLang(value: unknown): value is Language {
+  return value === "en" || value === "es" || value === "ro";
 }
 
-function readStored(): Lang | null {
+function readStored(): Language | null {
   try {
     const v = window.localStorage.getItem(STORAGE_KEY);
     return isLang(v) ? v : null;
@@ -25,7 +25,7 @@ function readStored(): Lang | null {
   }
 }
 
-function store(lang: Lang) {
+function store(lang: Language) {
   try {
     window.localStorage.setItem(STORAGE_KEY, lang);
   } catch {
@@ -34,7 +34,7 @@ function store(lang: Lang) {
 }
 
 /** Runs once, before any redirect can drop the query string. */
-function initialLang(): Lang {
+function initialLang(): Language {
   if (typeof window === "undefined") return "en";
   const url = new URL(window.location.href);
   const fromUrl = url.searchParams.get("lang");
@@ -51,24 +51,26 @@ function initialLang(): Lang {
   const stored = readStored();
   if (stored) return stored;
   const nav = (navigator.languages?.[0] ?? navigator.language ?? "").toLowerCase();
-  return nav.startsWith("es") ? "es" : "en";
+  return nav.startsWith("ro") ? "ro" : nav.startsWith("es") ? "es" : "en";
 }
 
-type LangContextValue = { lang: Lang; setLang: (lang: Lang) => void };
-const LangContext = createContext<LangContextValue>({ lang: "en", setLang: () => {} });
+// Legacy bilingual consumers retain a safe English fallback until translated.
+type LangContextValue = { lang: Lang; language: Language; setLang: (lang: Language) => void };
+const LangContext = createContext<LangContextValue>({ lang: "en", language: "en", setLang: () => {} });
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(initialLang);
-  const setLang = useCallback((next: Lang) => {
+  const [language, setLangState] = useState<Language>(initialLang);
+  const lang: Lang = language === "es" ? "es" : "en";
+  const setLang = useCallback((next: Language) => {
     store(next);
     setLangState(next);
   }, []);
 
   useEffect(() => {
-    document.documentElement.lang = lang === "es" ? "es" : "en-GB";
-  }, [lang]);
+    document.documentElement.lang = language === "ro" ? "ro" : language === "es" ? "es" : "en-GB";
+  }, [language]);
 
-  const value = useMemo(() => ({ lang, setLang }), [lang, setLang]);
+  const value = useMemo(() => ({ lang, language, setLang }), [lang, language, setLang]);
   return <LangContext.Provider value={value}>{children}</LangContext.Provider>;
 }
 
@@ -77,13 +79,14 @@ export function useLang() {
 }
 
 /** Pick the copy for the current language from an `{ en, es }` table. */
-export function useCopy<T>(table: { en: T; es: T }): T {
-  return table[useLang().lang];
+export function useCopy<T>(table: { en: T; es: T; ro?: T }): T {
+  const { language } = useLang();
+  return table[language] ?? table.en;
 }
 
 /** BCP-47 locale for dates and numbers. */
-export function localeFor(lang: Lang) {
-  return lang === "es" ? "es-ES" : "en-GB";
+export function localeFor(lang: Language) {
+  return lang === "ro" ? "ro-RO" : lang === "es" ? "es-ES" : "en-GB";
 }
 
 /** Sets the tab title for public pages in the current language. */

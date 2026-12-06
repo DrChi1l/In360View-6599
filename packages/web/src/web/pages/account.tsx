@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import { ReportLogo } from "../components/report-logo";
 import { midTermOnlyRole, canSelfChangeRole } from "../../api/lib/domain";
 import { useEffect, useState } from "react";
@@ -151,6 +152,7 @@ export default function Account() {
           </form>
         </Card>
 
+        {profile.role==="admin"&&<Link href="/founding-50/manage" className="block rounded-xl border border-brand-100 bg-brand-50 p-4 font-semibold text-brand-800">Founding 50 waitlist</Link>}
         <ReportLogo currentUrl={profile.logoUrl} accountScope={midTermOnlyRole(profile.role) ? "mid_term" : "all"} />
 
 

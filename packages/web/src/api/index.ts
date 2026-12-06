@@ -1,3 +1,5 @@
+import { bodyLimit } from "hono/body-limit";
+import { confirmFounding50, founding50Admin, joinFounding50 } from "./routes/founding50";
 import type { RouterClient } from "@orpc/server";
 import { createApp } from "./__core/app";
 import { guruTraining } from "./routes/guru-training";
@@ -31,6 +33,7 @@ import {
 // (web: src/web/lib/api.ts, mobile: lib/api.ts).
 export const router = {
   ping,
+  founding50Admin,
   account,
   guruTraining,
   dashboard,
@@ -54,6 +57,9 @@ export type AppRouter = typeof router;
 export type AppRouterClient = RouterClient<AppRouter>;
 
 const app = createApp(router);
+const waitlistLimit = bodyLimit({ maxSize: 4096 });
+app.post("/api/founding-50/join", waitlistLimit, joinFounding50);
+app.post("/api/founding-50/confirm", waitlistLimit, confirmFounding50);
 
 app.post("/api/tenant-report", ingestTenantReport);
 app.get("/api/tenant-report/:token", streamTenantReport);

@@ -13,6 +13,8 @@ import { authClient } from "./lib/auth";
 const Landing=lazy(()=>import("./pages/landing"));
 const Prices=lazy(()=>import("./pages/prices"));
 const Terms=lazy(()=>import("./pages/terms"));
+const Founding50=lazy(()=>import("./pages/founding50"));
+const Founding50Admin=lazy(()=>import("./pages/founding50-admin"));
 const Privacy=lazy(()=>import("./pages/privacy"));
 const Dashboard=lazy(()=>import("./pages/index"));
 const Properties=lazy(()=>import("./pages/properties"));
@@ -71,6 +73,8 @@ function App() {
         <Route path="/es/privacy">
           <Redirect to="/privacy" replace />
         </Route>
+        <Route path="/founding-50"><Founding50 /></Route>
+        <Route path="/founding-50/manage"><Protected><Founding50Admin /></Protected></Route>
         <Route path="/privacy">
           <Privacy />
         </Route>

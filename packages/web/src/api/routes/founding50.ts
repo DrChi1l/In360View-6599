@@ -93,6 +93,12 @@ export async function confirmFounding50(c: Context) {
   } catch { return c.json({error:"We couldn't confirm your email right now. Please try again later."},503); }
 }
 export const founding50Admin = {
+  remove:adminOnly.input(z.object({position:z.number().int().positive(),email:z.email().max(254)})).handler(async ({input})=>{
+    // Match both fields to avoid deleting a stale selection. Never alter the position counter.
+    const rows=await db.execute<{position:number}>(sql`delete from public.founding50_waitlist
+      where verified_at is not null and position = ${input.position} and email = ${input.email} returning position`);
+    return {removed:rows.length===1};
+  }),
   list:adminOnly.input(z.object({after:z.number().int().min(0).default(0)})).handler(async ({input})=>{
     const rows=await db.execute<{first_name:string;email:string;role:string;device:string|null;practice_session:boolean;position:number;verified_at:string}>(sql`
       select first_name,email,role,device,practice_session,position,verified_at from public.founding50_waitlist

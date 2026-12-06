@@ -11,6 +11,8 @@ const COPY = {
     intro: "This notice covers the In360View website, accounts, app and reporting tools. If you book In360View to carry out an inspection, the separate booking privacy notice explains how we handle that booking.",
     booking: "Booking privacy notice",
     home: "Back to home",
+    waitlist: "Founding 50 waitlist",
+    waitlistData: "If you join the waitlist, we use your first name, email, role and any optional device or practice-session preference to verify your signup, assign places in confirmation order, invite you and handle the launch updates you requested. We use these details for our legitimate interests in running the requested waitlist and keeping it fair and secure. We do not add signups to an unrelated marketing list. Hosting, database and email providers support this service. Verification links expire after 48 hours, and expired unconfirmed entries are cleared as signup requests are processed. Confirmed entries are kept while we manage Founding 50 invitations and follow-up. To leave the waitlist or update your details, contact us at the address below.",
     account: "Your website and app account",
     accountData: "When you create or use an account, In360View handles your name, email, sign-in details, role and any company or phone number you provide. We use this information to create and operate your account, manage permissions and respond to you. If your account was set up by your organisation, it may have supplied your account details. Without the required sign-in details we cannot give you account access.",
     accountPurpose: "We use account details where needed to provide the service to you, or, if you use it for an organisation, for our legitimate interests in delivering and securing its service. We also use support and service records for our legitimate interests in troubleshooting, protecting the platform and responding to requests, or where we have a legal duty.",
@@ -34,6 +36,8 @@ const COPY = {
     intro: "Este aviso cubre el sitio web, las cuentas, la aplicación y las herramientas de informes de In360View. Si reserva una inspección con In360View, el aviso de privacidad de reservas explica por separado cómo gestionamos esa reserva.",
     booking: "Aviso de privacidad de reservas",
     home: "Volver al inicio",
+    waitlist: "Lista de espera de Founding 50",
+    waitlistData: "Utilizamos su nombre, correo, función y, si los indica, el dispositivo y su interés en una práctica para verificar su inscripción, asignar plazas, enviar invitaciones y gestionar las novedades solicitadas. Lo hacemos por nuestro interés legítimo en gestionar y proteger la lista solicitada. No añadimos estos datos a otras listas de marketing. Nos apoyan proveedores de alojamiento, base de datos y correo electrónico. Los enlaces caducan a las 48 horas y los registros no confirmados se eliminan al tramitar nuevas solicitudes. Guardamos los registros confirmados mientras gestionamos las invitaciones y el seguimiento. Para salir de la lista o actualizar sus datos, póngase en contacto con nosotros.",
     account: "Su cuenta en el sitio web y la aplicación",
     accountData: "Cuando crea o usa una cuenta, In360View trata su nombre, correo electrónico, datos de acceso, función y los datos de empresa o teléfono que facilite. Usamos esta información para gestionar su cuenta y los permisos, y responderle. Si su organización creó la cuenta, puede habernos facilitado sus datos. Sin los datos de acceso necesarios no podemos darle acceso a la cuenta.",
     accountPurpose: "Usamos los datos necesarios para prestarle el servicio o, si utiliza la cuenta en nombre de una organización, por nuestro interés legítimo en prestar y proteger su servicio. Usamos registros de soporte y del servicio para resolver incidencias, proteger la plataforma y responder a solicitudes, o cuando la ley lo exige.",
@@ -60,9 +64,10 @@ export default function Privacy() {
   const c = useCopy(COPY);
   useDocumentTitle(c.title);
   useEffect(() => {
-    if (window.location.hash === "#report-data") document.getElementById("report-data")?.scrollIntoView();
+    if (["#report-data","#founding-50"].includes(window.location.hash)) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
   }, []);
   const sections = [
+    { id: "founding-50", title: c.waitlist, paragraphs: [c.waitlistData] },
     { id: "account-data", title: c.account, paragraphs: [c.accountData, c.accountPurpose] },
     { id: "report-data", title: c.reports, paragraphs: [c.reportData, c.thirdParty] },
     { id: "device-storage", title: c.offline, paragraphs: [c.offlineData, c.android] },

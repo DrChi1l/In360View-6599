@@ -1,4 +1,5 @@
-import { boolean, index, integer, jsonb, pgTable, real, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, check, index, integer, jsonb, pgTable, real, text, timestamp } from "drizzle-orm/pg-core";
 import type { SpanishAddress } from "../lib/spain-address";
 
 export * from "./auth-schema";
@@ -457,3 +458,40 @@ export const guruTrainingExamples = pgTable("guru_training_examples",{
 export const guruCloudAttempts=pgTable("guru_cloud_attempts",{id:text("id").primaryKey(),ownerId:text("owner_id").notNull(),createdAt:timestamp("created_at",{withTimezone:true,mode:"date"}).notNull().defaultNow()},t=>[index("guru_cloud_attempts_date_idx").on(t.createdAt)]);
 
 export const reportPhotoGalleries=pgTable("report_photo_galleries",{id:text("id").primaryKey(),reportId:text("report_id").notNull().references(()=>reports.id,{onDelete:"cascade"}),manifest:jsonb("manifest").notNull().$type<import("../lib/gallery-manifest").GalleryManifest>(),createdAt:timestamp("created_at",{withTimezone:true,mode:"date"}).defaultNow().notNull(),revokedAt:timestamp("revoked_at",{withTimezone:true,mode:"date"})},t=>[index("report_photo_galleries_report_idx").on(t.reportId)]);
+
+
+// Private waitlist tables. Public access is through verified-email endpoints only.
+export const founding50Waitlist = pgTable("founding50_waitlist", {
+  email: text("email").primaryKey(),
+  firstName: text("first_name").notNull(),
+  role: text("role").notNull(),
+  device: text("device"),
+  practiceSession: boolean("practice_session").notNull().default(false),
+  requestedAt: timestamp("requested_at", {withTimezone:true}).notNull().defaultNow(),
+  ipKey: text("ip_key"),
+  tokenHash: text("token_hash").unique(),
+  verifiedAt: timestamp("verified_at", {withTimezone:true}),
+  position: integer("position").unique(),
+}, t=>[
+  index("founding50_requested_idx").on(t.requestedAt).where(sql`${t.verifiedAt} is null`),
+  check("founding50_waitlist_email_check",sql`length(${t.email}) between 3 and 254 and ${t.email} = lower(${t.email})`),
+  check("founding50_waitlist_first_name_check",sql`length(${t.firstName}) between 1 and 80`),
+  check("founding50_waitlist_role_check",sql`${t.role} in ('clerk','aspiring','landlord','agent','other')`),
+  check("founding50_waitlist_device_check",sql`${t.device} in ('ios','android','both','web')`),
+  check("founding50_waitlist_position_check",sql`${t.position} > 0`),
+  check("founding50_waitlist_verified_position_check",sql`(${t.verifiedAt} is null) = (${t.position} is null)`),
+  check("founding50_waitlist_verified_token_check",sql`${t.verifiedAt} is null or (${t.tokenHash} is null and ${t.ipKey} is null)`),
+]).enableRLS();
+
+export const founding50Counter = pgTable("founding50_counter", {
+  singleton: boolean("singleton").primaryKey().default(true),
+  lastPosition: integer("last_position").notNull().default(0),
+}, t=>[
+  check("founding50_counter_singleton_check",sql`${t.singleton}`),
+  check("founding50_counter_last_position_check",sql`${t.lastPosition} >= 0`),
+]).enableRLS();
+
+export const founding50Attempts = pgTable("founding50_send_attempts", {
+  ipKey: text("ip_key").notNull(),
+  requestedAt: timestamp("requested_at",{withTimezone:true}).notNull().defaultNow(),
+}, t=>[index("founding50_attempts_time_idx").on(t.requestedAt)]).enableRLS();

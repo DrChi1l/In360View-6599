@@ -8,10 +8,10 @@ const roles = [["clerk","Working inventory clerk"],["aspiring","Starting out as 
 const devices = [["ios","iPhone"],["android","Android"],["both","Both"],["web","Web only"]];
 const field = "mt-2 min-h-12 w-full rounded-xl border border-ink-200 bg-white px-3.5 py-2 text-base text-ink-900 focus-visible:outline-2 focus-visible:outline-brand-500";
 const action = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 py-3 text-sm font-bold text-white hover:bg-brand-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800 disabled:opacity-60";
-const standard=29, founding=19, saving=Math.round((standard-founding)/standard*100);
+const standard=29, founding=19;
 const faq=[
  ["Who gets a Founding 50 place?","The first 50 people to confirm a unique email address on the UK waitlist. We’ll invite them in small groups. After those 50 places are filled, everyone else can still join the standard waitlist."],
- ["When does the free month start?","It starts when you activate your invited access, not when you join the waitlist. Months 2 to 12 are £19 a month if you choose to subscribe. The planned standard rate after your first year is £29 per month."],
+ ["When does the free month start?","It starts when you activate your invited access, not when you join the waitlist. Founding 50 participants get a discounted rate of £19 per month for their first year. The planned standard rate after your first year is £29 per month."],
  ["Am I signing up to pay now?","No. There’s no card or charge to join, and nothing renews automatically from the waitlist or free month. We’ll share the subscription terms before you decide whether to pay."],
  ["How much does the Academy cost?","Academy access is free for Founding 50. For later members it’s an optional, separate £250 introductory course fee, not included in the £29 monthly software subscription."],
  ["Can landlords join?","Yes. The Academy has a shorter mid-term inspection route. Clerks are the main audience for check-in and checkout training. Role access and which devices are supported will be confirmed with your invitation."],
@@ -23,7 +23,7 @@ async function post(path:string,body:unknown) {
  return data as {ok:true;founding?:boolean};
 }
 export default function Founding50(){
- usePublicSeo("Founding 50: UK beta waitlist","Get one free month, the In360View Academy and a founding rate of £19 per month for months 2–12. Join the UK waitlist.", "/founding-50");
+ usePublicSeo("Founding 50: UK beta waitlist","Get one free month, the In360View Academy and a discounted rate of £19 per month for your first year. Join the UK waitlist.", "/founding-50");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[sent,setSent]=useState(false),[token,setToken]=useState(""),[confirmed,setConfirmed]=useState<"founding"|"standard"|null>(null);
  const section=useRef<HTMLElement>(null);
  useEffect(()=>{
@@ -69,9 +69,9 @@ export default function Founding50(){
      <div className="rounded-2xl border-2 border-brand-800 bg-brand-50 p-6 sm:p-8">
       <span className="rounded-full bg-brand-800 px-3 py-1.5 text-xs font-semibold text-white">First 50 confirmed signups</span>
       <h3 className="mt-5 text-xl font-bold text-brand-800">Founding 50</h3><p className="mt-2 text-4xl font-extrabold text-brand-900">£{founding}<span className="text-base font-semibold"> / month</span></p>
-      <p className="mt-2 text-sm font-semibold text-brand-800">About {saving}% less than the £{standard} standard monthly rate.</p>
+      <p className="mt-2 text-sm font-semibold text-brand-800">Discounted rate for your first year.</p>
       <ul className="mt-5 grid gap-2.5 text-sm text-ink-700">
-       {["First month of software access free","£19 per month in months 2–12 if you subscribe","In360View Academy included at no extra cost"].map(l=><li key={l} className="flex gap-2"><CheckCircle2 size={17} className="shrink-0 text-brand-800"/>{l}</li>)}
+       {["First month of software access free","In360View Academy included at no extra cost"].map(l=><li key={l} className="flex gap-2"><CheckCircle2 size={17} className="shrink-0 text-brand-800"/>{l}</li>)}
       </ul>
      </div>
      <div className="rounded-2xl border border-ink-200 bg-white p-6 sm:p-8">

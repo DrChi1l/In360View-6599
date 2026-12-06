@@ -9,7 +9,9 @@ const devices = [["ios","iPhone"],["android","Android"],["both","Both"],["web","
 const field = "mt-2 min-h-12 w-full rounded-xl border border-ink-200 bg-white px-3.5 py-2 text-base text-ink-900 focus-visible:outline-2 focus-visible:outline-brand-500";
 const action = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 py-3 text-sm font-bold text-white hover:bg-brand-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800 disabled:opacity-60";
 const standard=29, founding=19;
+const openingDate="Monday 1 February 2027";
 const faq=[
+ ["When does access open?",`In360View officially opens for access on ${openingDate}. Join the waitlist now; invitations will be sent in groups starting at opening.`],
  ["Who gets a Founding 50 place?","The first 50 people to confirm a unique email address on the UK waitlist. We’ll invite them in small groups. After those 50 places are filled, everyone else can still join the standard waitlist."],
  ["When does the free month start?","It starts when you activate your invited access, not when you join the waitlist. Founding 50 participants get a discounted rate of £19 per month for their first year. The planned standard rate after your first year is £29 per month."],
  ["Am I signing up to pay now?","No. There’s no card or charge to join, and nothing renews automatically from the waitlist or free month. We’ll share the subscription terms before you decide whether to pay."],
@@ -23,7 +25,7 @@ async function post(path:string,body:unknown) {
  return data as {ok:true;founding?:boolean};
 }
 export default function Founding50(){
- usePublicSeo("Founding 50: UK beta waitlist","Get one free month, the In360View Academy and a discounted rate of £19 per month for your first year. Join the UK waitlist.", "/founding-50");
+ usePublicSeo("Founding 50: UK beta waitlist","In360View opens for access on 1 February 2027. Join the UK Founding 50 waitlist for one free month, free Academy access and a £19 first-year monthly rate.", "/founding-50");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[sent,setSent]=useState(false),[token,setToken]=useState(""),[confirmed,setConfirmed]=useState<"founding"|"standard"|null>(null);
  const section=useRef<HTMLElement>(null);
  useEffect(()=>{
@@ -55,10 +57,10 @@ export default function Founding50(){
     <img src="/images/christmas-day.webp" alt="" className="absolute inset-0 -z-20 size-full object-cover object-center" fetchPriority="high"/>
     <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(11,3,51,.92),rgba(18,6,92,.68)_70%,rgba(11,3,51,.56))]"/>
     <div className="mx-auto max-w-6xl px-5 py-16 sm:py-24">
-     <span className="inline-flex rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white">UK SOFTWARE BETA · FIRST 50 PLACES</span>
+     <span className="inline-flex rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white">ACCESS OPENS 1 FEBRUARY 2027</span>
      <h1 className="mt-5 text-5xl font-extrabold leading-[1.06] sm:text-7xl">Founding 50</h1>
      <p className="mt-5 max-w-2xl text-2xl font-semibold sm:text-3xl">Build your inventory business without a franchise fee.</p>
-     <p className="mt-4 max-w-xl text-sm leading-relaxed text-white/90 sm:text-base">Try In360View with one month free. Learn to carry out a professional inventory in the Academy. Join the first group helping shape the software.</p>
+     <p className="mt-4 max-w-xl text-sm leading-relaxed text-white/90 sm:text-base">In360View officially opens for access on <strong>{openingDate}</strong>. Join the waitlist today for smart inventory tools, practical Academy training and the chance to be one of the first 50.</p>
      <a className="mt-7 inline-flex min-h-12 items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-brand-800 hover:bg-brand-50" href="#waitlist">Join the waitlist <ArrowRight size={17}/></a>
      <p className="mt-3 text-xs text-white/85">No card. No payment. Confirm your email to join.</p>
     </div>
@@ -84,17 +86,18 @@ export default function Founding50(){
     <p className="mt-4 text-xs leading-relaxed text-ink-700">Proposed UK launch pricing. We’ll confirm the total price including any applicable VAT and the terms before you decide to subscribe. The waitlist does not start a subscription.</p>
    </section>
    <section className="border-y border-ink-100 bg-canvas">
-    <div className="mx-auto max-w-6xl px-5 py-12 sm:py-16"><h2 className="text-3xl font-bold text-ink-900">What’s coming</h2>
-     <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-700">One workspace for inventory jobs, plus practical training from first booking to final report. Workflows will be introduced in stages during the beta.</p>
+    <div className="mx-auto max-w-6xl px-5 py-12 sm:py-16"><h2 className="text-3xl font-bold text-ink-900">What’s available and what’s next</h2>
+     <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-700">Tools for bookings, properties, evidence and reports are already built into In360View. Access depends on your role and device; the Academy opens with Founding 50.</p>
      <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {[[ClipboardList,"Bookings & properties","Keep the job details and property record together."],[Camera,"Inspection evidence","Record condition, cleanliness and room-by-room photographs."],[FileCheck2,"Reports & delivery","Prepare check-in, check-out and mid-term reports based on your account role."],[BookOpen,"In360View Academy","Practise a fictional inspection, compare evidence and check a report before it goes out."]].map(([Icon,title,description])=>{const I=Icon as typeof BookOpen;return <div className="rounded-2xl border border-ink-100 bg-white p-5" key={String(title)}><span className="grid size-11 place-items-center rounded-xl bg-brand-100 text-brand-800"><I size={21}/></span><h3 className="mt-4 font-semibold text-ink-900">{String(title)}</h3><p className="mt-2 text-sm leading-relaxed text-ink-700">{String(description)}</p></div>;})}
      </div>
+     <div className="mt-5 rounded-2xl border border-brand-100 bg-brand-50 p-5"><h3 className="font-semibold text-brand-800">In development</h3><p className="mt-2 text-sm leading-relaxed text-ink-700">More offline inspection tools and better Guru photo suggestions. These are planned improvements, not features promised for opening day.</p></div>
     </div>
    </section>
    <section id="waitlist" ref={section} className="mx-auto grid max-w-6xl scroll-mt-6 gap-7 px-5 py-12 lg:grid-cols-[.8fr_1.2fr] lg:gap-14 sm:py-16">
     <div><span className="grid size-12 place-items-center rounded-xl bg-brand-100 text-brand-800"><Mail size={22}/></span>
      <h2 className="mt-4 text-3xl font-bold text-ink-900 sm:text-4xl">Join the waitlist</h2>
-     <p className="mt-3 text-sm leading-relaxed text-ink-700">Confirm your email to save your place in signup order. We’ll let you know when we’re ready to invite your group.</p>
+     <p className="mt-3 text-sm leading-relaxed text-ink-700">Confirm your email to save your place in signup order. Software access opens on {openingDate}, with invitations going out in groups.</p>
      <div className="mt-4 flex gap-2 text-sm text-ink-700"><Clock3 size={18} className="shrink-0 text-brand-800"/>Joining is free and doesn’t commit you to paying.</div>
     </div>
     <div className="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm sm:p-7">

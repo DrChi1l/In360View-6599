@@ -27,8 +27,13 @@ export default function Founding50(){
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[sent,setSent]=useState(false),[token,setToken]=useState(""),[confirmed,setConfirmed]=useState<"founding"|"standard"|null>(null);
  const section=useRef<HTMLElement>(null);
  useEffect(()=>{
-  const m=window.location.hash.match(/^#confirm=([A-Za-z0-9_-]{43})$/);
-  if(m){setToken(m[1]);window.history.replaceState(null,"",location.pathname+location.search);requestAnimationFrame(()=>section.current?.scrollIntoView());}
+  const readConfirmation=()=>{
+   const m=window.location.hash.match(/^#confirm=([A-Za-z0-9_-]{43})$/);
+   if(m){setToken(m[1]);setError("");window.history.replaceState(window.history.state,"",location.pathname+location.search);requestAnimationFrame(()=>section.current?.scrollIntoView());}
+  };
+  readConfirmation();
+  window.addEventListener("hashchange",readConfirmation);
+  return ()=>window.removeEventListener("hashchange",readConfirmation);
  },[]);
  const submit=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();if(busy)return;

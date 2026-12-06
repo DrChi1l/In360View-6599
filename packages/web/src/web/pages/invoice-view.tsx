@@ -1,10 +1,11 @@
-import { Download, Printer, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Download, Printer, Trash2, Pencil, History, Plus } from "lucide-react";
 import { useLocation } from "wouter";
 import { AppShell } from "../components/app-shell";
 import { Button } from "../components/ui/button";
 import { ErrorNote, Loading } from "../components/empty-state";
-import { useMe } from "../queries/account";
-import { useDownloadInvoicePdf, useInvoice, useRemoveInvoice, useSetInvoiceStatus } from "../queries/invoices";
+import { Card, Input, Label, Textarea } from "../components/ui/field";
+import { useDownloadInvoicePdf, useInvoice, useRemoveInvoice, useSetInvoiceStatus, useUpdateInvoice, useReopenInvoice, useInvoiceHistory, useDownloadInvoiceRevision } from "../queries/invoices";
 
 const money = (n: number) => `£${n.toFixed(2)}`;
 const dmy = (d: Date | string) => {
@@ -21,8 +22,18 @@ export default function InvoiceView({ id }: { id: string }) {
   const remove = useRemoveInvoice();
   const download = useDownloadInvoicePdf();
   const inv = q.data;
-  const isAdmin = useMe().data?.role === "admin";
   const canManage = inv?.canManage === true;
+  const [editing, setEditing] = useState(false);
+  const reopen=useReopenInvoice();
+  const history=useInvoiceHistory(id,canManage);
+  const archive=useDownloadInvoiceRevision();
+  const startEdit=async()=>{
+    if(!inv)return;
+    if(inv.status==="draft"){setEditing(true);return;}
+    const message=inv.status==="paid"?"This paid invoice will be archived, reopened as a draft and its payment status must be reconfirmed. Continue?":"Save a permanent original copy and reopen this invoice for editing?";
+    if(!confirm(message))return;
+    reopen.mutate({id},{onSuccess:async()=>{await q.refetch();await history.refetch();setEditing(true);}});
+  };
 
   return (
     <AppShell
@@ -31,14 +42,15 @@ export default function InvoiceView({ id }: { id: string }) {
       wide
       actions={
         inv && (
-          <div className="flex gap-2 print:hidden">
-            {canManage && <select
+          <div className="flex flex-wrap gap-2 print:hidden">
+            {canManage && !editing && <Button size="sm" onClick={()=>void startEdit()} disabled={reopen.isPending}><Pencil className="size-4"/>{reopen.isPending?"Saving original…":inv.status==="draft"?"Edit invoice":"Reopen & edit"}</Button>}
+            {canManage && !editing && <select
               aria-label="Status"
               className="rounded-lg border border-ink-200 px-2 text-sm"
               value={inv.status}
               onChange={(e) => status.mutate({ id, status: e.target.value as "draft" | "sent" | "paid" })}
             >
-              <option value="draft">Draft</option>
+              {inv.status==="draft"&&<option value="draft">Draft</option>}
               <option value="sent">Sent</option>
               <option value="paid">Paid</option>
             </select>}
@@ -48,7 +60,7 @@ export default function InvoiceView({ id }: { id: string }) {
             <Button size="sm" variant="outline" onClick={() => window.print()}>
               <Printer className="size-4" /> Print
             </Button>
-            {canManage && (isAdmin || inv.status === "draft") && <Button
+            {canManage && !editing && inv.status === "draft" && history.isSuccess && history.data.length===0 && <Button
               size="sm"
               variant="outline"
               onClick={() => {
@@ -65,8 +77,10 @@ export default function InvoiceView({ id }: { id: string }) {
       {q.isLoading && <Loading />}
       {q.error && <ErrorNote error={q.error} />}
       {download.error && <ErrorNote error={download.error} />}
-      <ErrorNote error={status.error ?? remove.error} />
-      {inv && (
+      <ErrorNote error={status.error ?? remove.error ?? reopen.error ?? archive.error ?? history.error} />
+      {inv&&editing&&canManage&&inv.status==="draft"&&<InvoiceEditor key={inv.id+String(inv.updatedAt)} invoice={inv} onCancel={()=>setEditing(false)} onSaved={()=>{setEditing(false);void q.refetch();}}/>}
+      {canManage&&!!history.data?.length&&<Card className="mb-4 space-y-3 p-4 print:hidden"><h2 className="flex items-center gap-2 font-semibold"><History className="size-4"/> Previous versions</h2><p className="text-xs text-ink-600">Read-only copies saved before reopening. They are not additional invoices.</p>{history.data.map(v=><div key={v.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 pt-2"><div className="text-sm">Original · {v.status} · {money(v.total)}<div className="text-xs text-ink-500">{new Date(v.archivedAt).toLocaleString("en-GB")} · {v.clientName}</div></div><Button variant="outline" size="sm" disabled={archive.isPending} onClick={()=>archive.mutate({id,revisionId:v.id})}><Download className="size-4"/> Original PDF</Button></div>)}</Card>}
+      {inv && !editing && (
         <div
           id="invoice-sheet"
           className="mx-auto w-full max-w-[794px] bg-white p-10 text-[#3a3a3a] shadow-md"
@@ -134,4 +148,15 @@ export default function InvoiceView({ id }: { id: string }) {
       )}
     </AppShell>
   );
+}
+
+type EditableInvoice=NonNullable<ReturnType<typeof useInvoice>["data"]>;
+function InvoiceEditor({invoice,onCancel,onSaved}:{invoice:EditableInvoice;onCancel:()=>void;onSaved:()=>void}){
+  const update=useUpdateInvoice();
+  const [name,N]=useState(invoice.clientName),[address,A]=useState(invoice.clientAddress??""),[date,D]=useState(new Date(invoice.issueDate).toISOString().slice(0,10));
+  const [lines,L]=useState(invoice.lines.map(l=>({...l,rate:String(l.rate),qty:String(l.qty)})));
+  const patch=(i:number,p:Partial<(typeof lines)[number]>)=>L(old=>old.map((l,j)=>i===j?{...l,...p}:l));
+  const valid=!!name.trim()&&!!date&&lines.length>0&&lines.length<=200&&lines.every(l=>!!l.description.trim()&&l.rate.trim()!==""&&Number.isFinite(Number(l.rate))&&Number(l.rate)>=0&&Number(l.rate)<=100000&&Number.isInteger(Number(l.qty))&&Number(l.qty)>=1&&Number(l.qty)<=1000);
+  const total=lines.reduce((sum,l)=>sum+(Number(l.rate)||0)*(Number(l.qty)||0),0);
+  return <Card className="space-y-4 p-4 print:hidden"><h2 className="text-lg font-semibold">Edit invoice {invoice.number}</h2><p className="text-xs text-ink-600">Changes are saved to the draft. The invoice number and linked client account remain unchanged.</p><div className="grid gap-3 sm:grid-cols-2"><div><Label htmlFor="edit-name">Issued to</Label><Input id="edit-name" value={name} maxLength={200} onChange={e=>N(e.target.value)}/></div><div><Label htmlFor="edit-date">Invoice date</Label><Input id="edit-date" type="date" value={date} onChange={e=>D(e.target.value)}/></div><div className="sm:col-span-2"><Label htmlFor="edit-address">Billing address</Label><Textarea id="edit-address" value={address} maxLength={500} onChange={e=>A(e.target.value)}/></div></div><div className="space-y-3">{lines.map((l,i)=><div key={i} className="grid gap-2 sm:grid-cols-[1fr_100px_80px_auto]"><Input aria-label={"Description "+(i+1)} value={l.description} maxLength={300} onChange={e=>patch(i,{description:e.target.value})}/><Input aria-label="Rate" type="number" min={0} step="0.01" value={l.rate} onChange={e=>patch(i,{rate:e.target.value})}/><Input aria-label="Quantity" type="number" min={1} step={1} value={l.qty} onChange={e=>patch(i,{qty:e.target.value})}/><Button variant="outline" onClick={()=>L(old=>old.filter((_,j)=>i!==j))}>Remove</Button></div>)}</div><Button variant="outline" disabled={lines.length>=200} onClick={()=>L(old=>[...old,{description:"",rate:"",qty:"1"}])}><Plus className="size-4"/> Add line</Button><div className="flex flex-wrap items-center justify-between gap-3"><strong>Total {money(total)}</strong><div className="flex gap-2"><Button variant="outline" onClick={onCancel}>Cancel</Button><Button disabled={!valid||update.isPending} onClick={()=>update.mutate({id:invoice.id,expectedUpdatedAt:new Date(invoice.updatedAt),clientName:name.trim(),clientAddress:address.trim()||null,issueDate:new Date(date+"T12:00:00Z"),lines:lines.map(l=>({...l,rate:Number(l.rate),qty:Number(l.qty)}))},{onSuccess:onSaved})}>{update.isPending?"Saving…":"Save changes"}</Button></div></div><ErrorNote error={update.error}/></Card>;
 }

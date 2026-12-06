@@ -4,12 +4,12 @@ import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { loadLogoBytes } from "../lib/brand";
-import { getObjectBytes, presignGet } from "../lib/s3";
+import { getObjectBytes, presignGet, putObject } from "../lib/s3";
 import { buildInvoicePdf } from "../lib/invoice-pdf";
 import { newId } from "../lib/ids";
 import { paymentInfo } from "../lib/invoice-config";
 import { suggestedJobRate } from "../lib/pricing";
-import { REPORT_TYPE_LABELS, canIssueInvoices, canManageInvoice, isClerkInvoice, type ReportType } from "../lib/domain";
+import { REPORT_TYPE_LABELS, canIssueInvoices, canManageInvoice, canSetInvoiceStatus, isClerkInvoice, type ReportType } from "../lib/domain";
 import { authed } from "../middleware/auth";
 
 const invoiceIssuer = authed.use(async ({ context, next }) => {
@@ -52,7 +52,7 @@ function manageableBy(user: InvoiceUser, id: string) {
 
 const lineSchema = z.object({
   reportId: z.string().optional().nullable(),
-  description: z.string().min(1).max(300),
+  description: z.string().trim().min(1).max(300),
   rate: z.number().min(0).max(100_000),
   qty: z.number().int().min(1).max(1000),
 });
@@ -114,6 +114,29 @@ function invoicePaymentInfo(number: string, issuer: Awaited<ReturnType<typeof is
   if (!isClerkInvoice(number)) return paymentInfo();
   return [issuer?.companyName || issuer?.name || "Inventory clerk", "Contact the invoice issuer for payment details."];
 }
+type InvoiceRow = typeof schema.invoices.$inferSelect;
+const revisionType = "invoice_revision";
+const revisionScope = (id:string,userId:string) => and(eq(schema.auditLog.entityType,revisionType),eq(schema.auditLog.entityId,id),eq(schema.auditLog.userId,userId));
+async function renderInvoice(row:InvoiceRow) {
+  const issuer = await issuerDetails(row.createdBy);
+  const key = issuer?.logo;
+  const logo = key ? await getObjectBytes(key) : null;
+  if (key && !logo) throw new ORPCError("PRECONDITION_FAILED", {message:"The issuer's logo could not be loaded. Please retry."});
+  return buildInvoicePdf({number:row.number,clientName:row.clientName,clientAddress:row.clientAddress,issueDate:row.issueDate,lines:row.lines,total:row.total,paymentInfo:invoicePaymentInfo(row.number,issuer),logoBytes:logo??await loadLogoBytes()});
+}
+function revisionMeta(detail:string|null) {
+  if (!detail) throw new ORPCError("INTERNAL_SERVER_ERROR",{message:"Invoice archive is unavailable."});
+  const v=JSON.parse(detail) as {pdfKey:string;number:string;clientName:string;status:string;total:number};
+  if(!v.pdfKey || !v.number) throw new ORPCError("INTERNAL_SERVER_ERROR",{message:"Invoice archive is unavailable."});
+  return v;
+}
+const editSchema=z.object({
+  id:z.string(),expectedUpdatedAt:z.coerce.date(),
+  clientName:z.string().trim().min(1).max(200),
+  clientAddress:z.string().trim().max(500).nullable(),
+  issueDate:z.coerce.date(),
+  lines:z.array(lineSchema).min(1).max(200),
+});
 export const invoices = {
   /** Accounts that have jobs, to pick a client from. */
   clients: invoiceIssuer.handler(async ({ context }) => {
@@ -174,20 +197,7 @@ export const invoices = {
   pdf: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
     const [row] = await db.select().from(schema.invoices).where(visibleTo(context.user, input.id));
     if (!row) throw new ORPCError("NOT_FOUND", { message: "Invoice not found" });
-    const issuer = await issuerDetails(row.createdBy);
-    const key = issuer?.logo;
-    const logo = key ? await getObjectBytes(key) : null;
-    if (key && !logo) throw new ORPCError("PRECONDITION_FAILED", { message: "The issuer's logo could not be loaded. Please retry." });
-    const bytes = await buildInvoicePdf({
-      number: row.number,
-      clientName: row.clientName,
-      clientAddress: row.clientAddress,
-      issueDate: row.issueDate,
-      lines: row.lines,
-      total: row.total,
-      paymentInfo: invoicePaymentInfo(row.number, issuer),
-      logoBytes: logo ?? await loadLogoBytes(),
-    });
+    const bytes = await renderInvoice(row);
     return { filename: `Invoice ${row.number} - ${row.clientName}.pdf`.replace(/[\\/:*?"<>|]/g, ""), base64: Buffer.from(bytes).toString("base64") };
   }),
 
@@ -252,22 +262,72 @@ export const invoices = {
       throw new ORPCError("INTERNAL_SERVER_ERROR");
     }),
 
+  // Only an issuer can modify their own draft. Existing inspection links may
+  // be retained or removed; newly added charges are manual lines.
+  update: invoiceIssuer.input(editSchema).handler(async ({input,context}) => db.transaction(async tx=>{
+    const [row]=await tx.select().from(schema.invoices).where(manageableBy(context.user,input.id)).for("update");
+    if(!row)throw new ORPCError("NOT_FOUND");
+    if(row.status!=="draft")throw new ORPCError("PRECONDITION_FAILED",{message:"Reopen the finalized invoice before editing."});
+    if(row.updatedAt.getTime()!==input.expectedUpdatedAt.getTime())throw new ORPCError("CONFLICT",{message:"This invoice changed. Reload it before editing."});
+    const previousRefs=new Set(row.lines.map(l=>l.reportId).filter(Boolean));
+    if(input.lines.some(l=>l.reportId&&!previousRefs.has(l.reportId)))throw new ORPCError("BAD_REQUEST",{message:"Add new charges as manual lines."});
+    const lines=input.lines.map(l=>({...l,rate:round2(l.rate)}));
+    const total=round2(lines.reduce((sum,l)=>sum+l.rate*l.qty,0));
+    const [updated]=await tx.update(schema.invoices).set({clientName:input.clientName,clientAddress:input.clientAddress||null,issueDate:input.issueDate,lines,total,updatedAt:new Date(Math.max(Date.now(),row.updatedAt.getTime()+1))}).where(manageableBy(context.user,input.id)).returning();
+    await tx.insert(schema.auditLog).values({id:newId("aud"),userId:context.user.id,entityType:"invoice",entityId:row.id,action:"edited",detail:row.number+" · "+row.total.toFixed(2)+" → "+total.toFixed(2)});
+    return updated;
+  })),
+
+  // The storage write must succeed before the transaction can reopen the
+  // invoice. A row lock prevents two concurrent requests archiving it twice.
+  reopen: invoiceIssuer.input(z.object({id:z.string()})).handler(async ({input,context})=>db.transaction(async tx=>{
+    const [row]=await tx.select().from(schema.invoices).where(manageableBy(context.user,input.id)).for("update");
+    if(!row)throw new ORPCError("NOT_FOUND");
+    if(row.status==="draft")return row;
+    const revisionId=newId("aud");
+    const pdfKey="invoice-revisions/"+context.user.id+"/"+row.id+"/"+revisionId+".pdf";
+    const bytes=await renderInvoice(row);
+    await putObject(pdfKey,bytes,"application/pdf");
+    await tx.insert(schema.auditLog).values({id:revisionId,userId:context.user.id,entityType:revisionType,entityId:row.id,action:"archived_before_reopen",detail:JSON.stringify({...row,pdfKey})});
+    const [updated]=await tx.update(schema.invoices).set({status:"draft",updatedAt:new Date(Math.max(Date.now(),row.updatedAt.getTime()+1))}).where(manageableBy(context.user,input.id)).returning();
+    return updated;
+  })),
+
+  history: invoiceIssuer.input(z.object({id:z.string()})).handler(async ({input,context})=>{
+    const [row]=await db.select({id:schema.invoices.id}).from(schema.invoices).where(manageableBy(context.user,input.id));
+    if(!row)throw new ORPCError("NOT_FOUND");
+    const versions=await db.select().from(schema.auditLog).where(revisionScope(input.id,context.user.id)).orderBy(desc(schema.auditLog.createdAt));
+    return versions.map(v=>{const m=revisionMeta(v.detail);return {id:v.id,archivedAt:v.createdAt,number:m.number,clientName:m.clientName,status:m.status,total:m.total};});
+  }),
+
+  revisionPdf: invoiceIssuer.input(z.object({id:z.string(),revisionId:z.string()})).handler(async ({input,context})=>{
+    const [row]=await db.select({id:schema.invoices.id}).from(schema.invoices).where(manageableBy(context.user,input.id));
+    if(!row)throw new ORPCError("NOT_FOUND");
+    const [revision]=await db.select().from(schema.auditLog).where(and(revisionScope(input.id,context.user.id),eq(schema.auditLog.id,input.revisionId)));
+    if(!revision)throw new ORPCError("NOT_FOUND");
+    const m=revisionMeta(revision.detail);
+    const bytes=await getObjectBytes(m.pdfKey);
+    if(!bytes)throw new ORPCError("NOT_FOUND",{message:"Archived invoice PDF is unavailable. Please retry."});
+    return {filename:("Invoice "+m.number+" - original "+revision.createdAt.toISOString().replace(/[:.]/g,"-")+".pdf"),base64:Buffer.from(bytes).toString("base64")};
+  }),
+
   setStatus: invoiceIssuer
     .input(z.object({ id: z.string(), status: z.enum(["draft", "sent", "paid"]) }))
-    .handler(async ({ input, context }) => {
-      const [row] = await db
-        .update(schema.invoices)
-        .set({ status: input.status, updatedAt: new Date() })
-        .where(manageableBy(context.user, input.id))
-        .returning();
-      if (!row) throw new ORPCError("NOT_FOUND");
+    .handler(async ({input,context})=>db.transaction(async tx=>{
+      const [current]=await tx.select().from(schema.invoices).where(manageableBy(context.user,input.id)).for("update");
+      if(!current)throw new ORPCError("NOT_FOUND");
+      if(!canSetInvoiceStatus(current.status,input.status))throw new ORPCError("PRECONDITION_FAILED",{message:"Use Reopen invoice to preserve an original copy before editing."});
+      if(current.status===input.status)return current;
+      const [row]=await tx.update(schema.invoices).set({status:input.status,updatedAt:new Date(Math.max(Date.now(),current.updatedAt.getTime()+1))}).where(manageableBy(context.user,input.id)).returning();
       return row;
-    }),
+    })),
 
-  remove: invoiceIssuer.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
-    const removed = await db.delete(schema.invoices).where(and(manageableBy(context.user, input.id),
-      context.user.role === "clerk" ? eq(schema.invoices.status, "draft") : undefined)).returning({ id: schema.invoices.id });
-    if (!removed.length) throw new ORPCError("NOT_FOUND", { message: "Invoice not found or not eligible for deletion." });
-    return { ok: true };
-  }),
+  remove: invoiceIssuer.input(z.object({id:z.string()})).handler(async ({input,context})=>db.transaction(async tx=>{
+    const [row]=await tx.select().from(schema.invoices).where(manageableBy(context.user,input.id)).for("update");
+    if(!row)throw new ORPCError("NOT_FOUND");
+    const [history]=await tx.select({id:schema.auditLog.id}).from(schema.auditLog).where(revisionScope(input.id,context.user.id)).limit(1);
+    if(row.status!=="draft"||history)throw new ORPCError("PRECONDITION_FAILED",{message:"Finalized invoices and reopened invoices with revision history cannot be deleted."});
+    await tx.delete(schema.invoices).where(manageableBy(context.user,input.id));
+    return {ok:true};
+  })),
 };

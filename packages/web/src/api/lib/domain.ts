@@ -308,6 +308,8 @@ export function canIssueInvoices(role: string | null | undefined) {
 export function canManageInvoice(role: string | null | undefined, userId: string, createdBy: string | null | undefined) {
   return (role === "admin" || role === "clerk") && createdBy === userId;
 }
+/** Finalized invoices may only return to draft through the archive/reopen operation. */
+export function canSetInvoiceStatus(current:string,next:string){return next!=="draft" || current==="draft";}
 /** Separate series so independent clerk invoices never inherit operator payment instructions. */
 export function isClerkInvoice(number: string) {
   return /^CL-\d+$/.test(number);

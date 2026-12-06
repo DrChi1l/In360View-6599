@@ -3,7 +3,7 @@ import { Link, useLocation } from "wouter";
 import { Plus } from "lucide-react";
 import { AppShell } from "../components/app-shell";
 import { Button } from "../components/ui/button";
-import { Card, Input, Label, Select } from "../components/ui/field";
+import { Card, Input, Label, Select, Textarea } from "../components/ui/field";
 import { EmptyState, ErrorNote, Loading } from "../components/empty-state";
 import {
   useCreateInvoice,
@@ -85,10 +85,13 @@ function CreateInvoice({ onDone, isClerk }: { onDone: () => void; isClerk: boole
     if (mode !== "custom" && candidates.data) setLines(mode === "month" && clientId ? candidates.data.map(({ reportId, description, rate, qty }) => ({ reportId, description, rate, qty })) : []);
   }, [candidates.data, mode, clientId]);
 
-  const picked = clients.data?.find((c) => c.id === clientId);
-  useEffect(() => {
-    if (picked) setClientName(picked.companyName || picked.name);
-  }, [picked]);
+  const selectClient = (id: string) => {
+    const picked = clients.data?.find(c => c.id === id);
+    setClientId(id);
+    setClientName(picked ? (picked.companyName || picked.name || picked.email) : "");
+    setClientAddress("");
+    setLines([]);
+  };
 
   const total = lines.reduce((s, l) => s + (l.rate ?? 0) * l.qty, 0);
   const setLine = (i: number, patch: Partial<Line>) =>
@@ -96,10 +99,12 @@ function CreateInvoice({ onDone, isClerk }: { onDone: () => void; isClerk: boole
 
   return (
     <Card className="mb-4 space-y-4 p-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="rounded-xl border border-ink-200 bg-brand-50/30 p-4 space-y-3">
+        <h2 className="font-semibold text-brand-900">Issued to / Billing details</h2>
+        <p className="text-sm text-ink-600">Enter the name of the person or company receiving this invoice. A registered account is not required.</p>
         <div>
-          <Label>Client account</Label>
-          <Select value={clientId} onChange={(e) => { setClientId(e.target.value); setClientName(""); setLines([]); }}>
+          <Label htmlFor="invoice-client-account">Link an existing client account (optional)</Label>
+          <Select id="invoice-client-account" value={clientId} onChange={e => selectClient(e.target.value)}>
             <option value="">No linked account / manual client</option>
             {clients.data?.map((c) => (
               <option key={c.id} value={c.id}>
@@ -108,6 +113,19 @@ function CreateInvoice({ onDone, isClerk }: { onDone: () => void; isClerk: boole
             ))}
           </Select>
         </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="invoice-recipient">Issued to — full name or company *</Label>
+            <Input id="invoice-recipient" required maxLength={200} value={clientName} onChange={e => setClientName(e.target.value)} placeholder="e.g. ABC Lettings Ltd or Jane Smith" />
+          </div>
+          <div>
+            <Label htmlFor="invoice-recipient-address">Billing address (optional)</Label>
+            <Textarea id="invoice-recipient-address" rows={3} maxLength={500} value={clientAddress} onChange={e => setClientAddress(e.target.value)} placeholder="Street address, town and postcode" />
+          </div>
+        </div>
+        <div className="text-xs text-ink-600">These details will appear under ISSUED TO on the invoice and PDF.</div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <Label>Invoice type</Label>
           <Select value={mode} onChange={(e) => { setMode(e.target.value as "month" | "job" | "custom"); setLines([]); }}>
@@ -123,14 +141,6 @@ function CreateInvoice({ onDone, isClerk }: { onDone: () => void; isClerk: boole
         <div>
           <Label>Invoice date</Label>
           <Input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
-        </div>
-        <div>
-          <Label>Issued to</Label>
-          <Input value={clientName} onChange={(e) => setClientName(e.target.value)} />
-        </div>
-        <div>
-          <Label>Client address</Label>
-          <Input value={clientAddress} onChange={(e) => setClientAddress(e.target.value)} placeholder="236-238 Ruislip Road, Greenford" />
         </div>
       </div>
 

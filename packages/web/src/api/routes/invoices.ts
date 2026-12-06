@@ -195,8 +195,8 @@ export const invoices = {
     .input(
       z.object({
         clientUserId: z.string().optional().nullable(),
-        clientName: z.string().min(1).max(200),
-        clientAddress: z.string().max(500).optional().nullable(),
+        clientName: z.string().trim().min(1).max(200),
+        clientAddress: z.string().trim().max(500).optional().nullable(),
         issueDate: z.coerce.date().optional(),
         kind: z.enum(["month", "job", "custom"]),
         periodMonth: z.string().regex(/^\d{4}-\d{2}$/).optional().nullable(),

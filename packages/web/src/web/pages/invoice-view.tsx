@@ -72,18 +72,18 @@ export default function InvoiceView({ id }: { id: string }) {
           className="mx-auto w-full max-w-[794px] bg-white p-10 text-[#3a3a3a] shadow-md"
           style={{ fontFamily: "Helvetica, Arial, sans-serif" }}
         >
-          <img src={inv.logoUrl ?? "/images/logo-wordmark.png"} alt={inv.logoUrl ? "Issuer logo" : "In360View"} className="h-12 max-w-44 object-contain object-left" onError={e => { if (!e.currentTarget.src.endsWith("/images/logo-wordmark.png")) e.currentTarget.src = "/images/logo-wordmark.png"; }} />
-          <h1 className="my-10 text-center text-4xl font-bold tracking-[0.2em]">INVOICE</h1>
+          <img src={inv.logoUrl ?? "/images/logo-wordmark.png"} alt={inv.logoUrl ? "Issuer logo" : "In360View"} className="h-36 w-full max-w-[528px] object-contain object-left" onError={e => { if (!e.currentTarget.src.endsWith("/images/logo-wordmark.png")) e.currentTarget.src = "/images/logo-wordmark.png"; }} />
+          <h1 className="mb-7 mt-4 text-center text-4xl font-bold tracking-[0.2em]">INVOICE</h1>
 
-          <div className="flex justify-between text-sm">
-            <div>
+          <div className="flex flex-wrap justify-between gap-5 text-sm">
+            <div className="min-w-0 max-w-[55%] break-words">
               <div className="font-bold tracking-[0.15em]">ISSUED TO:</div>
-              <div className="mt-1 whitespace-pre-line tracking-wider">
+              <div className="mt-1 whitespace-pre-wrap break-words tracking-wider">
                 {inv.clientName}
                 {inv.clientAddress ? `\n${inv.clientAddress}` : ""}
               </div>
             </div>
-            <div className="text-right">
+            <div className="ml-auto shrink-0 text-right">
               <div>
                 <span className="font-bold tracking-[0.15em]">INVOICE NO:</span>
                 <span className="ml-6 font-bold">{inv.number}</span>

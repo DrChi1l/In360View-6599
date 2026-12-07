@@ -49,3 +49,15 @@ test("local postcode returns selectable streets without calling Photon or invent
  expect(response.results).toContainEqual({kind:"street",line:"Gordon Road",postcode:"HP11 1BU",city:""});
  expect(response.results.every(r => r.kind === "street" && r.postcode === "HP11 1BU")).toBe(true);
 });
+
+test("national street lookup loads only the exact postcode area and does not use neighbouring postcodes", async () => {
+  const { gzipSync } = await import("node:zlib");
+  const { streetsInArea } = await import("../src/api/lib/uk-linked-streets");
+  const encode = (value: object) => gzipSync(JSON.stringify(value)).toString("base64");
+  const cache = new Map();
+  const shards = { EH: encode({ "EH1 1YZ": ["High Street"] }), CF: encode({ "CF10 3RB": ["King Edward VII Avenue"] }) };
+  expect(streetsInArea("EH1 1YZ", shards, cache)).toEqual(["High Street"]);
+  expect(streetsInArea("EH1 1YA", shards, cache)).toBeUndefined();
+  expect(streetsInArea("BT1 5GS", shards, cache)).toBeUndefined();
+  expect([...cache.keys()]).toEqual(["EH"]);
+});

@@ -12,7 +12,7 @@ export async function checkUkPostcode(value: string, request = fetch): Promise<P
   try {
     const response = await request(
       `https://api.postcodes.io/postcodes/${encodeURIComponent(postcode.replace(" ", ""))}`,
-      { headers: { Accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(2200) },
+      { headers: { Accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(5000) },
     );
     if (response.status !== 200 && response.status !== 404) return "unavailable";
     const data = await response.json() as { status?: unknown; error?: unknown; result?: { postcode?: unknown } };

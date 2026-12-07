@@ -1,4 +1,5 @@
-import { sendAdminMobilePush } from "../lib/mobile-push";
+import { hasCustomerBookingChange } from "../lib/mobile-push-message";
+import { sendMobilePush } from "../lib/mobile-push";
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -218,7 +219,7 @@ export const bookings = {
     };
     const [saved] = await db.insert(schema.bookingRequests).values(row).returning();
 
-    const push = sendAdminMobilePush();
+    const push = sendMobilePush({kind:"booking_created"});
 
     // The property appears in the inspector app straight away. The booking is already saved, so a
     // problem here is logged and the office can still use "convert" on the Bookings screen.
@@ -349,6 +350,8 @@ export const bookings = {
         .returning();
       if (!row) throw new ORPCError("NOT_FOUND", { message: "Booking not found" });
 
+      if (notifyCustomer && hasCustomerBookingChange(before,row)) await sendMobilePush({kind:"booking_updated",bookingId:row.id});
+
       // Tell the requester when their booking is booked in or turned down.
       let emailed: boolean | null = null;
       if (notifyCustomer && patch.status && patch.status !== before.status) {
@@ -390,6 +393,7 @@ export const bookings = {
       })
       .where(eq(schema.bookingRequests.id, found.id))
       .returning();
+    if (input.notifyCustomer && hasCustomerBookingChange(found,booking)) await sendMobilePush({kind:"booking_updated",bookingId:booking.id});
     const alreadyConfirmed = found.status === "confirmed" && found.confirmationSentAt;
     const emailed =
       input.notifyCustomer && !alreadyConfirmed ? (await confirmAndEmail(booking, context.headers)).emailed : null;

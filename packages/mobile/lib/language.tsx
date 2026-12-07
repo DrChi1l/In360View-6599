@@ -6,6 +6,11 @@ export type Preference=Language|"system";
 export const options=[{id:"system",flag:"",label:"System language"},{id:"en",flag:"🇬🇧",label:"English"},{id:"ro",flag:"🇷🇴",label:"Română"},{id:"es",flag:"🇪🇸",label:"Español"}] as const;
 const KEY="in360view.language.v1";
 const copy:Record<string,[string,string]>={
+  "Updates for this account": ["Actualizări pentru acest cont", "Novedades de esta cuenta"],
+  "My booking updates": ["Actualizări despre rezervările mele", "Novedades de mis reservas"],
+  "Bookings made with your account email": ["Rezervări făcute cu adresa de e-mail a contului", "Reservas realizadas con el correo de tu cuenta"],
+  "Lock-screen alerts do not show addresses, names or report details.": ["Alertele de pe ecranul blocat nu afișează adrese, nume sau date din rapoarte.", "Los avisos en la pantalla bloqueada no muestran direcciones, nombres ni detalles de informes."],
+  "Phone alerts aren’t available in this build yet.": ["Alertele pe telefon nu sunt disponibile încă în această versiune.", "Los avisos en el teléfono aún no están disponibles en esta versión."],
   "Choose a property first": ["Alege mai întâi un imobil", "Elige primero un inmueble"],
   "Search saved properties by UK postcode": ["Caută imobile salvate după codul poștal britanic", "Buscar inmuebles guardados por código postal británico"],
   "Enter a full UK postcode to choose an address, or fill in the address below.": ["Introdu codul poștal britanic complet pentru a alege o adresă sau completează manual mai jos.", "Introduce el código postal británico completo para elegir una dirección o completa los campos manualmente."],

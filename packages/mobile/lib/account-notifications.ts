@@ -29,9 +29,11 @@ export async function pushEnabledOnThisDevice(){
 async function flushRevocation(){
  const proof=await SecureStore.getItemAsync(pending);
  if(!proof)return;
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),2500);
  const result=await fetch("https://www.in360view.co.uk/api/app/notification-device/revoke",{
-  method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({proof}),signal:AbortSignal.timeout(2500),
- });
+  method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({proof}),signal:controller.signal,
+ }).finally(()=>clearTimeout(timer));
  if(!result.ok)throw Error("Device removal is pending until you reconnect.");
  await SecureStore.deleteItemAsync(pending);
 }
@@ -42,7 +44,7 @@ async function removeConsent(value:Consent){
  await Promise.allSettled([Notifications.dismissAllNotificationsAsync(),Notifications.clearLastNotificationResponseAsync()]);
  await flushRevocation();
 }
-export function disableAdminNotifications(){
+export function disablePhoneNotifications(){
  if(!nativePushEnabled)return Promise.resolve();
  return serial(async()=>{
   const value=await consent();
@@ -50,7 +52,8 @@ export function disableAdminNotifications(){
  });
 }
 function allowed(permissions:Notifications.NotificationPermissionsStatus){
- return permissions.granted||permissions.ios?.status===Notifications.IosAuthorizationStatus.PROVISIONAL;
+ return permissions.ios?permissions.ios.status===Notifications.IosAuthorizationStatus.AUTHORIZED
+  &&permissions.ios.allowsDisplayOnLockScreen!==false:permissions.granted;
 }
 async function register(value:Consent){
  const projectId=Constants.expoConfig?.extra?.eas?.projectId;
@@ -64,56 +67,65 @@ async function register(value:Consent){
  catch(error){await removeConsent(value).catch(()=>null);throw error;}
  lastRenewed=Date.now();lastProof=value.proof;
 }
-export function enableAdminNotifications(){
+export function enablePhoneNotifications(){
  return serial(async()=>{
   const userId=sessionUserId();
   if(!userId||!nativePushEnabled)throw Error("Phone notifications are not configured for this build.");
   await flushRevocation();
   const old=await consent();
   if(old&&old.userId!==userId)await removeConsent(old);
-  if(Platform.OS==="android")await Notifications.setNotificationChannelAsync("admin-updates",{
-   name:"In360View admin updates",importance:Notifications.AndroidImportance.HIGH,sound:"default",lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE,
+  if(Platform.OS==="android")await Notifications.setNotificationChannelAsync("account-updates",{
+   name:"In360View account updates",importance:Notifications.AndroidImportance.HIGH,sound:"default",lockscreenVisibility:Notifications.AndroidNotificationVisibility.PRIVATE,
   });
   const permission=await Notifications.getPermissionsAsync();
-  if(!allowed(permission)&&!allowed(await Notifications.requestPermissionsAsync()))
-   throw Error("Allow In360View notifications in your phone settings and try again.");
+  if(!allowed(permission)&&!allowed(await Notifications.requestPermissionsAsync({ios:{allowAlert:true,allowSound:true}})))
+   throw Error("Allow In360View notifications and Lock Screen in your phone settings, then try again.");
   const proof=old?.userId===userId?old.proof:Array.from(await Crypto.getRandomBytesAsync(32),b=>b.toString(16).padStart(2,"0")).join("");
   await register({userId,proof});
  });
 }
-export function useAdminNotificationDelivery(){
+export function useAccountNotificationDelivery(){
  const session=useSession(),router=useRouter();
  const me=useQuery({...orpc.account.me.queryOptions(),enabled:!!session&&nativePushEnabled});
  const userId=session?.userId;
- const isAdmin=!!userId&&me.data?.id===userId&&me.data.role==="admin";
- const verifiedNonAdmin=!!userId&&!!me.data&&me.data.id===userId&&me.data.role!=="admin";
+ const verified=!!userId&&me.data?.id===userId;
+ const role=verified?me.data?.role:null;
  useEffect(()=>{
   if(!nativePushEnabled)return;
   const refresh=()=>void serial(async()=>{
    await flushRevocation();
    const value=await consent();
    if(!value||!userId)return;
-   if(value.userId!==userId||verifiedNonAdmin){await removeConsent(value);return;}
-   if(!isAdmin||sessionUserId()!==userId)return;
+   if(value.userId!==userId){await removeConsent(value);return;}
+   if(!verified||sessionUserId()!==userId)return;
    if(!allowed(await Notifications.getPermissionsAsync())){await removeConsent(value);return;}
    if(value.proof!==lastProof||Date.now()-lastRenewed>3600_000)await register(value);
   }).catch(()=>null);
   refresh();
   const sub=AppState.addEventListener("change",s=>{if(s==="active")refresh();});
   return ()=>sub.remove();
- },[isAdmin,userId,verifiedNonAdmin]);
+ },[verified,userId]);
  useEffect(()=>{
-  if(!nativePushEnabled||!isAdmin)return;
+  if(!nativePushEnabled||!verified)return;
   let active=true;
   const open=(response:Notifications.NotificationResponse|null)=>{
-   if(!active||sessionUserId()!==userId||response?.notification.request.content.data?.screen!=="admin-notifications")return;
-   void Notifications.clearLastNotificationResponseAsync().catch(()=>null);
-   router.navigate("/admin-notifications");
+   if(!active||sessionUserId()!==userId)return;
+   const screen=response?.notification.request.content.data?.screen;
+   const destination=screen==="admin-notifications"&&role==="admin"?"/admin-notifications":
+    screen==="published-reports"&&(role==="agency"||role==="landlord")?"/published-reports":
+    screen==="my-booking-updates"?"/my-booking-updates":null;
+   if(!response||!destination)return;
+   // Recheck the active account before opening. Every destination enforces its own server access.
+   void consent().then(value=>{
+    if(!active||value?.userId!==userId||sessionUserId()!==userId)return;
+    void Notifications.clearLastNotificationResponseAsync().catch(()=>null);
+    router.navigate(destination);
+   }).catch(()=>null);
   };
   const sub=Notifications.addNotificationResponseReceivedListener(open);
   void Notifications.getLastNotificationResponseAsync().then(open).catch(()=>null);
   return ()=>{active=false;sub.remove();};
- },[isAdmin,router,userId]);
+ },[verified,role,router,userId]);
 }
 if(nativePushEnabled)Notifications.setNotificationHandler({handleNotification:async()=>({
  shouldShowBanner:true,shouldShowList:true,shouldPlaySound:true,shouldSetBadge:false,

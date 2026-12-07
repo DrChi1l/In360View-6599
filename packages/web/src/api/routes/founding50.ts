@@ -1,4 +1,4 @@
-import { sendAdminMobilePush } from "../lib/mobile-push";
+import { sendMobilePush } from "../lib/mobile-push";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { Context } from "hono";
 import { sql } from "drizzle-orm";
@@ -90,7 +90,7 @@ export async function confirmFounding50(c: Context) {
       return n;
     });
     if(position===null) return c.json({error:"This link is expired or already used. If you already confirmed, your place is saved."},400);
-    await sendAdminMobilePush();
+    await sendMobilePush({kind:"waitlist_joined"});
     return c.json({ok:true, founding:foundingPosition(position)});
   } catch { return c.json({error:"We couldn't confirm your email right now. Please try again later."},503); }
 }

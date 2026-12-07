@@ -47,6 +47,18 @@ jobs:
           curl --fail --location --retry 3 --proto '=https' 'https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite' -o "$assets/guru_mobilenet_v3_small.tflite"
           node -e 'const b=require("fs").readFileSync(process.argv[1]);if(b.length<1000000||b.subarray(4,8).toString()!=="TFL3")throw Error("Invalid model file")' "$assets/guru_mobilenet_v3_small.tflite"
           sha256sum "$assets/guru_mobilenet_v3_small.tflite"
+      - name: Configure Firebase for push-enabled Android builds
+        env:
+          GOOGLE_SERVICES_B64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
+          ENABLE_PUSH: ${{ vars.IN360VIEW_ANDROID_PUSH }}
+        run: |
+          set -euo pipefail
+          [[ "$ENABLE_PUSH" == "true" ]] || exit 0
+          test -n "$GOOGLE_SERVICES_B64"
+          file="$RUNNER_TEMP/in360view-google-services.json"
+          printf '%s' "$GOOGLE_SERVICES_B64" | base64 -d > "$file"
+          node -e 'const a=JSON.parse(require("fs").readFileSync(process.argv[1]));if(!a.client?.some(c=>c.client_info?.android_client_info?.package_name==="uk.co.in360view.app"))throw Error("Firebase config does not cover the In360View app ID")' "$file"
+          printf 'IN360VIEW_ANDROID_GOOGLE_SERVICES_FILE=%s\n' "$file" >> "$GITHUB_ENV"
       - name: Generate native Android app
         working-directory: packages/mobile
         run: |

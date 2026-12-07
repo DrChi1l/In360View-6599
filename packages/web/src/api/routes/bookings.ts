@@ -1,3 +1,4 @@
+import { sendAdminMobilePush } from "../lib/mobile-push";
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -217,6 +218,8 @@ export const bookings = {
     };
     const [saved] = await db.insert(schema.bookingRequests).values(row).returning();
 
+    const push = sendAdminMobilePush();
+
     // The property appears in the inspector app straight away. The booking is already saved, so a
     // problem here is logged and the office can still use "convert" on the Bookings screen.
     try {
@@ -281,6 +284,7 @@ export const bookings = {
     // The requester gets their own copy, with a private link to "My bookings".
     const ack = await sendReceivedEmail(saved, siteOrigin(context.headers));
 
+    await push;
     return { id: row.id, reference: row.reference, emailed: ack.sent };
   }),
 

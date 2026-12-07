@@ -15,6 +15,7 @@ import {reportGallery} from "./routes/report-gallery";
 import { photoOpen } from "./routes/photo-open";
 import { photos } from "./routes/photos";
 import { portal } from "./routes/portal";
+import { mobileNotifications, revokeMobileNotificationDevice } from "./routes/mobile-notifications";
 import { ping } from "./routes/ping";
 import { properties } from "./routes/properties";
 import { reports } from "./routes/reports";
@@ -34,6 +35,7 @@ import {
 export const router = {
   ping,
   founding50Admin,
+  mobileNotifications,
   account,
   guruTraining,
   dashboard,
@@ -57,6 +59,7 @@ export type AppRouter = typeof router;
 export type AppRouterClient = RouterClient<AppRouter>;
 
 const app = createApp(router);
+app.post("/api/app/notification-device/revoke", bodyLimit({maxSize:512}), revokeMobileNotificationDevice);
 const waitlistLimit = bodyLimit({ maxSize: 4096 });
 app.post("/api/founding-50/join", waitlistLimit, joinFounding50);
 app.post("/api/founding-50/confirm", waitlistLimit, confirmFounding50);

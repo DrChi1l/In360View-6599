@@ -121,7 +121,7 @@ export const addresses = {
   }),
   checkUk: authed.input(z.object({
     postcode:z.string().max(12).transform(ukPostcode).pipe(z.string()),
-  })).handler(async ({input})=>({status:await checkUkPostcode(input.postcode)})),
+  })).handler(async ({input})=>({status:checkUkPostcode(input.postcode)})),
   /** Public — used by the booking form when the property is in Spain. */
   searchEs: base
     .input(z.object({ q: z.string().trim().min(3).max(120) }))

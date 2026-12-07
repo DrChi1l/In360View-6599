@@ -7,6 +7,12 @@ export const options=[{id:"system",flag:"",label:"System language"},{id:"en",fla
 const KEY="in360view.language.v1";
 const copy:Record<string,[string,string]>={
   "Choose a property first": ["Alege mai întâi un imobil", "Elige primero un inmueble"],
+  "Enter the full postcode. Add the address yourself if it is not already saved.": ["Introdu codul poștal complet. Adaugă adresa manual dacă nu este deja salvată.","Introduce el código postal completo. Añade la dirección manualmente si aún no está guardada."],
+  "Checking postcode…": ["Se verifică codul poștal…","Comprobando el código postal…"],
+  "Postcode verified.": ["Cod poștal verificat.","Código postal verificado."],
+  "Postcode not found in the latest list. Check for a typo or continue.": ["Codul poștal nu apare în lista actuală. Verifică dacă ai tastat corect sau continuă.","El código postal no figura en la lista más reciente. Revisa si hay un error o continúa."],
+  "Northern Ireland postcode format is valid. Check the full address yourself.": ["Formatul codului poștal din Irlanda de Nord este valid. Verifică manual adresa completă.","El formato del código postal de Irlanda del Norte es válido. Comprueba la dirección completa."],
+  "Retry postcode check": ["Reîncearcă verificarea codului poștal","Volver a comprobar el código postal"],
   "Check UK postcode": ["Verifică codul poștal britanic", "Verificar código postal del Reino Unido"],
   "Checking…": ["Se verifică…", "Verificando…"],
   "Optional: sends only the postcode to Postcodes.io. Enter the house or flat address yourself.": ["Opțional: trimite doar codul poștal către Postcodes.io. Introdu manual adresa locuinței.", "Opcional: solo envía el código postal a Postcodes.io. Introduce la dirección de la vivienda manualmente."],

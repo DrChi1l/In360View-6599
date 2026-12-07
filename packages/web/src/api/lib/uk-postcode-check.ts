@@ -1,34 +1,37 @@
+import { gunzipSync } from "node:zlib";
 import { ukPostcode } from "./uk-postcode";
 
-export type PostcodeStatus = "recognised" | "not_found" | "unavailable";
+export type PostcodeStatus = "recognised" | "not_found" | "unavailable" | "format_only";
+declare const __IN360VIEW_CODEPOINT__: { gzipBase64: string; release: string } | undefined;
+const width = 7;
+let index: Buffer | null | undefined;
 
-const cache = new Map<string, { status: PostcodeStatus; expires: number }>();
-const limit = 512;
-export async function checkUkPostcode(value: string, request = fetch): Promise<PostcodeStatus> {
+function postcodeIndex() {
+  if (index !== undefined) return index;
+  index = null;
+  if (typeof __IN360VIEW_CODEPOINT__ === "undefined") return null;
+  const decoded = gunzipSync(Buffer.from(__IN360VIEW_CODEPOINT__.gzipBase64, "base64"), {maxOutputLength:20_000_000});
+  if (decoded.length % width !== 0 || decoded.length < 1_500_000 * width) throw new Error("Invalid GB postcode index");
+  return index = decoded;
+}
+
+export function searchCodePoint(value: string, data: Buffer | null): PostcodeStatus {
   const postcode = ukPostcode(value);
   if (!postcode) return "not_found";
-  const cached = cache.get(postcode);
-  if (cached && cached.expires > Date.now()) return cached.status;
-  try {
-    const response = await request(
-      `https://api.postcodes.io/postcodes/${encodeURIComponent(postcode.replace(" ", ""))}`,
-      { headers: { Accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(5000) },
-    );
-    if (response.status !== 200 && response.status !== 404) return "unavailable";
-    const data = await response.json() as { status?: unknown; error?: unknown; result?: { postcode?: unknown } };
-    const status =
-      response.status === 200 && data?.status === 200 && typeof data.result?.postcode === "string" && ukPostcode(data.result.postcode) === postcode ? "recognised" :
-      response.status === 404 && data?.status === 404 && data.error === "Postcode not found" ? "not_found" :
-      "unavailable";
-    if (status !== "unavailable") {
-      if (cache.size >= limit) {
-        const oldest = cache.keys().next().value;
-        if (oldest) cache.delete(oldest);
-      }
-      cache.set(postcode, { status, expires: Date.now() + (status === "recognised" ? 3600_000 : 300_000) });
-    }
-    return status;
-  } catch {
-    return "unavailable";
+  // Code-Point Open does not cover Northern Ireland. Don't say the postcode is wrong.
+  if (postcode.startsWith("BT")) return "format_only";
+  if (!data) return "unavailable";
+  const query = postcode.replace(" ", "").padEnd(width, " ");
+  let low = 0, high = data.length / width - 1;
+  while (low <= high) {
+    const mid = (low + high) >>> 1, offset = mid * width;
+    const found = data.toString("ascii", offset, offset + width);
+    if (found === query) return "recognised";
+    if (found < query) low = mid + 1; else high = mid - 1;
   }
+  return "not_found";
+}
+
+export function checkUkPostcode(value: string) {
+  return searchCodePoint(value, postcodeIndex());
 }

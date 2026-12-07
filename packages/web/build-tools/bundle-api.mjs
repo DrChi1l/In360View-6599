@@ -2,6 +2,7 @@
 // Third-party packages stay external (Vercel installs them); our own code is inlined.
 import { build } from "esbuild";
 import { rmSync, readFileSync } from "node:fs";
+import { buildCodePointIndex } from "./codepoint-index.mjs";
 
 rmSync("api/index.ts", { force: true }); // a stale source entry would clash with api/index.js
 
@@ -14,6 +15,7 @@ const result = await build({
   target: "node20",
   packages: "external",
   define: {
+    __IN360VIEW_CODEPOINT__: JSON.stringify(await buildCodePointIndex()),
     __IN360VIEW_PDF_LOGOS__: JSON.stringify(Object.fromEntries(
       ["logo-wordmark.png", "logo-wordmark-light.png"].map(file =>
         [file, readFileSync(new URL("../public/images/" + file, import.meta.url)).toString("base64")]

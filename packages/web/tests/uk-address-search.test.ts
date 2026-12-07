@@ -23,12 +23,12 @@ test("postcode centroids trigger a nearby search, but unrelated postcodes are ex
   const calls: string[] = [];
   const fetcher = (async (input:string) => {
     calls.push(input);
-    const features = calls.length===1 ? [{properties:{name:"HP11 1BU",countrycode:"GB"},geometry:{coordinates:[-0.7,51.6]}}] :
-      [house("9","HP11 1BU"),house("12","HP11 1BW")];
+    const features = calls.length===1 ? [{properties:{name:"SW1A 2AA",countrycode:"GB"},geometry:{coordinates:[-0.7,51.6]}}] :
+      [house("9","SW1A 2AA"),house("12","SW1A 2AB")];
     return Response.json({features});
   }) as typeof fetch;
-  expect(await searchUkAddresses("HP11 1BU",fetcher,()=>10_000)).toEqual({available:true,results:[
-    {kind:"building",line:"9 Example Road",city:"Example Town",postcode:"HP11 1BU"},
+  expect(await searchUkAddresses("SW1A 2AA",fetcher,()=>10_000)).toEqual({available:true,results:[
+    {kind:"building",line:"9 Example Road",city:"Example Town",postcode:"SW1A 2AA"},
   ]});
   expect(calls).toHaveLength(2);
   expect(calls[1]).toContain("layer=house");
@@ -39,4 +39,13 @@ test("provider failure leaves the manual form available and suspends queries bri
   expect(await searchUkAddresses("Example Road",fetcher,()=>30_000)).toEqual({available:false,results:[]});
   const noExtraCall = (async () => { throw Error("should not be called"); }) as typeof fetch;
   expect(await searchUkAddresses("Example Road",noExtraCall,()=>32_000)).toEqual({available:false,results:[]});
+});
+
+test("local postcode returns selectable streets without calling Photon or inventing numbers", async () => {
+ const noExternal = (async () => { throw Error("unexpected external search"); }) as typeof fetch;
+ const response = await searchUkAddresses("hp11 1bu",noExternal);
+ expect(response.available).toBe(true);
+ expect(response.results).toContainEqual({kind:"street",line:"London Road",postcode:"HP11 1BU",city:""});
+ expect(response.results).toContainEqual({kind:"street",line:"Gordon Road",postcode:"HP11 1BU",city:""});
+ expect(response.results.every(r => r.kind === "street" && r.postcode === "HP11 1BU")).toBe(true);
 });

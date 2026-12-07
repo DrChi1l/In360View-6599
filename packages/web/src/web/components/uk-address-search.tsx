@@ -30,7 +30,7 @@ export function UkAddressSearch({ seed = "", onPick }: {
         <Button type="button" variant="outline" disabled={!ready || search.isPending} onClick={run}>Search</Button>
       </div>
     </Field>
-    <p className="text-xs text-ink-500">Search sends the text in this box to Photon. <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></p>
+    <p className="text-xs text-ink-500">Postcode street matches use <a className="underline" href="/privacy#report-data" target="_blank" rel="noreferrer">open UK data</a>. Other searches send the text to Photon. <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></p>
     {display && <div aria-live="polite" className="text-sm">
       {search.isPending ? <p>Searching…</p> :
         search.isError || search.data?.available === false ? <p>Search is unavailable. You can still enter the address below.</p> :

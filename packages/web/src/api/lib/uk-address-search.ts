@@ -1,4 +1,5 @@
 import { ukPostcode } from "./uk-postcode";
+import { ukLinkedStreets } from "./uk-linked-streets";
 
 export type UkAddressSuggestion = {
   kind: "building" | "street";
@@ -64,6 +65,9 @@ async function features(path: "/api/" | "/reverse", params: Record<string, strin
 }
 
 export async function searchUkAddresses(q: string, fetcher = fetch, now = Date.now) {
+  // A known postcode can return real linked roads without sending a query off-site.
+  const local = ukLinkedStreets(q);
+  if (local.length) return { available: true, results: local };
   if (now() < pausedUntil || now() < nextRequestAt) return { available: false, results: [] as UkAddressSuggestion[] };
   nextRequestAt = now() + 1000;
   try {

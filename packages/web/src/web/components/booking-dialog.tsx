@@ -351,6 +351,7 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
   // Language and property country are independent. UK is the office's default.
   const [country, setCountry] = useState<PropertyCountry>(quote?.country??"GB");
   const [streetOnly, setStreetOnly] = useState("");
+  const [pickedStreetPostcode, setPickedStreetPostcode] = useState(false);
   const [esAddress, setEsAddress] = useState<SpanishAddressDraft>(EMPTY_SPANISH_ADDRESS);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ reference: string; email: string; emailed: boolean } | null>(null);
@@ -366,7 +367,7 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
     e.preventDefault();
     setError(null);
     if (country === "GB" && streetOnly && form.propertyAddress.trim() === streetOnly) {
-      setError("Add the house or flat number and postcode to the selected street.");
+      setError(pickedStreetPostcode ? "Add the house or flat number and check the town." : "Add the house or flat number and postcode to the selected street.");
       return;
     }
     if (country === "ES" && !postcodeMatchesProvince(esAddress.postalCode.trim(), esAddress.provinceCode)) {
@@ -546,6 +547,7 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
               const address = [row.line, row.city, row.postcode].filter(Boolean).join(", ");
               set("propertyAddress")(address);
               setStreetOnly(row.kind === "street" ? address : "");
+              setPickedStreetPostcode(row.kind === "street" && !!row.postcode);
               setError(null);
               requestAnimationFrame(() => {
                 const input = document.getElementById("booking-address") as HTMLInputElement | null;
@@ -554,7 +556,7 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
               });
             }}/>
             {streetOnly && form.propertyAddress === streetOnly &&
-              <p className="text-sm text-ink-600">Add the house or flat number and postcode below.</p>}
+              <p className="text-sm text-ink-600">{pickedStreetPostcode ? "Add the house or flat number and check the town below." : "Add the house or flat number and postcode below."}</p>}
             <Field label={c.address} hint={c.addressHint} htmlFor="booking-address">
               <Input
                 id="booking-address"

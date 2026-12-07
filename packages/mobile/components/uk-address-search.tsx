@@ -16,7 +16,10 @@ export function UkAddressSearch({ seed = "", onPick }: { seed?: string; onPick: 
     <Line muted>Search by postcode or street and town. Some houses and flats may not be listed.</Line>
     <Action kind="secondary" label="Search addresses" icon="search-outline" disabled={q.length < 4 || search.isPending}
       onPress={() => { setShow(true); search.mutate(q); }}/>
-    <Line muted>Search sends the text in this box to Photon.</Line>
+    <Line muted>Postcode street matches use open UK data. Other searches send the text to Photon.</Line>
+    <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL("https://www.in360view.co.uk/privacy#report-data"); }}>
+      <Line muted>Open UK data sources</Line>
+    </Pressable>
     <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL("https://www.openstreetmap.org/copyright"); }}>
       <Line muted>© OpenStreetMap contributors</Line>
     </Pressable>

@@ -154,7 +154,7 @@ export default function PropertyForm({ id }: { id?: string }) {
         <Card className="grid gap-3.5 p-4">
           <h2 className="text-[15px] font-semibold text-ink-900">Address</h2>
           <UkAddressSearch seed={seed} onPick={row=>{
-            setForm(prev=>({...prev,addressLine1:row.line,addressLine2:"",city:row.city,
+            setForm(prev=>({...prev,addressLine1:row.line,addressLine2:"",city:row.city || prev.city,
               postcode:row.postcode || (row.kind==="street"?prev.postcode:"")}));
             setStreetOnly(row.kind==="street"?row.line:"");
           }}/>

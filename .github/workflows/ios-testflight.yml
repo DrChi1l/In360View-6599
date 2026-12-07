@@ -24,6 +24,7 @@ jobs:
     env:
       CI: "1"
       EXPO_NO_TELEMETRY: "1"
+      IN360VIEW_IOS_PUSH: ${{ vars.IN360VIEW_IOS_PUSH }}
       # Public client configuration, identical to the live website. Never use a service-role key here.
       EXPO_PUBLIC_SUPABASE_URL: "https://gnlfrpxzggvxwlycjigh.supabase.co"
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_VFRhtxkfn8FA6aHFInhtCw_6AtSFkLm"

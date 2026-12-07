@@ -17,7 +17,7 @@ function shift(d:Date,n:number){const x=new Date(d);x.setDate(x.getDate()+n);ret
 function monday(d:Date){const x=new Date(d);x.setHours(0,0,0,0);return shift(x,-((x.getDay()+6)%7));}
 function validDate(date:string,time:string){if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:\d{2}$/.test(time))return null;const d=new Date(date+"T"+time+":00");return Number.isFinite(d.getTime())&&dayKey(d)===date&&timeKey(d)===time?d:null;}
 export default function Diary(){
- const router=useRouter(),cache=useQueryClient(),c=useColors(),work=useWork();const params=useLocalSearchParams<{mode?:string}>();
+ const router=useRouter(),cache=useQueryClient(),c=useColors(),work=useWork();const params=useLocalSearchParams<{mode?:string;bookingId?:string}>();
  const me=useQuery(orpc.account.me.queryOptions());const admin=me.data?.role==="admin";
  const [mode,M]=useState<"diary"|"bookings">(params.mode==="bookings"?"bookings":"diary");
  const [selected,D]=useState(()=>new Date());const [form,F]=useState(false),[editing,E]=useState<Appointment|null>(null);
@@ -26,6 +26,7 @@ export default function Diary(){
  const diary=useQuery({queryKey:["diary",range.from,range.to],queryFn:()=>client.properties.listSchedules(range),enabled:mode==="diary"});
  const properties=useQuery(orpc.properties.list.queryOptions({input:{includeArchived:false,limit:200}})); 
  const bookings=useQuery({queryKey:["diary","website-bookings"],queryFn:()=>client.bookings.list({status:"all",limit:200}),enabled:admin&&mode==="bookings"});
+ const focus=useQuery({...orpc.bookings.get.queryOptions({input:{id:params.bookingId??""}}),enabled:admin&&mode==="bookings"&&!!params.bookingId});
  const entries=diary.data??[],daily=entries.filter(r=>dayKey(new Date(r.scheduledFor))===dayKey(selected));
  const visible=properties.data?.filter(p=>[p.addressLine1,p.postcode,p.city].filter(Boolean).join(" ").toLowerCase().includes(search.toLowerCase().trim()))??[];
  const chosen=properties.data?.find(p=>p.id===propertyId);
@@ -48,8 +49,10 @@ export default function Diary(){
  <Action label={work.busy?"Saving…":"Save appointment"} icon="checkmark" disabled={work.busy||!propertyId||!kind||!validDate(date,time)||notes.length>1000} onPress={save}/></Panel>:mode==="bookings"?<>
  {!admin?<Line muted>Website bookings are available to administrators only.</Line>:<>
  <QueryState loading={bookings.isPending} error={bookings.isError} retry={()=>void bookings.refetch()}/>
+ {params.bookingId&&<QueryState loading={focus.isPending} error={focus.isError} retry={()=>void focus.refetch()}/>}
+ {focus.data&&<Panel><Section title="Selected booking"/><Line>{focus.data.propertyAddress}</Line><Line muted>{focus.data.inspectionType??"Inspection"} · {focus.data.reference}</Line><StatusChip status={focus.data.status}/><Line>{focus.data.confirmedDate??focus.data.requestedDate} · {focus.data.confirmedTime??focus.data.requestedTime}</Line><Line muted>{focus.data.contactName}</Line></Panel>}
  <Line muted>Website requests are separate from diary appointments. Showing up to 200 recent requests.</Line>
- {bookings.data?.bookings.filter(b=>b.status!=="declined").sort((a,b)=>(a.confirmedDate??a.requestedDate).localeCompare(b.confirmedDate??b.requestedDate)||(a.confirmedTime??a.requestedTime).localeCompare(b.confirmedTime??b.requestedTime)).map(b=><Panel key={b.id}><View style={{flexDirection:"row",justifyContent:"space-between",gap:8}}><View style={{flex:1}}><Line>{b.propertyAddress}</Line><Line muted>{b.inspectionType??"Inspection"} · {b.reference}</Line></View><StatusChip status={b.status}/></View><Line>{b.confirmedDate??b.requestedDate} · {b.confirmedTime??b.requestedTime}</Line><Line muted>{b.contactName}</Line>{!!b.accessNotes&&<Line muted>{b.accessNotes}</Line>}</Panel>)}
+ {bookings.data?.bookings.filter(b=>b.status!=="declined"&&b.id!==focus.data?.id).sort((a,b)=>(a.confirmedDate??a.requestedDate).localeCompare(b.confirmedDate??b.requestedDate)||(a.confirmedTime??a.requestedTime).localeCompare(b.confirmedTime??b.requestedTime)).map(b=><Panel key={b.id}><View style={{flexDirection:"row",justifyContent:"space-between",gap:8}}><View style={{flex:1}}><Line>{b.propertyAddress}</Line><Line muted>{b.inspectionType??"Inspection"} · {b.reference}</Line></View><StatusChip status={b.status}/></View><Line>{b.confirmedDate??b.requestedDate} · {b.confirmedTime??b.requestedTime}</Line><Line muted>{b.contactName}</Line>{!!b.accessNotes&&<Line muted>{b.accessNotes}</Line>}</Panel>)}
  {bookings.isSuccess&&!bookings.data?.bookings.some(b=>b.status!=="declined")&&<Line muted>No website bookings.</Line>}
  </>}</>:<>
  <Panel><View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>

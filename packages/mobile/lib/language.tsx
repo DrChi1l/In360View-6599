@@ -6,6 +6,18 @@ export type Preference=Language|"system";
 export const options=[{id:"system",flag:"",label:"System language"},{id:"en",flag:"🇬🇧",label:"English"},{id:"ro",flag:"🇷🇴",label:"Română"},{id:"es",flag:"🇪🇸",label:"Español"}] as const;
 const KEY="in360view.language.v1";
 const copy:Record<string,[string,string]>={
+  "Notifications": ["Notificări", "Notificaciones"],
+  "In360View admin updates": ["Actualizări pentru administratori", "Novedades para administradores"],
+  "Phone notifications": ["Notificări pe telefon", "Notificaciones del teléfono"],
+  "Lock-screen alerts never show booking or sign-up details.": ["Alertele de pe ecranul blocat nu afișează detalii despre rezervări sau înscrieri.", "Los avisos en la pantalla bloqueada no muestran datos de reservas ni de inscripciones."],
+  "Turn off phone alerts": ["Dezactivează alertele pe telefon", "Desactivar avisos en el teléfono"],
+  "Enable phone alerts": ["Activează alertele pe telefon", "Activar avisos en el teléfono"],
+  "Phone alerts aren’t available in this build yet. New activity will still appear here.": ["Alertele pe telefon nu sunt încă disponibile în această versiune. Activitatea nouă va apărea aici.", "Los avisos en el teléfono aún no están disponibles en esta versión. La actividad nueva aparecerá aquí."],
+  "Recent activity": ["Activitate recentă", "Actividad reciente"],
+  "No bookings or confirmed waitlist sign-ups yet.": ["Nu există încă rezervări sau înscrieri confirmate pe lista de așteptare.", "Todavía no hay reservas ni inscripciones confirmadas en la lista de espera."],
+  "New booking request": ["Cerere nouă de rezervare", "Nueva solicitud de reserva"],
+  "Confirmed Founding 50 waitlist sign-up": ["Înscriere confirmată pe lista Founding 50", "Inscripción confirmada en la lista Founding 50"],
+  "Selected booking": ["Rezervarea selectată", "Reserva seleccionada"],
   "Language": [
     "Limbă",
     "Idioma"

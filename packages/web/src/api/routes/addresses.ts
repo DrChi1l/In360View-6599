@@ -3,6 +3,7 @@ import { db } from "../database";
 import { properties } from "../database/schema";
 import { authed } from "../middleware/auth";
 import { ukPostcode, type UkLookup } from "../lib/uk-postcode";
+import { searchUkAddresses } from "../lib/uk-address-search";
 import { checkUkPostcode } from "../lib/uk-postcode-check";
 import { z } from "zod";
 import { base } from "../__core/app";
@@ -103,6 +104,9 @@ async function searchSpain(q: string): Promise<SpanishAddressSuggestion[]> {
 }
 
 export const addresses = {
+  /** Public booking and app; sends only the explicitly submitted search text to open map data. */
+  searchUk: base.input(z.object({ q: z.string().trim().min(4).max(100) }))
+    .handler(({input}) => searchUkAddresses(input.q)),
   /** Property workspace only; never share another account's saved addresses. */
   lookupUk: authed.input(z.object({
     postcode:z.string().max(12).transform(ukPostcode).pipe(z.string()),

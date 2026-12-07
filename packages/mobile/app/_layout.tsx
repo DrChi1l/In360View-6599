@@ -16,7 +16,7 @@ function Navigation(){
  const session=useSession();const c=useColors();
  useEffect(()=>{if(!session){void queryClient.cancelQueries();queryClient.clear();}},[session]);
  return <Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:c.background}}}>
-   <Stack.Protected guard={!!session}><Stack.Screen name="(tabs)"/><Stack.Screen name="property"/><Stack.Screen name="inspection"/><Stack.Screen name="capture"/><Stack.Screen name="report-details"/><Stack.Screen name="delivery"/><Stack.Screen name="diary"/><Stack.Screen name="invoices"/><Stack.Screen name="clients"/><Stack.Screen name="admin-notifications"/><Stack.Screen name="published-reports"/></Stack.Protected>
+   <Stack.Protected guard={!!session}><Stack.Screen name="(tabs)"/><Stack.Screen name="property"/><Stack.Screen name="report-property"/><Stack.Screen name="inspection"/><Stack.Screen name="capture"/><Stack.Screen name="report-details"/><Stack.Screen name="delivery"/><Stack.Screen name="diary"/><Stack.Screen name="invoices"/><Stack.Screen name="clients"/><Stack.Screen name="admin-notifications"/><Stack.Screen name="published-reports"/></Stack.Protected>
    <Stack.Protected guard={!session}><Stack.Screen name="sign-in"/><Stack.Screen name="auth/callback"/></Stack.Protected>
    <Stack.Screen name="offline" options={{gestureEnabled:false}}/>
  </Stack>;

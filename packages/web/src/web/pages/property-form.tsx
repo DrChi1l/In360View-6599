@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
+import { UkPostcodePicker } from "../components/uk-postcode-picker";
+import { ukPostcode } from "../../api/lib/uk-postcode";
 import { AppShell } from "../components/app-shell";
 import { Card, Field, Input, Select, Textarea } from "../components/ui/field";
 import { Button } from "../components/ui/button";
@@ -48,11 +50,17 @@ const EMPTY: FormState = {
 
 export default function PropertyForm({ id }: { id?: string }) {
   const [, navigate] = useLocation();
+  const params = new URLSearchParams(useSearch());
+  const next = params.get("next");
+  const continueWith = (propertyId:string) => navigate(next==="inspection"
+    ? `/properties/${propertyId}/inspect`
+    : next==="mid-term" ? `/mid-term/new?property=${encodeURIComponent(propertyId)}` : `/properties/${propertyId}`);
   const editing = Boolean(id);
+  const seed = editing?"":ukPostcode(params.get("postcode")??"")??"";
   const existing = useProperty(id);
   const create = useCreateProperty();
   const update = useUpdateProperty();
-  const [form, setForm] = useState<FormState>(EMPTY);
+  const [form, setForm] = useState<FormState>(()=>({...EMPTY,postcode:seed}));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -108,7 +116,7 @@ export default function PropertyForm({ id }: { id?: string }) {
         navigate(`/properties/${id}`);
       } else {
         const row = await create.mutateAsync(payload);
-        navigate(`/properties/${row.id}`);
+        continueWith(row.id);
       }
     } catch (e) {
       // Validation failures carry the failing fields; show them instead of a generic message.
@@ -139,6 +147,9 @@ export default function PropertyForm({ id }: { id?: string }) {
       <form className="grid gap-4" onSubmit={submit}>
         <Card className="grid gap-3.5 p-4">
           <h2 className="text-[15px] font-semibold text-ink-900">Address</h2>
+          <UkPostcodePicker value={form.postcode} onChange={set("postcode")} required autoLookup={!!seed}
+            onPick={row=>setForm(prev=>({...prev,addressLine1:row.addressLine1,addressLine2:row.addressLine2,city:row.city,postcode:row.postcode}))}
+            onSaved={!editing?row=>continueWith(row.id):undefined}/>
           <Field label="Address line 1">
             <Input
               value={form.addressLine1}
@@ -158,15 +169,7 @@ export default function PropertyForm({ id }: { id?: string }) {
             <Field label="Town / City">
               <Input value={form.city} onChange={(e) => set("city")(e.target.value)} placeholder="Manchester" />
             </Field>
-            <Field label="Postcode">
-              <Input
-                value={form.postcode}
-                onChange={(e) => set("postcode")(e.target.value)}
-                placeholder="M1 2AB"
-                className="uppercase"
-                required
-              />
-            </Field>
+
           </div>
           <Field label="Your reference" hint="Optional — your own job or agency reference.">
             <Input value={form.reference} onChange={(e) => set("reference")(e.target.value)} placeholder="JOB-1042" />

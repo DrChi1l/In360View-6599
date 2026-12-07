@@ -28,6 +28,7 @@ const ReportSign=lazy(()=>import("./pages/report-sign"));
 const ReportView=lazy(()=>import("./pages/report-view"));
 const SearchPage=lazy(()=>import("./pages/search"));
 const Account=lazy(()=>import("./pages/account"));
+const ReportProperty=lazy(()=>import("./pages/report-property"));
 const NewReport=lazy(()=>import("./pages/new-report"));
 const TenantReport=lazy(()=>import("./pages/tenant-report"));
 const Invoices=lazy(()=>import("./pages/invoices"));
@@ -150,6 +151,8 @@ function App() {
             <Reports />
           </Protected>
         </Route>
+
+        <Route path="/reports/new"><Protected><ReportProperty /></Protected></Route>
 
         <Route path="/reports/:id/view">
           {(params) => (

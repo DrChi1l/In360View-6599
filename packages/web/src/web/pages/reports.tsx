@@ -32,7 +32,7 @@ export default function Reports() {
   const query = useReports(filters);
 
   return (
-    <AppShell title="Reports" subtitle="Every inspection you have started" wide>
+    <AppShell title="Reports" subtitle="Every inspection you have started" wide actions={<Link href="/reports/new" className="rounded-lg bg-brand-800 px-3 py-2 text-sm font-medium text-white">New inspection</Link>}>
       <div className="mb-3 flex flex-col gap-2">
         <Filters
           value={status}

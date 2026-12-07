@@ -25,10 +25,10 @@ test("original upload overlaps thumbnail preparation; failure waits for the othe
  const both=uploadPhotoVariants(async()=>{events.push("original started");await uploaded;events.push("original settled");},async()=>{
   events.push("thumbnail started");throw Error("thumbnail failed");
  }).finally(()=>events.push("cleanup"));
- const rejection=expect(both).rejects.toThrow("thumbnail failed");
+ const rejection=both.then(()=>null,error=>error);
  await Promise.resolve();
  expect(events).toEqual(["original started","thumbnail started"]);
  release();
- await rejection;
+ expect((await rejection)?.message).toBe("thumbnail failed");
  expect(events).toEqual(["original started","thumbnail started","original settled","cleanup"]);
 });

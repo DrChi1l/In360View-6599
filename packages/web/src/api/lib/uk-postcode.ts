@@ -7,4 +7,3 @@ export function ukPostcode(value: string) {
 
 export type UkAddress = { id:string; label:string; addressLine1:string; addressLine2:string; city:string; postcode:string };
 export type UkLookup = { available:boolean; more:boolean; directory:UkAddress[]; saved:UkAddress[] };
-export const ukAddressKey=(address:Omit<UkAddress,"id"|"label">)=>[address.addressLine1,address.addressLine2,address.city,address.postcode].join("|").toUpperCase().replace(/[^A-Z0-9|]/g,"");

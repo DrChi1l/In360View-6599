@@ -98,7 +98,7 @@ export default function PropertyForm({ id }: { id?: string }) {
       addressLine1: form.addressLine1.trim(),
       addressLine2: form.addressLine2.trim() || null,
       city: form.city.trim() || null,
-      postcode: form.postcode.trim().toUpperCase(),
+      postcode: ukPostcode(form.postcode) ?? form.postcode.trim().toUpperCase(),
       propertyType: form.propertyType,
       furnishing: form.furnishing,
       bedrooms: Number(form.bedrooms) || 0,
@@ -147,8 +147,7 @@ export default function PropertyForm({ id }: { id?: string }) {
       <form className="grid gap-4" onSubmit={submit}>
         <Card className="grid gap-3.5 p-4">
           <h2 className="text-[15px] font-semibold text-ink-900">Address</h2>
-          <UkPostcodePicker value={form.postcode} onChange={set("postcode")} required autoLookup={!!seed}
-            onPick={row=>setForm(prev=>({...prev,addressLine1:row.addressLine1,addressLine2:row.addressLine2,city:row.city,postcode:row.postcode}))}
+          <UkPostcodePicker value={form.postcode} onChange={set("postcode")} required
             onSaved={!editing?row=>continueWith(row.id):undefined}/>
           <Field label="Address line 1">
             <Input

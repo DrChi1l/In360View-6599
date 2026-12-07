@@ -17,7 +17,7 @@ export default function ReportProperty(){
  return <AppShell title="New inspection" subtitle="Choose a property first" back="/reports">
   <Card className="grid gap-4 p-4">
    {restricted?<Link href="/mid-term/new" className="text-sm underline">Start a mid-term inspection</Link>:<>
-    <UkPostcodePicker value={postcode} onChange={setPostcode} directory={false} onSaved={row=>go(`/properties/${row.id}/inspect`)}/>
+    <UkPostcodePicker value={postcode} onChange={setPostcode} onSaved={row=>go(`/properties/${row.id}/inspect`)}/>
     <div className="flex flex-wrap gap-4 text-sm underline"><Link href={newProperty}>Add a property</Link><Link href="/properties">Browse saved properties</Link></div>
    </>}
   </Card>

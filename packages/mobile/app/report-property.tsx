@@ -10,7 +10,7 @@ export default function ReportProperty(){
  return <Screen title="New inspection" subtitle="Choose a property first">
   <Action kind="quiet" icon="chevron-back" label="Back to reports" onPress={()=>router.back()}/>
   <Panel>
-   <UkPostcodePicker value={postcode} onChange={P} directory={false}
+   <UkPostcodePicker value={postcode} onChange={P}
     onSaved={row=>router.push({pathname:"/property",params:{id:row.id,startReport:"1"}})}/>
    <Action icon="add-outline" label="Add property" onPress={()=>router.push({pathname:"/property",params:{id:"new",startReport:"1",...(full?{postcode:full}:{})}})}/>
    <Action kind="secondary" label="Browse saved properties" onPress={()=>router.navigate("/(tabs)/explore")}/>

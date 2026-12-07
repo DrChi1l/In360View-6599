@@ -1,3 +1,4 @@
+import {UkAddressSearch} from "../components/uk-address-search";
 import { useEffect, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { UkPostcodePicker } from "../components/uk-postcode-picker";
@@ -61,6 +62,7 @@ export default function PropertyForm({ id }: { id?: string }) {
   const create = useCreateProperty();
   const update = useUpdateProperty();
   const [form, setForm] = useState<FormState>(()=>({...EMPTY,postcode:seed}));
+  const [streetOnly, setStreetOnly] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -92,6 +94,10 @@ export default function PropertyForm({ id }: { id?: string }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (streetOnly && form.addressLine1.trim()===streetOnly) {
+      setError("Add the house or flat number to address line 1.");
+      return;
+    }
     setError(null);
     const payload = {
       reference: form.reference.trim() || null,
@@ -147,6 +153,12 @@ export default function PropertyForm({ id }: { id?: string }) {
       <form className="grid gap-4" onSubmit={submit}>
         <Card className="grid gap-3.5 p-4">
           <h2 className="text-[15px] font-semibold text-ink-900">Address</h2>
+          <UkAddressSearch seed={seed} onPick={row=>{
+            setForm(prev=>({...prev,addressLine1:row.line,addressLine2:"",city:row.city,
+              postcode:row.postcode || (row.kind==="street"?prev.postcode:"")}));
+            setStreetOnly(row.kind==="street"?row.line:"");
+          }}/>
+          {streetOnly && form.addressLine1===streetOnly && <p className="text-sm">Add the house or flat number to address line 1.</p>}
           <UkPostcodePicker value={form.postcode} onChange={set("postcode")} required
             onSaved={!editing?row=>continueWith(row.id):undefined}/>
           <Field label="Address line 1">

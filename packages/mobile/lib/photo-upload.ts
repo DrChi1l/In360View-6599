@@ -28,3 +28,10 @@ export async function orderedPhotoPipeline<T,R>(items:readonly T[],transfer:(ite
  }
  return results;
 }
+
+/** Transfer the original while generating its thumbnail. Wait for both operations
+ * even after a failure so the caller can safely remove its temporary files. */
+export async function uploadPhotoVariants(original:()=>Promise<void>,thumbnail:()=>Promise<void>){
+ const result=await Promise.allSettled([Promise.resolve().then(original),Promise.resolve().then(thumbnail)]);
+ for(const operation of result)if(operation.status==="rejected")throw operation.reason;
+}

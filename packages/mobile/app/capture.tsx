@@ -12,7 +12,7 @@ import {client} from "@/lib/api";
 import {Screen,Action,Line,Panel,Progress} from "@/components/mobile-ui";
 import {Field,useWork} from "@/components/editor-ui";
 import {useColors} from "@/hooks/use-colors";
-import {uploadWithRetry,orderedPhotoPipeline} from "@/lib/photo-upload";
+import {uploadWithRetry,orderedPhotoPipeline,uploadPhotoVariants} from "@/lib/photo-upload";
 import {classifyPhoto,guruVisionAvailable,compareWithConfirmed,rankReferences,referenceStatus,learnReference} from "@/lib/guru-vision";
 import {useSession} from "@/lib/session";
 import {sortRoomPhoto,referenceKeys,referenceClassNames,visualChoices,chooseReference,type ReferenceChoice,type RankedPhotoItem,type VisionLabel} from "@/lib/guru-photo-match";
@@ -112,9 +112,11 @@ export default function Capture(){
      try{
       // Preserve the existing evidence resolution and JPEG settings.
       full=await manipulateAsync(photo.uri,[{resize:{width:Math.min(photo.width||1600,1600)}}],{compress:.82,format:SaveFormat.JPEG});
-      thumb=await manipulateAsync(full.uri,[{resize:{width:Math.min(full.width,400)}}],{compress:.70,format:SaveFormat.JPEG});
-      const transferred=await Promise.allSettled([put(p.uploadUrl,full.uri),put(p.thumbUploadUrl,thumb.uri)]);
-      const failure=transferred.find(r=>r.status==="rejected");if(failure?.status==="rejected")throw failure.reason;
+      const {uri:fullUri,width:fullWidth}=full;
+      await uploadPhotoVariants(
+       ()=>put(p.uploadUrl,fullUri),
+       async()=>{thumb=await manipulateAsync(fullUri,[{resize:{width:Math.min(fullWidth,400)}}],{compress:.70,format:SaveFormat.JPEG});await put(p.thumbUploadUrl,thumb.uri);},
+      );
       return {photo,p,width:full.width,height:full.height};
      }finally{if(full)removeTemp(full.uri,photo.uri);if(thumb)removeTemp(thumb.uri,photo.uri);}
     },async({photo,p,width,height})=>{

@@ -9,7 +9,7 @@ module.exports = ({config}) => {
   extra:{...config.extra,nativePushEnabled:enabled},
   android:{...config.android,...(googleFile?{googleServicesFile:googleFile}:{})},
   plugins:[...(config.plugins??[]),...(enabled?[["expo-notifications",{
-   defaultChannel:"admin-updates",mode:ios?"production":"development",
+   defaultChannel:"account-updates",mode:ios?"production":"development",
   }]]:[])],
  };
 };

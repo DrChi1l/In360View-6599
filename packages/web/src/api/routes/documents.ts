@@ -1,3 +1,4 @@
+import { sendMobilePush } from "../lib/mobile-push";
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -204,12 +205,16 @@ export const documents = {
     const key=review?.status==="submitted"?review.finalRecord?.key:report.pdfKey;
     const finalKey=key??(await storePdf(report,{strictSignatures:report.type!=="mid_term"})).key;
     if(!await getObjectBytes(finalKey)) throw new ORPCError("PRECONDITION_FAILED",{message:"The final PDF is unavailable."});
-    await db.transaction(async tx=>{
-      await tx.insert(schema.auditLog).values({id:publicationId(report.id,recipient.id),userId:recipient.id,
+    const changed=await db.transaction(async tx=>{
+      const published=await tx.insert(schema.auditLog).values({id:publicationId(report.id,recipient.id),userId:recipient.id,
         entityType:publicationType,entityId:report.id,action:"active",detail:finalKey})
-        .onConflictDoUpdate({target:schema.auditLog.id,set:{detail:finalKey,createdAt:new Date()}});
+        .onConflictDoUpdate({target:schema.auditLog.id,set:{detail:finalKey,createdAt:new Date()},
+          setWhere:sql`${schema.auditLog.detail} is distinct from ${finalKey}`}).returning({id:schema.auditLog.id});
+      if(!published.length)return false;
       await tx.insert(schema.auditLog).values({id:newId("aud"),userId:context.user.id,entityType:"report",entityId:report.id,action:"published",detail:recipient.id});
+      return true;
     });
+    if(changed)await sendMobilePush({kind:"report_ready",reportId:report.id,recipientId:recipient.id});
     return {ok:true};
   }),
 

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { db } from "../database";
 import { mobilePushConfigured } from "../lib/mobile-push";
 import { mobilePushToken } from "../lib/mobile-push-message";
-import { adminOnly } from "../middleware/auth";
+import { adminOnly, authed } from "../middleware/auth";
 
 const proof = z.string().regex(/^[0-9a-f]{64}(?![\s\S])/);
 const digest = (value:string) => createHash("sha256").update(value).digest("hex");
@@ -29,7 +29,8 @@ export const mobileNotifications = {
       ) events order by occurred_at desc,id desc limit 100`);
     return {rows, pushConfigured:mobilePushConfigured()};
   }),
-  register: adminOnly.input(z.object({
+  status: authed.handler(()=>({pushConfigured:mobilePushConfigured()})),
+  register: authed.input(z.object({
     token:z.string().max(160).regex(mobilePushToken), proof, platform:z.enum(["ios","android"]),
   })).handler(async ({input,context})=>{
     if (!mobilePushConfigured()) throw new ORPCError("SERVICE_UNAVAILABLE");

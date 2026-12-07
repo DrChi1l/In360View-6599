@@ -1,5 +1,6 @@
 import { midTermOnlyRole } from "../../api/lib/domain";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
+import { ukPostcode } from "../../api/lib/uk-postcode";
 import { useQuery } from "@tanstack/react-query";
 import { orpc } from "../lib/api";
 import { useMe } from "../queries/account";
@@ -33,13 +34,16 @@ type Draft = { type: string; name: string };
 
 export default function NewReport({ propertyId: initialId, midTermOnly = false }: { propertyId?: string; midTermOnly?: boolean }) {
   const [, navigate] = useLocation();
-  const [selected, setSelected] = useState("");
+  const search = useSearch();
+  const [selected, setSelected] = useState(()=>new URLSearchParams(search).get("property")??"");
+  const [postcode,setPostcode]=useState("");
+  const normalizedPostcode=ukPostcode(postcode);
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoMode, setLogoMode] = useState<MidTermLogoMode>("saved");
   const [logoPng, setLogoPng] = useState("");
   const me = useMe();
   const choices = useQuery(orpc.reports.midTermProperties.queryOptions({ enabled: midTermOnly }));
-  const propertyId = midTermOnly ? selected : initialId;
+  const propertyId = midTermOnly ? choices.data?.find(row=>row.id===selected)?.id : initialId;
   const property = useProperty(initialId);
   const candidates = useBaseCandidates(initialId);
   const create = useCreateReport();
@@ -150,13 +154,17 @@ export default function NewReport({ propertyId: initialId, midTermOnly = false }
       >
         {midTermOnly ? (
           <Card className="space-y-2 p-4">
+            <Field label="Find a saved property by UK postcode" htmlFor="report-postcode">
+              <Input id="report-postcode" value={postcode} autoCapitalize="characters" className="uppercase" maxLength={12}
+                onChange={e=>{setPostcode(e.target.value.toUpperCase());setSelected("");}}/>
+            </Field>
             <Field label="Property">
               <Select required value={selected} onChange={event => setSelected(event.target.value)}>
                 <option value="">Choose a property</option>
-                {choices.data?.map(p => <option key={p.id} value={p.id}>{p.addressLine1}, {p.postcode}</option>)}
+                {choices.data?.filter(p=>!normalizedPostcode||ukPostcode(p.postcode)===normalizedPostcode).map(p => <option key={p.id} value={p.id}>{p.addressLine1}, {p.postcode}</option>)}
               </Select>
             </Field>
-            <Link href="/properties/new" className="text-sm underline">Add a property</Link>
+            <Link href={`/properties/new?next=mid-term${normalizedPostcode?"&postcode="+encodeURIComponent(normalizedPostcode):""}`} className="text-sm underline">Add a property</Link>
           </Card>
         ) : <Card className="p-4">
           <SectionTitle className="mb-3 text-[15px]">Inspection type</SectionTitle>

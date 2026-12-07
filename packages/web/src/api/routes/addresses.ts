@@ -1,3 +1,9 @@
+import { and, asc, eq, sql } from "drizzle-orm";
+import { db } from "../database";
+import { properties } from "../database/schema";
+import { authed } from "../middleware/auth";
+import { ukAddressKey, ukPostcode, type UkLookup } from "../lib/uk-postcode";
+import { lookupUkDirectory } from "../lib/uk-address-directory";
 import { z } from "zod";
 import { base } from "../__core/app";
 import {
@@ -97,6 +103,27 @@ async function searchSpain(q: string): Promise<SpanishAddressSuggestion[]> {
 }
 
 export const addresses = {
+  /** Property workspace only; never share another account's saved addresses. */
+  lookupUk: authed.input(z.object({
+    postcode:z.string().max(12).transform(ukPostcode).pipe(z.string()),
+    directory:z.boolean().default(false),
+    page:z.number().int().min(0).max(4).default(0),
+  })).handler(async ({input,context}):Promise<UkLookup>=>{
+    const postcode=input.postcode;
+    const [rows,external]=await Promise.all([
+      input.page===0?db.select({
+        id:properties.id,addressLine1:properties.addressLine1,addressLine2:properties.addressLine2,city:properties.city,
+      }).from(properties).where(and(eq(properties.userId,context.user.id),eq(properties.archived,false),
+        sql`upper(regexp_replace(${properties.postcode}, '[[:space:]]+', '', 'g'))=${postcode.replace(" ","")}`,
+      )).orderBy(asc(properties.addressLine1),asc(properties.id)).limit(100):[],
+      input.directory?lookupUkDirectory(postcode,input.page*200):{available:false,more:false,directory:[]},
+    ]);
+    const saved=rows.map(row=>({...row,addressLine2:row.addressLine2??"",city:row.city??"",postcode,
+      label:[row.addressLine1,row.addressLine2,row.city,postcode].filter(Boolean).join(", "),
+    }));
+    const existing=new Set(saved.map(ukAddressKey));
+    return {...external,saved,directory:external.directory.filter(row=>!existing.has(ukAddressKey(row)))};
+  }),
   /** Public — used by the booking form when the property is in Spain. */
   searchEs: base
     .input(z.object({ q: z.string().trim().min(3).max(120) }))

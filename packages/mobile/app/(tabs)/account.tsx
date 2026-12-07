@@ -2,11 +2,12 @@ import {useLanguage} from "@/lib/language";
 import {LanguagePicker} from "@/components/language-picker";
 import Constants from "expo-constants";
 import {useState} from "react";
-import {Alert,Linking,Pressable,Text,View} from "react-native";
+import {Alert,Linking,Platform,Pressable,Text,View} from "react-native";
 import {useRouter} from "expo-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {Ionicons} from "@expo/vector-icons";
 import {client,orpc} from "@/lib/api";
+import {disableAdminNotifications} from "@/lib/admin-notifications";
 import {signOut} from "@/lib/session";
 import {Screen,Panel,Line,Action,QueryState,Section,brand} from "@/components/mobile-ui";
 import {legalUrls,openLegalUrl} from "@/components/legal-links";
@@ -31,6 +32,7 @@ export default function Account(){
  <Action kind="primary" icon="cloud-offline-outline" label={t("Offline workspace")} onPress={()=>router.push("/offline")}/>
  <Section title={t("Workspace")}/>
  <View style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:3,overflow:"hidden"}}>
+ {q.data?.role==="admin"&&Platform.OS!=="web"&&<MenuRow label={t("Notifications")} icon="notifications-outline" onPress={()=>router.push("/admin-notifications")}/>}
  <MenuRow label={t("Properties")} icon="home-outline" onPress={()=>router.push("/(tabs)/explore")}/>
  <MenuRow label={t("Invoices")} icon="receipt-outline" onPress={()=>router.push("/invoices")}/>
  <MenuRow label={t("Reports")} icon="document-text-outline" onPress={()=>router.push("/(tabs)/reports")}/>
@@ -47,7 +49,7 @@ export default function Account(){
  <MenuRow label={t("Legal & privacy")} icon="shield-checkmark-outline" onPress={()=>S("legal")}/>
  <MenuRow label={t("Support")} icon="help-buoy-outline" onPress={()=>website("https://www.in360view.co.uk/contact")}/>
  </View>
- <MenuRow label={t("Log out")} icon="log-out-outline" danger onPress={()=>Alert.alert(t("Sign out?"),t("Saved offline drafts remain on this device."),[{text:t("Cancel"),style:"cancel"},{text:t("Sign out"),style:"destructive",onPress:()=>void signOut()}])}/>
+ <MenuRow label={t("Log out")} icon="log-out-outline" danger onPress={()=>Alert.alert(t("Sign out?"),t("Saved offline drafts remain on this device."),[{text:t("Cancel"),style:"cancel"},{text:t("Sign out"),style:"destructive",onPress:()=>void (async()=>{await disableAdminNotifications().catch(()=>null);await signOut();})()}])}/>
  <Text style={{textAlign:"center",fontSize:11,color:c.mutedForeground,paddingVertical:8}}>In360View {version} · Build {build}</Text>
  </>}
  {section==="settings"&&<Panel><Section title={t("Profile")}/><Field label={t("Name")} value={name} onChange={N}/><Line muted>{q.data?.email}</Line><Field label={t("Company")} value={company} onChange={C}/><Field label={t("Telephone")} value={phone} onChange={P}/>{work.error&&<Line>{work.error}</Line>}<Action label={work.busy?t("Saving…"):t("Save changes")} disabled={work.busy||!name.trim()||name.trim().length>160||company.length>160||phone.length>40} onPress={()=>work.run(async()=>{await client.account.updateProfile({name:name.trim(),companyName:company.trim()||null,phone:phone.trim()||null});await cache.invalidateQueries();back();})}/></Panel>}

@@ -1,28 +1,38 @@
 import {describe,expect,test} from "bun:test";
 import {ukPostcode} from "../src/api/lib/uk-postcode";
-import {parseDirectoryPage} from "../src/api/lib/uk-address-directory";
+import {checkUkPostcode} from "../src/api/lib/uk-postcode-check";
 
-describe("UK postcode address picker",()=>{
- test("normalises pasted codes without treating foreign or partial codes as UK",()=>{
+describe("UK postcode check",()=>{
+ test("normalises complete UK codes without treating foreign or partial codes as UK",()=>{
   for(const [input,output] of [["sw1a2aa","SW1A 2AA"],[" bt1  5gs ","BT1 5GS"],["GIR0AA","GIR 0AA"],["hp111ab","HP11 1AB"]])expect(ukPostcode(input!)).toBe(output!);
   for(const input of ["SW1A","SW1A 2","28013","100001","IM1 1AA","JE2 3AA","GY1 1AA","SW1A 2AA/"])expect(ukPostcode(input)).toBeNull();
  });
- test("keeps flats distinct, sorts house numbers naturally and rejects wrong postcode",()=>{
-  const row=(label:string,uprn:number,postcode="HP11 1AB")=>({label,postcode,uprn,post_town:"HIGH WYCOMBE"});
-  const a=parseDirectoryPage({postcode:"HP111AB",count:5,total:6,results:[
-   row("10 Example Road, High Wycombe, HP11 1AB",10),
-   row("2 Example Road, High Wycombe, HP11 1AB",2),
-   row("Flat 2, 4 Example Road, High Wycombe, HP11 1AB",42),
-   row("Flat 3, 4 Example Road, High Wycombe, HP11 1AB",43),
-   row("5 Wrong Road, London, SW1A 2AA",51,"SW1A 2AA"),
-  ]},"HP11 1AB",0);
-  expect(a.directory.map(r=>r.addressLine1)).toEqual(["2 Example Road","10 Example Road","Flat 2","Flat 3"]);
-  expect(a.directory[2]?.addressLine2).toBe("4 Example Road");
-  expect(a.directory[2]?.city).toBe("HIGH WYCOMBE");
-  expect(a.more).toBe(true);
+ test("only sends the normalised postcode and caches a confirmed result",async()=>{
+  let calls=0;
+  const request=(async(url:string, options:RequestInit)=>{
+   calls++;
+   expect(url).toBe("https://api.postcodes.io/postcodes/SW1A2AA");
+   expect(options.redirect).toBe("error");
+   return Response.json({status:200,result:{postcode:"SW1A 2AA",admin_district:"Westminster"}});
+  }) as typeof fetch;
+  expect(await checkUkPostcode("sw1a2aa",request)).toBe("recognised");
+  expect(await checkUkPostcode("SW1A 2AA",request)).toBe("recognised");
+  expect(calls).toBe(1);
  });
- test("rejects a mismatched response and reports end of pagination",()=>{
-  expect(()=>parseDirectoryPage({postcode:"SW1A2AA",count:0,total:0,results:[]},"HP11 1AB",0)).toThrow();
-  expect(parseDirectoryPage({postcode:"HP111AB",count:0,total:0,results:[]},"HP11 1AB",200)).toEqual({directory:[],more:false});
+ test("does not send incomplete or non-UK entries",async()=>{
+  let calls=0;
+  const request=(async()=>{calls++;throw Error("Unexpected request");}) as typeof fetch;
+  expect(await checkUkPostcode("SW1A",request)).toBe("not_found");
+  expect(await checkUkPostcode("JE2 3AA",request)).toBe("not_found");
+  expect(calls).toBe(0);
+ });
+ test("distinguishes an unknown postcode from a provider failure",async()=>{
+  const unknown=(async()=>Response.json({status:404,error:"Postcode not found"},{status:404})) as typeof fetch;
+  const rateLimited=(async()=>new Response("",{status:429})) as typeof fetch;
+  const network=(async()=>{throw Error("Network unavailable");}) as typeof fetch;
+  const wrong=(async()=>Response.json({status:200,result:{postcode:"BR8 7RE"}})) as typeof fetch;
+  const invalid=(async()=>new Response("<html>Offline</html>",{status:404})) as typeof fetch;
+  expect(await checkUkPostcode("HP11 1AB",unknown)).toBe("not_found");
+  for(const request of [rateLimited,network,wrong,invalid])expect(await checkUkPostcode("BT1 5GS",request)).toBe("unavailable");
  });
 });

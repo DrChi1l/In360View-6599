@@ -7,6 +7,15 @@ export const options=[{id:"system",flag:"",label:"System language"},{id:"en",fla
 const KEY="in360view.language.v1";
 const copy:Record<string,[string,string]>={
   "Choose a property first": ["Alege mai întâi un imobil", "Elige primero un inmueble"],
+  "Check UK postcode": ["Verifică codul poștal britanic", "Verificar código postal del Reino Unido"],
+  "Checking…": ["Se verifică…", "Verificando…"],
+  "Optional: sends only the postcode to Postcodes.io. Enter the house or flat address yourself.": ["Opțional: trimite doar codul poștal către Postcodes.io. Introdu manual adresa locuinței.", "Opcional: solo envía el código postal a Postcodes.io. Introduce la dirección de la vivienda manualmente."],
+  "UK postcode recognised. Check the full address before saving.": ["Cod poștal britanic recunoscut. Verifică adresa completă înainte de salvare.", "Código postal británico reconocido. Revisa la dirección completa antes de guardarla."],
+  "UK postcode not recognised. Check for a typo or continue if it’s correct.": ["Cod poștal britanic nerecunoscut. Verifică dacă ai tastat corect sau continuă dacă este corect.", "Código postal británico no reconocido. Revisa si hay un error o continúa si es correcto."],
+  "Postcode check unavailable. You can still continue.": ["Verificarea codului poștal nu este disponibilă. Poți continua.", "La verificación del código postal no está disponible. Puedes continuar."],
+  "Looking for saved properties…": ["Se caută imobilele salvate…", "Buscando inmuebles guardados…"],
+  "Choose a saved property": ["Alege un imobil salvat", "Seleccionar un inmueble guardado"],
+  "Saved properties couldn’t be checked. You can still enter the address.": ["Nu s-au putut verifica imobilele salvate. Poți introduce totuși adresa.", "No se pudieron verificar los inmuebles guardados. Todavía puedes introducir la dirección."],
   "Search saved properties by UK postcode": ["Caută imobile salvate după codul poștal britanic", "Buscar inmuebles guardados por código postal británico"],
   "Enter a full UK postcode to choose an address, or fill in the address below.": ["Introdu codul poștal britanic complet pentru a alege o adresă sau completează manual mai jos.", "Introduce el código postal británico completo para elegir una dirección o completa los campos manualmente."],
   "Online lookup shares only the postcode with the address provider.": ["Căutarea online trimite doar codul poștal furnizorului de adrese.", "La búsqueda en línea solo comparte el código postal con el proveedor de direcciones."],

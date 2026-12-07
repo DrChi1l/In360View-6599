@@ -68,11 +68,12 @@ static Key postcode(std::string_view s) {
 }
 
 int main(int argc, char **argv) {
-  if (argc != 6) {
+  if (argc != 6 && !(argc == 7 && std::string_view(argv[6]) == "--usrn")) {
     std::cerr << "Usage: national-street-join current.tsv road-names.tsv ONSUD.zip named-links.zip premise-links.zip\n";
     return 1;
   }
   try {
+    const bool usrn = argc == 7;
     std::ios::sync_with_stdio(false);
     std::vector<std::string> codes(1), names(1);
     std::unordered_map<Key,Id> code_ids;
@@ -105,8 +106,8 @@ int main(int argc, char **argv) {
     links.reserve(5500000);
     zip_rows(argv[4], "*.csv", [&](auto row) {
       const auto f = prefix<5>(row);
-      const auto it = roads.find(number(f[4]));
-      const auto link = number(f[1]);
+      const auto it = roads.find(number(f[usrn ? 1 : 4]));
+      const auto link = number(f[usrn ? 4 : 1]);
       if (link && it != roads.end()) links.try_emplace(link,it->second);
     });
     roads.clear(); roads.rehash(0);

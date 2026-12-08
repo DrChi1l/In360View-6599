@@ -8,11 +8,8 @@ import { authed } from "../middleware/auth";
  * Bookings are matched by the account's email (the one used on the booking form); reports and
  * invoices by the agency link on the property and the invoice.
  */
-export const portal = {
-  overview: authed.handler(async ({ context }) => {
-    const email = context.user.email.trim().toLowerCase();
-
-    const bookings = await db
+async function requestsFor(email: string) {
+  return db
       .select({
         id: schema.bookingRequests.id,
         reference: schema.bookingRequests.reference,
@@ -29,6 +26,14 @@ export const portal = {
       .where(sql`lower(${schema.bookingRequests.contactEmail}) = ${email}`)
       .orderBy(desc(schema.bookingRequests.createdAt))
       .limit(100);
+}
+
+export const portal = {
+  requests: authed.handler(({ context }) => requestsFor(context.user.email.trim().toLowerCase())),
+  overview: authed.handler(async ({ context }) => {
+    const email = context.user.email.trim().toLowerCase();
+
+    const bookings = await requestsFor(email);
 
     const reports = await db
       .select({

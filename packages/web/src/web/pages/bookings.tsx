@@ -1,4 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { orpc } from "../lib/api";
+import { useMe } from "../queries/account";
+import { dateTimeInZone, slotInstants } from "../../api/lib/diary-time";
 import { Link } from "wouter";
 import { CalendarCheck2, CalendarClock, Check, Mail, MailCheck, MailWarning, MapPin, Phone, Send, Trash2, UserRound, X } from "lucide-react";
 import { AppShell } from "../components/app-shell";
@@ -18,9 +22,9 @@ import { mapLink } from "../../api/lib/spain-address";
 import { roomsSummary } from "../../api/lib/booking-rooms";
 
 const TABS: { value: BookingStatus | "all"; label: string }[] = [
-  { value: "new", label: "New" },
-  { value: "confirmed", label: "Confirmed" },
-  { value: "done", label: "Done" },
+  { value: "new", label: "New enquiries" },
+  { value: "confirmed", label: "Confirmed visits" },
+  { value: "done", label: "Completed" },
   { value: "declined", label: "Declined" },
   { value: "all", label: "All" },
 ];
@@ -43,9 +47,50 @@ function when(date: string, time: string) {
   return `${nice} · ${time}`;
 }
 
+const trackingStatus: Record<string, string> = {
+  new: "Awaiting confirmation", confirmed: "Confirmed", declined: "Declined", done: "Completed",
+};
+
+function MyRequests({ owner }: { owner: string }) {
+  const query = useQuery({ ...orpc.portal.requests.queryOptions(), queryKey: ["my-inspection-requests", owner] });
+  return <AppShell title="My inspection requests" subtitle="Track only enquiries made with this account’s email." wide>
+    <ErrorNote error={query.error} />
+    {query.isPending ? <Loading /> : query.data?.length ? <ul className="space-y-3">{query.data.map(row => {
+      const booked = row.status === "confirmed" || row.status === "done";
+      return <li key={row.id}><Card className="p-4">
+        <p className="text-xs font-semibold text-brand-800">{trackingStatus[row.status] ?? row.status} · {row.reference}</p>
+        <h2 className="mt-1 font-semibold">{row.propertyAddress}</h2>
+        <p className="text-sm text-ink-500">{row.inspectionType ?? "Inspection"} · {booked ? "Confirmed:" : "Preferred:"} {when(
+          booked ? row.confirmedDate ?? row.requestedDate : row.requestedDate,
+          booked ? row.confirmedTime ?? row.requestedTime : row.requestedTime,
+        )}</p>
+        {row.status === "new" && <p className="mt-1 text-xs text-warn">No time has been reserved yet.</p>}
+      </Card></li>;
+    })}</ul> : query.isSuccess ? <EmptyState title="No requests under this account’s email yet." /> : null}
+  </AppShell>;
+}
+
 export default function Bookings() {
+  const me = useMe();
+  if (!me.data) return <AppShell title="Inspections">{me.error ? <ErrorNote error={me.error} /> : <Loading />}</AppShell>;
+  return me.data.role === "admin" ? <OfficeDiary key={me.data.id} /> : <MyRequests key={me.data.id} owner={me.data.id} />;
+}
+
+function OfficeDiary() {
   const [tab, setTab] = useState<BookingStatus | "all">("new");
   const list = useBookings(tab);
+  const [agendaDay, setAgendaDay] = useState(() => dateTimeInZone(new Date(), "Europe/London").date);
+  const midnight = Date.parse(agendaDay + "T00:00:00Z");
+  const nextDay = Number.isFinite(midnight) ? new Date(midnight + 86_400_000).toISOString().slice(0, 10) : "";
+  const from = slotInstants(agendaDay, "00:00", "Europe/London")[0] ?? 0;
+  const to = slotInstants(nextDay, "00:00", "Europe/London")[0] ?? 0;
+  const range = { from, to };
+  const office = useQuery({...orpc.bookings.diary.queryOptions({ input: range }), enabled: !!from && !!to});
+  const own = useQuery({...orpc.properties.listSchedules.queryOptions({ input: range }), enabled: !!from && !!to});
+  const agenda = [
+    ...(office.data ?? []).map(row => ({ id: row.id, at: row.scheduledFor, label: row.address, detail: row.status === "done" ? "Service visit completed" : "Confirmed service visit", link: "/bookings#" + row.id, tab: row.status === "done" ? "done" as const : "confirmed" as const })),
+    ...(own.data ?? []).filter(row => row.status !== "cancelled").map(row => ({ id: row.id, at: +new Date(row.scheduledFor), label: row.addressLine1, detail: row.status === "completed" ? "Diary appointment completed" : "Diary appointment", link: "/properties/" + row.propertyId, tab: undefined })),
+  ].sort((a, b) => a.at - b.at);
   const update = useUpdateBooking();
   const convert = useConvertBooking();
   const remove = useDeleteBooking();
@@ -53,10 +98,15 @@ export default function Bookings() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Which card has its "book in" or "decline" panel open. */
-  const [panel, setPanel] = useState<{ id: string; kind: "confirm" | "decline" } | null>(null);
+  const [panel, setPanel] = useState<{ id: string; kind: "confirm" | "reschedule" | "decline" } | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "warn"; text: string; propertyId?: string } | null>(null);
 
   const counts = list.data?.counts ?? {};
+
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (id && list.data?.bookings.some(row => row.id === id)) document.getElementById(id)?.scrollIntoView({ block: "nearest" });
+  }, [list.data]);
 
   async function act(id: string, fn: () => Promise<unknown>) {
     setBusy(id);
@@ -73,10 +123,27 @@ export default function Bookings() {
 
   return (
     <AppShell
-      title="Bookings"
-      subtitle="Inspection requests submitted from your website"
+      title="Inspection diary"
+      subtitle="Review enquiries and manage confirmed service visits. An enquiry does not reserve a time."
       wide
     >
+      <Card className="mb-4 p-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div><h2 className="font-semibold">Daily agenda</h2><p className="text-xs text-ink-500">Confirmed service visits and your own diary appointments · UK time</p></div>
+          <div><Label htmlFor="agenda-day">Diary date</Label><Input id="agenda-day" type="date" value={agendaDay} onChange={e => setAgendaDay(e.target.value)} /></div>
+        </div>
+        <ErrorNote error={office.error ?? own.error} />
+        {from && to ? office.isPending || own.isPending ? <Loading /> : agenda.length === 0 && !office.error && !own.error
+          ? <p className="mt-3 text-sm text-ink-500">No appointments for this day.</p>
+          : <ul className="mt-3 divide-y divide-ink-100">{agenda.map(slot => <li key={slot.id} className="flex flex-wrap gap-2 py-2 text-sm">
+            <strong className="tabular-nums">{dateTimeInZone(new Date(slot.at), "Europe/London").time}</strong>
+            {slot.link.startsWith("/bookings#")
+              ? <a href={slot.link} onClick={() => setTab(slot.tab ?? "confirmed")} className="font-medium text-brand-800">{slot.label}</a>
+              : <Link href={slot.link} className="font-medium text-brand-800">{slot.label}</Link>}
+            <span className="text-ink-500">{slot.detail}</span>
+          </li>)}</ul> : null}
+      </Card>
+
       <div className="mb-4 flex flex-wrap gap-2">
         {TABS.map((t) => (
           <button
@@ -96,7 +163,7 @@ export default function Bookings() {
         ))}
       </div>
 
-      <ErrorNote error={error} className="mb-3" />
+      <ErrorNote error={error ?? list.error} className="mb-3" />
       {notice && (
         <output
           className={cn(
@@ -117,12 +184,12 @@ export default function Bookings() {
         <Loading />
       ) : !list.data?.bookings.length ? (
         <Card>
-          <EmptyState title="No booking requests here yet. Requests from the website booking form land in this inbox." />
+          <EmptyState title="No visits or enquiries in this view." />
         </Card>
       ) : (
         <div className="grid gap-3">
           {list.data.bookings.map((b) => (
-            <Card key={b.id} className="p-4">
+            <Card key={b.id} className="p-4" id={b.id}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -132,7 +199,7 @@ export default function Bookings() {
                         STATUS_TONE[b.status] ?? "bg-ink-100 text-ink-500",
                       )}
                     >
-                      {b.status}
+                      {{ new: "Awaiting confirmation", confirmed: "Confirmed", declined: "Declined", done: "Completed" }[b.status] ?? b.status}
                     </span>
                     <span className="text-[12px] font-medium tabular-nums text-ink-500">{b.reference}</span>
                     <span className="text-[12px] text-ink-300">·</span>
@@ -207,6 +274,13 @@ export default function Bookings() {
                     >
                       <Check className="size-4" />
                       Book in & add property
+                    </Button>
+                  )}
+                  {b.status === "confirmed" && (
+                    <Button size="sm" variant="outline" className="h-9 rounded-[9px]" disabled={busy === b.id}
+                      aria-expanded={panel?.id === b.id && panel.kind === "reschedule"}
+                      onClick={() => setPanel({ id: b.id, kind: "reschedule" })}>
+                      Reschedule
                     </Button>
                   )}
                   {b.status === "confirmed" && (
@@ -294,6 +368,14 @@ export default function Bookings() {
                           } ${res.created ? "Property added." : "Property already existed."}`,
                           propertyId: res.propertyId,
                         });
+                      } else if (panel.kind === "reschedule") {
+                        const res = await update.mutateAsync({
+                          id: b.id, confirmedDate: v.date, confirmedTime: v.time, notifyCustomer: v.notify,
+                        });
+                        setNotice({
+                          tone: v.notify && !res.emailed ? "warn" : "ok",
+                          text: `${b.reference}: ${when(v.date, v.time)}. ${res.emailed ? "Customer emailed." : "No new email sent."}`,
+                        });
                       } else {
                         const res = await update.mutateAsync({ id: b.id, status: "declined", notifyCustomer: v.notify });
                         setNotice({
@@ -377,7 +459,7 @@ function ActionPanel({
   onCancel,
   onSubmit,
 }: {
-  kind: "confirm" | "decline";
+  kind: "confirm" | "reschedule" | "decline";
   booking: BookingItem;
   busy: boolean;
   onCancel: () => void;
@@ -386,7 +468,7 @@ function ActionPanel({
   const [date, setDate] = useState(booking.confirmedDate ?? booking.requestedDate);
   const [time, setTime] = useState(booking.confirmedTime ?? booking.requestedTime);
   const [notify, setNotify] = useState(true);
-  const confirm = kind === "confirm";
+  const confirm = kind !== "decline";
   const id = (s: string) => `${booking.id}-${s}`;
 
   return (
@@ -401,7 +483,7 @@ function ActionPanel({
       }}
     >
       <p className="text-[14px] font-semibold text-ink-900">
-        {confirm ? "Book this visit in" : "Decline this request"}
+        {kind === "reschedule" ? "Reschedule this visit" : confirm ? "Book this visit in" : "Decline this request"}
       </p>
       {confirm && (
         <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
@@ -414,7 +496,7 @@ function ActionPanel({
             <Input
               id={id("time")}
               type="time"
-              step={900}
+              step={60}
               required
               value={time}
               onChange={(e) => setTime(e.target.value)}
@@ -439,7 +521,7 @@ function ActionPanel({
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" className="h-9 rounded-[9px]" disabled={busy}>
           {busy ? <Spinner /> : confirm ? <Check className="size-4" /> : <X className="size-4" />}
-          {confirm ? "Book in & add property" : "Decline request"}
+          {kind === "reschedule" ? "Save new time" : confirm ? "Book in & add property" : "Decline request"}
         </Button>
         <Button type="button" size="sm" variant="ghost" className="h-9 rounded-[9px]" onClick={onCancel} disabled={busy}>
           Cancel

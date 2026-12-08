@@ -20,7 +20,7 @@ type SessionUser = {
  * Operators named in ADMIN_EMAILS (comma-separated) are administrators. A role of "admin"
  * stored on the profile row is honoured too, but users cannot set it for themselves.
  */
-function adminEmails() {
+export function adminEmails() {
   return new Set(
     (process.env.ADMIN_EMAILS ?? "")
       .split(",")

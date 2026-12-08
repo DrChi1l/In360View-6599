@@ -438,6 +438,7 @@ function Schedule({ propertyId, upcoming }: { propertyId: string; upcoming: Upco
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<ReportType>("check_in");
   const [date, setDate] = useState("");
+  const [time, setTime] = useState("09:00");
   const [notes, setNotes] = useState("");
 
   return (
@@ -455,12 +456,12 @@ function Schedule({ propertyId, upcoming }: { propertyId: string; upcoming: Upco
           className="mt-3 flex flex-col gap-2.5 rounded-[10px] bg-brand-50 p-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!date) return;
+            if (!date || !time) return;
             schedule.mutate(
               {
                 propertyId,
                 type,
-                scheduledFor: new Date(`${date}T09:00:00`).getTime(),
+                scheduledFor: new Date(`${date}T${time}:00`).getTime(),
                 notes: notes.trim() || null,
               },
               {
@@ -484,6 +485,9 @@ function Schedule({ propertyId, upcoming }: { propertyId: string; upcoming: Upco
           </Field>
           <Field label="Date">
             <Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          <Field label="Time (this device’s time zone)">
+            <Input type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
           </Field>
           <Field label="Notes">
             <Textarea

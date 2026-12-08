@@ -36,10 +36,11 @@ export default function Account(){
  <MenuRow label={t("Properties")} icon="home-outline" onPress={()=>router.push("/(tabs)/explore")}/>
  <MenuRow label={t("Invoices")} icon="receipt-outline" onPress={()=>router.push("/invoices")}/>
  <MenuRow label={t("Reports")} icon="document-text-outline" onPress={()=>router.push("/(tabs)/reports")}/>
- <MenuRow label={t("Diary management")} icon="calendar-outline" onPress={()=>router.push("/diary")}/>
+ <MenuRow label={q.data?.role==="admin"?"Inspection diary":q.data?.role==="agency"||q.data?.role==="landlord"?"My mid-term inspections":"My inspection diary"} icon="calendar-outline" onPress={()=>router.push("/diary")}/>
+ {q.data&&q.data.role!=="admin"&&<MenuRow label="My inspection requests" icon="list-outline" onPress={()=>router.push({pathname:"/diary",params:{mode:"tracking"}})}/>}
  {q.data?.role==="admin"&&<MenuRow label={t("Clients")} icon="people-outline" onPress={()=>router.push("/clients")}/>}
  {(q.data?.role==="agency"||q.data?.role==="landlord")&&<MenuRow label={t("Published reports")} icon="document-text-outline" onPress={()=>router.push("/published-reports")}/>}
- {q.data?.role==="admin"&&<MenuRow label={t("Website bookings")} icon="briefcase-outline" onPress={()=>router.push({pathname:"/diary",params:{mode:"bookings"}})}/>}
+ {q.data?.role==="admin"&&<MenuRow label="Website enquiries" icon="briefcase-outline" onPress={()=>router.push({pathname:"/diary",params:{mode:"bookings"}})}/>}
  </View>
  <Section title="In360View"/><LanguagePicker/>
  <View style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:3,overflow:"hidden"}}>

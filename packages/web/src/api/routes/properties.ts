@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, lt, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
+import { assertDiaryFree, inDiary, officeDiary } from "../lib/diary-guard";
 import { newId } from "../lib/ids";
 import { deleteObject, presignGet, presignPut } from "../lib/s3";
 import { adminOnly, authed } from "../middleware/auth";
@@ -301,7 +302,7 @@ export const properties = {
     return { ok: true };
   }),
 
-  /** Date-bounded diary; administrators see the office diary, clerks only their own. */
+  /** Date-bounded private diary. Website bookings are listed separately and never shared through this endpoint. */
   listSchedules: authed.input(z.object({
     from: z.number().int().finite(),
     to: z.number().int().finite(),
@@ -325,17 +326,25 @@ export const properties = {
     type: z.enum(["check_in", "check_out", "mid_term", "inventory_only"]), notes: z.string().max(1000).nullable(),
   })).handler(async ({ input, context }) => {
     const s = schema.scheduledInspections;
-    const [row] = await db.select().from(s).where(eq(s.id, input.id));
-    if (!row) throw new ORPCError("NOT_FOUND");
-    if (row.userId !== context.user.id) throw new ORPCError("FORBIDDEN");
-    await assertPropertyAccess(row.propertyId, context.user.id, context.user.role);
-    if (row.status !== "scheduled") throw new ORPCError("CONFLICT", { message: "Only scheduled appointments can be edited." });
+    if (!allowedReportTypes(context.user.role).includes(input.type)) {
+      throw new ORPCError("FORBIDDEN", { message: "This account can schedule its own mid-term inspections only." });
+    }
     const when = new Date(input.scheduledFor);
     if (!Number.isFinite(when.getTime())) throw new ORPCError("BAD_REQUEST");
-    const [updated] = await db.update(s).set({ scheduledFor: when, type: input.type, notes: input.notes })
-      .where(and(eq(s.id, input.id), eq(s.status, "scheduled"))).returning();
-    if (!updated) throw new ORPCError("CONFLICT");
-    return updated;
+    const scope = context.user.role === "admin" ? officeDiary : { office: false as const, userId: context.user.id };
+    return inDiary(scope, async tx => {
+      const [row] = await tx.select().from(s).where(and(eq(s.id, input.id), eq(s.userId, context.user.id)));
+      if (!row) throw new ORPCError("NOT_FOUND");
+      const [ownedProperty] = await tx.select({ id: schema.properties.id }).from(schema.properties)
+        .where(and(eq(schema.properties.id, row.propertyId), eq(schema.properties.userId, context.user.id)));
+      if (!ownedProperty) throw new ORPCError("NOT_FOUND");
+      if (row.status !== "scheduled") throw new ORPCError("CONFLICT", { message: "Only scheduled appointments can be edited." });
+      if (+when !== +row.scheduledFor) await assertDiaryFree(tx, scope, +when, { scheduleId: row.id });
+      const [updated] = await tx.update(s).set({ scheduledFor: when, type: input.type, notes: input.notes })
+        .where(and(eq(s.id, input.id), eq(s.status, "scheduled"))).returning();
+      if (!updated) throw new ORPCError("CONFLICT");
+      return updated;
+    });
   }),
 
   schedule: authed
@@ -351,18 +360,22 @@ export const properties = {
       await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
       if(!allowedReportTypes(context.user.role).includes(input.type))throw new ORPCError("FORBIDDEN",{message:"This account can schedule its own mid-term inspections only. Use a service booking for other inspection types."});
       if (!Number.isFinite(new Date(input.scheduledFor).getTime())) throw new ORPCError("BAD_REQUEST");
-      const [row] = await db
-        .insert(schema.scheduledInspections)
-        .values({
-          id: newId("sch"),
-          propertyId: input.propertyId,
-          userId: context.user.id,
-          type: input.type,
-          scheduledFor: new Date(input.scheduledFor),
-          notes: input.notes ?? null,
-        })
-        .returning();
-      return row;
+      const scope = context.user.role === "admin" ? officeDiary : { office: false as const, userId: context.user.id };
+      return inDiary(scope, async tx => {
+        await assertDiaryFree(tx, scope, input.scheduledFor);
+        const [row] = await tx
+          .insert(schema.scheduledInspections)
+          .values({
+            id: newId("sch"),
+            propertyId: input.propertyId,
+            userId: context.user.id,
+            type: input.type,
+            scheduledFor: new Date(input.scheduledFor),
+            notes: input.notes ?? null,
+          })
+          .returning();
+        return row;
+      });
     }),
 
   cancelSchedule: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {

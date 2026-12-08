@@ -40,7 +40,7 @@ function Steps({ steps }: { steps: Step[] }) {
 }
 
 const bookingSteps = (status: string): Step[] => [
-  { label: "Requested", done: true },
+  { label: "Enquiry received", done: true },
   { label: "Booked in", done: status === "confirmed" || status === "done" },
   { label: "Completed", done: status === "done" },
 ];
@@ -60,8 +60,7 @@ export default function AgencyHome() {
   const [booking, setBooking] = useState(false);
   const invoice = data?.latestInvoice;
 
-  // Bookings that already became a report are shown through the report, not twice.
-  const open = (data?.bookings ?? []).filter((b) => b.status === "new" || b.status === "confirmed" || b.status === "declined");
+  const requests = data?.bookings ?? [];
 
   return (
     <AppShell
@@ -71,8 +70,8 @@ export default function AgencyHome() {
       actions={
         <Button size="sm" className="h-9 rounded-[10px]" onClick={() => setBooking(true)}>
           <CalendarPlus className="size-4" />
-          <span className="hidden sm:inline">Book new inspection</span>
-          <span className="sm:hidden">Book</span>
+          <span className="hidden sm:inline">Enquire about an inspection</span>
+          <span className="sm:hidden">Enquire</span>
         </Button>
       }
     >
@@ -117,21 +116,22 @@ export default function AgencyHome() {
           </section>
 
           <section>
-            <h2 className="mb-2 text-[15px] font-semibold text-ink-900">Booking requests</h2>
-            {open.length === 0 ? (
-              <Card className="p-4 text-sm text-ink-500">No open requests. Use “Book new inspection”.</Card>
+            <h2 className="mb-2 text-[15px] font-semibold text-ink-900">My inspection requests</h2>
+            {requests.length === 0 ? (
+              <Card className="p-4 text-sm text-ink-500">No inspection requests under this account’s email yet.</Card>
             ) : (
               <div className="space-y-2">
-                {open.map((b) => (
+                {requests.map((b) => (
                   <Card key={b.id} className="p-4">
                     <div className="font-semibold">{b.propertyAddress}</div>
                     <div className="text-xs text-ink-500">
                       {b.inspectionType ?? "Inspection"} ·{" "}
-                      {b.status === "confirmed"
+                      {(b.status === "confirmed" || b.status === "done")
                         ? `Booked for ${b.confirmedDate ?? b.requestedDate} at ${b.confirmedTime ?? b.requestedTime}`
-                        : `Requested for ${b.requestedDate} at ${b.requestedTime}`}{" "}
+                        : `Preferred time: ${b.requestedDate} at ${b.requestedTime}`}{" "}
                       · Ref {b.reference}
                     </div>
+                    {b.status === "new" && <p className="mt-2 text-xs text-warn">Awaiting confirmation. No time is reserved yet.</p>}
                     {b.status === "declined" ? (
                       <p className="mt-2 text-xs text-warn">We could not do this time. Contact us to find another.</p>
                     ) : (

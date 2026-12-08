@@ -2,7 +2,7 @@ export const FAQ = {
   en: [
     ["What services do you offer?", "We offer standalone inventories, check-in and check-out inventories and mid-term inspections in the United Kingdom and Spain. We are based in the UK."],
     ["How much does an inventory cost?", "Rates depend on property size and location. Please see our current price list."],
-    ["How do I book?", "Use Book an inspection to request a date. The team confirms the visit by email."],
+    ["How do I book?", "Use Make an enquiry to tell us your preferred date and time. We’ll check availability and confirm by email."],
     ["Can I track a booking?", "Use My bookings or the private link in your booking email. Guru cannot access your booking details."],
     ["What is a check-out?", "A check-out records the property's condition at the end of a tenancy, with reference to the check-in report where available."],
   ],

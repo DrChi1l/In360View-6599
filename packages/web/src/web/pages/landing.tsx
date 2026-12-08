@@ -44,8 +44,8 @@ const COPY = {
     heroA: "Professional property inventories",
     heroB: "you can rely on",
     heroBody:
-      "In360View is based in the United Kingdom, Spain and Romania, providing professional property inventories and inspections in West London, Buckinghamshire, Berkshire, the Valencia area and Cluj County. Book online or contact us to arrange a local visit.",
-    heroCta: "Book an inspection",
+      "In360View is based in the United Kingdom, Spain and Romania, providing professional property inventories and inspections in West London, Buckinghamshire, Berkshire, the Valencia area and Cluj County. Enquire online or contact us to arrange a local visit.",
+    heroCta: "Make an enquiry",
     servicesTitle: "What we do",
     servicesIntro: "A complete inventory and inspection service for the rental sector.",
     services: [
@@ -86,8 +86,8 @@ const COPY = {
         body: "Ask us about our professional approach and current insurance documentation.",
       },
       {
-        title: "Easy online booking",
-        body: "Landlords and agents book directly from this page — pick a date, add the details, and we handle the rest.",
+        title: "Easy online enquiries",
+        body: "Tell us about the property and give us a preferred date and time. We’ll check availability and email you to confirm.",
       },
       {
         title: "AI-ready reports",
@@ -108,7 +108,7 @@ const COPY = {
     contact: "Get in touch",
     country: "United Kingdom · Spain · Romania (Cluj County)",
     bookings: "Bookings",
-    footerBook: "Book an inspection",
+    footerBook: "Make an enquiry",
     footerMine: "Check a booking",
     terms: "Booking terms",
     rights: "All rights reserved.",
@@ -120,8 +120,8 @@ const COPY = {
     heroA: "Inventarios e inspecciones de viviendas",
     heroB: "con total confianza",
     heroBody:
-      "In360View está presente en el Reino Unido, España y Rumanía. Ofrecemos servicios profesionales de inventario e inspección de inmuebles en el oeste de Londres, Buckinghamshire, Berkshire, la zona de Valencia y el condado de Cluj. Reserve en línea o contacte con nosotros para concertar una visita.",
-    heroCta: "Reservar una inspección",
+      "In360View está presente en el Reino Unido, España y Rumanía. Ofrecemos servicios profesionales de inventario e inspección de inmuebles en el oeste de Londres, Buckinghamshire, Berkshire, la zona de Valencia y el condado de Cluj. Envíe una consulta en línea o contacte con nosotros para concertar una visita.",
+    heroCta: "Consultar disponibilidad",
     servicesTitle: "Nuestros servicios",
     servicesIntro: "Un servicio completo de inventarios e inspecciones para el sector del alquiler.",
     services: [
@@ -163,7 +163,7 @@ const COPY = {
       },
       {
         title: "Reserva fácil por internet",
-        body: "Propietarios y agencias reservan directamente desde esta página: elija una fecha, añada los datos y nosotros nos encargamos del resto.",
+        body: "Indique los datos del inmueble y la fecha y hora que prefiere. Revisaremos la disponibilidad y le confirmaremos la visita por correo electrónico.",
       },
       {
         title: "Informes preparados para IA",
@@ -184,7 +184,7 @@ const COPY = {
     contact: "Contacto",
     country: "Reino Unido · España · Rumanía (Cluj)",
     bookings: "Reservas",
-    footerBook: "Reservar una inspección",
+    footerBook: "Consultar disponibilidad",
     footerMine: "Consultar una reserva",
     terms: "Condiciones de reserva",
     rights: "Todos los derechos reservados.",
@@ -203,8 +203,8 @@ const COPY = {
   "badge": "Inventariere · Inspecții · Rapoarte",
   "heroA": "Inventarierea și verificarea locuințelor",
   "heroB": "cu profesionalism și atenție la detalii",
-  "heroBody": "In360View își desfășoară activitatea în Regatul Unit, Spania și România. Oferim servicii profesionale de inventariere și verificare a stării locuințelor în vestul Londrei, Buckinghamshire, Berkshire, zona Valencia și județul Cluj. Programează o vizită online sau contactează-ne pentru detalii.",
-  "heroCta": "Programează o inspecție",
+  "heroBody": "In360View își desfășoară activitatea în Regatul Unit, Spania și România. Oferim servicii profesionale de inventariere și verificare a stării locuințelor în vestul Londrei, Buckinghamshire, Berkshire, zona Valencia și județul Cluj. Trimite o solicitare online sau contactează-ne pentru detalii.",
+  "heroCta": "Trimite o solicitare",
   "servicesTitle": "Serviciile noastre",
   "servicesIntro": "Servicii complete de inventariere și inspecție pentru proprietăți închiriate.",
   "services": [
@@ -245,8 +245,8 @@ const COPY = {
       "body": "Solicită informații despre serviciile și documentele noastre de asigurare."
     },
     {
-      "title": "Programare online simplă",
-      "body": "Alege data, completează detaliile și solicită o vizită online."
+      "title": "Solicitări online",
+      "body": "Spune-ne data și ora preferate. Verificăm disponibilitatea și îți confirmăm vizita prin e-mail."
     },
     {
       "title": "Rapoarte digitale inteligente",
@@ -265,7 +265,7 @@ const COPY = {
   "contact": "Contact",
   "country": "Regatul Unit · Spania · România (județul Cluj)",
   "bookings": "Rezervări",
-  "footerBook": "Programează o inspecție",
+  "footerBook": "Trimite o solicitare",
   "footerMine": "Verifică o programare",
   "terms": "Condiții de programare",
   "rights": "Toate drepturile rezervate."

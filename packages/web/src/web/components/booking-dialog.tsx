@@ -37,20 +37,19 @@ const COPY = {
     },
     prevMonth: "Previous month",
     nextMonth: "Next month",
-    receivedTitle: "Booking request received",
+    receivedTitle: "Enquiry received",
     receivedBody: (ref: React.ReactNode, when: string, time: string) => (
       <>
-        Your reference is {ref}. We have your request for {when} at {time}. It isn't booked in yet — we'll email you
-        as soon as it is.
+        Your reference is {ref}. Your preferred time is {when} at {time}. No appointment has been booked. We’ll check availability and email you to confirm the date and time.
       </>
     ),
     emailedCopy: (email: React.ReactNode) => <>We've emailed a copy to {email}, with a private link to your bookings.</>,
-    notEmailed: "Keep your reference — you can check this booking any time on the My bookings page.",
+    notEmailed: "Keep your reference. You can track your enquiry on the My bookings page.",
     myBookings: "View my bookings",
-    bookAnother: "Book another property",
-    chooseDate: "Choose a date",
-    chooseTime: "Choose a time",
-    selected: "Selected:",
+    bookAnother: "Enquire about another property",
+    chooseDate: "Preferred date",
+    chooseTime: "Preferred time",
+    selected: "Your preference:",
     at: "at",
     name: "Full name (landlord / agent) *",
     email: "Email address *",
@@ -76,17 +75,17 @@ const COPY = {
     tenantPhone: "Tenant contact number",
     access: "Keys / access details",
     accessPlaceholder: "Where to collect keys, alarm codes, parking, tenant availability.",
-    submit: "Request booking",
+    submit: "Review enquiry",
     noPayment:
       "No payment is taken now. You will be asked to review and agree to our booking terms and data retention notice before the request is sent. We confirm the visit by email before attending.",
     tabs: { summary: "Key points", terms: "Terms", privacy: "Privacy & retention" },
     tabsLabel: "Booking documents",
-    sendError: "The booking could not be sent. Please try again.",
-    staleTerms: "Our booking terms have been updated. Please reload the page and review them before booking.",
-    beforeSend: "Before we send your booking",
+    sendError: "The enquiry could not be sent. Please try again.",
+    staleTerms: "Our booking terms have been updated. Please reload the page and review them before sending your enquiry.",
+    beforeSend: "Before we send your enquiry",
     termsTitle: "Terms & data retention",
     updated: "Last updated",
-    closeTerms: "Close and return to the booking form",
+    closeTerms: "Close and return to the enquiry form",
     summaryIntro:
       "We need to keep the details in this booking to carry out your inventory or inspection and to stand behind the report afterwards. Here is what you are agreeing to — the full documents are in the other tabs.",
     openFull: "Open the full terms in a new tab",
@@ -102,12 +101,12 @@ const COPY = {
       </>
     ),
     tenantClause: " I confirm I am entitled to share the tenant details I have given and will let the tenant know.",
-    back: "Back to booking",
-    agree: "Agree and send booking",
-    dialogTitle: "Book an inventory or inspection",
+    back: "Back to enquiry",
+    agree: "Agree and send enquiry",
+    dialogTitle: "Make an inspection enquiry",
     dialogIntro:
-      "Pick a date and time, tell us about the property and how to access the keys, and we'll confirm your booking by email.",
-    closeDialog: "Close booking form",
+      "Tell us about the property and your preferred date and time. The times shown are preferences, not available slots. We’ll check availability and email you to confirm.",
+    closeDialog: "Close enquiry form",
   },
   es: {
     furnishing: { Unfurnished: "Sin amueblar", "Part furnished": "Parcialmente amueblado", "Fully furnished": "Totalmente amueblado" },
@@ -119,7 +118,7 @@ const COPY = {
     },
     prevMonth: "Mes anterior",
     nextMonth: "Mes siguiente",
-    receivedTitle: "Solicitud de reserva recibida",
+    receivedTitle: "Consulta recibida",
     receivedBody: (ref: React.ReactNode, when: string, time: string) => (
       <>
         Su referencia es {ref}. Hemos recibido su solicitud para el {when} a las {time}. Todavía no está confirmada:
@@ -131,9 +130,9 @@ const COPY = {
     ),
     notEmailed: "Guarde su referencia: puede consultar esta reserva en cualquier momento en la página Mis reservas.",
     myBookings: "Ver mis reservas",
-    bookAnother: "Reservar otro inmueble",
-    chooseDate: "Elija una fecha",
-    chooseTime: "Elija una hora",
+    bookAnother: "Consultar por otro inmueble",
+    chooseDate: "Fecha preferida",
+    chooseTime: "Hora preferida",
     selected: "Seleccionado:",
     at: "a las",
     name: "Nombre completo (propietario / agencia) *",
@@ -160,7 +159,7 @@ const COPY = {
     tenantPhone: "Teléfono del inquilino",
     access: "Llaves / datos de acceso",
     accessPlaceholder: "Dónde recoger las llaves, códigos de alarma, aparcamiento, disponibilidad del inquilino.",
-    submit: "Solicitar reserva",
+    submit: "Revisar consulta",
     noPayment:
       "Ahora no se cobra nada. Antes de enviar la solicitud, le pediremos que revise y acepte nuestras condiciones de reserva y el aviso de conservación de datos. Confirmamos la visita por correo electrónico antes de acudir.",
     tabs: { summary: "Puntos clave", terms: "Condiciones", privacy: "Privacidad" },
@@ -168,7 +167,7 @@ const COPY = {
     sendError: "No se ha podido enviar la reserva. Inténtelo de nuevo.",
     staleTerms:
       "Nuestras condiciones de reserva se han actualizado. Vuelva a cargar la página y revíselas antes de reservar.",
-    beforeSend: "Antes de enviar su reserva",
+    beforeSend: "Antes de enviar su consulta",
     termsTitle: "Condiciones y conservación de datos",
     updated: "Última actualización:",
     closeTerms: "Cerrar y volver al formulario de reserva",
@@ -188,12 +187,12 @@ const COPY = {
     ),
     tenantClause:
       " Confirmo que tengo derecho a compartir los datos del inquilino que he facilitado y que se lo comunicaré.",
-    back: "Volver a la reserva",
-    agree: "Aceptar y enviar la reserva",
-    dialogTitle: "Reserve un inventario o una inspección",
+    back: "Volver a la consulta",
+    agree: "Aceptar y enviar la consulta",
+    dialogTitle: "Consultar sobre un inventario o una inspección",
     dialogIntro:
-      "Seleccione el país del inmueble, la fecha, la hora y los datos de acceso. Nuestro equipo le confirmará la visita por correo electrónico.",
-    closeDialog: "Cerrar el formulario de reserva",
+      "Indique los datos del inmueble y la fecha y hora que prefiere. Los horarios que se muestran no indican disponibilidad. Le confirmaremos la visita por correo electrónico.",
+    closeDialog: "Cerrar el formulario de consulta",
   },
 };
 

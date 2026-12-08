@@ -2,7 +2,6 @@ import { LanguageSwitch } from "./language-switch";
 import { Link, useLocation } from "wouter";
 import { CalendarClock, ChevronLeft, FileText, Receipt, Home, Building2, Search, Tag, UserRound, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { canIssueInvoices } from "../../api/lib/domain";
 import { useMe } from "../queries/account";
 import { initials } from "../lib/format";
 import { Logo } from "./logo";
@@ -12,7 +11,7 @@ import { GuruLauncher } from "./guru-launcher";
 const NAV = [
   { href: "/", label: "Home", icon: Home },
   { href: "/properties", label: "Properties", icon: Building2 },
-  { href: "/bookings", label: "Bookings", icon: CalendarClock },
+  { href: "/bookings", label: "My requests", icon: CalendarClock },
   { href: "/reports", label: "Reports", icon: FileText },
   { href: "/prices", label: "Price list", icon: Tag },
   { href: "/search", label: "Search", icon: Search },
@@ -26,6 +25,7 @@ const AGENCY_NAV = [
   { href: "/", label: "Home", icon: Home },
   { href: "/mid-term/new", label: "New inspection", icon: FileText },
   { href: "/reports", label: "My reports", icon: FileText },
+  { href: "/bookings", label: "My requests", icon: CalendarClock },
   { href: "/invoices", label: "Invoices", icon: Receipt },
   { href: "/account", label: "Account", icon: UserRound },
 ];
@@ -33,8 +33,7 @@ const AGENCY_NAV = [
 function useNav() {
   const me = useMe();
   if (me.data?.role === "agency" || me.data?.role === "landlord") return AGENCY_NAV;
-  if (me.data?.role === "admin") return [...NAV.slice(0,-1),{href:"/clients",label:"Clients",icon:Users},...ADMIN_NAV,NAV[NAV.length-1]];
-  if (!canIssueInvoices(me.data?.role)) return [...NAV.slice(0,-1),...ADMIN_NAV,NAV[NAV.length-1]];
+  if (me.data?.role === "admin") return [...NAV.slice(0,-1).map(item => item.href === "/bookings" ? { ...item, label: "Inspection diary" } : item),{href:"/clients",label:"Clients",icon:Users},...ADMIN_NAV,NAV[NAV.length-1]];
   return [...NAV.slice(0, -1), ...ADMIN_NAV, NAV[NAV.length - 1]];
 }
 

@@ -1,6 +1,6 @@
 import { sendAdminMobilePush } from "../lib/mobile-push";
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { base } from "../__core/app";
 import { db } from "../database";
@@ -18,6 +18,8 @@ import {
   spanishAddressSchema,
   spanishAddressToProperty,
 } from "../lib/spain-address";
+import { assertDiaryFree, checkedBookingSlot, inDiary, officeDiary } from "../lib/diary-guard";
+import { bookingTimeZone, slotInstants } from "../lib/diary-time";
 import { adminOnly } from "../middleware/auth";
 import { type BookingRow, sendConfirmedEmail, sendDeclinedEmail, sendReceivedEmail, siteOrigin } from "../lib/booking-customer";
 
@@ -304,7 +306,11 @@ export const bookings = {
         .select()
         .from(schema.bookingRequests)
         .where(where)
-        .orderBy(desc(schema.bookingRequests.createdAt))
+        .orderBy(...(input.status === "confirmed" ? [
+          asc(sql`coalesce(${schema.bookingRequests.confirmedDate}, ${schema.bookingRequests.requestedDate})`),
+          asc(sql`lpad(coalesce(${schema.bookingRequests.confirmedTime}, ${schema.bookingRequests.requestedTime}), 5, '0')`),
+          asc(schema.bookingRequests.id),
+        ] : [desc(schema.bookingRequests.createdAt)]))
         .limit(input.limit);
 
       const counts = await db
@@ -320,6 +326,27 @@ export const bookings = {
       }
       return { bookings: rows, counts: byStatus };
     }),
+
+  /** Confirmed office visits only, scoped by actual appointment dates (not enquiry creation). */
+  diary: adminOnly.input(z.object({ from: z.number().int(), to: z.number().int() })).handler(async ({ input }) => {
+    const from = new Date(input.from), to = new Date(input.to);
+    if (!Number.isFinite(+from) || !Number.isFinite(+to) || +to <= +from || +to - +from > 93 * 86_400_000) {
+      throw new ORPCError("BAD_REQUEST", { message: "Choose a valid diary range of at most 93 days." });
+    }
+    const b = schema.bookingRequests;
+    const day = sql<string>`coalesce(${b.confirmedDate}, ${b.requestedDate})`;
+    const rows = await db.select({
+      id: b.id, reference: b.reference, status: b.status, address: b.propertyAddress,
+      inspectionType: b.inspectionType, country: b.propertyCountry, date: day,
+      time: sql<string>`coalesce(${b.confirmedTime}, ${b.requestedTime})`,
+    }).from(b).where(sql`${b.status} in ('confirmed', 'done')
+      and ${day} between ${new Date(+from - 86_400_000).toISOString().slice(0, 10)}
+      and ${new Date(+to + 86_400_000).toISOString().slice(0, 10)}`);
+    return rows.flatMap(({ date, time, country, ...row }) => {
+      const start = slotInstants(date, time, bookingTimeZone(country)).sort((a, b) => a - b)[0];
+      return start !== undefined && start >= +from && start < +to ? [{ ...row, scheduledFor: start }] : [];
+    }).sort((a, b) => a.scheduledFor - b.scheduledFor || a.id.localeCompare(b.id));
+  }),
 
   get: adminOnly.input(z.object({ id: z.string() })).handler(async ({ input }) => {
     const [row] = await db
@@ -341,19 +368,45 @@ export const bookings = {
     )
     .handler(async ({ input, context }) => {
       const { id, notifyCustomer, ...patch } = input;
-      const before = await findBooking(id);
-      const [row] = await db
-        .update(schema.bookingRequests)
-        .set({ ...patch, updatedAt: new Date() })
-        .where(eq(schema.bookingRequests.id, id))
-        .returning();
-      if (!row) throw new ORPCError("NOT_FOUND", { message: "Booking not found" });
+      const { before, row, moved } = await inDiary(officeDiary, async tx => {
+        const [before] = await tx.select().from(schema.bookingRequests).where(eq(schema.bookingRequests.id, id));
+        if (!before) throw new ORPCError("NOT_FOUND", { message: "Booking not found" });
+        const nextStatus = patch.status ?? before.status;
+        if (nextStatus === "done" && before.status !== "confirmed" && before.status !== "done") {
+          throw new ORPCError("BAD_REQUEST", { message: "Confirm an enquiry before marking it completed." });
+        }
+        if ((patch.confirmedDate || patch.confirmedTime) && nextStatus !== "confirmed") {
+          throw new ORPCError("BAD_REQUEST", { message: "Only a confirmed inspection can have its appointment changed." });
+        }
+        const date = patch.confirmedDate ?? before.confirmedDate ?? before.requestedDate;
+        const time = (patch.confirmedTime ?? before.confirmedTime ?? before.requestedTime).padStart(5, "0");
+        const moved = before.status === "confirmed" && nextStatus === "confirmed" &&
+          (date !== (before.confirmedDate ?? before.requestedDate) ||
+            time !== (before.confirmedTime ?? before.requestedTime).padStart(5, "0"));
+        const reserving = nextStatus === "confirmed" && (before.status !== "confirmed" || moved);
+        if (reserving) {
+          const start = checkedBookingSlot(date, time, before.propertyCountry);
+          if (moved && notifyCustomer && Math.min(start, checkedBookingSlot(
+              before.confirmedDate ?? before.requestedDate, before.confirmedTime ?? before.requestedTime, before.propertyCountry,
+            )) < Date.now() + 6 * 3_600_000) {
+            throw new ORPCError("CONFLICT", { message: "Less than six hours' notice. Contact the customer directly before saving without an automatic email." });
+          }
+          await assertDiaryFree(tx, officeDiary, start, { bookingId: id });
+        }
+        const [row] = await tx.update(schema.bookingRequests)
+          .set({ ...patch, ...(reserving ? { confirmedDate: date, confirmedTime: time, confirmationSentAt: null } : {}), updatedAt: new Date() })
+          .where(eq(schema.bookingRequests.id, id))
+          .returning();
+        if (!row) throw new ORPCError("NOT_FOUND", { message: "Booking not found" });
+        return { before, row, moved };
+      });
 
-      // Tell the requester when their booking is booked in or turned down.
       let emailed: boolean | null = null;
-      if (notifyCustomer && patch.status && patch.status !== before.status) {
-        if (patch.status === "confirmed") return { ...(await confirmAndEmail(row, context.headers)) };
-        if (patch.status === "declined") emailed = (await sendDeclinedEmail(row)).sent;
+      if (notifyCustomer) {
+        if (row.status === "confirmed" && (before.status !== "confirmed" || moved)) {
+          return confirmAndEmail(row, context.headers);
+        }
+        if (row.status === "declined" && before.status !== row.status) emailed = (await sendDeclinedEmail(row)).sent;
       }
       return { ...row, emailed };
     }),
@@ -368,7 +421,7 @@ export const bookings = {
   }),
 
   remove: adminOnly.input(z.object({ id: z.string() })).handler(async ({ input }) => {
-    await db.delete(schema.bookingRequests).where(eq(schema.bookingRequests.id, input.id));
+    await inDiary(officeDiary, tx => tx.delete(schema.bookingRequests).where(eq(schema.bookingRequests.id, input.id)));
     return { ok: true };
   }),
 
@@ -378,19 +431,26 @@ export const bookings = {
    * trailing comma-separated parts become the town and postcode where possible.
    */
   convert: adminOnly.input(z.object({ id: z.string(), ...slotInput })).handler(async ({ input, context }) => {
-    const found = await findBooking(input.id);
-    // Booking it in comes first, so the requester hears even if the property already exists.
-    const [booking] = await db
-      .update(schema.bookingRequests)
-      .set({
-        status: "confirmed",
-        confirmedDate: input.confirmedDate ?? found.confirmedDate ?? found.requestedDate,
-        confirmedTime: input.confirmedTime ?? found.confirmedTime ?? found.requestedTime,
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.bookingRequests.id, found.id))
-      .returning();
-    const alreadyConfirmed = found.status === "confirmed" && found.confirmationSentAt;
+    const { found, booking } = await inDiary(officeDiary, async tx => {
+      const [found] = await tx.select().from(schema.bookingRequests).where(eq(schema.bookingRequests.id, input.id));
+      if (!found) throw new ORPCError("NOT_FOUND", { message: "Booking not found" });
+      if (found.status === "done") throw new ORPCError("CONFLICT", { message: "This inspection is already completed." });
+      const date = input.confirmedDate ?? found.confirmedDate ?? found.requestedDate;
+      const time = (input.confirmedTime ?? found.confirmedTime ?? found.requestedTime).padStart(5, "0");
+      const same = date === (found.confirmedDate ?? found.requestedDate) &&
+        time === (found.confirmedTime ?? found.requestedTime).padStart(5, "0");
+      if (found.status === "confirmed") {
+        if (!same) throw new ORPCError("CONFLICT", { message: "Use Reschedule to change an already confirmed inspection." });
+        return { found, booking: found };
+      }
+      await assertDiaryFree(tx, officeDiary, checkedBookingSlot(date, time, found.propertyCountry), { bookingId: input.id });
+      const [booking] = await tx.update(schema.bookingRequests)
+        .set({ status: "confirmed", confirmedDate: date, confirmedTime: time, confirmationSentAt: null, updatedAt: new Date() })
+        .where(eq(schema.bookingRequests.id, found.id)).returning();
+      if (!booking) throw new ORPCError("NOT_FOUND", { message: "Booking not found" });
+      return { found, booking };
+    });
+    const alreadyConfirmed = found.status === "confirmed";
     const emailed =
       input.notifyCustomer && !alreadyConfirmed ? (await confirmAndEmail(booking, context.headers)).emailed : null;
 

@@ -6,6 +6,11 @@ export type Preference=Language|"system";
 export const options=[{id:"system",flag:"",label:"System language"},{id:"en",flag:"🇬🇧",label:"English"},{id:"ro",flag:"🇷🇴",label:"Română"},{id:"es",flag:"🇪🇸",label:"Español"}] as const;
 const KEY="in360view.language.v1";
 const copy:Record<string,[string,string]>={
+  "Need a one-off inventory?": ["Ai nevoie de un inventar punctual?", "¿Necesitas un inventario puntual?"],
+  "No account needed. We’ll confirm availability by email.": ["Nu ai nevoie de cont. Îți confirmăm disponibilitatea prin e-mail.", "No necesitas una cuenta. Te confirmaremos la disponibilidad por correo."],
+  "Enquire as a guest": ["Trimite o solicitare fără cont", "Solicitar sin cuenta"],
+  "Opening enquiry…": ["Se deschide formularul…", "Abriendo la solicitud…"],
+  "Couldn’t open the enquiry form. Check your connection and try again.": ["Nu am putut deschide formularul. Verifică conexiunea și încearcă din nou.", "No se pudo abrir el formulario. Comprueba la conexión e inténtalo de nuevo."],
   "Choose a property first": ["Alege mai întâi un imobil", "Elige primero un inmueble"],
   "Enter the full postcode. Add the address yourself if it is not already saved.": ["Introdu codul poștal complet. Adaugă adresa manual dacă nu este deja salvată.","Introduce el código postal completo. Añade la dirección manualmente si aún no está guardada."],
   "Checking postcode…": ["Se verifică codul poștal…","Comprobando el código postal…"],

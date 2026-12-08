@@ -321,8 +321,13 @@ export function resolveReportBranding(report: { type: string; reportLogo: string
   if (report.type === "check_in" || report.type === "check_out" || report.type === "inventory_only") return accountLogo || report.reportLogo || DEFAULT_REPORT_LOGO;
   return report.reportLogo ?? accountLogo ?? DEFAULT_REPORT_LOGO;
 }
+export const COMPLETE_MID_TERM_PDF_FOLDER = "mid-term-fade/branding-v10/complete-evidence-v1/";
 export function reportPdfBrandingCurrent(report: { type?:string;reportLogo: string | null; lockedAt: unknown; pdfKey: string | null }, resolved: string) {
-  return Boolean(report.pdfKey && (report.lockedAt || (report.reportLogo === resolved && report.pdfKey.includes(report.type==="mid_term"?"/mid-term-fade/branding-v10/":"/branding-v10/"))));
+  if (!report.pdfKey) return false;
+  // Mid-term snapshots can be re-rendered from unchanged locked observations without
+  // replacing the old PDF or altering an existing publication or signature.
+  if (report.type==="mid_term") return report.pdfKey.includes("/"+COMPLETE_MID_TERM_PDF_FOLDER) && Boolean(report.lockedAt || report.reportLogo===resolved);
+  return Boolean(report.lockedAt || (report.reportLogo===resolved && report.pdfKey.includes("/branding-v10/")));
 }
 
 /** One ownership rule for report and property access; clients never choose their own admin status. */

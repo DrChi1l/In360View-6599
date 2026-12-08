@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { PNG } from "pngjs";
 import { PDFDocument, PDFName, PDFDict, PDFString } from "pdf-lib";
-import { buildReportPdf, type PdfReportData } from "../src/api/lib/pdf";
+import { buildReportPdf, IncompletePdfEvidence, type PdfReportData } from "../src/api/lib/pdf";
 // The exporter accepts an injected object reader for isolated tests: no customer records or storage calls.
 const now=new Date("2026-11-17T13:56:00Z");
 const sample:PdfReportData={
@@ -74,3 +74,39 @@ for(const type of ["check_in","check_out","inventory_only","mid_term"]){
  assert(urls.includes(galleryUrl+"?photo=cover"));
  console.log("Gallery URI smoke passed",type,urls.length);
 }
+
+// Stress the actual PDF embeds, rather than just its gallery manifest. No live customer media.
+const {default:sharp}=await import("sharp");
+let seed=42;
+const noise=Buffer.alloc(1600*1000*3);
+for(let i=0;i<noise.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;noise[i]=seed>>>24;}
+const ordinary=await sharp(noise,{raw:{width:1600,height:1000,channels:3}}).jpeg({quality:82}).toBuffer();
+const portrait=await sharp(ordinary).withMetadata({orientation:6}).jpeg().toBuffer();
+const thumb=await sharp(ordinary).resize(400).jpeg().toBuffer();
+const stressPhotos=Array.from({length:120},(_,i)=>({...sample.photos[0],id:"stress-"+i,storageKey:"stress/"+i+".jpg",thumbKey:"stress/"+i+"_thumb.jpg"}));
+const midStress={...unsignedMid,rooms:[{...sample.rooms[0],roomType:"mid_term_checklist"}],photos:stressPhotos};
+let transient=0,active=0,peak=0;
+const stressRead=async (key:string)=>{
+  peak=Math.max(peak,++active);
+  try {
+    await new Promise(resolve=>setTimeout(resolve,2));
+    if(key.endsWith("8.jpg")&&key==="stress/8.jpg")return Buffer.from("broken original");
+    if(key==="stress/50.jpg"&&++transient===1)return null;
+    if(key.endsWith("_thumb.jpg"))return key==="stress/8_thumb.jpg"?thumb:null;
+    return key==="stress/44.jpg"?portrait:ordinary;
+  } finally {active--;}
+};
+const start=performance.now();
+const stressResult=await PDFDocument.load(await buildReportPdf(midStress,stressRead,true));
+const xobjects=new Set<string>();
+for(const page of stressResult.getPages()){
+  const resources=page.node.Resources();
+  const objects=resources?.lookupMaybe(PDFName.of("XObject"),PDFDict);
+  for(const obj of objects?.values()??[])xobjects.add(String(obj));
+}
+assert.equal(xobjects.size,stressPhotos.length,"Every registered photo must actually be in the PDF");
+assert.equal(transient,2);
+assert(peak<=4&&peak>=2,"Storage reads must be concurrent but bounded");
+await assert.rejects(()=>buildReportPdf({...midStress,photos:stressPhotos.slice(0,3)},async key=>key.startsWith("stress/1")?null:ordinary,true),
+  error=>error instanceof IncompletePdfEvidence&&error.references.join(",")==="01-P02");
+console.log("Large mid-term evidence smoke passed:",xobjects.size,"embedded photos, retry and thumbnail recovery, permanent-loss guard;",Math.round(performance.now()-start),"ms");

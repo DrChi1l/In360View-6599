@@ -939,7 +939,32 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
 
 /* ------------------------------------------------------------------ build */
 
-export async function buildReportPdf(data: PdfReportData, readObject: typeof getObjectBytes = getObjectBytes): Promise<Uint8Array> {
+export class IncompletePdfEvidence extends Error {
+  constructor(public readonly references: string[]) {
+    super("Photo evidence is unavailable");
+    this.name = "IncompletePdfEvidence";
+  }
+}
+
+/** Use accelerated decoding when available, without making the PDF depend on a native binary. */
+let sharpModule: Promise<typeof import("sharp")["default"] | null> | undefined;
+async function encodeMidTermPhoto(bytes: Uint8Array, maxSide: number, quality: number, maxBytes: number) {
+  sharpModule ??= import("sharp").then(module => module.default).catch(() => null);
+  const sharp = await sharpModule;
+  if (sharp) {
+    const input = sharp(bytes, {limitInputPixels:40_000_000, failOn:"error"});
+    for (const [scale, q] of [[1,quality],[.76,quality-10],[.55,quality-18],[.36,40],[.22,38]]) {
+      const side = Math.round(maxSide*scale);
+      const result = await input.clone().autoOrient().resize(side,side,{fit:"inside",withoutEnlargement:true})
+        .flatten({background:"#ffffff"}).jpeg({quality:q,mozjpeg:true}).toBuffer().catch(() => null);
+      if (!result) break;
+      if (result.length <= maxBytes) return result;
+    }
+  }
+  return cleanTenantImage(Buffer.from(bytes),"photo",{maxSide,quality,maxBytes});
+}
+
+export async function buildReportPdf(data: PdfReportData, readObject: typeof getObjectBytes = getObjectBytes, requireCompleteEvidence = false): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`${REPORT_TYPE_LABELS[data.report.type as ReportType] ?? "Report"} — ${data.property.addressLine1}`);
   doc.setAuthor("In360View");
@@ -960,8 +985,35 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   const evidenceCount=data.photos.length+(data.tenantReview?.groups.reduce((n,g)=>n+g.photos.length,0)??0)+1;
   const photoBudget=Math.min(110_000,Math.floor(5_500_000/Math.max(1,evidenceCount)));
   const displayImage=async(bytes:Uint8Array,budget=photoBudget)=>{
-    try{return await doc.embedJpg(await cleanTenantImage(Buffer.from(bytes),"photo",{maxSide:budget===250_000?1800:1100,quality:budget===250_000?83:72,maxBytes:budget}));}
-    catch{return null;}
+    const maxSide=budget===250_000?1800:1100,quality=budget===250_000?83:72;
+    try {
+      const jpeg = midTerm ? await encodeMidTermPhoto(bytes,maxSide,quality,budget)
+        : await cleanTenantImage(Buffer.from(bytes),"photo",{maxSide,quality,maxBytes:budget});
+      return await doc.embedJpg(jpeg);
+    } catch { return null; }
+  };
+  const missing = new Set<string>();
+  let recoveredFromThumbnail = 0;
+  const renderStoredPhoto = async (photo: {storageKey:string;thumbKey?:string|null}, budget=photoBudget) => {
+    const keys = [...new Set([photo.storageKey, photo.thumbKey].filter((key): key is string => Boolean(key)))];
+    const read = (key: string) => readObject(key,midTerm ? AbortSignal.timeout(6500) : undefined).catch(() => null);
+    const unreadable = new Set<string>();
+    for (const key of keys) {
+      const bytes = await read(key);
+      if (!bytes?.length) { unreadable.add(key); continue; }
+      const image = await displayImage(bytes,budget);
+      if (image) { if (key !== photo.storageKey) recoveredFromThumbnail++; return image; }
+    }
+    // Retry a failed storage read once; don't repeatedly decode the same bad bytes.
+    if (midTerm && unreadable.size) {
+      await new Promise(resolve => setTimeout(resolve,100));
+      for (const key of unreadable) {
+        const bytes = await read(key);
+        const image = bytes?.length ? await displayImage(bytes,budget) : null;
+        if (image) { if (key !== photo.storageKey) recoveredFromThumbnail++; return image; }
+      }
+    }
+    return null;
   };
   if (data.customLogo && !logo) throw new Error("The report logo could not be embedded. Please re-upload the logo in Account.");
 
@@ -970,17 +1022,8 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   const coverChoice = data.property.frontPhotoKey
     ? { storageKey: data.property.frontPhotoKey, thumbKey: data.property.frontPhotoThumbKey }
     : midTerm ? null : pickCoverPhoto(data.photos, roomNameById);
-  let cover: PDFImage | null = null;
-  if (coverChoice) {
-    const bytes =
-      (await readObject(coverChoice.storageKey)) ??
-      (coverChoice.thumbKey ? await readObject(coverChoice.thumbKey) : null);
-    if (bytes) cover = await displayImage(bytes,midTerm?250_000:photoBudget);
-    if (!cover && coverChoice.thumbKey && coverChoice.thumbKey!==coverChoice.storageKey) {
-      const thumbnail=await readObject(coverChoice.thumbKey);
-      if(thumbnail)cover=await displayImage(thumbnail,midTerm?250_000:photoBudget);
-    }
-  }
+  const cover = coverChoice ? await renderStoredPhoto(coverChoice,midTerm?250_000:photoBudget) : null;
+  if (requireCompleteEvidence && coverChoice && !cover) missing.add("cover");
 
   d.newPage();
   await drawCover(d, data, { cover, logo });
@@ -1012,20 +1055,31 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   /* Rooms */
   const isCheckOut = data.report.type === "check_out";
   const MAX_PHOTOS = 700;
-  let embedded = 0;
-  const cache = new Map<string, PDFImage | null>();
-  const loadImage = async (photo: PdfPhoto) => {
-    if (cache.has(photo.storageKey)) return cache.get(photo.storageKey) ?? null;
-    if (embedded >= MAX_PHOTOS) throw new Error("This report exceeds the 700-image PDF limit. Export cannot silently omit evidence.");
-    const bytes = await readObject(photo.storageKey);
-    let image = bytes ? await displayImage(bytes) : null;
-    if (!image && photo.thumbKey && photo.thumbKey !== photo.storageKey) {
-      const thumbnail = await readObject(photo.thumbKey);
-      if (thumbnail) image = await displayImage(thumbnail);
+  const cache = new Map<string, Promise<PDFImage|null>>();
+  const loadImage = (photo: PdfPhoto) => {
+    const key=JSON.stringify([photo.storageKey,photo.thumbKey]);
+    let pending=cache.get(key);
+    if (!pending) {
+      pending=renderStoredPhoto(photo);
+      cache.set(key,pending);
     }
-    if (image) embedded++;
-    cache.set(photo.storageKey, image);
-    return image;
+    return pending;
+  };
+  if (new Set(data.photos.map(p=>p.storageKey)).size > MAX_PHOTOS) {
+    throw new Error("This report exceeds the 700-image PDF limit. Export cannot silently omit evidence.");
+  }
+  const renderGroup = async (rows: {photo:PdfPhoto; caption:string; sub?:string|null}[]) => {
+    const images: GridImage[] = [];
+    // Small batches bound both memory and simultaneous requests; Promise.all preserves exhibit order.
+    const count = midTerm ? 4 : 1;
+    for (let start=0; start<rows.length; start+=count) {
+      images.push(...await Promise.all(rows.slice(start,start+count).map(async ({photo,caption,sub})=>{
+        const image=await loadImage(photo);
+        if (!image) missing.add(caption);
+        return {image,caption,sub:sub??null,recordedAt:photo.createdAt,url:galleryImageLink(data.galleryUrl,photo.id)};
+      })));
+    }
+    return images;
   };
 
   /* Photographs of meters, keys and alarms, right after the summary. */
@@ -1051,12 +1105,8 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     ]);
     if(data.alarms?.length) summaryTable(d,data.alarms.map(a=>({label:alarmName(a.alarmType),value:[ALARM_STATUS_LABELS[a.status??""]??"Not recorded",a.location,a.notes].filter(Boolean).join(" · "),alert:a.status==="not_working"||a.status==="missing"})));
     if(!data.keys.length&&!data.meters.length&&!data.alarms?.length) d.text("No keys, meter readings or alarm checks recorded in these fields.",{size:9,gapAfter:8});
-    const images:GridImage[]=[];
-    for(const section of sections) for(const p of section.photos){
-      const image=await loadImage(p);
-      images.push({image,caption:"E"+String(images.length+1).padStart(2,"0"),sub:[section.title,p.caption].filter(Boolean).join(" · "),recordedAt:p.createdAt,url:galleryImageLink(data.galleryUrl,p.id)});
-    }
-    drawPhotoPairs(d,images);
+    const rows=sections.flatMap(section=>section.photos.map(photo=>({photo,sub:[section.title,photo.caption].filter(Boolean).join(" · ")})));
+    drawPhotoPairs(d,await renderGroup(rows.map((row,index)=>({...row,caption:"E"+String(index+1).padStart(2,"0")}))));
   }
 
   const itemPhotoIds=new Set(data.photos.flatMap(p=>p.itemId?[p.itemId]:[]));
@@ -1093,11 +1143,8 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     }
     if(!listed.length&&!split.unassessed.length) d.text("No item entries recorded.",{size:9,gapAfter:8});
     if(roomPhotos.length){
-      const images:GridImage[]=[];
-      for(const p of roomPhotos){
-        const image=await loadImage(p);
-        images.push({image,caption:refs.get(p.id)!,sub:[p.itemId?"Item "+itemRefs.get(p.itemId):room.name+" overview",p.caption].filter(Boolean).join(" · "),recordedAt:p.createdAt,url:galleryImageLink(data.galleryUrl,p.id)});
-      }
+      const images=await renderGroup(roomPhotos.map(photo=>({photo,caption:refs.get(photo.id)!,
+        sub:[photo.itemId?"Item "+itemRefs.get(photo.itemId):room.name+" overview",photo.caption].filter(Boolean).join(" · ")})));
       d.ensure(40+Math.min(210,images[0]?.image?.scaleToFit((CONTENT_W-16)/2-12,210).height??0));
       d.text(room.name+" — photographic evidence",{size:10,font:d.bold,colour:BRAND_900,gapAfter:6});
       drawPhotoPairs(d,images);
@@ -1112,13 +1159,11 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   const loose = data.photos.filter(p=>!linkedServices.has(p.id) && !(p.itemId?linkedItems.has(p.itemId):p.roomId&&linkedRooms.has(p.roomId)&&!p.meterId&&!p.keyId&&!p.alarmId));
   if (loose.length) {
     sectionHeading(d, "Additional photographs");
-    const images: GridImage[] = [];
-    for (const p of loose) {
-      const image = await loadImage(p);
-      images.push({ image, caption: `A${images.length + 1}`, sub: p.caption, recordedAt: p.createdAt, url: galleryImageLink(data.galleryUrl,p.id) });
-    }
-    drawPhotoPairs(d, images);
+    drawPhotoPairs(d,await renderGroup(loose.map((photo,index)=>({photo,caption:"A"+(index+1),sub:photo.caption}))));
   }
+
+  if (midTerm && (missing.size || recoveredFromThumbnail)) console.info("PDF_EVIDENCE_FETCH",{unavailable:missing.size,thumbnailFallbacks:recoveredFromThumbnail});
+  if (requireCompleteEvidence && missing.size) throw new IncompletePdfEvidence([...missing]);
 
   if(data.tenantReview){
     const review=data.tenantReview;

@@ -35,9 +35,9 @@ export async function putObject(key: string, body: Uint8Array | string, contentT
   return key;
 }
 
-export async function getObjectBytes(key: string): Promise<Uint8Array | null> {
+export async function getObjectBytes(key: string, abortSignal?: AbortSignal): Promise<Uint8Array | null> {
   try {
-    const res = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+    const res = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }), { abortSignal });
     const body = res.Body as unknown as { transformToByteArray?: () => Promise<Uint8Array> };
     if (!body?.transformToByteArray) return null;
     return await body.transformToByteArray();

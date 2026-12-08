@@ -4,10 +4,10 @@ import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { loadLogoBytes, loadLogoLightBytes } from "../lib/brand";
-import { customReportLogoKey, reportPdfBrandingCurrent } from "../lib/domain";
+import { COMPLETE_MID_TERM_PDF_FOLDER, customReportLogoKey, reportPdfBrandingCurrent } from "../lib/domain";
 import { resolveReportLogo } from "../lib/report-branding";
 import { newId } from "../lib/ids";
-import { buildReportPdf, type PdfReportData } from "../lib/pdf";
+import { buildReportPdf, IncompletePdfEvidence, type PdfReportData } from "../lib/pdf";
 import { emailConfigured, sendEmail, escapeHtml } from "../lib/email";
 import { getObjectBytes, presignGet, putObject } from "../lib/s3";
 import { adminOnly, authed } from "../middleware/auth";
@@ -126,8 +126,14 @@ async function storePdf(report: typeof schema.reports.$inferSelect, options:{cle
   catch(cause) { throw pdfFailure("DATA",reference,cause,"Inspection data could not be loaded"); }
   const gallery=prepareReportGallery(data);
   let bytes: Uint8Array;
-  try { bytes = await buildReportPdf({...data, ...options,galleryUrl:gallery?.url}); }
+  try { bytes = await buildReportPdf({...data, ...options,galleryUrl:gallery?.url},getObjectBytes,report.type==="mid_term"); }
   catch(cause) {
+    if (cause instanceof IncompletePdfEvidence) {
+      const shown=cause.references.slice(0,8).join(", ");
+      const extra=cause.references.length>8?" and "+(cause.references.length-8)+" more":"";
+      console.warn("PDF_EXPORT_MISSING_EVIDENCE",{reference,count:cause.references.length});
+      throw new ORPCError("PRECONDITION_FAILED",{message:"No new PDF was saved. "+cause.references.length+" photo(s) could not be included ("+shown+extra+"). Check those photos in the report and sync any pending uploads, then generate again. (PDF-"+reference+")."});
+    }
     const message = cause instanceof Error ? cause.message : "";
     const hint = /700-image/i.test(message) ? "The inspection exceeds the 700-photo PDF limit"
       : /logo/i.test(message) ? "The report logo could not be rendered"
@@ -136,7 +142,7 @@ async function storePdf(report: typeof schema.reports.$inferSelect, options:{cle
     throw pdfFailure("RENDER",reference,cause,hint);
   }
   console.info("PDF_EXPORT_RENDERED",{reference,bytes:bytes.byteLength});
-  const layoutFolder = report.type === "mid_term" ? "mid-term-fade/branding-v10/" : "branding-v10/";
+  const layoutFolder = report.type === "mid_term" ? COMPLETE_MID_TERM_PDF_FOLDER : "branding-v10/";
   const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
   try { await putObject(key, bytes, "application/pdf"); }
   catch(cause) { throw pdfFailure("STORAGE",reference,cause, /EntityTooLarge/i.test(cause instanceof Error?cause.name:"")?"The report exceeds the storage file-size limit even after PDF compression":"The PDF was rendered but storage could not save it"); }
@@ -201,7 +207,8 @@ export const documents = {
     const state=review?.status==="submitted"&&review.finalRecord?"finalised":review?.status??null;
     const problem=deliveryProblem(report,effective,"final",state);
     if(problem) throw new ORPCError("CONFLICT",{message:problem});
-    const key=review?.status==="submitted"?review.finalRecord?.key:report.pdfKey;
+    const key=review?.status==="submitted"?review.finalRecord?.key
+      : report.type==="mid_term" && !reportPdfBrandingCurrent(report,await resolveReportLogo(report)) ? null : report.pdfKey;
     const finalKey=key??(await storePdf(report,{strictSignatures:report.type!=="mid_term"})).key;
     if(!await getObjectBytes(finalKey)) throw new ORPCError("PRECONDITION_FAILED",{message:"The final PDF is unavailable."});
     await db.transaction(async tx=>{
@@ -262,7 +269,7 @@ export const documents = {
       if(!bytes)throw new ORPCError("PRECONDITION_FAILED",{message:"The final signed PDF is unavailable. Contact support."});
       return {key,url:await presignGet(key),downloadUrl:await presignGet(key,3600,true),generatedAt:new Date(review.finalRecord.at),sizeBytes:bytes.byteLength};
     }
-    if(report.lockedAt&&report.pdfKey){
+    if(report.lockedAt&&report.pdfKey&&(report.type!=="mid_term"||reportPdfBrandingCurrent(report,await resolveReportLogo(report)))){
       const bytes=await getObjectBytes(report.pdfKey);
       if(!bytes)throw new ORPCError("PRECONDITION_FAILED",{message:"The signed PDF is unavailable. Contact support."});
       return {key:report.pdfKey,url:await presignGet(report.pdfKey),downloadUrl:await presignGet(report.pdfKey,3600,true),generatedAt:report.pdfGeneratedAt,sizeBytes:bytes.byteLength};
@@ -321,7 +328,7 @@ export const documents = {
       if(problem)throw new ORPCError("CONFLICT",{message:problem});
       const finalKey=review?.status==="submitted"?review.finalRecord?.key:null;
       const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
-      const layoutFolder = report.type === "mid_term" ? "mid-term-fade/branding-v10/" : "branding-v10/";
+      const layoutFolder = report.type === "mid_term" ? COMPLETE_MID_TERM_PDF_FOLDER : "branding-v10/";
       const useStored = reportPdfBrandingCurrent(report, await resolveReportLogo(report)) && (report.lockedAt || (report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh));
       // Explicit clerk-only delivery never reuses an old PDF that might imply agreement.
       const key = finalKey ?? (input.mode==="clerk_copy" ? (await storePdf(report,{clerkCopy:true,strictSignatures:true})).key : useStored && report.pdfKey ? report.pdfKey : (await storePdf(report,{strictSignatures:report.type!=="mid_term"})).key);

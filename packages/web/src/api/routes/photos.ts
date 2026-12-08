@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { and, eq, isNull, sql, or } from "drizzle-orm";
 import {assertPropertyAccess} from "./properties";
 import {validPhotoObjectKey} from "../lib/domain";
+import {ITEM_PHOTO_LIMIT} from "../lib/evidence-photo-limits";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
@@ -111,8 +112,8 @@ export const photos = {
       if(fromOffline&&report.status!=="draft")throw new ORPCError("CONFLICT",{message:"This report is no longer an editable draft."});
       if(fromOffline&&input.itemId){
         const duplicates=await db.select({id:schema.photos.id}).from(schema.photos)
-          .where(and(eq(schema.photos.reportId,report.id),eq(schema.photos.itemId,input.itemId))).limit(15);
-        if(duplicates.length>=15)throw new ORPCError("CONFLICT",{message:"This item has reached its 15-photo limit."});
+          .where(and(eq(schema.photos.reportId,report.id),eq(schema.photos.itemId,input.itemId))).limit(ITEM_PHOTO_LIMIT);
+        if(duplicates.length>=ITEM_PHOTO_LIMIT)throw new ORPCError("CONFLICT",{message:`This item has reached its ${ITEM_PHOTO_LIMIT}-photo limit.`});
       }
       const validKey=(key:string)=>validPhotoObjectKey(key,report.userId,report.propertyId,report.id);
       if(!validKey(input.storageKey)||(input.thumbKey&&!validKey(input.thumbKey)))throw new ORPCError("BAD_REQUEST",{message:"Photo storage key is not valid for this report."});

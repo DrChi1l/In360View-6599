@@ -1,4 +1,5 @@
-export const ITEM_PHOTO_LIMIT = 15;
+import { ITEM_PHOTO_LIMIT } from "../../web/src/api/lib/evidence-photo-limits";
+export { ITEM_PHOTO_LIMIT };
 export type PhotoTarget = {roomId:string|null;itemId:string|null};
 export type QueuedPhoto = PhotoTarget & {id:string};
 type RemotePhoto = PhotoTarget & {clientId:string|null};
@@ -21,7 +22,7 @@ export function planOfflinePhotoSync<T extends QueuedPhoto>(queued:readonly T[],
     }
     if (photo.itemId) {
       const count=itemCounts.get(photo.itemId)??0;
-      if (count>=ITEM_PHOTO_LIMIT) { blocked.push({photo,reason:"An item has reached its 15-photo limit."}); continue; }
+      if (count>=ITEM_PHOTO_LIMIT) { blocked.push({photo,reason:`An item has reached its ${ITEM_PHOTO_LIMIT}-photo limit.`}); continue; }
       itemCounts.set(photo.itemId,count+1);
     }
     ready.push(photo);

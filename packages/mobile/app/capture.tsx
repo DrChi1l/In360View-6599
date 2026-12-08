@@ -1,5 +1,7 @@
 import {useEffect,useRef,useState} from "react";
-import {CameraView,useCameraPermissions} from "expo-camera";
+import {type CameraView,useCameraPermissions} from "expo-camera";
+import {PinchCamera} from "@/components/pinch-camera";
+import {ITEM_PHOTO_LIMIT,MOBILE_PHOTO_BATCH_LIMIT} from "../../web/src/api/lib/evidence-photo-limits";
 import {Alert,Image,Pressable,ScrollView,Text,View} from "react-native";
 import {useLocalSearchParams,useRouter} from "expo-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
@@ -24,7 +26,8 @@ export default function Capture(){
  const [pending,P]=useState<PendingPhoto[]>([]);const [mode,M]=useState<"camera"|"review">(params.source==="library"||params.source==="review"?"review":"camera");const [ready,R]=useState(false);const [active,A]=useState<string|null>(null);const [uploaded,U]=useState(0);const [uploading,B]=useState(false);const [uploadProgress,setUploadProgress]=useState({done:0,total:0});const work=useWork();
  const {propertyId,reportId,roomId,itemId,meterId,keyId,alarmId}=params;
  const guru=params.guru==="1"&&!!reportId&&!!roomId&&!itemId&&!propertyId&&!meterId&&!keyId&&!alarmId;
- const cap=propertyId?1:guru?80:15;
+ const cap=propertyId?1:guru?80:itemId?ITEM_PHOTO_LIMIT:MOBILE_PHOTO_BATCH_LIMIT;
+ const [pinching,setPinching]=useState(false);
  const roomQuery=useQuery({queryKey:["guru-room",reportId],queryFn:()=>client.reports.get({id:reportId!}),enabled:guru});
  const targetRoom=roomQuery.data?.rooms.find(r=>r.id===roomId);
  const roomItems=targetRoom?.items??[];
@@ -34,7 +37,7 @@ export default function Capture(){
  const [photoView,setPhotoView]=useState<"waiting"|"review"|"assigned">("waiting");
  const [showAllItems,setShowAllItems]=useState(false);
  const itemCount=(id:string)=>(roomQuery.data?.photos.filter(p=>p.itemId===id).length??0);
- const assign=(id:string,target:string|null)=>{if(target&&itemCount(target)+pending.filter(p=>p.id!==id&&p.assignment===target).length>=15){Alert.alert("Item photo limit","Choose another item or keep this as a room overview.");return;}P(old=>old.map(p=>p.id===id?{...p,assignment:target,suggestion:undefined,analysisStatus:"manual",learned:p.assignment===target?p.learned:false}:p));};
+ const assign=(id:string,target:string|null)=>{if(target&&itemCount(target)+pending.filter(p=>p.id!==id&&p.assignment===target).length>=ITEM_PHOTO_LIMIT){Alert.alert("Item photo limit","Choose another item or keep this as a room overview.");return;}P(old=>old.map(p=>p.id===id?{...p,assignment:target,suggestion:undefined,analysisStatus:"manual",learned:p.assignment===target?p.learned:false}:p));};
  const analyse=()=>void work.run(async()=>{
    if(!targetRoom||roomQuery.data?.report.lockedAt)throw Error("An editable room is required.");
    if(!guruVisionAvailable){setAnalysisMessage("Recognition is not available on this device. Assign photos manually.");return;}
@@ -69,8 +72,8 @@ export default function Capture(){
        const conflict=!!hits[0]?.eligible&&!visual;
        const result=visual??(!conflict?semantic:null);
        const candidates=ranked.slice(0,5);
-       if(result&&(result.id===null||(used.get(result.id)??0)<15)){if(result.id!==null)used.set(result.id,(used.get(result.id)??0)+1);matched++;P(old=>old.map(p=>p.id===photo.id?{...p,assignment:result.id,suggestion:(visual?"Visual reference match: ":"Photo match: ")+result.label,analysisStatus:"matched",candidates,labels,visualCandidates}:p));}
-       else P(old=>old.map(p=>p.id===photo.id?{...p,analysisStatus:"unmatched",candidates,labels,visualCandidates,suggestion:result?"Suggested item already has 15 photos. Choose another destination.":"No reliable item match. Choose a destination."}:p));
+       if(result&&(result.id===null||(used.get(result.id)??0)<ITEM_PHOTO_LIMIT)){if(result.id!==null)used.set(result.id,(used.get(result.id)??0)+1);matched++;P(old=>old.map(p=>p.id===photo.id?{...p,assignment:result.id,suggestion:(visual?"Visual reference match: ":"Photo match: ")+result.label,analysisStatus:"matched",candidates,labels,visualCandidates}:p));}
+       else P(old=>old.map(p=>p.id===photo.id?{...p,analysisStatus:"unmatched",candidates,labels,visualCandidates,suggestion:result?`Suggested item already has ${ITEM_PHOTO_LIMIT} photos. Choose another destination.`:"No reliable item match. Choose a destination."}:p));
      }catch{failed++;P(old=>old.map(p=>p.id===photo.id?{...p,analysisStatus:"failed",suggestion:"Recognition failed. Retry or choose a destination."}:p));}
      finally{for(const uri of analysisFiles)if(uri!==photo.uri)try{new File(uri).delete();}catch{}}
    }}finally{setAnalysing(0);setPhotoView(batch.length>matched?"review":"assigned");setAnalysisMessage(matched+" suggested · "+(batch.length-matched)+" need review"+(failed?" ("+failed+" could not be analysed)":"")+". Confirm the assignments before uploading.");}
@@ -82,7 +85,7 @@ export default function Capture(){
  const assigned=pending.filter(p=>p.assignment!==undefined);
  const unresolved=waiting.length+needsReview.length;
  const visible=guru?(photoView==="waiting"?waiting:photoView==="review"?needsReview:assigned):pending;
- const countQuery=useQuery({queryKey:["item-photo-count",reportId,itemId],queryFn:()=>client.photos.list({reportId:reportId!,itemId:itemId!,limit:15}),enabled:!!reportId&&!!itemId,staleTime:0});
+ const countQuery=useQuery({queryKey:["item-photo-count",reportId,itemId],queryFn:()=>client.photos.list({reportId:reportId!,itemId:itemId!,limit:ITEM_PHOTO_LIMIT}),enabled:!!reportId&&!!itemId,staleTime:0});
  const initialCount=useRef<number|null>(null);
  if(itemId&&initialCount.current===null&&countQuery.data&&!countQuery.isFetching)initialCount.current=countQuery.data.photos.length;
  const countReady=guru?!!targetRoom&&!roomQuery.isFetching&&!roomQuery.data?.report.lockedAt:!itemId||initialCount.current!==null;
@@ -100,7 +103,7 @@ export default function Capture(){
  const save=()=>void work.run(async()=>{if(!propertyId&&!reportId)throw Error("No photograph destination selected.");if(!pending.length)return;if(guru&&unresolved)throw Error("Review all unassigned photos before uploading.");B(true);R(false);M("review");
  try{
   const batch=[...pending];setUploadProgress({done:0,total:batch.length});
-  if(guru){const latest=await client.reports.get({id:reportId!});const room=latest.rooms.find(r=>r.id===roomId);if(!room||latest.report.lockedAt)throw Error("Room is no longer editable.");for(const id of new Set(batch.map(p=>p.assignment).filter((v):v is string=>typeof v==="string"))){if(!room.items.some(i=>i.id===id))throw Error("An assigned item was removed. Review the photos again.");if(latest.photos.filter(p=>p.itemId===id).length+batch.filter(p=>p.assignment===id).length>15)throw Error("An item has reached its 15-photo limit. Reassign some photos.");}}
+  if(guru){const latest=await client.reports.get({id:reportId!});const room=latest.rooms.find(r=>r.id===roomId);if(!room||latest.report.lockedAt)throw Error("Room is no longer editable.");for(const id of new Set(batch.map(p=>p.assignment).filter((v):v is string=>typeof v==="string"))){if(!room.items.some(i=>i.id===id))throw Error("An assigned item was removed. Review the photos again.");if(latest.photos.filter(p=>p.itemId===id).length+batch.filter(p=>p.assignment===id).length>ITEM_PHOTO_LIMIT)throw Error(`An item has reached its ${ITEM_PHOTO_LIMIT}-photo limit. Reassign some photos.`);}}
   let failures=0;
   const removeTemp=(uri:string,original:string)=>{if(uri!==original)try{new File(uri).delete();}catch{}};
   for(let offset=0;offset<batch.length;offset+=20){
@@ -128,7 +131,7 @@ export default function Capture(){
   router.back();
  }finally{B(false);refresh();}
  });
- return <Screen compact title={guru?"Guru photo sorting":propertyId?"Property cover photograph":"Photograph evidence"} subtitle={guru?"Capture or import up to 80 room photos":itemId?"Up to 15 photos per item":propertyId?"One cover photograph":"Capture or import up to 15 photos at a time"}>
+ return <Screen compact scrollEnabled={!pinching} title={guru?"Guru photo sorting":propertyId?"Property cover photograph":"Photograph evidence"} subtitle={guru?"Capture or import up to 80 room photos":itemId?`Up to ${ITEM_PHOTO_LIMIT} photos per item`:propertyId?"One cover photograph":`Capture or import up to ${MOBILE_PHOTO_BATCH_LIMIT} photos at a time`}>
  <Action kind="quiet" icon="chevron-back" label="Back" disabled={work.busy} onPress={back}/>
  {work.error&&<Panel><Line>{work.error}</Line><Line muted>Any successfully saved photos are retained. Retry the remaining photographs.</Line></Panel>}
  {guru&&<Panel><Line>Guru checks the whole photo and uses close-up details to check its suggestion. Review each placement before saving.</Line><Line muted>{refStatus.data?.references||refStatus.data?.learned?((refStatus.data.references+refStatus.data.learned)+" private visual references available"):"No visual library imported. Open Guru to import the report reference pack."}</Line>{roomQuery.isError&&<Action label="Retry loading room" onPress={()=>void roomQuery.refetch()}/>}</Panel>}
@@ -139,7 +142,8 @@ export default function Capture(){
  <View style={{flex:1}}><Action kind="secondary" icon="images-outline" label="Choose photos" disabled={work.busy||remaining===0} onPress={pick}/></View>
  </View>
  {mode==="camera"&&remaining>0&&!uploading&&(!permission?.granted?<Action label="Enable camera" onPress={()=>void request()}/>:<>
- <View style={{height:340,overflow:"hidden",borderRadius:6}}><CameraView style={{flex:1}} ref={camera} facing="back" onCameraReady={()=>R(true)}/></View>
+ <PinchCamera cameraRef={camera} height={340} onReady={()=>R(true)} onPinchChange={setPinching}/>
+ <Line muted>Pinch with two fingers to zoom in or out.</Line>
  <Action kind="primary" icon="camera-outline" label={"Take photo ("+(existing+uploaded+pending.length+1)+"/"+cap+")"} disabled={!ready||work.busy} onPress={snap}/>
  </>)}
  {pending.length>0&&<Panel>

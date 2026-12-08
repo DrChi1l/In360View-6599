@@ -34,7 +34,7 @@ const COPY = {
     upcoming: "Upcoming",
     earlier: "Earlier",
     ref: "Reference",
-    requested: "Requested",
+    requested: "Preferred date and time",
     bookedFor: "Booked in for",
     rooms: "Rooms",
     tenant: "Tenant",
@@ -42,7 +42,7 @@ const COPY = {
     at: "at",
     steps: ["Requested", "Booked in", "Completed"],
     status: {
-      new: "Request received — we'll email you once it's booked in.",
+      new: "Enquiry received. We’ll email you to confirm the date and time.",
       confirmed: "Booked in. We'll see you then.",
       done: "Visit completed.",
       declined: "We couldn't do this time. Call or email us and we'll find another.",
@@ -52,7 +52,7 @@ const COPY = {
     change: "Need to change or cancel? Get in touch and quote your reference.",
     phone: "07990 060618",
     phoneHref: "tel:07990060618",
-    bookAnother: "Book another visit",
+    bookAnother: "Enquire about another visit",
     privacy: "This private link only shows bookings made with your email address. Don't forward it.",
   },
   es: {

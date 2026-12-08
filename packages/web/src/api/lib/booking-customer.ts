@@ -196,22 +196,22 @@ export async function sendReceivedEmail(b: BookingRow, origin: string) {
   const when = `${longDate(b.requestedDate, lang)} ${t.at} ${b.requestedTime}`;
   const subject =
     lang === "es"
-      ? `Hemos recibido su solicitud de reserva ${b.reference}`
-      : `We've received your booking request ${b.reference}`;
+      ? `Hemos recibido su consulta ${b.reference}`
+      : `We've received your inspection enquiry ${b.reference}`;
   const intro =
     lang === "es"
-      ? `Hola ${escapeHtml(b.contactName)}, gracias por reservar con In360View. Hemos recibido su solicitud para el <strong>${escapeHtml(when)}</strong>.`
-      : `Hi ${escapeHtml(b.contactName)}, thanks for booking with In360View. We've received your request for <strong>${escapeHtml(when)}</strong>.`;
+      ? `Hola ${escapeHtml(b.contactName)}, gracias por su consulta a In360View. Hemos recibido su solicitud para el <strong>${escapeHtml(when)}</strong>.`
+      : `Hi ${escapeHtml(b.contactName)}, thanks for enquiring with In360View. We've received your request for <strong>${escapeHtml(when)}</strong>.`;
   const pending =
     lang === "es"
       ? "<strong>Todavía no está confirmada.</strong> Revisaremos la disponibilidad y le enviaremos otro correo en cuanto la visita quede reservada."
-      : "<strong>This isn't confirmed yet.</strong> We'll check availability and email you again as soon as the visit is booked in.";
+      : "<strong>No appointment has been booked.</strong> We'll check availability and email you to confirm the date and time.";
   return notify({
     to: b.contactEmail,
     replyTo: NOTIFY_EMAIL,
     subject,
     html: emailShell(
-      lang === "es" ? "Solicitud de reserva recibida" : "Booking request received",
+      lang === "es" ? "Consulta recibida" : "Enquiry received",
       para(intro) + bookingTable(b, lang, "requested") + para(pending) + button(link, t.view) + small(t.linkNote) + small(escapeHtml(contactLine(lang))),
     ),
     text: [
@@ -220,7 +220,7 @@ export async function sendReceivedEmail(b: BookingRow, origin: string) {
       `${T[lang].requested}: ${when}`,
       `${T[lang].property}: ${b.propertyAddress}`,
       "",
-      lang === "es" ? "Todavía no está confirmada; le avisaremos por correo." : "This isn't confirmed yet — we'll email you once it's booked in.",
+      lang === "es" ? "Todavía no está confirmada; le avisaremos por correo." : "No appointment has been booked. We'll check availability and email you to confirm the date and time.",
       "",
       `${t.view}: ${link}`,
       contactLine(lang),
@@ -300,7 +300,7 @@ export async function sendDeclinedEmail(b: BookingRow) {
   const t = T[lang];
   const when = `${longDate(b.requestedDate, lang)} ${t.at} ${b.requestedTime}`;
   const subject =
-    lang === "es" ? `Sobre su solicitud de reserva ${b.reference}` : `About your booking request ${b.reference}`;
+    lang === "es" ? `Sobre su solicitud de reserva ${b.reference}` : `About your inspection enquiry ${b.reference}`;
   const body =
     lang === "es"
       ? `Hola ${escapeHtml(b.contactName)}, lo sentimos: no podemos realizar la visita del <strong>${escapeHtml(when)}</strong> en ${escapeHtml(b.propertyAddress)}. Responda a este correo o llámenos al ${OFFICE_PHONE.es} y buscaremos otra fecha.`

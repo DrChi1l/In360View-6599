@@ -46,7 +46,7 @@ export async function queueOfflinePhoto(v:Vault,draft:LocalDraft,target:PhotoTar
    AND (? IS NULL OR ((SELECT count(*) FROM offline_photos WHERE owner=? AND reportId=? AND itemId=?)+?)<?)`,
    "offline-"+Crypto.randomUUID(),v.owner,draft.id,target.roomId,target.itemId,full.width,full.height,caption.slice(0,300),Date.now(),size,image,thumbnail,
    draft.id,v.owner,v.owner,size,VAULT_BYTES,target.itemId,v.owner,draft.id,target.itemId,prior,ITEM_PHOTO_LIMIT);
-  if(saved.changes!==1)throw Error("Photo not saved. Check the downloaded report, the 15-photo item limit and available offline storage.");
+  if(saved.changes!==1)throw Error(`Photo not saved. Check the downloaded report, the ${ITEM_PHOTO_LIMIT}-photo item limit and available offline storage.`);
  }finally{
   removeTemp(thumb?.uri,source.uri);removeTemp(full?.uri,source.uri);
   if(source.owned)try{new File(source.uri).delete();}catch{/* Never delete the original from the photo library. */}

@@ -1,5 +1,5 @@
 import {expect,test} from "bun:test";
-import {planOfflinePhotoSync,preparePhotoReceipt,registerThenRemove,type QueuedPhoto,type ReportPhotoState} from "../lib/offline-photo-plan";
+import {ITEM_PHOTO_LIMIT,planOfflinePhotoSync,preparePhotoReceipt,registerThenRemove,type QueuedPhoto,type ReportPhotoState} from "../lib/offline-photo-plan";
 
 const photo=(id:string,roomId:string|null="room",itemId:string|null="item"):QueuedPhoto=>({id,roomId,itemId});
 const state=(p:Partial<ReportPhotoState>={}):ReportPhotoState=>({editable:true,rooms:[{id:"room",items:[{id:"item"}]},{id:"other",items:[{id:"otherItem"}]}],photos:[],...p});
@@ -22,7 +22,7 @@ test("a locked report retains unregistered photos but clears confirmed uploads",
  expect(result.blocked.map(p=>p.photo.id)).toEqual(["pending"]);
 });
 test("reconcile known ids and account for remotely occupied item slots",()=>{
- const existing=Array.from({length:14},(_,i)=>({...photo(String(i)),clientId:String(i)}));
+ const existing=Array.from({length:ITEM_PHOTO_LIMIT-1},(_,i)=>({...photo(String(i)),clientId:String(i)}));
  const result=planOfflinePhotoSync([photo("0"),photo("new1"),photo("new2")],state({photos:existing}));
  expect(result.alreadySaved.map(x=>x.id)).toEqual(["0"]);
  expect(result.ready.map(x=>x.id)).toEqual(["new1"]);
@@ -47,4 +47,12 @@ test("register failure keeps the photo and the existing receipt avoids another u
  await registerThenRemove(async()=>{},remove);
  expect(uploads).toBe(1);
  expect(deletes).toBe(1);
+});
+
+
+test("queues 25 offline photos per item and keeps the 26th pending",()=>{
+ const input=Array.from({length:26},(_,i)=>photo("pending-"+i));
+ const plan=planOfflinePhotoSync(input,state());
+ expect(plan.ready).toEqual(input.slice(0,25));
+ expect(plan.blocked.map(row=>row.photo)).toEqual(input.slice(25));
 });

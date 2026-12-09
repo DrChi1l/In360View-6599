@@ -6,6 +6,7 @@ import { authClient } from "../lib/auth";
 import { useMe } from "../queries/account";
 import { clauses } from "../lib/tenancy-agreement-clauses";
 import { blankDraft, draftIssues, exampleDraft, poundsToPence, type TenancyDraft } from "../lib/tenancy-draft";
+import TenancySigningOwner from "./tenancy-signing-owner";
 import "./tenancy-agreement-workspace.css";
 
 const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
@@ -106,8 +107,8 @@ function DraftEditor() {
   }
   return <>
     <div className={panel + " iv-no-print space-y-2 text-sm text-ink-700"}>
-      <p><strong>Prepare a draft for a standard monthly private let of a whole home in England.</strong> Tenant details stay in this tab. Nothing is uploaded, emailed or saved to your account. Print or save the draft as a PDF before you leave.</p>
-      <p>Drafts need legal review before use. Tenant links and signing are not enabled. See <a className="underline" href={gov} target="_blank" rel="noreferrer">the required written information on GOV.UK</a>.</p>
+      <p><strong>Prepare a draft for a standard monthly private let of a whole home in England.</strong> The draft stays in this tab until you choose to freeze it for signing where available. Print or save an unfinished draft as a PDF before you leave.</p>
+      <p>Check that the agreement fits the property and parties before using it. See <a className="underline" href={gov} target="_blank" rel="noreferrer">the required written information on GOV.UK</a>.</p>
       <Link href={samplePath} className="font-semibold text-brand-800 underline">View a completed example</Link>
     </div>
     <form onSubmit={prepare} autoComplete="off" className={panel + " iv-no-print grid gap-4 sm:grid-cols-2"}>
@@ -121,11 +122,12 @@ function DraftEditor() {
       {errors.length > 0 && <ul role="alert" className="list-disc space-y-1 pl-5 text-sm text-red-800 sm:col-span-2">{errors.map(e => <li key={e}>{e}</li>)}</ul>}
       <div className="flex flex-wrap gap-3 sm:col-span-2">
         <button type="submit" className={primary}>Prepare agreement draft</button>
-        {output && <button type="button" className={secondary} onClick={() => window.print()}>Print / save draft as PDF</button>}
+        {output && <button type="button" className={secondary + " iv-draft-button"} onClick={() => window.print()}>Print / save draft as PDF</button>}
       </div>
       {output && <p className="text-sm text-ink-700 sm:col-span-2" role="status">Draft prepared below. Print or save a copy now.</p>}
     </form>
     {output && <div className={panel + " iv-print-target"}><Doc data={output} /></div>}
+    <TenancySigningOwner draft={output} />
   </>;
 }
 

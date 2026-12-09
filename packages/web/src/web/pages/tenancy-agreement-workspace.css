@@ -18,3 +18,9 @@
   .iv-agreement-doc dl div { break-inside:avoid; }
   .iv-agreement-doc h2 { font-size:19pt; }
 }
+.iv-tenancy:has(.iv-signing-print) .iv-draft-button { display:none; }
+@media print {
+ .iv-tenancy:has(.iv-signing-print) .iv-print-target { display:none !important; }
+ .iv-tenancy .iv-signing-print { padding:0 !important; border:0 !important; margin:0 !important; background:white; }
+ .iv-tenancy section:has(> .iv-signing-print) { padding:0 !important; border:0 !important; margin:0 !important; }
+}

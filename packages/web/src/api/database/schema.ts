@@ -495,3 +495,5 @@ export const founding50Attempts = pgTable("founding50_send_attempts", {
   ipKey: text("ip_key").notNull(),
   requestedAt: timestamp("requested_at",{withTimezone:true}).notNull().defaultNow(),
 }, t=>[index("founding50_attempts_time_idx").on(t.requestedAt)]).enableRLS();
+
+export * from "./tenancy-signing-schema";

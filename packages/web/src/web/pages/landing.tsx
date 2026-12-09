@@ -366,7 +366,7 @@ export default function Landing() {
             <div>
               <p className="inline-flex items-center gap-2 rounded-full border border-brand-100 bg-white px-3 py-1 text-xs font-semibold text-brand-900">
                 <span aria-hidden="true" className="size-1.5 rounded-full bg-gold-400" />
-                Now available in England: agreement drafts
+                Tenancy agreements for England
               </p>
               <h2 id="tenancy-home-heading" className="mt-3 text-2xl font-bold tracking-tight text-brand-900 sm:text-3xl">
                 Tenancy Onboarding
@@ -382,7 +382,7 @@ export default function Landing() {
                   Try the demo
                 </Link>
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-ink-600">Live document sharing and signing aren’t available yet.</p>
+              <p className="mt-2 text-xs leading-relaxed text-ink-600">Agreement invitations are separate from safety certificates and other move-in documents.</p>
             </div>
             <div className="rounded-xl border border-brand-100 bg-white p-4 sm:p-5">
               <p className="flex items-center gap-2 text-sm font-bold text-brand-900">

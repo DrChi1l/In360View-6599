@@ -94,7 +94,7 @@ export default function MoveInAgreementDemo() {
   }
   const print = signed && step === "landlord" && createPortal(
     <article className="mid-print-doc" aria-hidden="true">
-      <p>IN360VIEW · MOVE-IN PACKS</p>
+      <p>IN360VIEW · TENANCY ONBOARDING</p>
       <h1>Sample signed tenancy terms</h1>
       <p><strong>DEMONSTRATION ONLY. NOT A TENANCY AGREEMENT.</strong></p>
       <Details frozen={signed.frozen} />
@@ -107,7 +107,7 @@ export default function MoveInAgreementDemo() {
   return <section className="mid-work" aria-labelledby={id + "-title"}>
     <header className="mid-heading">
       <span className="mid-icon"><FileText size={22} aria-hidden="true" /></span>
-      <div><p className="mid-kicker">MOVE-IN PACKS · WORKFLOW PREVIEW</p><h2 id={id + "-title"}>Sample tenancy agreement</h2><p>Fill in sample terms, freeze a copy and try the tenant signing flow.</p></div>
+      <div><p className="mid-kicker">TENANCY ONBOARDING · WORKFLOW PREVIEW</p><h2 id={id + "-title"}>Sample tenancy agreement</h2><p>Fill in sample terms, freeze a copy and try the tenant signing flow.</p></div>
     </header>
     <p className="mid-caution"><FlaskConical size={17} aria-hidden="true" /><span><strong>Fictional data only.</strong> This is not a legal form or a complete statement of terms. Nothing is saved, uploaded or emailed. Refreshing or leaving the demo clears the draft and signature.</span></p>
     <ol className="mid-steps" aria-label="Agreement demo progress">

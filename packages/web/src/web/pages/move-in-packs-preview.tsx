@@ -82,7 +82,7 @@ export default function MoveInPacksPreview() {
     tag.content = "noindex, nofollow";
     document.head.append(tag);
     const title = document.title;
-    document.title = "Move-in Packs preview | In360View";
+    document.title = "Tenancy Onboarding preview | In360View";
     return () => { tag.remove(); document.title = title; };
   }, []);
   function stage(id: string, e: ChangeEvent<HTMLInputElement>) {
@@ -120,7 +120,7 @@ export default function MoveInPacksPreview() {
     <main className="mp-frame">
       <section className="mp-hero" aria-labelledby="mp-title">
         <div className="mp-hero-copy"><div className="mp-eyebrow"><FolderOpen size={16} /> TENANCY WORKSPACE <span /> ENGLAND</div>
-          <h1 id="mp-title">Move-in Packs</h1>
+          <h1 id="mp-title">Tenancy Onboarding</h1>
           <p>Bring the right documents together for a tenancy, work through the deadlines, and see what the tenant would receive.</p>
           <div className="mp-scope"><ShieldCheck size={17} /> England private assured periodic tenancies only</div>
         </div>

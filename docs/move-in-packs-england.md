@@ -1,4 +1,4 @@
-# In360View Move-in Packs | England first
+# In360View Tenancy Onboarding | England first
 **Rules reviewed 9 December 2026.** Product requirements and source notes, not legal advice or a determination that a tenancy is compliant. Initial scope: standard private assured periodic tenancies in England. Do not reuse the rules for Wales, Scotland, Northern Ireland, commercial lets, lodgers, holiday lets, or unusual tenancy types. Review before each legal-content release.
 
 ## Document checklist

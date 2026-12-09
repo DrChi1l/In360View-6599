@@ -1,8 +1,12 @@
-import { PGlite } from "/tmp/sign-test/node_modules/@electric-sql/pglite/dist/index.js";
-import { PGLiteSocketServer } from "/tmp/sign-test/node_modules/@electric-sql/pglite-socket/dist/index.js";
-import { SignJWT, exportJWK, generateKeyPair } from "/tmp/in360-sign/packages/web/node_modules/jose/dist/webapi/index.js";
-import {writeFileSync} from "node:fs";
-
+import { SignJWT, exportJWK, generateKeyPair } from "jose";
+import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+const deps = process.env.TENANCY_TEST_DEPS;
+const output = process.env.TENANCY_TEST_OUTPUT;
+if (!deps || !output) throw new Error("Set TENANCY_TEST_DEPS to fixture node_modules and TENANCY_TEST_OUTPUT to a private temporary directory.");
+const {PGlite} = await import(resolve(deps,"@electric-sql/pglite/dist/index.js"));
+const {PGLiteSocketServer} = await import(resolve(deps,"@electric-sql/pglite-socket/dist/index.js"));
+const web = resolve(import.meta.dir,"../../..");
 const a="31f20be2-76e5-4571-ade2-affc72bb00dc",b="4d7e84e3-577f-4d20-90a3-0e79a128e5f7",c="7c65cd85-eb20-4290-bee4-ae18731e43ed";
 const url="http://127.0.0.1:4217";
 const d=await PGlite.create();

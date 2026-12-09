@@ -44,8 +44,10 @@ const base='http://127.0.0.1:4218',workspace='/tenancy-onboarding/workspace';
  assert.equal(detail.signers.length,2);
  r=await rpc(owner,'sign',{id,name:'Fixture Owner',accepted:true,hash:detail.hash});assert.equal(r.status,409);
  async function invitation(name,replace=false) {
+   const previous = await land.getByLabel('Private link',{exact:true}).count() ? await land.getByLabel('Private link',{exact:true}).inputValue() : '';
    await land.getByRole('listitem').filter({hasText:name}).getByRole('button',{name:replace?'Replace link and code':'Create tenant invitation'}).click();
    await land.getByText('For '+name+' only.',{exact:false}).waitFor();
+   await land.waitForFunction(old => [...document.querySelectorAll('input[readonly]')].some(x=>x.value.includes('/tenancy-onboarding/sign#')&&x.value!==old),previous);
    return {link:await land.getByLabel('Private link',{exact:true}).inputValue(), code:await land.getByLabel('Separate access code',{exact:true}).inputValue()};
  }
  let first=await invitation('First Fictional Tenant');

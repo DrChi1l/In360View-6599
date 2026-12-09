@@ -16,3 +16,19 @@ test("rolling photo pipeline overlaps transfers and registration, preserves orde
  const result=await orderedPhotoPipeline([0,1,2,3,4,5],async n=>{active++;peak=Math.max(peak,active);started.push(n);await new Promise(r=>setTimeout(r,n===0?10:1));active--;if(n===2)throw Error("transfer");return n;},async n=>{registered.push(n);if(n===0)expect(started).toContain(3);if(n===4)throw Error("register");});
  expect(peak).toBeLessThanOrEqual(3);expect(registered).toEqual([0,1,3,4,5]);expect(result.map(r=>r.status)).toEqual(["fulfilled","fulfilled","rejected","fulfilled","rejected","fulfilled"]);
 });
+
+import {uploadPhotoVariants} from "../lib/photo-upload";
+test("original upload overlaps thumbnail preparation; failure waits for the other transfer before cleanup",async()=>{
+ const events:string[]=[];
+ let release!:()=>void;
+ const uploaded=new Promise<void>(resolve=>{release=resolve;});
+ const both=uploadPhotoVariants(async()=>{events.push("original started");await uploaded;events.push("original settled");},async()=>{
+  events.push("thumbnail started");throw Error("thumbnail failed");
+ }).finally(()=>events.push("cleanup"));
+ const rejection=both.then(()=>null,error=>error);
+ await Promise.resolve();
+ expect(events).toEqual(["original started","thumbnail started"]);
+ release();
+ expect((await rejection)?.message).toBe("thumbnail failed");
+ expect(events).toEqual(["original started","thumbnail started","original settled","cleanup"]);
+});

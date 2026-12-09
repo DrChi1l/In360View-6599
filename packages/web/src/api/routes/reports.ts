@@ -1,8 +1,10 @@
+import { activeReport, archiveRow, isReportArchived, reportArchiveId, reportArchiveType, restoredReport } from "../lib/report-archive";
+import { reportTenantContacts } from "../lib/property-tenancy-matching";
 import { tenantReviewRecord } from "../lib/tenant-review";
 import { resolveReportLogo } from "../lib/report-branding";
 import { reportPdfBrandingCurrent } from "../lib/domain";
 import { cleanLogoPng } from "../lib/logo-upload";
-import { midTermOnlyRole, chooseReportLogo, customReportLogoKey, ownsRecord } from "../lib/domain";
+import { midTermOnlyRole, chooseReportLogo, customReportLogoKey, ownsRecord, validPhotoObjectKey } from "../lib/domain";
 import { ORPCError } from "@orpc/server";
 import { and, or, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -173,12 +175,13 @@ export const reports = {
           from: z.number().optional(),
           to: z.number().optional(),
           limit: z.number().int().min(1).max(200).default(100),
+          mobileWorkspace: z.boolean().optional(),
         })
         .default({ limit: 100 }),
     )
     .handler(async ({ input, context }) => {
-      const where = [];
-      where.push(eq(schema.reports.userId, context.user.id));
+      const where = [eq(schema.reports.userId, context.user.id)];
+      if (input.mobileWorkspace) where.push(activeReport);
       if (input.propertyId) where.push(eq(schema.reports.propertyId, input.propertyId));
       if (input.type) where.push(eq(schema.reports.type, input.type));
       if (input.status) where.push(eq(schema.reports.status, input.status));
@@ -212,7 +215,7 @@ export const reports = {
           postcode: r.property.postcode,
           reference: r.property.reference,
           city: r.property.city,
-          tenantName: r.property.tenantName,
+          tenantName: reportTenantContacts(r.report, r.property).tenantName,
           landlordName: r.property.landlordName,
         },
       }));
@@ -313,7 +316,7 @@ export const reports = {
     const logoKey = customReportLogoKey(resolvedLogo);
     return {
       report,
-      property,
+      property: { ...property, ...reportTenantContacts(report, property) },
       rooms: roomRows.map((room) => ({
         ...room,
         items: itemRows.filter((i) => i.roomId === room.id),
@@ -355,6 +358,7 @@ export const reports = {
         propertyId: z.string(),
         type: z.enum(["check_in", "check_out", "mid_term", "inventory_only"]),
         baseReportId: z.string().optional().nullable(),
+        tenancyId: z.string().min(1).max(100).optional().nullable(),
         inspectionDate: z.number().optional(),
         tenantPresent: z.boolean().default(false),
         coverJpeg: z.string().max(3_000_000).optional(),
@@ -373,9 +377,10 @@ export const reports = {
             midTermAccess(context.user), eq(schema.properties.archived, false))))[0]
         : await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
       if (!property) throw new ORPCError("NOT_FOUND", { message: "Property unavailable for this inspection." });
+      let tenancyId = input.tenancyId ?? null;
       if (input.baseReportId) {
         if (input.type !== "check_out") throw new ORPCError("BAD_REQUEST", { message: "Only check-outs may reference a previous inspection." });
-        const [source] = await db.select({ id: schema.reports.id }).from(schema.reports).where(and(
+        const [source] = await db.select({ id: schema.reports.id, tenancyId: schema.reports.tenancyId }).from(schema.reports).where(and(
           eq(schema.reports.id, input.baseReportId),
           eq(schema.reports.propertyId, property.id),
           eq(schema.reports.userId,context.user.id),
@@ -383,6 +388,22 @@ export const reports = {
           sql`not exists (select 1 from ${schema.rooms} where ${schema.rooms.reportId} = ${schema.reports.id} and ${schema.rooms.roomType} = ${checklistRoomType})`,
         ));
         if (!source) throw new ORPCError("BAD_REQUEST", { message: "Choose an eligible previous inspection for this property." });
+        if (source.tenancyId && input.tenancyId !== undefined && source.tenancyId !== tenancyId) {
+          throw new ORPCError("BAD_REQUEST", { message: "Choose a previous inspection from the selected tenancy." });
+        }
+        tenancyId ??= source.tenancyId;
+      }
+      let tenancyTenantName: string | null = null;
+      let tenancyTenantEmail: string | null = null;
+      if (tenancyId) {
+        // A mid-term assignment does not grant access to another account's tenancy contacts.
+        await assertPropertyAccess(property.id, context.user.id, context.user.role);
+        const t = schema.propertyTenancies;
+        const [tenancy] = await db.select({ name: t.tenantName, email: t.tenantEmail }).from(t)
+          .where(and(eq(t.id, tenancyId), eq(t.propertyId, property.id)));
+        if (!tenancy) throw new ORPCError("BAD_REQUEST", { message: "Choose a tenancy belonging to this property." });
+        tenancyTenantName = tenancy.name;
+        tenancyTenantEmail = tenancy.email;
       }
       if ((input.logoMode || input.logoPng) && input.type !== "mid_term") {
         throw new ORPCError("BAD_REQUEST", { message: "Report-specific branding is available during mid-term creation." });
@@ -400,6 +421,7 @@ export const reports = {
         type: input.type,
         reference: newReference(input.type),
         baseReportId: input.baseReportId ?? null,
+        tenancyId, tenancyTenantName, tenancyTenantEmail,
         inspectionDate: input.inspectionDate ? new Date(input.inspectionDate) : new Date(),
         clerkName: context.user.name,
         clerkEmail: context.user.email,
@@ -597,6 +619,64 @@ export const reports = {
     await db.delete(schema.keySets).where(eq(schema.keySets.reportId, report.id));
     await db.delete(schema.alarmChecks).where(eq(schema.alarmChecks.reportId, report.id));
     await db.delete(schema.reports).where(eq(schema.reports.id, report.id));
+    return { ok: true };
+  }),
+
+  removalStatus: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
+    await loadReport(input.id, context.user.id, context.user.role);
+    const [row] = await db.select({ archived: isReportArchived }).from(schema.reports)
+      .where(and(eq(schema.reports.id, input.id), eq(schema.reports.userId, context.user.id)));
+    return { archived: !!row?.archived };
+  }),
+
+  removeFromMobile: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
+    const result = await db.transaction(async (tx) => {
+      const owner = eq(schema.reports.userId, context.user.id);
+      const [report] = await tx.select().from(schema.reports)
+        .where(and(eq(schema.reports.id, input.id), owner)).for("update");
+      if (!report) throw new ORPCError("NOT_FOUND", { message: "Report not found." });
+      const [protection] = await tx.select({
+        shared: sql<boolean>`exists(select 1 from ${schema.tenantReports} where tenant_reports.source_report_id = reports.id)
+          or exists(select 1 from ${schema.auditLog} where audit_log.entity_id = reports.id and audit_log.entity_type = 'report_publication')
+          or exists(select 1 from ${schema.reportPhotoGalleries} where report_photo_galleries.report_id = reports.id)`,
+        signed: sql<boolean>`exists(select 1 from ${schema.signatures} where signatures.report_id = reports.id)`,
+        usedAsBaseline: sql<boolean>`exists(select 1 from ${schema.reports} as later where later.base_report_id = reports.id)`,
+      }).from(schema.reports).where(eq(schema.reports.id, report.id));
+      if (!protection) throw new ORPCError("NOT_FOUND");
+      if (report.status !== "draft" || report.lockedAt || protection.shared || protection.signed || protection.usedAsBaseline) {
+        await tx.insert(schema.auditLog).values(archiveRow(report.id, context.user.id))
+          .onConflictDoUpdate({ target: schema.auditLog.id, set: { action: "archived" } });
+        return { mode: "archived" as const, keys: [] as string[] };
+      }
+
+      // Delete evidence rows first so no dependent report facts or active job references dangle.
+      const photos = await tx.delete(schema.photos).where(eq(schema.photos.reportId, report.id))
+        .returning({ key: schema.photos.storageKey, thumbKey: schema.photos.thumbKey });
+      await tx.delete(schema.items).where(eq(schema.items.reportId, report.id));
+      await tx.delete(schema.rooms).where(eq(schema.rooms.reportId, report.id));
+      await tx.delete(schema.meterReadings).where(eq(schema.meterReadings.reportId, report.id));
+      await tx.delete(schema.keySets).where(eq(schema.keySets.reportId, report.id));
+      await tx.delete(schema.alarmChecks).where(eq(schema.alarmChecks.reportId, report.id));
+      await tx.update(schema.scheduledInspections).set({ reportId: null })
+        .where(and(eq(schema.scheduledInspections.reportId, report.id), eq(schema.scheduledInspections.userId, context.user.id)));
+      const [removed] = await tx.delete(schema.reports)
+        .where(and(eq(schema.reports.id, report.id), owner)).returning({ id: schema.reports.id });
+      if (!removed) throw new ORPCError("CONFLICT", { message: "The report changed. Refresh and try again." });
+      return { mode: "deleted" as const, keys: photos.flatMap(p => [p.key, p.thumbKey]).filter((k): k is string => !!k && validPhotoObjectKey(k, report.userId, report.propertyId, report.id)) };
+    });
+    // Never remove objects before the transaction commits. Storage cleanup is best-effort.
+    const keys = [...new Set(result.keys)];
+    for (let i = 0; i < keys.length; i += 10) {
+      await Promise.allSettled(keys.slice(i, i + 10).map(key => deleteObject(key)));
+    }
+    return { ok: true, mode: result.mode };
+  }),
+
+  restoreArchived: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
+    await loadReport(input.id, context.user.id, context.user.role);
+    await db.update(schema.auditLog).set(restoredReport)
+      .where(and(eq(schema.auditLog.id, reportArchiveId(input.id)), eq(schema.auditLog.entityType, reportArchiveType),
+        eq(schema.auditLog.userId, context.user.id)));
     return { ok: true };
   }),
 

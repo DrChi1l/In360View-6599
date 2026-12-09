@@ -49,11 +49,11 @@ try {
     as(adminId, "admin", "admin@example.test"), as(clerkId, "clerk", "clerk@example.test"),
     as(agencyId, "agency", "agency@example.test"), as(landlordId, "landlord", "landlord@example.test"),
   ]);
-  async function seed(id: string, time: string, email = "agency@example.test", status = "new") {
+  async function seed(id: string, time: string, email = "agency@example.test", status = "new", date = "2027-07-12") {
     await db`insert into booking_requests(
       id,reference,status,requested_date,requested_time,property_address,property_country,
       contact_name,contact_email,contact_phone,internal_notes,created_at,updated_at
-    ) values(${id},${id},${status},'2027-07-12',${time},'Fictional property','GB','Fixture',${email},
+    ) values(${id},${id},${status},${date},${time},'Fictional property','GB','Fixture',${email},
       '00000000','never visible to customers',now(),now())`;
   }
   const at = (time: string) => Date.parse("2027-07-12T" + time + ":00Z");
@@ -107,7 +107,27 @@ try {
   assert.ok(!JSON.stringify(ownAgency).includes("never visible to customers"));
   assert.deepEqual((await agency.properties.listSchedules(range)).map(r => r.propertyId), [agencyId]);
   await assert.rejects(agency.properties.schedule({ propertyId: agencyId, type: "check_in", scheduledFor: at("20:00") }), { code: "FORBIDDEN" });
-  console.log("PASS: two simultaneous confirmations; cross-source race; reschedule and convert conflict; 3-hour boundary; cancellation; workspace isolation and role checks.");
+  // The native enquiry actions use the same RPC for the requested or a different slot.
+  const mobileConfirm = (id: string, date: string, time: string) =>
+    admin.bookings.update({ id, status: "confirmed", expectedStatus: "new",
+      confirmedDate: date, confirmedTime: time, notifyCustomer: true });
+  await seed("mobile-primary", "9:00", "mobile@example.test", "new", "2027-07-13");
+  const requested = await mobileConfirm("mobile-primary", "2027-07-13", "09:00");
+  assert.equal(requested.status, "confirmed");
+  assert.equal(requested.emailed, false); // No provider used by this disposable integration run.
+  await seed("mobile-alternative", "09:00", "mobile@example.test");
+  await assert.rejects(mobileConfirm("mobile-alternative", "2027-07-13", "11:59"), { code: "CONFLICT" });
+  assert.equal((await admin.bookings.get({ id: "mobile-alternative" })).status, "new");
+  await assert.rejects(agency.bookings.update({ id: "mobile-alternative", status: "confirmed",
+    expectedStatus: "new", confirmedDate: "2027-07-13", confirmedTime: "12:00", notifyCustomer: true }), { code: "FORBIDDEN" });
+  const alternate = await mobileConfirm("mobile-alternative", "2027-07-13", "12:00");
+  assert.equal(alternate.requestedDate, "2027-07-12");
+  assert.equal(alternate.confirmedDate, "2027-07-13");
+  assert.equal(alternate.confirmedTime, "12:00");
+  assert.equal(alternate.confirmationSentAt, null);
+  await assert.rejects(mobileConfirm("mobile-alternative", "2027-07-13", "15:00"), { code: "CONFLICT" });
+  assert.equal((await admin.bookings.get({ id: "mobile-alternative" })).confirmedTime, "12:00");
+  console.log("PASS: two simultaneous confirmations; cross-source race; reschedule and convert conflict; 3-hour boundary; cancellation; workspace isolation and role checks; mobile enquiry alternate slot, stale confirmation, and failed email status.");
 } finally {
   identity.stop(true);
   await db.end();

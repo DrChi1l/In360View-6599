@@ -8,6 +8,7 @@ import {Action,Line,Panel,QueryState,Screen,Section,StatusChip,brand,reportType}
 import {Choices,Field,useWork} from "@/components/editor-ui";
 import {useColors} from "@/hooks/use-colors";
 type Kind="check_in"|"check_out"|"mid_term"|"inventory_only";
+type Booking=Awaited<ReturnType<typeof client.bookings.get>>;
 type Appointment=Awaited<ReturnType<typeof client.properties.listSchedules>>[number];
 const types=["check_in","check_out","mid_term","inventory_only"] as const;
 const pad=(n:number)=>String(n).padStart(2,"0");
@@ -16,6 +17,63 @@ const timeKey=(d:Date)=>pad(d.getHours())+":"+pad(d.getMinutes());
 function shift(d:Date,n:number){const x=new Date(d);x.setDate(x.getDate()+n);return x;}
 function monday(d:Date){const x=new Date(d);x.setHours(0,0,0,0);return shift(x,-((x.getDay()+6)%7));}
 function validDate(date:string,time:string){if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:\d{2}$/.test(time))return null;const d=new Date(date+"T"+time+":00");return Number.isFinite(d.getTime())&&dayKey(d)===date&&timeKey(d)===time?d:null;}
+function BookingCard({booking:b,focused=false,onChange}:{booking:Booking;focused?:boolean;onChange:()=>Promise<unknown>}){
+ const work=useWork();
+ const [alternative,setAlternative]=useState(false);
+ const [date,setDate]=useState(b.requestedDate);
+ const [time,setTime]=useState(b.requestedTime.padStart(5,"0"));
+ const [notice,setNotice]=useState("");
+ const [confirmed,setConfirmed]=useState<Booking|null>(null);
+ const current=confirmed&&b.status==="new"?confirmed:b;
+ const zone=b.propertyCountry==="ES"?"mainland Spain time":"UK time";
+ const requestedTime=b.requestedTime.padStart(5,"0");
+ const validSlot=(d:string,t:string)=>{
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(t))return false;
+  const parsed=new Date(d+"T00:00:00Z");
+  return Number.isFinite(+parsed)&&parsed.toISOString().slice(0,10)===d;
+ };
+ const submit=(d:string,t:string)=>{
+  Alert.alert("Confirm inspection?",`${d} at ${t} (${zone}). This reserves the slot and sends a confirmation email to the requester.`,[
+   {text:"Cancel",style:"cancel"},{text:"Confirm and email",onPress:()=>void work.run(async()=>{
+    setNotice("");
+    const saved=await client.bookings.update({id:b.id,status:"confirmed",expectedStatus:"new",confirmedDate:d,confirmedTime:t,notifyCustomer:true});
+    setConfirmed(saved);
+    setAlternative(false);
+    setNotice(saved.emailed?"Inspection confirmed. Confirmation email sent.":"Inspection confirmed, but the email did not send. You can retry below.");
+    await onChange();
+   })}
+  ]);
+ };
+ const resend=()=>void work.run(async()=>{
+  setNotice("");
+  const saved=await client.bookings.resendConfirmation({id:b.id});
+  setConfirmed(saved);
+  setNotice(saved.emailed?"Confirmation email sent.":"The email did not send. Try again or contact the requester directly.");
+  await onChange();
+ });
+ return <Panel>
+  {focused&&<Section title="Selected booking"/>}
+  <View style={{flexDirection:"row",justifyContent:"space-between",gap:8}}>
+   <View style={{flex:1}}><Line>{b.propertyAddress}</Line><Line muted>{b.inspectionType??"Inspection"} · {b.reference}</Line></View>
+   <StatusChip status={current.status}/>
+  </View>
+  <Line>{current.status==="new"?"Requested: ":""}{current.confirmedDate??b.requestedDate} · {current.confirmedTime??requestedTime} ({zone})</Line>
+  <Line muted>{b.contactName}</Line>{!!b.accessNotes&&<Line muted>{b.accessNotes}</Line>}
+  {!!work.error&&<Line>{work.error}</Line>}
+  {!!notice&&<Line>{notice}</Line>}
+  {current.status==="new"&&(!alternative?<View style={{gap:8}}>
+   <Action icon="checkmark" label="Confirm requested time" disabled={work.busy||!validSlot(b.requestedDate,requestedTime)} onPress={()=>submit(b.requestedDate,requestedTime)}/>
+   <Action kind="secondary" icon="calendar-outline" label="Choose another date or time" disabled={work.busy} onPress={()=>setAlternative(true)}/>
+  </View>:<View style={{gap:8}}>
+   <Field label="Date (YYYY-MM-DD)" value={date} onChange={setDate}/>
+   <Field label="Time (HH:MM, 24 hour)" value={time} onChange={setTime}/>
+   <Line muted>Enter the property's local date and time ({zone}).</Line>
+   <Action icon="checkmark" label="Review and confirm this time" disabled={work.busy||!validSlot(date.trim(),time.trim())} onPress={()=>submit(date.trim(),time.trim())}/>
+   <Action kind="quiet" label="Cancel change" disabled={work.busy} onPress={()=>setAlternative(false)}/>
+  </View>)}
+  {current.status==="confirmed"&&!current.confirmationSentAt&&<Action kind="secondary" label="Retry confirmation email" icon="mail-outline" disabled={work.busy} onPress={resend}/>}
+ </Panel>;
+}
 export default function Diary(){
  const router=useRouter(),cache=useQueryClient(),c=useColors(),work=useWork();const params=useLocalSearchParams<{mode?:string;bookingId?:string}>();
  const me=useQuery(orpc.account.me.queryOptions());const admin=me.data?.role==="admin";
@@ -34,7 +92,7 @@ export default function Diary(){
  function begin(row?:Appointment){E(row??null);P(row?.propertyId??"");K(row?types.find(v=>v===row.type)??null:null);DateSet(row?dayKey(new Date(row.scheduledFor)):dayKey(selected));T(row?timeKey(new Date(row.scheduledFor)):"09:00");N(row?.notes??"");S("");F(true);}
  const save=()=>work.run(async()=>{const when=validDate(date,time);if(!when||!kind||!propertyId)throw Error("Choose a property, inspection type and valid date/time.");if(notes.length>1000)throw Error("Notes must be 1,000 characters or fewer.");if(editing)await client.properties.reschedule({id:editing.id,type:kind,scheduledFor:when.getTime(),notes:notes.trim()||null});else await client.properties.schedule({propertyId,type:kind,scheduledFor:when.getTime(),notes:notes.trim()||null});D(when);F(false);await refresh();});
  const cancel=(r:Appointment)=>Alert.alert("Cancel appointment?","The appointment will remain in the diary as cancelled. This does not cancel a separate website booking.",[{text:"Keep appointment",style:"cancel"},{text:"Cancel appointment",style:"destructive",onPress:()=>void work.run(async()=>{await client.properties.cancelSchedule({id:r.id});await refresh();})}]);
- return <Screen compact title="Diary management" subtitle="Plan and manage inspections" refreshing={diary.isRefetching||bookings.isRefetching} onRefresh={()=>void (mode==="diary"?diary.refetch():bookings.refetch())}>
+ return <Screen compact title="Diary management" subtitle="Plan and manage inspections" refreshing={diary.isRefetching||bookings.isRefetching} onRefresh={()=>void (mode==="diary"?diary.refetch():Promise.all([bookings.refetch(),params.bookingId?focus.refetch():null]))}>
  <Action kind="quiet" icon="chevron-back" label={form?"Cancel editing":"Back to account"} onPress={()=>form?F(false):router.back()}/>
  {!form&&admin&&<Choices values={["diary","bookings"] as const} value={mode} onChange={v=>{if(v)M(v);}}/>}
  {work.error&&<Line>{work.error}</Line>}
@@ -50,9 +108,9 @@ export default function Diary(){
  {!admin?<Line muted>Website bookings are available to administrators only.</Line>:<>
  <QueryState loading={bookings.isPending} error={bookings.isError} retry={()=>void bookings.refetch()}/>
  {params.bookingId&&<QueryState loading={focus.isPending} error={focus.isError} retry={()=>void focus.refetch()}/>}
- {focus.data&&<Panel><Section title="Selected booking"/><Line>{focus.data.propertyAddress}</Line><Line muted>{focus.data.inspectionType??"Inspection"} · {focus.data.reference}</Line><StatusChip status={focus.data.status}/><Line>{focus.data.confirmedDate??focus.data.requestedDate} · {focus.data.confirmedTime??focus.data.requestedTime}</Line><Line muted>{focus.data.contactName}</Line></Panel>}
+ {focus.data&&<BookingCard key={focus.data.id} booking={focus.data} focused onChange={refresh}/>}
  <Line muted>Website requests are separate from diary appointments. Showing up to 200 recent requests.</Line>
- {bookings.data?.bookings.filter(b=>b.status!=="declined"&&b.id!==focus.data?.id).sort((a,b)=>(a.confirmedDate??a.requestedDate).localeCompare(b.confirmedDate??b.requestedDate)||(a.confirmedTime??a.requestedTime).localeCompare(b.confirmedTime??b.requestedTime)).map(b=><Panel key={b.id}><View style={{flexDirection:"row",justifyContent:"space-between",gap:8}}><View style={{flex:1}}><Line>{b.propertyAddress}</Line><Line muted>{b.inspectionType??"Inspection"} · {b.reference}</Line></View><StatusChip status={b.status}/></View><Line>{b.confirmedDate??b.requestedDate} · {b.confirmedTime??b.requestedTime}</Line><Line muted>{b.contactName}</Line>{!!b.accessNotes&&<Line muted>{b.accessNotes}</Line>}</Panel>)}
+ {bookings.data?.bookings.filter(b=>b.status!=="declined"&&b.id!==focus.data?.id).sort((a,b)=>(a.confirmedDate??a.requestedDate).localeCompare(b.confirmedDate??b.requestedDate)||(a.confirmedTime??a.requestedTime).localeCompare(b.confirmedTime??b.requestedTime)).map(b=><BookingCard key={b.id} booking={b} onChange={refresh}/>)}
  {bookings.isSuccess&&!bookings.data?.bookings.some(b=>b.status!=="declined")&&<Line muted>No website bookings.</Line>}
  </>}</>:<>
  <Panel><View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>

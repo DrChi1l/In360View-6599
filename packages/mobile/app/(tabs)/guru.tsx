@@ -45,7 +45,7 @@ export default function Guru(){
  const eraseLibrary=()=>Alert.alert("Remove private visual library?","This deletes locally stored visual features and learned examples. Reports and original photographs are unchanged.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void work.run(async()=>{if(scope)await clearReferences(scope);refreshLibrary();})}]);const params=useLocalSearchParams<{reportId?:string}>();
  const [mode,setMode]=useState<Mode|null>(null);const [reportId,setReport]=useState<string|null>(typeof params.reportId==="string"?params.reportId:null);const [roomId,setRoom]=useState<string|null>(null);
  const [question,Q]=useState("");const [turns,T]=useState<{question:string;answer:string}[]>([]);
- const list=useQuery({...orpc.reports.list.queryOptions({input:{limit:100}}),enabled:!!mode&&mode!=="chat"});
+ const list=useQuery({...orpc.reports.list.queryOptions({input:{limit:100,mobileWorkspace:true}}),enabled:!!mode&&mode!=="chat"});
  const detail=useQuery({queryKey:["guru-hub-report",reportId],queryFn:()=>client.reports.get({id:reportId!}),enabled:!!reportId&&!!mode&&mode!=="chat",staleTime:0});
  const d=detail.data,room=d?.rooms.find(r=>r.id===roomId),editable=!d?.report.lockedAt;
  const active=tools.find(t=>t.id===mode);const rows=list.data?.filter(r=>mode==="compare"?r.type==="check_out":mode==="sort"||mode==="write"?!r.lockedAt:true)??[];

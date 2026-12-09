@@ -1,9 +1,11 @@
+import { isReportArchived } from "../lib/report-archive";
 import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, gte, lt, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { assertDiaryFree, inDiary, officeDiary } from "../lib/diary-guard";
+import { matchTenancy, tenancyOccupants, validTenancyStart } from "../lib/property-tenancy-matching";
 import { newId } from "../lib/ids";
 import { deleteObject, presignGet, presignPut } from "../lib/s3";
 import { adminOnly, authed } from "../middleware/auth";
@@ -104,17 +106,19 @@ export const properties = {
       );
     }),
 
-  get: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
+  get: authed.input(z.object({ id: z.string(), mobileWorkspace: z.boolean().optional() })).handler(async ({ input, context }) => {
     const property = await assertPropertyAccess(input.id, context.user.id, context.user.role);
 
     const reports = await db
       .select({
         id: schema.reports.id,
+        archived: isReportArchived,
         type: schema.reports.type,
         status: schema.reports.status,
         reference: schema.reports.reference,
         inspectionDate: schema.reports.inspectionDate,
         completedAt: schema.reports.completedAt,
+        tenancyId: schema.reports.tenancyId,
         lockedAt: schema.reports.lockedAt,
         pdfKey: schema.reports.pdfKey,
         roomCount: sql<number>`(select count(*) from rooms where rooms.report_id = reports.id)`,
@@ -142,9 +146,15 @@ export const properties = {
       )
       .orderBy(schema.scheduledInspections.scheduledFor);
 
+    const t = schema.propertyTenancies;
+    const tenancies = await db.select({id: t.id, tenantName: t.tenantName, tenantEmail: t.tenantEmail, startDate: t.startDate})
+      .from(t).where(eq(t.propertyId, property.id)).orderBy(desc(t.createdAt), asc(t.id));
+
     return {
+      tenancies,
       property: { ...property, ...(await frontPhotoUrls(property)) },
-      reports: reports.map((r) => ({ ...r, roomCount: Number(r.roomCount ?? 0), photoCount: Number(r.photoCount ?? 0) })),
+      reports: reports.filter(r => !input.mobileWorkspace || !r.archived).map((r) => ({ ...r, roomCount: Number(r.roomCount ?? 0), photoCount: Number(r.photoCount ?? 0) })),
+      archivedReports: input.mobileWorkspace ? reports.filter(r => r.archived) : [],
       recentPhotos: await Promise.all(
         recentPhotos.map(async (p) => ({
           id: p.id,
@@ -154,6 +164,42 @@ export const properties = {
       ),
       upcoming,
     };
+  }),
+
+  createTenancy: authed.input(z.object({
+    propertyId: z.string().min(1).max(100),
+    names: z.string().trim().min(1).max(400),
+    tenantEmail: z.string().trim().max(200).email().nullish(),
+    startDate: z.string().refine(validTenancyStart, "Use a valid start date in YYYY-MM-DD format.").nullish(),
+  })).handler(async ({ input, context }) => {
+    const property = await assertPropertyAccess(input.propertyId, context.user.id, context.user.role);
+    if (property.archived) throw new ORPCError("CONFLICT", { message: "Unarchive this property before adding a tenancy." });
+    const names = tenancyOccupants(input.names);
+    if (!names.display || names.display.length > 400) {
+      throw new ORPCError("BAD_REQUEST", { message: "Enter the tenants’ names." });
+    }
+    const t = schema.propertyTenancies;
+    const picked = { id: t.id, tenantName: t.tenantName, tenantEmail: t.tenantEmail, startDate: t.startDate };
+    const startDate = input.startDate ?? null;
+    return db.transaction(async tx => {
+      const key = `in360view:property-tenancy:${property.id}`;
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+      const matches = await tx.select(picked).from(t).where(and(eq(t.propertyId, property.id), eq(t.occupantsKey, names.key)));
+      const result = matchTenancy(matches, startDate);
+      if (result.kind === "ambiguous") {
+        throw new ORPCError("CONFLICT", { message: "This property has more than one matching tenancy. Select the correct entry in the property’s tenancy list." });
+      }
+      if (result.kind === "reuse") return { ...result.row, reused: true };
+      if (result.kind === "date_existing") {
+        const [row] = await tx.update(t).set({ startDate }).where(eq(t.id, result.row.id)).returning(picked);
+        return { ...row!, reused: true };
+      }
+      const [row] = await tx.insert(t).values({
+        id: newId("tnc"), propertyId: property.id, tenantName: names.display, occupantsKey: names.key,
+        tenantEmail: input.tenantEmail ?? null, startDate,
+      }).returning(picked);
+      return { ...row!, reused: false };
+    }, { isolationLevel: "read committed" });
   }),
 
   create: authed.input(propertyInput).handler(async ({ input, context }) => {

@@ -20,6 +20,7 @@ import { ping } from "./routes/ping";
 import { properties } from "./routes/properties";
 import { reports } from "./routes/reports";
 import { search } from "./routes/search";
+import { publicSigning, tenancySigning } from "./routes/tenancy-signing";
 import { signatures } from "./routes/signatures";
 import {
   appSendTenantLink,
@@ -47,6 +48,7 @@ export const router = {
   inspection,
   photos,
   signatures,
+  tenancySigning,
   documents,
   invoices,
   search,
@@ -63,6 +65,9 @@ app.post("/api/app/notification-device/revoke", bodyLimit({maxSize:512}), revoke
 const waitlistLimit = bodyLimit({ maxSize: 4096 });
 app.post("/api/founding-50/join", waitlistLimit, joinFounding50);
 app.post("/api/founding-50/confirm", waitlistLimit, confirmFounding50);
+
+app.post("/api/tenancy-signing/open", bodyLimit({maxSize:1024}), publicSigning(false));
+app.post("/api/tenancy-signing/sign", bodyLimit({maxSize:2048}), publicSigning(true));
 
 app.post("/api/tenant-report", ingestTenantReport);
 app.get("/api/tenant-report/:token", streamTenantReport);

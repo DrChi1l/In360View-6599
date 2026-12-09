@@ -1,3 +1,4 @@
+import { activeReport } from "../lib/report-archive";
 import { and, desc, eq, ilike, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
@@ -62,6 +63,7 @@ export const search = {
         .where(
           and(
             eq(schema.reports.userId, context.user.id),
+            activeReport,
             or(
               ilike(schema.reports.reference, q),
               ilike(schema.reports.id, q),

@@ -236,7 +236,7 @@ export async function sendConfirmedEmail(b: BookingRow, origin: string) {
   const date = b.confirmedDate ?? b.requestedDate;
   const time = b.confirmedTime ?? b.requestedTime;
   const when = `${longDate(date, lang)} ${t.at} ${time}`;
-  const moved = date !== b.requestedDate || time !== b.requestedTime;
+  const moved = date !== b.requestedDate || time.padStart(5, "0") !== b.requestedTime.padStart(5, "0");
   const subject =
     lang === "es"
       ? `Reserva confirmada: ${service(b, lang)} el ${longDate(date, lang)} a las ${time} (${b.reference})`

@@ -86,3 +86,20 @@ export async function downloadDraft(v:Vault,id:string){
  if(result.changes!==1)throw Error("Unsynchronised edits already exist. The local draft has not been replaced.");
  return draft;
 }
+
+
+// A server deletion cannot recover photos or edits still saved only on this device.
+export async function assertNoPendingOfflineReport(owner:string, reportId:string){
+ if(Platform.OS!=="android"&&Platform.OS!=="ios")return;
+ if(await SecureStore.getItemAsync(OWNER)!==owner)return;
+ const key=await SecureStore.getItemAsync(KEY,options);
+ if(!key)throw Error("Unlock your offline workspace before removing this report.");
+ const vault=await open(key,owner);
+ try{
+  const pending=await vault.db.getFirstAsync<{pending:number}>(`SELECT (
+   EXISTS (SELECT 1 FROM offline_photos WHERE owner=? AND reportId=?) OR
+   EXISTS (SELECT 1 FROM drafts WHERE owner=? AND id=? AND dirty=1)
+  ) AS pending`,owner,reportId,owner,reportId);
+  if(pending?.pending)throw Error("This report has unsynced work on this phone. Open Offline workspace and save or sync it before removing the report.");
+ }finally{await vault.db.closeAsync();}
+}

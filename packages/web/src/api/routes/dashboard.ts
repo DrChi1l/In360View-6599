@@ -1,3 +1,4 @@
+import { activeReport } from "../lib/report-archive";
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { db } from "../database";
 import * as schema from "../database/schema";
@@ -7,7 +8,7 @@ import { authed } from "../middleware/auth";
 export const dashboard = {
   summary: authed.handler(async ({ context }) => {
     const mineProperties = eq(schema.properties.userId, context.user.id);
-    const mineReports = eq(schema.reports.userId, context.user.id);
+    const mineReports = and(eq(schema.reports.userId, context.user.id), activeReport);
 
     const [[propertyCounts], [reportCounts]] = await Promise.all([
       db

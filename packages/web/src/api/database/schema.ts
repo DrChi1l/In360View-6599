@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgTable, real, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, real, text, timestamp, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import type { SpanishAddress } from "../lib/spain-address";
 
 export * from "./auth-schema";
@@ -50,6 +50,24 @@ export const properties = pgTable(
   ],
 );
 
+/** Private inspection grouping, distinct from a signed tenancy agreement. */
+export const propertyTenancies = pgTable(
+  "property_tenancies",
+  {
+    id: text("id").primaryKey(),
+    propertyId: text("property_id").notNull().references(() => properties.id, { onDelete: "cascade" }),
+    tenantName: text("tenant_name").notNull(),
+    tenantEmail: text("tenant_email"),
+    occupantsKey: text("occupants_key").notNull(),
+    startDate: date("start_date"),
+    createdAt: timestamp("created_at", { mode: "date", precision: 3 }).$defaultFn(now).notNull(),
+  },
+  (t) => [
+    unique("property_tenancies_property_id_unique").on(t.propertyId, t.id),
+    uniqueIndex("property_tenancies_names_period_unique").on(t.propertyId, t.occupantsKey, sql`coalesce(${t.startDate}, '0001-01-01'::date)`),
+  ],
+);
+
 /** An inspection report: check-in, check-out or mid-term. */
 export const reports = pgTable(
   "reports",
@@ -62,6 +80,9 @@ export const reports = pgTable(
     /** draft | completed | signed */
     status: text("status").default("draft").notNull(),
     reference: text("reference"),
+    tenancyId: text("tenancy_id"),
+    tenancyTenantName: text("tenancy_tenant_name"),
+    tenancyTenantEmail: text("tenancy_tenant_email"),
     /** For a check-out: the check-in report it is compared against. */
     baseReportId: text("base_report_id"),
     inspectionDate: timestamp("inspection_date", { mode: "date", precision: 3 }).$defaultFn(now).notNull(),
@@ -86,6 +107,12 @@ export const reports = pgTable(
     index("reports_property_idx").on(t.propertyId),
     index("reports_user_idx").on(t.userId),
     index("reports_status_idx").on(t.status),
+    index("reports_tenancy_idx").on(t.tenancyId),
+    foreignKey({
+      name: "reports_property_tenancy_fk",
+      columns: [t.propertyId, t.tenancyId],
+      foreignColumns: [propertyTenancies.propertyId, propertyTenancies.id],
+    }),
   ],
 );
 

@@ -1,3 +1,4 @@
+import { reportTenantContacts } from "../lib/property-tenancy-matching";
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -79,7 +80,7 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
   return {
     report,
     resolvedLogoKey,
-    property: cover ? { ...property, frontPhotoKey: cover.storageKey, frontPhotoThumbKey: cover.thumbKey } : property,
+    property: { ...property, ...reportTenantContacts(report, property), ...(cover ? { frontPhotoKey: cover.storageKey, frontPhotoThumbKey: cover.thumbKey } : {}) },
     rooms: roomRows.map((room) => ({
       id: room.id,
       roomType: room.roomType,

@@ -4,6 +4,7 @@ import {Ionicons} from "@expo/vector-icons";
 import {useLocalSearchParams,useRouter} from "expo-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {client} from "@/lib/api";
+import {assertNoPendingOfflineReport} from "@/lib/offline";
 import {ITEM_PHOTO_LIMIT} from "../../web/src/api/lib/evidence-photo-limits";
 import {Screen,Panel,Line,Action,QueryState,reportType,Section,NavRow,Progress,StatusChip} from "@/components/mobile-ui";
 import {useColors} from "@/hooks/use-colors";
@@ -73,6 +74,23 @@ export default function Inspection(){
  const saved=(roomPatch:Partial<Room>,itemPatches:Array<{id:string}&Partial<Item>>=[])=>{if(!room)return;const patches=new Map(itemPatches.map(p=>[p.id,p]));cache.setQueryData<Detail>(["inspection",id],old=>old?{...old,pdfUrl:null,rooms:old.rooms.map(r=>r.id!==room.id?r:{...r,...roomPatch,items:r.items.map(i=>({...i,...patches.get(i.id)}))})}:old);invalidateOther();};
  const deleteItem=(target:Item,after?:()=>void)=>{if(!room||locked||work.busy)return;Keyboard.dismiss();Alert.alert("Delete "+target.name+"?","This removes the item and its attached photographs from the report.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>void work.run(async()=>{await client.inspection.removeItem({id:target.id});cache.setQueryData<Detail>(["inspection",id],old=>old?{...old,pdfUrl:null,photos:old.photos.filter(p=>p.itemId!==target.id),rooms:old.rooms.map(r=>r.id===room.id?{...r,photoCount:old.photos.filter(p=>p.roomId===r.id&&p.itemId!==target.id).length,items:r.items.filter(it=>it.id!==target.id)}:r)}:old);if(itemId===target.id)J(null);after?.();invalidateOther();})}]);};
  const deleteSection=()=>{if(!room||locked||work.busy)return;if(total<=1){Alert.alert("Keep at least one section","An inspection needs at least one section.");return;}Keyboard.dismiss();const target=room;Alert.alert("Remove "+target.name+"?","All points, photographs and unsaved edits in this section will be removed. This cannot be undone.",[{text:"Cancel",style:"cancel"},{text:"Remove section",style:"destructive",onPress:()=>void work.run(async()=>{await client.inspection.removeRoom({id:target.id});cache.setQueryData<Detail>(["inspection",id],old=>old?{...old,pdfUrl:null,rooms:old.rooms.filter(r=>r.id!==target.id),photos:old.photos.filter(p=>p.roomId!==target.id&&!target.items.some(i=>i.id===p.itemId))}:old);setChecklistDirty(false);S(null);J(null);invalidateOther();})}]);};
+ const removal=useQuery({queryKey:["report-removal",id],queryFn:()=>client.reports.removalStatus({id}),enabled:!!d&&!room});
+ const removeReport=()=>{
+  if(!d||work.busy)return;
+  const ref=d.report.reference??reportType(d.report.type);
+  const keep=d.report.status!=="draft"||locked||d.signatures.length>0;
+  Alert.alert(keep?"Archive "+ref+"?":"Remove "+ref+" from this property?",
+   keep?"The report leaves active lists, but the signed or completed record and existing shared copies stay intact."
+     :"An unshared draft is permanently deleted. A report used as evidence is archived instead. The property and other reports stay in place.",
+   [{text:"Cancel",style:"cancel"},{text:keep?"Archive report":"Remove report",style:"destructive",onPress:()=>void work.run(async()=>{
+    if(!keep){const account=await client.account.me();if(!account)throw Error("Sign in again before removing the report.");await assertNoPendingOfflineReport(account.id,id);}
+    const result=await client.reports.remove({id,archiveProtected:true});
+    await cache.invalidateQueries({predicate:query=>query.queryKey[0]!=="inspection",refetchType:"active"});
+    cache.removeQueries({queryKey:["inspection",id],exact:true});
+    router.replace({pathname:"/property",params:{id:d.report.propertyId}});
+    Alert.alert(result.mode==="archived"?"Report archived":"Report deleted",result.mode==="archived"?"You can restore it from Archived reports on this property.":undefined);
+   })}]);
+ };
  const nextRoomLabel=nextRoom?"Complete & next section":"Complete & review report";
  const nextItemLabel=nextItem?"Save & next item":"Save & review room";
  return <Screen key={item?.id??room?.id??"overview"} compact title={item?.name??room?.name??d?.property.addressLine1??"Inspection"} subtitle={d?room?`Section ${d.rooms.findIndex(r=>r.id===room.id)+1} of ${d.rooms.length}${item?` · Item ${room.items.findIndex(i=>i.id===item.id)+1} of ${room.items.length}`:""}`:reportType(d.report.type)+" · "+(d.report.reference??d.report.status):undefined}>
@@ -110,6 +128,12 @@ export default function Inspection(){
  <NavRow title={d.report.type==="mid_term"?"Preview, PDF & delivery":"Signatures, PDF & delivery"} detail={d.report.type==="mid_term"?"Tenant signature optional · preview and email":"Preview, collect signatures and issue report"} icon="document-text-outline" onPress={()=>router.push({pathname:"/delivery",params:{id}})}/>
  {d.pdfUrl&&<Action kind="secondary" icon="document-outline" label="Open existing PDF" onPress={()=>void Linking.openURL(d.pdfUrl!)}/>}
  <Action kind="quiet" icon="open-outline" label="Open on website" onPress={()=>void Linking.openURL("https://www.in360view.co.uk/view/"+encodeURIComponent(id))}/>
+ {removal.isSuccess&&(removal.data.archived
+  ?<Action kind="secondary" icon="arrow-undo-outline" label="Restore archived report" disabled={work.busy} onPress={()=>void work.run(async()=>{
+    await client.reports.restoreArchived({id});await cache.invalidateQueries();
+  })}/>
+  :<Action kind="danger" icon="trash-outline" label={d.report.status==="draft"&&!locked?"Remove report":"Archive report"} disabled={work.busy} onPress={removeReport}/>)}
+
  </>}
  {(room||item)&&<><Section title="Evidence photographs"/><NavRow title={evidence?"Hide photographs":"View photographs"} detail={photos.length+(item?` / ${ITEM_PHOTO_LIMIT} photographs`:" photographs")} icon="images-outline" onPress={()=>E(!evidence)}/>{evidence&&photos.map(p=><Panel key={p.id}><Image source={{uri:p.thumbUrl}} style={{width:"100%",height:180,borderRadius:6}} resizeMode="contain"/><Line muted>{p.caption??"Inspection evidence"}</Line>{!locked&&<Action kind="danger" label="Remove photograph" onPress={()=>confirm("Remove photograph?",()=>work.run(async()=>{await client.photos.remove({id:p.id});await refresh();}))}/>}</Panel>)}</>}
  </>}</Screen>;

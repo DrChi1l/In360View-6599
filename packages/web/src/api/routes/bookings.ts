@@ -363,14 +363,18 @@ export const bookings = {
         id: z.string(),
         status: z.enum(BOOKING_STATUSES).optional(),
         internalNotes: z.string().max(2000).optional().nullable(),
+        expectedStatus: z.enum(BOOKING_STATUSES).optional(),
         ...slotInput,
       }),
     )
     .handler(async ({ input, context }) => {
-      const { id, notifyCustomer, ...patch } = input;
+      const { id, notifyCustomer, expectedStatus, ...patch } = input;
       const { before, row, moved } = await inDiary(officeDiary, async tx => {
         const [before] = await tx.select().from(schema.bookingRequests).where(eq(schema.bookingRequests.id, id));
         if (!before) throw new ORPCError("NOT_FOUND", { message: "Booking not found" });
+        if (expectedStatus && before.status !== expectedStatus) {
+          throw new ORPCError("CONFLICT", { message: "This request changed while you were viewing it. Refresh bookings and review its current status." });
+        }
         const nextStatus = patch.status ?? before.status;
         if (nextStatus === "done" && before.status !== "confirmed" && before.status !== "done") {
           throw new ORPCError("BAD_REQUEST", { message: "Confirm an enquiry before marking it completed." });

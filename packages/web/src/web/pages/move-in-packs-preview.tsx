@@ -1,3 +1,4 @@
+import { TENANCY_SIGNING_PRICE } from "../lib/tenancy-signing-price";
 import { useEffect, useState, type ChangeEvent } from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, CircleHelp, ClipboardList, ExternalLink, Eye, FileCheck2, FileText, FolderOpen, House, LockKeyhole, ShieldCheck, Signature, Upload, X } from "lucide-react";
 import { Link } from "wouter";
@@ -29,10 +30,6 @@ function depositDue(value: string) {
   return dateFormat.format(due);
 }
 const acceptedFiles = ".pdf,.jpg,.jpeg,.png,.webp";
-const planData = [
-  { name: "Starter", price: "£4.99", intro: "For landlords getting the basics organised.", features: ["Up to three active properties (proposed)", "Document checklist and original file storage", "Renewal reminders", "Secure tenant sharing"] },
-  { name: "Premium", price: "£7.99", intro: "For a record of what each tenant received.", features: ["Everything in Starter", "Tenant acknowledgement", "Signature requests for selected documents", "Downloadable record of sending and signing"] },
-] as const;
 
 export default function MoveInPacksPreview() {
   const [role, setRole] = useState<(typeof roles)[number]>("Landlord");
@@ -128,12 +125,13 @@ export default function MoveInPacksPreview() {
       </section>
       <div className="mp-safety"><LockKeyhole size={17} /><p><strong>Fictional preview.</strong> Use test files only. The browser keeps the file name and size for this session; no real document is read, uploaded or sent. Delivery and signing here are simulations. This preview does not certify compliance.</p></div>
       <div className="mp-safety" style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:12}}><p><strong>Tenancy agreement:</strong> read a full fictional example or sign in as a landlord to prepare your own draft.</p><Link href="/tenancy-onboarding/example" className="mp-exit">View example agreement</Link><Link href="/tenancy-onboarding/workspace" className="mp-exit">Open landlord workspace</Link></div>
+      <p className="mp-notice"><strong>{TENANCY_SIGNING_PRICE} per agreement when payments open.</strong> No subscription. Free during the pilot.</p>
       <div className="mp-controls">
         <nav className="mp-tabs" aria-label="Move-in pack sections">
           <button type="button" aria-current={active === "checklist" ? "page" : undefined} onClick={() => view("checklist")}><ClipboardList size={17} /> Checklist</button>
           <button type="button" aria-current={active === "agreement" ? "page" : undefined} onClick={() => view("agreement")}><Signature size={17} /> Agreement</button>
           <button type="button" aria-current={tenant ? "page" : undefined} onClick={() => view("tenant")}><Eye size={17} /> Tenant view</button>
-          <button type="button" aria-current={active === "plans" ? "page" : undefined} onClick={() => view("plans")}><Signature size={17} /> Plans</button>
+          <button type="button" aria-current={active === "plans" ? "page" : undefined} onClick={() => view("plans")}><Signature size={17} /> Pricing</button>
         </nav>
         <label className="mp-role"><span>Preview as</span><span className="mp-select"><select value={role} onChange={e => {setRole(e.target.value as typeof role); setNotice("");}}>{roles.map(option => <option key={option}>{option}</option>)}</select><ChevronDown size={15} /></span></label>
       </div>
@@ -212,8 +210,21 @@ export default function MoveInPacksPreview() {
         </div>
       </section>}
 
-      {active === "plans" && <section className="mp-subpage"><div className="mp-section-heading"><h2>Proposed plans</h2><p>Illustrative monthly pricing. No payments, signup or store checkout are enabled.</p></div>
-        <div className="mp-plans">{planData.map(plan => <article key={plan.name} className={`mp-card mp-plan ${plan.name === "Premium" ? "mp-plan-accent" : ""}`}><div className="mp-plan-head"><h3>{plan.name}</h3><span>{plan.name === "Premium" ? "PROPOSED ADDITIONS" : "CORE WORKFLOW"}</span></div><div className="mp-price"><strong>{plan.price}</strong><span>/ month</span></div><p>{plan.intro}</p><ul>{plan.features.map(feature => <li key={feature}><Check size={17}/>{feature}</li>)}</ul></article>)}</div>
+      {active === "plans" && <section className="mp-subpage" aria-labelledby="tenancy-pricing">
+        <div className="mp-section-heading"><h2 id="tenancy-pricing">Tenancy signing pricing</h2><p>Free to use during the pilot. Payments aren’t open yet.</p></div>
+        <div className="mp-plans">
+          <article className="mp-card mp-plan mp-plan-accent">
+            <div className="mp-plan-head"><h3>Agreement and signing</h3><span>PLANNED ONE-OFF PRICE</span></div>
+            <div className="mp-price"><strong>{TENANCY_SIGNING_PRICE}</strong><span>per agreement</span></div>
+            <p>One landlord payment. No subscription or extra fee for joint tenants.</p>
+            <ul>{["Prepare a standard English tenancy agreement","Private invitations and signing for all named tenants","Landlord countersignature and signed PDF"].map(feature => <li key={feature}><Check size={17} aria-hidden="true" />{feature}</li>)}</ul>
+            <Link href="/tenancy-onboarding/workspace" className="mp-exit">Open landlord workspace</Link>
+          </article>
+          <article className="mp-card mp-plan">
+            <div className="mp-plan-head"><h3>Move-in document tools</h3><span>IN DEVELOPMENT</span></div>
+            <p>Certificate storage, reminders and delivery tracking are not included in agreement signing. There’s no subscription to buy at the moment.</p>
+          </article>
+        </div>
       </section>}
       <footer className="mp-footer"><ShieldCheck size={16} /> Preview only. Check applicability for the tenancy and get your documents reviewed before sending.</footer>
     </main>

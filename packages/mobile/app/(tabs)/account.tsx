@@ -1,6 +1,7 @@
 import {useLanguage} from "@/lib/language";
 import {LanguagePicker} from "@/components/language-picker";
 import Constants from "expo-constants";
+import {hasNativeBillingSandbox} from "@/lib/native-billing";
 import {useState} from "react";
 import {Alert,Linking,Platform,Pressable,Text,View} from "react-native";
 import {useRouter} from "expo-router";
@@ -33,6 +34,7 @@ export default function Account(){
  <Section title={t("Workspace")}/>
  <View style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:3,overflow:"hidden"}}>
  {q.data?.role==="admin"&&Platform.OS!=="web"&&<MenuRow label={t("Notifications")} icon="notifications-outline" onPress={()=>router.push("/admin-notifications")}/>}
+ {hasNativeBillingSandbox&&q.data?.role==="landlord"&&Platform.OS!=="web"&&<MenuRow label="Subscription test" icon="card-outline" onPress={()=>router.push("/subscription-sandbox")}/>}
  <MenuRow label={t("Properties")} icon="home-outline" onPress={()=>router.push("/(tabs)/explore")}/>
  <MenuRow label={t("Invoices")} icon="receipt-outline" onPress={()=>router.push("/invoices")}/>
  <MenuRow label={t("Reports")} icon="document-text-outline" onPress={()=>router.push("/(tabs)/reports")}/>

@@ -20,6 +20,7 @@
     "samples:generate": "node build-tools/public-samples.mjs"
   },
   "dependencies": {
+    "@apple/app-store-server-library": "3.1.0",
     "@aws-sdk/client-s3": "^3.1135.0",
     "@aws-sdk/s3-request-presigner": "^3.1135.0",
     "@jsquash/webp": "^1.5.0",
@@ -33,6 +34,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.2",
+    "google-auth-library": "11.4.0",
     "hono": "^4.12.10",
     "jose": "^6.2.17",
     "jpeg-js": "^0.4.4",

@@ -61,6 +61,7 @@
       ],
       "expo-font",
       "expo-web-browser",
+      "expo-iap",
       [
         "expo-image-picker",
         {

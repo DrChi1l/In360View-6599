@@ -42,6 +42,7 @@ export default function TenancySigningOwner({draft}:{draft:TenancyDraft|null}) {
     <div className="iv-no-print space-y-4">
       <h2 className="text-xl font-bold text-brand-900">Tenant signing requests</h2>
       <p className="text-sm text-ink-700">Create a fixed copy, privately share a separate link and access code with each tenant, then countersign. This sends no messages for you. Anyone with both values can use that invitation. Confirm the recipient independently and send the code through a different channel.</p>
+      <p className="text-sm text-ink-700">Freezing stores a copy and signature records in your account. <a className="underline" href="/privacy#tenancy-signing" target="_blank" rel="noreferrer">Signing privacy notice</a></p>
       {draft&&<div className="space-y-2 rounded-xl bg-brand-50 p-3">
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>I confirm the details are correct, I have authority to let this home, and I will give each tenant the written terms before agreeing the tenancy.</label>
         <button className={primary} type="button" disabled={busy||!approved} onClick={()=>void run(async()=>{show(await client.tenancySigning.create({draft:{...draft,eligible:true},approved:true}));setApproved(false);await list(0);})}>Freeze draft for signing</button>

@@ -54,7 +54,7 @@ export default function TenancySigningTenant() {
           {view.signedAt&&!view.completedAt&&<p>Your signature is recorded. Reopen the original link or check below for the completed copy after all parties sign.</p>}
           <button type="button" className={button} onClick={()=>window.print()}>{view.completedAt?"Print / save signed PDF":"Print / save agreement to read"}</button>{" "}
           <button type="button" className={button} disabled={busy} onClick={()=>void send(false)}>Refresh status</button>
-          <a href="/privacy" className="ml-3 text-sm text-brand-800 underline" target="_blank" rel="noreferrer">Privacy notice</a>
+          <a href="/privacy#tenancy-signing" className="ml-3 text-sm text-brand-800 underline" target="_blank" rel="noreferrer">Privacy notice</a>
         </div>
         <div className={card+" iv-signing-print"}>
           <SigningDocument snapshot={view.snapshot} hash={view.hash} completedAt={view.completedAt} ownerSignature={view.ownerSignature} signatures={view.signatures}/>

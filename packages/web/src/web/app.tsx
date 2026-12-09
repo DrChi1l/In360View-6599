@@ -34,6 +34,8 @@ const TenantReport=lazy(()=>import("./pages/tenant-report"));
 const Invoices=lazy(()=>import("./pages/invoices"));
 const InvoiceView=lazy(()=>import("./pages/invoice-view"));
 const MyBookings=lazy(()=>import("./pages/my-bookings"));
+const TenancyAgreementWorkspace = lazy(() => import("./pages/tenancy-agreement-workspace"));
+const TenancyAgreementExample = lazy(() => import("./pages/tenancy-agreement-workspace").then(m => ({default: m.TenancyAgreementExample})));
 const TenancyOnboardingDemo = lazy(() => import("./pages/move-in-packs-preview"));
 
 function HomeRoute() {
@@ -129,6 +131,8 @@ function App() {
         </Route>
 
         <Route path="/guru-demo"><GuruDemo /></Route>
+        <Route path="/tenancy-onboarding/workspace"><TenancyAgreementWorkspace /></Route>
+        <Route path="/tenancy-onboarding/example"><TenancyAgreementExample /></Route>
         <Route path="/tenancy-onboarding"><TenancyOnboardingDemo /></Route>
         {import.meta.env.VITE_MOVE_IN_PACKS_PREVIEW === "1" && <Route path="/preview/move-in-packs"><TenancyOnboardingDemo /></Route>}
 

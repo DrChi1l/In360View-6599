@@ -383,7 +383,7 @@ export default function Landing() {
                   Try the demo
                 </Link>
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-ink-600">Planned prices: Standard {TENANCY_STANDARD_PRICE}/month, Premium {TENANCY_PREMIUM_PRICE}/month, and {TENANCY_SIGNING_PRICE} for an optional In360View agreement. Agreement pilot is free; checkout isn’t open.</p>
+              <p className="mt-2 text-xs leading-relaxed text-ink-600">Planned prices: Standard {TENANCY_STANDARD_PRICE}/month, Premium {TENANCY_PREMIUM_PRICE}/month, and {TENANCY_SIGNING_PRICE} for an optional In360View agreement with online signing. No plan needed for the agreement. Agreement pilot is free; checkout isn’t open.</p>
             </div>
             <div className="rounded-xl border border-brand-100 bg-white p-4 sm:p-5">
               <p className="flex items-center gap-2 text-sm font-bold text-brand-900">

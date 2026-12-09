@@ -111,7 +111,7 @@ function DraftEditor() {
   return <>
     <div className={panel + " iv-no-print space-y-2 text-sm text-ink-700"}>
       <p><strong>Prepare a draft for a standard monthly private let of a whole home in England.</strong> The draft stays in this tab until you choose to freeze it for signing where available. Print or save an unfinished draft as a PDF before you leave.</p>
-      <p><strong>{TENANCY_SIGNING_PRICE} one-off for an In360View agreement when payments open.</strong> Free during the pilot; checkout is not open.</p>
+      <p><strong>{TENANCY_SIGNING_PRICE} one-off for an In360View agreement with online signing when payments open. No subscription required.</strong> Free during the pilot; checkout is not open.</p>
       <p>Check that the agreement fits the property and parties before using it. See <a className="underline" href={gov} target="_blank" rel="noreferrer">the required written information on GOV.UK</a>.</p>
       <Link href={samplePath} className="font-semibold text-brand-800 underline">View a completed example</Link>
     </div>

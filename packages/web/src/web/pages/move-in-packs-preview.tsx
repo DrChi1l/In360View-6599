@@ -211,22 +211,22 @@ export default function MoveInPacksPreview() {
       </section>}
 
       {active === "plans" && <section className="mp-subpage" aria-labelledby="tenancy-pricing">
-        <div className="mp-section-heading"><h2 id="tenancy-pricing">Tenancy Onboarding pricing</h2><p>Planned prices. The agreement pilot is free, and paid plans, uploads and tracking are not yet available.</p></div>
+        <div className="mp-section-heading"><h2 id="tenancy-pricing">Tenancy Onboarding pricing</h2><p>Planned prices. The agreement pilot is free. Paid plans, real document uploads, and signed receipts aren’t available yet.</p></div>
         <div className="mp-plans">
           <article className="mp-card mp-plan">
             <div className="mp-plan-head"><h3>Standard</h3><span>PLANNED</span></div>
             <div className="mp-price"><strong>{TENANCY_STANDARD_PRICE}</strong><span>per month</span></div>
-            <ul>{["Your own landlord portal and manual move-in checklist","Use your own tenancy agreement and arrange signing yourself","No online signing for your own agreement and no progress tracker"].map(feature => <li key={feature}><Check size={17} aria-hidden="true" />{feature}</li>)}</ul>
+            <ul>{["Your own landlord portal and move-in checklist","Upload and send documents to tenants, including your own tenancy agreement","Arrange signing yourself if you use your own agreement"].map(feature => <li key={feature}><Check size={17} aria-hidden="true" />{feature}</li>)}</ul>
           </article>
           <article className="mp-card mp-plan mp-plan-accent">
             <div className="mp-plan-head"><h3>Premium</h3><span>PLANNED</span></div>
             <div className="mp-price"><strong>{TENANCY_PREMIUM_PRICE}</strong><span>per month</span></div>
-            <ul>{["Everything in Standard","Upload your own tenancy agreement and request online signatures","Track signature progress in the portal"].map(feature => <li key={feature}><Check size={17} aria-hidden="true" />{feature}</li>)}</ul>
+            <ul>{["Everything in Standard, including uploads and sending","Request online signatures on your own tenancy agreement","Generate a separate document receipt for tenants to sign and track progress in the portal"].map(feature => <li key={feature}><Check size={17} aria-hidden="true" />{feature}</li>)}</ul>
           </article>
           <article className="mp-card mp-plan" style={{ gridColumn: "1 / -1" }}>
             <div className="mp-plan-head"><h3>Need a tenancy agreement?</h3><span>OPTIONAL ONE-OFF</span></div>
             <div className="mp-price"><strong>{TENANCY_SIGNING_PRICE}</strong><span>per agreement</span></div>
-            <p>Add your tenancy details and property-specific clauses without changing the core template. Download it or request online signatures for that agreement, even without Premium. The portal tracker remains Premium-only.</p>
+            <p>Add your tenancy details and property-specific clauses without changing the core template. Download it or request online signatures for that agreement, with either plan or without a subscription. The portal tracker remains Premium-only.</p>
             <p>No purchase needed if you already have an agreement. There is no separate charge for other onboarding documents.</p>
             <Link href="/tenancy-onboarding/example" className="mp-exit">View example agreement</Link>
           </article>

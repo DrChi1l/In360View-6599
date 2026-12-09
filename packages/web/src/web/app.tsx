@@ -34,8 +34,7 @@ const TenantReport=lazy(()=>import("./pages/tenant-report"));
 const Invoices=lazy(()=>import("./pages/invoices"));
 const InvoiceView=lazy(()=>import("./pages/invoice-view"));
 const MyBookings=lazy(()=>import("./pages/my-bookings"));
-const MoveInPacksPreview = import.meta.env.VITE_MOVE_IN_PACKS_PREVIEW === "1"
-  ? lazy(() => import("./pages/move-in-packs-preview")) : null;
+const TenancyOnboardingDemo = lazy(() => import("./pages/move-in-packs-preview"));
 
 function HomeRoute() {
   const session = authClient.useSession();
@@ -130,7 +129,8 @@ function App() {
         </Route>
 
         <Route path="/guru-demo"><GuruDemo /></Route>
-        {MoveInPacksPreview && <Route path="/preview/move-in-packs"><MoveInPacksPreview /></Route>}
+        <Route path="/tenancy-onboarding"><TenancyOnboardingDemo /></Route>
+        {import.meta.env.VITE_MOVE_IN_PACKS_PREVIEW === "1" && <Route path="/preview/move-in-packs"><TenancyOnboardingDemo /></Route>}
 
         {["letting-agents","landlords","inventory-clerks","technology","sample-reports","areas","about","contact"].map(page=><Route key={page} path={"/"+page}><MarketingPage key={page} page={page}/></Route>)}
         <Route path="/areas/:area">{params=><MarketingPage key={params.area} page="areas" area={params.area}/>}</Route>

@@ -1,3 +1,4 @@
+import { TENANCY_SIGNING_PRICE } from "../lib/tenancy-signing-price";
 import {InventoryFAQ} from "../components/inventory-faq";
 import { MarketingHomeSections } from "../components/marketing-sections";
 import { useLang } from "../lib/i18n";
@@ -382,7 +383,7 @@ export default function Landing() {
                   Try the demo
                 </Link>
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-ink-600">Agreement invitations are separate from safety certificates and other move-in documents.</p>
+              <p className="mt-2 text-xs leading-relaxed text-ink-600">{TENANCY_SIGNING_PRICE} per agreement when payments open. No subscription. Free during the pilot.</p>
             </div>
             <div className="rounded-xl border border-brand-100 bg-white p-4 sm:p-5">
               <p className="flex items-center gap-2 text-sm font-bold text-brand-900">

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { activeReport } from "../lib/report-archive";
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { db } from "../database";
@@ -6,9 +7,9 @@ import { authed } from "../middleware/auth";
 
 /** Everything the home screen shows, in one round trip. */
 export const dashboard = {
-  summary: authed.handler(async ({ context }) => {
+  summary: authed.input(z.object({ mobileWorkspace: z.boolean().optional() }).optional()).handler(async ({ context, input }) => {
     const mineProperties = eq(schema.properties.userId, context.user.id);
-    const mineReports = and(eq(schema.reports.userId, context.user.id), activeReport);
+    const mineReports = and(eq(schema.reports.userId, context.user.id), input?.mobileWorkspace ? activeReport : undefined);
 
     const [[propertyCounts], [reportCounts]] = await Promise.all([
       db

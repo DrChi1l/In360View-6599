@@ -1,16 +1,16 @@
 import { sql } from "drizzle-orm";
-import { auditLog, reports } from "../database/schema";
 
 export const reportArchiveType = "report_owner_archive";
 export const reportArchiveId = (reportId: string) => `report-archive:${reportId}`;
 
 // A workspace flag, not a mutation of signed report evidence or published copies.
+// Explicit SQL aliases keep PostgreSQL correlation intact in Drizzle single-table projections.
 export const isReportArchived = sql<boolean>`exists (
-  select 1 from ${auditLog}
-  where ${auditLog.entityType} = ${reportArchiveType}
-    and ${auditLog.entityId} = ${reports.id}
-    and ${auditLog.userId} = ${reports.userId}
-    and ${auditLog.action} = 'archived'
+  select 1 from audit_log as archive_event
+  where archive_event.entity_type = ${reportArchiveType}
+    and archive_event.entity_id = reports.id
+    and archive_event.user_id = reports.user_id
+    and archive_event.action = 'archived'
 )`;
 export const activeReport = sql<boolean>`not (${isReportArchived})`;
 export const restoredReport = { action: "restored" } as const;

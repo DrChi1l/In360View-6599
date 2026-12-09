@@ -175,11 +175,13 @@ export const reports = {
           from: z.number().optional(),
           to: z.number().optional(),
           limit: z.number().int().min(1).max(200).default(100),
+          mobileWorkspace: z.boolean().optional(),
         })
         .default({ limit: 100 }),
     )
     .handler(async ({ input, context }) => {
-      const where = [eq(schema.reports.userId, context.user.id), activeReport];
+      const where = [eq(schema.reports.userId, context.user.id)];
+      if (input.mobileWorkspace) where.push(activeReport);
       if (input.propertyId) where.push(eq(schema.reports.propertyId, input.propertyId));
       if (input.type) where.push(eq(schema.reports.type, input.type));
       if (input.status) where.push(eq(schema.reports.status, input.status));
@@ -606,6 +608,20 @@ export const reports = {
     return row;
   }),
 
+  remove: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
+    const report = await loadReport(input.id, context.user.id, context.user.role);
+    if (report.lockedAt) throw new ORPCError("CONFLICT", { message: "Signed reports cannot be deleted." });
+    await db.delete(schema.items).where(eq(schema.items.reportId, report.id));
+    await db.delete(schema.rooms).where(eq(schema.rooms.reportId, report.id));
+    await db.delete(schema.photos).where(eq(schema.photos.reportId, report.id));
+    await db.delete(schema.signatures).where(eq(schema.signatures.reportId, report.id));
+    await db.delete(schema.meterReadings).where(eq(schema.meterReadings.reportId, report.id));
+    await db.delete(schema.keySets).where(eq(schema.keySets.reportId, report.id));
+    await db.delete(schema.alarmChecks).where(eq(schema.alarmChecks.reportId, report.id));
+    await db.delete(schema.reports).where(eq(schema.reports.id, report.id));
+    return { ok: true };
+  }),
+
   removalStatus: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
     await loadReport(input.id, context.user.id, context.user.role);
     const [row] = await db.select({ archived: isReportArchived }).from(schema.reports)
@@ -613,22 +629,21 @@ export const reports = {
     return { archived: !!row?.archived };
   }),
 
-  remove: authed.input(z.object({ id: z.string(), archiveProtected: z.boolean().optional() })).handler(async ({ input, context }) => {
+  removeFromMobile: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
     const result = await db.transaction(async (tx) => {
       const owner = eq(schema.reports.userId, context.user.id);
       const [report] = await tx.select().from(schema.reports)
         .where(and(eq(schema.reports.id, input.id), owner)).for("update");
       if (!report) throw new ORPCError("NOT_FOUND", { message: "Report not found." });
       const [protection] = await tx.select({
-        shared: sql<boolean>`exists(select 1 from ${schema.tenantReports} where ${schema.tenantReports.sourceReportId} = ${schema.reports.id})
-          or exists(select 1 from ${schema.auditLog} where ${schema.auditLog.entityId} = ${schema.reports.id} and ${schema.auditLog.entityType} = 'report_publication')
-          or exists(select 1 from ${schema.reportPhotoGalleries} where ${schema.reportPhotoGalleries.reportId} = ${schema.reports.id})`,
-        signed: sql<boolean>`exists(select 1 from ${schema.signatures} where ${schema.signatures.reportId} = ${schema.reports.id})`,
+        shared: sql<boolean>`exists(select 1 from ${schema.tenantReports} where tenant_reports.source_report_id = reports.id)
+          or exists(select 1 from ${schema.auditLog} where audit_log.entity_id = reports.id and audit_log.entity_type = 'report_publication')
+          or exists(select 1 from ${schema.reportPhotoGalleries} where report_photo_galleries.report_id = reports.id)`,
+        signed: sql<boolean>`exists(select 1 from ${schema.signatures} where signatures.report_id = reports.id)`,
         usedAsBaseline: sql<boolean>`exists(select 1 from ${schema.reports} as later where later.base_report_id = reports.id)`,
       }).from(schema.reports).where(eq(schema.reports.id, report.id));
       if (!protection) throw new ORPCError("NOT_FOUND");
       if (report.status !== "draft" || report.lockedAt || protection.shared || protection.signed || protection.usedAsBaseline) {
-        if (!input.archiveProtected) throw new ORPCError("CONFLICT", { message: "This report must be kept as evidence. Use the app to move it to Archived reports." });
         await tx.insert(schema.auditLog).values(archiveRow(report.id, context.user.id))
           .onConflictDoUpdate({ target: schema.auditLog.id, set: { action: "archived" } });
         return { mode: "archived" as const, keys: [] as string[] };
@@ -683,7 +698,6 @@ export const reports = {
           and(
             eq(schema.reports.propertyId, input.propertyId),
             eq(schema.reports.userId,context.user.id),
-            activeReport,
             inArray(schema.reports.type, ["check_in", "mid_term", "inventory_only"]),
             sql`not exists (select 1 from ${schema.rooms} where ${schema.rooms.reportId} = ${schema.reports.id} and ${schema.rooms.roomType} = ${checklistRoomType})`,
           ),

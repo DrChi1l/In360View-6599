@@ -84,7 +84,7 @@ export default function Inspection(){
      :"An unshared draft is permanently deleted. A report used as evidence is archived instead. The property and other reports stay in place.",
    [{text:"Cancel",style:"cancel"},{text:keep?"Archive report":"Remove report",style:"destructive",onPress:()=>void work.run(async()=>{
     if(!keep){const account=await client.account.me();if(!account)throw Error("Sign in again before removing the report.");await assertNoPendingOfflineReport(account.id,id);}
-    const result=await client.reports.remove({id,archiveProtected:true});
+    const result=await client.reports.removeFromMobile({id});
     await cache.invalidateQueries({predicate:query=>query.queryKey[0]!=="inspection",refetchType:"active"});
     cache.removeQueries({queryKey:["inspection",id],exact:true});
     router.replace({pathname:"/property",params:{id:d.report.propertyId}});

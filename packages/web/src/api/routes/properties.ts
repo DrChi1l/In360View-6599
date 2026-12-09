@@ -106,7 +106,7 @@ export const properties = {
       );
     }),
 
-  get: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
+  get: authed.input(z.object({ id: z.string(), mobileWorkspace: z.boolean().optional() })).handler(async ({ input, context }) => {
     const property = await assertPropertyAccess(input.id, context.user.id, context.user.role);
 
     const reports = await db
@@ -153,8 +153,8 @@ export const properties = {
     return {
       tenancies,
       property: { ...property, ...(await frontPhotoUrls(property)) },
-      reports: reports.filter(r => !r.archived).map((r) => ({ ...r, roomCount: Number(r.roomCount ?? 0), photoCount: Number(r.photoCount ?? 0) })),
-      archivedReports: reports.filter(r => r.archived),
+      reports: reports.filter(r => !input.mobileWorkspace || !r.archived).map((r) => ({ ...r, roomCount: Number(r.roomCount ?? 0), photoCount: Number(r.photoCount ?? 0) })),
+      archivedReports: input.mobileWorkspace ? reports.filter(r => r.archived) : [],
       recentPhotos: await Promise.all(
         recentPhotos.map(async (p) => ({
           id: p.id,

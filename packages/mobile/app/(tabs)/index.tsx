@@ -7,7 +7,7 @@ import {orpc} from "@/lib/api";
 import {useColors} from "@/hooks/use-colors";
 import {Screen,Panel,Line,ListCard,QueryState,StatusChip,reportType,brand,Action} from "@/components/mobile-ui";
 export default function Home(){
- const {t,language}=useLanguage();const router=useRouter();const c=useColors();const q=useQuery(orpc.dashboard.summary.queryOptions());const d=q.data;
+ const {t,language}=useLanguage();const router=useRouter();const c=useColors();const q=useQuery(orpc.dashboard.summary.queryOptions({input:{mobileWorkspace:true}}));const d=q.data;
  return <Screen title={t("Dashboard")} subtitle={t("Your inspections at a glance")} refreshing={q.isRefetching} onRefresh={()=>void q.refetch()}>
  <Pressable accessibilityRole="button" onPress={()=>router.push("/(tabs)/explore")} style={{backgroundColor:c.primary,minHeight:44,borderRadius:3,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:10}}><Ionicons name="add-outline" color={c.primaryForeground} size={19}/><Text style={{color:c.primaryForeground,fontSize:14,fontWeight:"700"}}>{t("Start an inspection")}</Text></Pressable>
 

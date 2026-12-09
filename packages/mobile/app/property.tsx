@@ -15,7 +15,7 @@ type Kind="check_in"|"check_out"|"mid_term"|"inventory_only";
 export default function Property(){
  const {id,postcode:prefill,startReport}=useLocalSearchParams<{id:string;postcode?:string;startReport?:string}>();const seeded=id==="new"?ukPostcode(typeof prefill==="string"?prefill:"")??"":"";const router=useRouter();const cache=useQueryClient();const work=useWork();const c=useColors();
  const me=useQuery({queryKey:["account","permissions"],queryFn:()=>client.account.me()});const permitted=allowedReportTypes(me.data?.role);
- const q=useQuery({queryKey:["property",id],queryFn:()=>client.properties.get({id}),enabled:!!id&&id!=="new"});
+ const q=useQuery({queryKey:["property",id],queryFn:()=>client.properties.get({id,mobileWorkspace:true}),enabled:!!id&&id!=="new"});
  const [edit,setEdit]=useState(id==="new");const [address,A]=useState("");const [postcode,P]=useState(seeded);const [city,C]=useState("");const [beds,B]=useState("0");const [baths,T]=useState("0");const [base,S]=useState<string|undefined>();const [kind,K]=useState<Kind|null>(null);
  const d=q.data;const [start,Start]=useState(startReport==="1");const [present,Present]=useState<"yes"|"no"|null>(null);
  const [streetOnly,ST]=useState("");

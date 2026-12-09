@@ -1,4 +1,4 @@
-import { TENANCY_SIGNING_PRICE } from "../lib/tenancy-signing-price";
+import { TENANCY_PREMIUM_PRICE, TENANCY_SIGNING_PRICE, TENANCY_STANDARD_PRICE } from "../lib/tenancy-signing-price";
 import { useEffect, useState, type ChangeEvent } from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, CircleHelp, ClipboardList, ExternalLink, Eye, FileCheck2, FileText, FolderOpen, House, LockKeyhole, ShieldCheck, Signature, Upload, X } from "lucide-react";
 import { Link } from "wouter";
@@ -125,7 +125,7 @@ export default function MoveInPacksPreview() {
       </section>
       <div className="mp-safety"><LockKeyhole size={17} /><p><strong>Fictional preview.</strong> Use test files only. The browser keeps the file name and size for this session; no real document is read, uploaded or sent. Delivery and signing here are simulations. This preview does not certify compliance.</p></div>
       <div className="mp-safety" style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:12}}><p><strong>Tenancy agreement:</strong> read a full fictional example or sign in as a landlord to prepare your own draft.</p><Link href="/tenancy-onboarding/example" className="mp-exit">View example agreement</Link><Link href="/tenancy-onboarding/workspace" className="mp-exit">Open landlord workspace</Link></div>
-      <p className="mp-notice"><strong>{TENANCY_SIGNING_PRICE} per agreement when payments open.</strong> No subscription. Free during the pilot.</p>
+      <p className="mp-notice"><strong>Standard {TENANCY_STANDARD_PRICE}/month · Premium {TENANCY_PREMIUM_PRICE}/month.</strong> Optional In360View agreement {TENANCY_SIGNING_PRICE} one-off. Planned prices; checkout isn’t open.</p>
       <div className="mp-controls">
         <nav className="mp-tabs" aria-label="Move-in pack sections">
           <button type="button" aria-current={active === "checklist" ? "page" : undefined} onClick={() => view("checklist")}><ClipboardList size={17} /> Checklist</button>
@@ -211,18 +211,24 @@ export default function MoveInPacksPreview() {
       </section>}
 
       {active === "plans" && <section className="mp-subpage" aria-labelledby="tenancy-pricing">
-        <div className="mp-section-heading"><h2 id="tenancy-pricing">Tenancy signing pricing</h2><p>Free to use during the pilot. Payments aren’t open yet.</p></div>
+        <div className="mp-section-heading"><h2 id="tenancy-pricing">Tenancy Onboarding pricing</h2><p>Planned prices. The agreement pilot is free, and paid plans, uploads and tracking are not yet available.</p></div>
         <div className="mp-plans">
-          <article className="mp-card mp-plan mp-plan-accent">
-            <div className="mp-plan-head"><h3>Agreement and signing</h3><span>PLANNED ONE-OFF PRICE</span></div>
-            <div className="mp-price"><strong>{TENANCY_SIGNING_PRICE}</strong><span>per agreement</span></div>
-            <p>One landlord payment. No subscription or extra fee for joint tenants.</p>
-            <ul>{["Prepare a standard English tenancy agreement","Private invitations and signing for all named tenants","Landlord countersignature and signed PDF"].map(feature => <li key={feature}><Check size={17} aria-hidden="true" />{feature}</li>)}</ul>
-            <Link href="/tenancy-onboarding/workspace" className="mp-exit">Open landlord workspace</Link>
-          </article>
           <article className="mp-card mp-plan">
-            <div className="mp-plan-head"><h3>Move-in document tools</h3><span>IN DEVELOPMENT</span></div>
-            <p>Certificate storage, reminders and delivery tracking are not included in agreement signing. There’s no subscription to buy at the moment.</p>
+            <div className="mp-plan-head"><h3>Standard</h3><span>PLANNED</span></div>
+            <div className="mp-price"><strong>{TENANCY_STANDARD_PRICE}</strong><span>per month</span></div>
+            <ul>{["Your own landlord portal and manual move-in checklist","Use your own tenancy agreement and arrange signing yourself","No online signing for your own agreement and no progress tracker"].map(feature => <li key={feature}><Check size={17} aria-hidden="true" />{feature}</li>)}</ul>
+          </article>
+          <article className="mp-card mp-plan mp-plan-accent">
+            <div className="mp-plan-head"><h3>Premium</h3><span>PLANNED</span></div>
+            <div className="mp-price"><strong>{TENANCY_PREMIUM_PRICE}</strong><span>per month</span></div>
+            <ul>{["Everything in Standard","Upload your own tenancy agreement and request online signatures","Track signature progress in the portal"].map(feature => <li key={feature}><Check size={17} aria-hidden="true" />{feature}</li>)}</ul>
+          </article>
+          <article className="mp-card mp-plan" style={{ gridColumn: "1 / -1" }}>
+            <div className="mp-plan-head"><h3>Need a tenancy agreement?</h3><span>OPTIONAL ONE-OFF</span></div>
+            <div className="mp-price"><strong>{TENANCY_SIGNING_PRICE}</strong><span>per agreement</span></div>
+            <p>Add your tenancy details and property-specific clauses without changing the core template. Download it or request online signatures for that agreement, even without Premium. The portal tracker remains Premium-only.</p>
+            <p>No purchase needed if you already have an agreement. There is no separate charge for other onboarding documents.</p>
+            <Link href="/tenancy-onboarding/example" className="mp-exit">View example agreement</Link>
           </article>
         </div>
       </section>}

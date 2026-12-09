@@ -6,7 +6,7 @@ const field = z.string().trim().max(280);
 export const draftSchema = z.object({
   landlord: field, tenants: field, property: field, notices: field, repairs: field, moveIn: field,
   rent: field, deposit: field, included: field, direct: field, occupiers: field, inventory: field,
-  annexes: field, eligible: z.literal(true),
+  annexes: field, additionalTerms: z.string().trim().max(2000).optional(), eligible: z.literal(true),
 }).strict();
 export const createSigningInput = z.object({ draft: draftSchema, approved: z.literal(true) }).strict();
 export const tenantAccess = z.object({
@@ -19,6 +19,7 @@ export const SIGN_CONSENT = "I have read this exact agreement and intend my type
 export const TEMPLATE = "in360view-england-monthly-apt-v0.1";
 export const normalName = (s: string) => s.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 const lines = (s: string) => s.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
+export const additionalParagraphs = (d: TenancyDraft) => lines(d.additionalTerms ?? "");
 export function parties(d: TenancyDraft) { return { owner: lines(d.landlord), tenants: lines(d.tenants) }; }
 export function ukDay(now: Date) { return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/London" }).format(now); }
 
@@ -53,10 +54,10 @@ export function snapshot(d: TenancyDraft) {
       ["Other permitted occupiers", d.occupiers || "None"], ["Check-in inventory reference", d.inventory || "To be supplied at check-in"],
       ["Contractual annexes", "None"],
     ],
-    sections: clauses.map(c => ({
+    sections: [...clauses.map(c => ({
       title: c.title,
       paragraphs: c.paragraphs.map(s => s.replace(/on page 1/g, "in the key terms above")),
-    })),
+    })), ...(additionalParagraphs(d).length ? [{ title: "Additional property-specific clauses", paragraphs: additionalParagraphs(d) }] : [])],
     platform: "In360View is the software provider. It is not a party to this tenancy and does not collect rent or the deposit.",
     consent: SIGN_CONSENT,
   };

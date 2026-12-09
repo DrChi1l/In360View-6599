@@ -1,9 +1,10 @@
 export const blankDraft = {
   landlord: "", tenants: "", property: "", notices: "", repairs: "", moveIn: "", rent: "",
   deposit: "0", included: "", direct: "", occupiers: "", inventory: "", annexes: "",
+  additionalTerms: "",
   eligible: false,
 };
-export type TenancyDraft = typeof blankDraft;
+export type TenancyDraft = Omit<typeof blankDraft, "additionalTerms"> & { additionalTerms?: string };
 
 export const exampleDraft: TenancyDraft = {
   landlord: "Morgan Sample", tenants: "Alex Example\nJamie Example",
@@ -13,7 +14,7 @@ export const exampleDraft: TenancyDraft = {
   moveIn: "2027-02-12", rent: "1200", deposit: "1200",
   included: "None", direct: "Electricity, water and council tax where applicable",
   occupiers: "None", inventory: "Exampleton check-in inventory (fictional)",
-  annexes: "None", eligible: true,
+  annexes: "None", additionalTerms: "", eligible: true,
 };
 
 export function poundsToPence(s: string): number | null {
@@ -24,6 +25,7 @@ export function poundsToPence(s: string): number | null {
 
 export function draftIssues(d: TenancyDraft): string[] {
   const issues: string[] = [];
+  if ((d.additionalTerms?.trim().length ?? 0) > 2000) issues.push("Keep additional clauses to 2,000 characters or fewer.");
   if (!d.eligible) issues.push("Confirm the tenancy matches the scope below.");
   if ([d.landlord, d.tenants, d.property, d.notices, d.repairs].some(v => !v.trim())) issues.push("Add all parties, the property, the postal notice address and the repairs contact.");
   const date = new Date(d.moveIn + "T00:00:00.000Z");

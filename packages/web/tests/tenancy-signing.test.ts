@@ -26,6 +26,17 @@ describe("tenancy signing contract",()=>{
    expect(tenantSignInput.safeParse({token,code,name:"Alex Example",hash,accepted:false}).success).toBe(false);
    expect(createSigningInput.safeParse({draft:exampleDraft,approved:false}).success).toBe(false);
  });
+ it("appends optional clauses to the signed text without changing the core template",()=>{
+   const original = snapshot(exampleDraft);
+   const withTerms = {...exampleDraft, additionalTerms: " Keep the shared hallway clear.\n\n Follow the communal recycling instructions. "};
+   expect(snapshot(withTerms).sections).toEqual([...original.sections, {
+     title: "Additional property-specific clauses",
+     paragraphs: ["Keep the shared hallway clear.", "Follow the communal recycling instructions."],
+   }]);
+   expect(snapshot({...exampleDraft, additionalTerms: undefined})).toEqual(original);
+   expect(createSigningInput.safeParse({draft:withTerms,approved:true}).success).toBe(true);
+   expect(createSigningInput.safeParse({draft:{...exampleDraft,additionalTerms:"a".repeat(2001)},approved:true}).success).toBe(false);
+ });
  it("uses UK calendar dates at the BST boundary",()=>{
    expect(ukDay(new Date("2027-06-10T23:30:00Z"))).toBe("2027-06-11");
  });

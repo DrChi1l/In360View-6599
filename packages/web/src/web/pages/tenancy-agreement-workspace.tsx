@@ -1,4 +1,5 @@
 import { TENANCY_SIGNING_PRICE } from "../lib/tenancy-signing-price";
+import { additionalParagraphs } from "../../shared/tenancy-signing";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { AuthPanel, type AuthMode } from "../components/auth-panel";
@@ -17,7 +18,7 @@ const hub = "/tenancy-onboarding";
 const workspace = hub + "/workspace";
 const samplePath = hub + "/example";
 
-const fields: { key: Exclude<keyof TenancyDraft, "eligible">; label: string; kind?: "date" | "money" | "text"; required?: boolean; multi?: boolean; hint?: string }[] = [
+const fields: { key: Exclude<keyof TenancyDraft, "eligible" | "additionalTerms">; label: string; kind?: "date" | "money" | "text"; required?: boolean; multi?: boolean; hint?: string }[] = [
   { key: "landlord", label: "Landlord names", required: true, multi: true, hint: "Full legal name of every landlord, one per line." },
   { key: "tenants", label: "Tenant names", required: true, multi: true, hint: "Full legal name of every tenant, one per line." },
   { key: "property", label: "Property address in England", required: true, multi: true },
@@ -57,6 +58,7 @@ function Doc({ data, sample = false }: { data: TenancyDraft; sample?: boolean })
     <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     <p>In360View supplies the software. It is not a party to the tenancy and does not receive rent or the deposit.</p>
     {clauses.map(c => <section key={c.title}><h3>{c.title}</h3>{c.paragraphs.map(s => <p key={s}>{s}</p>)}</section>)}
+    {additionalParagraphs(data).length > 0 && <section><h3>Additional property-specific clauses</h3>{additionalParagraphs(data).map((p, i) => <p key={i}>{p}</p>)}</section>}
     <section><h3>Signing</h3><p>Once the agreement is final, the landlord and all tenants should sign the same version. Give each tenant the required written terms before agreeing the tenancy. No signature can be collected on this draft.</p></section>
   </article>;
 }
@@ -109,7 +111,7 @@ function DraftEditor() {
   return <>
     <div className={panel + " iv-no-print space-y-2 text-sm text-ink-700"}>
       <p><strong>Prepare a draft for a standard monthly private let of a whole home in England.</strong> The draft stays in this tab until you choose to freeze it for signing where available. Print or save an unfinished draft as a PDF before you leave.</p>
-      <p><strong>{TENANCY_SIGNING_PRICE} per agreement when payments open.</strong> Free during the pilot; checkout is not open.</p>
+      <p><strong>{TENANCY_SIGNING_PRICE} one-off for an In360View agreement with online signing when payments open. No subscription required.</strong> Free during the pilot; checkout is not open.</p>
       <p>Check that the agreement fits the property and parties before using it. See <a className="underline" href={gov} target="_blank" rel="noreferrer">the required written information on GOV.UK</a>.</p>
       <Link href={samplePath} className="font-semibold text-brand-800 underline">View a completed example</Link>
     </div>
@@ -120,6 +122,11 @@ function DraftEditor() {
           : <input required={f.required} type={f.kind === "date" ? "date" : "text"} inputMode={f.kind === "money" ? "decimal" : undefined} maxLength={f.kind === "money" ? 9 : 280} value={draft[f.key]} onChange={e => { setDraft({ ...draft, [f.key]: e.target.value }); setOutput(null); setErrors([]); }} className="min-h-11 w-full rounded-lg border border-ink-200 p-2 font-normal" />}
         {f.hint && <span className="text-xs font-normal text-ink-500">{f.hint}</span>}
       </label>)}
+      <label className="grid gap-1 text-sm font-semibold sm:col-span-2">
+        Additional property-specific clauses (optional)
+        <textarea rows={4} maxLength={2000} value={draft.additionalTerms ?? ""} onChange={e => { setDraft({ ...draft, additionalTerms: e.target.value }); setOutput(null); setErrors([]); }} className="w-full rounded-lg border border-ink-200 p-2 font-normal" />
+        <span className="text-xs font-normal text-ink-500">One clause per line. These are added separately without editing the core template. Don’t add clauses that conflict with the agreement or the tenant’s legal rights.</span>
+      </label>
       <label htmlFor={scopeId} className="flex items-start gap-2 text-sm sm:col-span-2"><input id={scopeId} type="checkbox" checked={draft.eligible} onChange={e => { setDraft({ ...draft, eligible: e.target.checked }); setOutput(null); setErrors([]); }} className="mt-1" /> <span>This is a standard new private whole-home letting in England, with no special possession ground, separate bill charges to the landlord, guarantor or atypical terms.</span></label>
       {errors.length > 0 && <ul role="alert" className="list-disc space-y-1 pl-5 text-sm text-red-800 sm:col-span-2">{errors.map(e => <li key={e}>{e}</li>)}</ul>}
       <div className="flex flex-wrap gap-3 sm:col-span-2">

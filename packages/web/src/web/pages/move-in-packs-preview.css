@@ -141,3 +141,15 @@
   .mp-file { width:100%; max-width:230px; }
   .mp-plans { grid-template-columns:minmax(0,1fr); }
 }
+.mp-delivery-state { align-self:flex-start; display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:700; padding:4px 8px; border:1px solid #e5e1ee; border-radius:7px; color:#464057; background:#f6f5f9; }
+.mp-delivery-state[data-status="delivered"] { color:#115a42; border-color:#bde4d3; background:#e9f8f1; }
+.mp-delivery-state[data-status="failed"] { color:#971b25; border-color:#f2c8ca; background:#fff0f0; }
+.mp-delivery-state[data-status="waiting"] { color:#6d4811; border-color:#f1dcaa; background:#fff7e1; }
+.mp-file:has(.mp-delivery-state) { display:flex; flex-direction:column; gap:6px; }
+.mp-progress .mp-secondary { width:100%; margin-top:8px; }
+.mp-primary:disabled,.mp-secondary:disabled { opacity:.55; cursor:not-allowed; }
+.mp-sim-actions { margin:10px 0 4px; padding:8px 0 3px; border-top:1px solid #e6e2ee; }
+@media(max-width:480px) {
+  .mp-tabs { flex-wrap:wrap; }
+  .mp-tabs button { flex:1 1 42%; white-space:nowrap; }
+}

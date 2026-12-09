@@ -8,6 +8,7 @@ import { BookingDialog } from "../components/booking-dialog";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/field";
 import { EmptyState, ErrorNote, Loading } from "../components/empty-state";
+import { useMe } from "../queries/account";
 import { usePortal } from "../queries/portal";
 import { formatDate } from "../lib/format";
 import { REPORT_TYPE_LABELS, type ReportType } from "../../api/lib/domain";
@@ -54,6 +55,7 @@ const reportSteps = (status: string, doneRooms: number, rooms: number): Step[] =
 
 export default function AgencyHome() {
   const portal = usePortal();
+  const me = useMe();
   const shared=useQuery(orpc.documents.sharedReports.queryOptions());
   const download=useMutation({mutationFn:(id:string)=>client.documents.sharedDownload({reportId:id}),onSuccess:result=>{window.location.assign(result.url)}});
   const data = portal.data;
@@ -80,6 +82,7 @@ export default function AgencyHome() {
 
       {data && (
         <div className="space-y-6">
+          {me.data?.role === "landlord" && !me.data.disabled && <Card className="flex flex-wrap items-center justify-between gap-3 p-4"><div><h2 className="font-semibold text-brand-900">Tenancy Onboarding</h2><p className="text-sm text-ink-500">Prepare an agreement draft and save your own PDF copy.</p></div><Link href="/tenancy-onboarding/workspace" className="rounded-lg bg-brand-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-900">Prepare a tenancy agreement</Link></Card>}
           <Link href="/mid-term/new"><Button>Create Mid-Term Inspection</Button></Link>
           <section><h2 className="mb-2 text-[15px] font-semibold text-ink-900">Published reports</h2>
             <ErrorNote error={shared.error || download.error}/>{shared.isLoading&&<Loading/>}

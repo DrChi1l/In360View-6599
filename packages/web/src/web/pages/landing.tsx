@@ -366,18 +366,18 @@ export default function Landing() {
             <div>
               <p className="inline-flex items-center gap-2 rounded-full border border-brand-100 bg-white px-3 py-1 text-xs font-semibold text-brand-900">
                 <span aria-hidden="true" className="size-1.5 rounded-full bg-gold-400" />
-                Coming soon in England
+                Now available in England: agreement drafts
               </p>
               <h2 id="tenancy-home-heading" className="mt-3 text-2xl font-bold tracking-tight text-brand-900 sm:text-3xl">
                 Tenancy Onboarding
               </h2>
               <p className="mt-2 max-w-lg text-sm leading-relaxed text-ink-700 sm:text-base">
-                See how landlords and letting agents could organise move-in documents, track what’s been sent and prepare agreements for signing, all in one place.
+                See a sample tenancy agreement and prepare your own draft with a landlord account.
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <button type="button" onClick={() => openAuth("signup")} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800">
+                <Link href="/tenancy-onboarding/workspace" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800">
                   Create an account <ArrowRight aria-hidden="true" className="size-4" />
-                </button>
+                </Link>
                 <Link href="/tenancy-onboarding" className="inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-semibold text-brand-900 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800">
                   Try the demo
                 </Link>

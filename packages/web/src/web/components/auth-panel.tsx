@@ -8,9 +8,9 @@ import { USER_ROLES, USER_ROLE_LABELS, type UserRole } from "../../api/lib/domai
 export type AuthMode = "signin" | "signup";
 
 /** Email + password sign-in and account registration. */
-export function AuthPanel({ mode, onModeChange }: { mode: AuthMode; onModeChange: (m: AuthMode) => void }) {
+export function AuthPanel({ mode, onModeChange, initialRole = "clerk" }: { mode: AuthMode; onModeChange: (m: AuthMode) => void; initialRole?: Exclude<UserRole, "admin"> }) {
   const [name, setName] = useState("");
-  const [role, setRole] = useState<UserRole>("clerk");
+  const [role, setRole] = useState<UserRole>(initialRole);
   const [companyName, setCompanyName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -65,7 +65,7 @@ export function AuthPanel({ mode, onModeChange }: { mode: AuthMode; onModeChange
       <p className="mt-1 text-[14px] text-ink-500">
         {mode === "signin"
           ? "Enter your email and password to access your dashboard."
-          : "Register with your email to start managing property inspections."}
+          : initialRole === "landlord" ? "Register with your email to open the landlord workspace." : "Register with your email to start managing property inspections."}
       </p>
 
       <p className="mt-3 text-[13px] leading-relaxed text-ink-700">

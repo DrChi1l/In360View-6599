@@ -127,6 +127,7 @@ export default function MoveInPacksPreview() {
         <div className="mp-hero-art" aria-hidden="true"><div className="mp-art-back" /><div className="mp-art-front"><div/><div/><div/><span><Check size={26} strokeWidth={3} /></span></div><House className="mp-art-home" size={35} strokeWidth={1.5}/></div>
       </section>
       <div className="mp-safety"><LockKeyhole size={17} /><p><strong>Fictional preview.</strong> Use test files only. The browser keeps the file name and size for this session; no real document is read, uploaded or sent. Delivery and signing here are simulations. This preview does not certify compliance.</p></div>
+      <div className="mp-safety" style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:12}}><p><strong>Tenancy agreement:</strong> read a full fictional example or sign in as a landlord to prepare your own draft.</p><Link href="/tenancy-onboarding/example" className="mp-exit">View example agreement</Link><Link href="/tenancy-onboarding/workspace" className="mp-exit">Open landlord workspace</Link></div>
       <div className="mp-controls">
         <nav className="mp-tabs" aria-label="Move-in pack sections">
           <button type="button" aria-current={active === "checklist" ? "page" : undefined} onClick={() => view("checklist")}><ClipboardList size={17} /> Checklist</button>

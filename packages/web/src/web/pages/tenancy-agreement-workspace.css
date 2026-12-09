@@ -1,0 +1,20 @@
+.iv-agreement-doc { color:#161932; line-height:1.55; overflow-wrap:anywhere; }
+.iv-agreement-doc h2 { font-size:clamp(1.4rem,4vw,2rem); font-weight:750; line-height:1.2; margin:.2rem 0 .7rem; }
+.iv-agreement-doc h3 { font-size:1.08rem; font-weight:750; margin:1.35rem 0 .3rem; }
+.iv-agreement-doc p { margin:0 0 .65rem; }
+.iv-agreement-doc .iv-doc-label { font-size:.8rem; margin:0; color:#514c68; font-weight:650; }
+.iv-agreement-doc .iv-draft { color:#694440; font-weight:700; }
+.iv-agreement-doc dl { margin:.9rem 0; border:1px solid #e3e1eb; border-radius:.6rem; overflow:hidden; }
+.iv-agreement-doc dl div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); border-bottom:1px solid #e3e1eb; }
+.iv-agreement-doc dl div:last-child { border-bottom:0; }
+.iv-agreement-doc dt,.iv-agreement-doc dd { padding:.45rem .6rem; white-space:pre-line; }
+.iv-agreement-doc dt { background:#f5f4fa; font-weight:650; }
+@media print {
+  .iv-tenancy { background:white !important; min-height:0 !important; }
+  .iv-tenancy .iv-no-print { display:none !important; }
+  .iv-tenancy main, .iv-tenancy .iv-print-target { padding:0 !important; margin:0 !important; max-width:none !important; border:0 !important; }
+  .iv-agreement-doc { font-size:10pt; color:#111; line-height:1.4; }
+  .iv-agreement-doc h2,.iv-agreement-doc h3 { break-after:avoid; }
+  .iv-agreement-doc dl div { break-inside:avoid; }
+  .iv-agreement-doc h2 { font-size:19pt; }
+}

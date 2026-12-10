@@ -71,13 +71,46 @@ function BookingCard({booking:b,focused=false,onChange}:{booking:Booking;focused
    <Action icon="checkmark" label="Review and confirm this time" disabled={work.busy||!validSlot(date.trim(),time.trim())} onPress={()=>submit(date.trim(),time.trim())}/>
    <Action kind="quiet" label="Cancel change" disabled={work.busy} onPress={()=>setAlternative(false)}/>
   </View>)}
+  {(current.status==="confirmed"||current.status==="done")&&<TrackBooking booking={current} onChange={onChange}/>}
   {current.status==="confirmed"&&!current.confirmationSentAt&&<Action kind="secondary" label="Retry confirmation email" icon="mail-outline" disabled={work.busy} onPress={resend}/>}
  </Panel>;
+}
+function TrackBooking({booking,onChange}:{booking:Booking;onChange:()=>Promise<unknown>}){
+ const [open,setOpen]=useState(false);
+ const router=useRouter(),work=useWork();
+ const q=useQuery({...orpc.myBookings.progressForStaff.queryOptions({input:{bookingId:booking.id}}),enabled:open,staleTime:0});
+ const state=q.data, label={preparing:"Preparing the report",signatures:"Awaiting signatures",finalised:"Report finalised",sent:"Final report emailed"} as const;
+ const update=()=>Alert.alert("Mark visit complete?","The customer will see that the visit is complete. This does not send the report.",[
+  {text:"Cancel",style:"cancel"},
+  {text:"Mark visit complete",onPress:()=>void work.run(async()=>{await client.bookings.update({id:booking.id,status:"done",expectedStatus:"confirmed",notifyCustomer:false});await onChange();})}
+ ]);
+ return <View style={{gap:8}}>
+  <Action kind="secondary" icon="list-outline" label={open?"Hide inspection progress":"Inspection progress"} onPress={()=>setOpen(!open)}/>
+  {open&&<>
+   {booking.status==="confirmed"&&<Action kind="secondary" icon="checkmark-circle-outline" label="Mark visit complete" disabled={work.busy} onPress={update}/>}
+   <QueryState loading={q.isPending} error={q.isError} retry={()=>void q.refetch()}/>
+   {work.error&&<Line>{work.error}</Line>}
+   {state&&<><Line>{state.stage?label[state.stage]:"No report linked"}</Line>
+    {state.reportId?<><Line muted>For this booking, include {state.requiredRecipients.join(", ")} when emailing the final report. Check whether anyone else should receive a copy.</Line><Action kind="secondary" label="Open linked report" icon="document-outline" onPress={()=>router.push({pathname:"/inspection",params:{id:state.reportId!}})}/>
+    <Action kind="quiet" label="Unlink report" disabled={work.busy} onPress={()=>Alert.alert("Unlink this report?","This removes future downloads from My Bookings. It cannot recall emails or copies already downloaded.",[
+      {text:"Cancel",style:"cancel"},{text:"Unlink report",style:"destructive",onPress:()=>void work.run(async()=>{await client.myBookings.unlinkReport({bookingId:booking.id,reportId:state.reportId!});await q.refetch();})}
+    ])}/></>
+     :state.candidates.length>0?<><Line muted>Choose the report for this visit. The booking contact can download the final PDF after it has been sent.</Line>
+      {state.candidates.map(r=>{
+       const date=new Date(r.inspectionDate).toLocaleDateString("en-GB",{timeZone:booking.propertyCountry==="ES"?"Europe/Madrid":"Europe/London"});
+       const name=(r.reference??reportType(r.type))+" · "+date;
+       return <Action key={r.id} kind="secondary" label={"Link "+name} icon="link-outline" disabled={work.busy} onPress={()=>Alert.alert("Link this report?", name+"\n\nBooking "+booking.reference+" · "+booking.propertyAddress+"\n"+booking.contactEmail,
+        [{text:"Cancel",style:"cancel"},{text:"Link report",onPress:()=>void work.run(async()=>{await client.myBookings.linkReport({bookingId:booking.id,reportId:r.id});await q.refetch();})}])}/>;
+      })}</>:<Line muted>No matching report yet. Create the inspection on the matching property first.</Line>}
+   </>}
+  </>}
+ </View>;
 }
 export default function Diary(){
  const router=useRouter(),cache=useQueryClient(),c=useColors(),work=useWork();const params=useLocalSearchParams<{mode?:string;bookingId?:string}>();
  const me=useQuery(orpc.account.me.queryOptions());const admin=me.data?.role==="admin";
  const [mode,M]=useState<"diary"|"bookings">(params.mode==="bookings"?"bookings":"diary");
+ const [bookingFilter,setBookingFilter]=useState<"enquiries"|"upcoming"|"completed">("enquiries");
  const [selected,D]=useState(()=>new Date());const [form,F]=useState(false),[editing,E]=useState<Appointment|null>(null);
  const [propertyId,P]=useState(""),[search,S]=useState(""),[kind,K]=useState<Kind|null>(null),[date,DateSet]=useState(dayKey(new Date())),[time,T]=useState("09:00"),[notes,N]=useState("");
  const week=monday(selected),end=shift(week,7);const range={from:week.getTime(),to:end.getTime()};
@@ -85,6 +118,7 @@ export default function Diary(){
  const properties=useQuery(orpc.properties.list.queryOptions({input:{includeArchived:false,limit:200}})); 
  const bookings=useQuery({queryKey:["diary","website-bookings"],queryFn:()=>client.bookings.list({status:"all",limit:200}),enabled:admin&&mode==="bookings"});
  const focus=useQuery({...orpc.bookings.get.queryOptions({input:{id:params.bookingId??""}}),enabled:admin&&mode==="bookings"&&!!params.bookingId});
+ const filteredBookings=(bookings.data?.bookings??[]).filter(b=>b.id!==focus.data?.id&&b.status===({enquiries:"new",upcoming:"confirmed",completed:"done"} as const)[bookingFilter]).sort((a,b)=>((a.confirmedDate??a.requestedDate)+(a.confirmedTime??a.requestedTime)).localeCompare((b.confirmedDate??b.requestedDate)+(b.confirmedTime??b.requestedTime))*(bookingFilter==="completed"?-1:1));
  const entries=diary.data??[],daily=entries.filter(r=>dayKey(new Date(r.scheduledFor))===dayKey(selected));
  const visible=properties.data?.filter(p=>[p.addressLine1,p.postcode,p.city].filter(Boolean).join(" ").toLowerCase().includes(search.toLowerCase().trim()))??[];
  const chosen=properties.data?.find(p=>p.id===propertyId);
@@ -92,8 +126,8 @@ export default function Diary(){
  function begin(row?:Appointment){E(row??null);P(row?.propertyId??"");K(row?types.find(v=>v===row.type)??null:null);DateSet(row?dayKey(new Date(row.scheduledFor)):dayKey(selected));T(row?timeKey(new Date(row.scheduledFor)):"09:00");N(row?.notes??"");S("");F(true);}
  const save=()=>work.run(async()=>{const when=validDate(date,time);if(!when||!kind||!propertyId)throw Error("Choose a property, inspection type and valid date/time.");if(notes.length>1000)throw Error("Notes must be 1,000 characters or fewer.");if(editing)await client.properties.reschedule({id:editing.id,type:kind,scheduledFor:when.getTime(),notes:notes.trim()||null});else await client.properties.schedule({propertyId,type:kind,scheduledFor:when.getTime(),notes:notes.trim()||null});D(when);F(false);await refresh();});
  const cancel=(r:Appointment)=>Alert.alert("Cancel appointment?","The appointment will remain in the diary as cancelled. This does not cancel a separate website booking.",[{text:"Keep appointment",style:"cancel"},{text:"Cancel appointment",style:"destructive",onPress:()=>void work.run(async()=>{await client.properties.cancelSchedule({id:r.id});await refresh();})}]);
- return <Screen compact title="Diary management" subtitle="Plan and manage inspections" refreshing={diary.isRefetching||bookings.isRefetching} onRefresh={()=>void (mode==="diary"?diary.refetch():Promise.all([bookings.refetch(),params.bookingId?focus.refetch():null]))}>
- <Action kind="quiet" icon="chevron-back" label={form?"Cancel editing":"Back to account"} onPress={()=>form?F(false):router.back()}/>
+ return <Screen compact title={mode==="bookings"?"Website bookings":"Inspection diary"} subtitle={mode==="bookings"?"Enquiries, appointments and progress":"Plan and manage inspections"} refreshing={diary.isRefetching||bookings.isRefetching} onRefresh={()=>void (mode==="diary"?diary.refetch():Promise.all([bookings.refetch(),params.bookingId?focus.refetch():null]))}>
+ <Action kind="quiet" icon="chevron-back" label={form?"Cancel editing":"Back"} onPress={()=>form?F(false):router.back()}/>
  {!form&&admin&&<Choices values={["diary","bookings"] as const} value={mode} onChange={v=>{if(v)M(v);}}/>}
  {work.error&&<Line>{work.error}</Line>}
  {form?<Panel><Section title={editing?"Edit appointment":"New appointment"}/>{editing?<Line>{editing.addressLine1}</Line>:<>
@@ -109,9 +143,9 @@ export default function Diary(){
  <QueryState loading={bookings.isPending} error={bookings.isError} retry={()=>void bookings.refetch()}/>
  {params.bookingId&&<QueryState loading={focus.isPending} error={focus.isError} retry={()=>void focus.refetch()}/>}
  {focus.data&&<BookingCard key={focus.data.id} booking={focus.data} focused onChange={refresh}/>}
- <Line muted>Website requests are separate from diary appointments. Showing up to 200 recent requests.</Line>
- {bookings.data?.bookings.filter(b=>b.status!=="declined"&&b.id!==focus.data?.id).sort((a,b)=>(a.confirmedDate??a.requestedDate).localeCompare(b.confirmedDate??b.requestedDate)||(a.confirmedTime??a.requestedTime).localeCompare(b.confirmedTime??b.requestedTime)).map(b=><BookingCard key={b.id} booking={b} onChange={refresh}/>)}
- {bookings.isSuccess&&!bookings.data?.bookings.some(b=>b.status!=="declined")&&<Line muted>No website bookings.</Line>}
+ <Choices values={["enquiries","upcoming","completed"] as const} value={bookingFilter} onChange={v=>{if(v)setBookingFilter(v);}}/>
+ {filteredBookings.map(b=><BookingCard key={b.id} booking={b} onChange={refresh}/>)}
+ {bookings.isSuccess&&filteredBookings.length===0&&<Line muted>No bookings in this view.</Line>}
  </>}</>:<>
  <Panel><View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
  <Pressable accessibilityRole="button" accessibilityLabel="Previous week" onPress={()=>D(shift(selected,-7))} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="chevron-back" size={20} color={c.primary}/></Pressable>

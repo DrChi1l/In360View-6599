@@ -9,7 +9,7 @@ import {Ionicons} from "@expo/vector-icons";
 import {client,orpc} from "@/lib/api";
 import {disableAdminNotifications} from "@/lib/admin-notifications";
 import {signOut} from "@/lib/session";
-import {Screen,Panel,Line,Action,QueryState,Section,brand} from "@/components/mobile-ui";
+import {Screen,Panel,Line,Action,QueryState,Section} from "@/components/mobile-ui";
 import {legalUrls,openLegalUrl} from "@/components/legal-links";
 import {Field,useWork} from "@/components/editor-ui";
 import {useColors} from "@/hooks/use-colors";
@@ -29,20 +29,15 @@ export default function Account(){
  <QueryState loading={q.isPending} error={q.isError} retry={()=>void q.refetch()}/>
  {section==="menu"&&<>
  {q.data&&<Panel><View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{height:36,width:36,backgroundColor:c.accent,alignItems:"center",justifyContent:"center",borderRadius:3}}><Ionicons name="person-outline" size={19} color={c.primary}/></View><View style={{flex:1}}><Line>{q.data.name}</Line><Line muted>{q.data.email}</Line><Line muted>{[q.data.companyName,q.data.role].filter(Boolean).join(" · ")}</Line></View></View></Panel>}
- <Action kind="primary" icon="cloud-offline-outline" label={t("Offline workspace")} onPress={()=>router.push("/offline")}/>
  <Section title={t("Workspace")}/>
  <View style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:3,overflow:"hidden"}}>
- {q.data?.role==="admin"&&Platform.OS!=="web"&&<MenuRow label={t("Notifications")} icon="notifications-outline" onPress={()=>router.push("/admin-notifications")}/>}
- <MenuRow label={t("Properties")} icon="home-outline" onPress={()=>router.push("/(tabs)/explore")}/>
- <MenuRow label={t("Invoices")} icon="receipt-outline" onPress={()=>router.push("/invoices")}/>
- <MenuRow label={t("Reports")} icon="document-text-outline" onPress={()=>router.push("/(tabs)/reports")}/>
- <MenuRow label={t("Diary management")} icon="calendar-outline" onPress={()=>router.push("/diary")}/>
+ <MenuRow label={t("Offline workspace")} icon="cloud-offline-outline" detail={t("Saved inspections and photos")} onPress={()=>router.push("/offline")}/>
  {q.data?.role==="admin"&&<MenuRow label={t("Clients")} icon="people-outline" onPress={()=>router.push("/clients")}/>}
- {(q.data?.role==="agency"||q.data?.role==="landlord")&&<MenuRow label={t("Published reports")} icon="document-text-outline" onPress={()=>router.push("/published-reports")}/>}
- {q.data?.role==="admin"&&<MenuRow label={t("Website bookings")} icon="briefcase-outline" onPress={()=>router.push({pathname:"/diary",params:{mode:"bookings"}})}/>}
+ {(q.data?.role==="admin"||q.data?.role==="clerk")&&<MenuRow label={t("Invoices")} icon="receipt-outline" onPress={()=>router.push("/invoices")}/>}
  </View>
- <Section title="In360View"/><LanguagePicker/>
+ <Section title={t("Preferences")}/><LanguagePicker/>
  <View style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:3,overflow:"hidden"}}>
+ {q.data?.role==="admin"&&Platform.OS!=="web"&&<MenuRow label={t("Notifications")} icon="notifications-outline" onPress={()=>router.push("/admin-notifications")}/>}
  <MenuRow label={t("Settings")} icon="settings-outline" onPress={()=>{if(!q.data)return;N(q.data.name);C(q.data.companyName??"");P(q.data.phone??"");S("settings");}}/>
  <MenuRow label={t("Sync settings")} icon="sync-outline" onPress={()=>S("sync")}/>
  <MenuRow label={t("New features")} icon="gift-outline" onPress={()=>S("features")}/>

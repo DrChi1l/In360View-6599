@@ -15,6 +15,8 @@ import { adminOnly, authed } from "../middleware/auth";
 import { loadReport } from "./reports";
 import { tenantReviewRecord } from "../lib/tenant-review";
 import {prepareReportGallery,persistReportGallery} from "../lib/report-gallery";
+import { dispatchType } from "../lib/booking-progress";
+import { recipientProof, finalLock } from "../lib/booking-progress-policy";
 import { deliveryProblem } from "../lib/delivery-policy";
 
 /** Collects everything the PDF builder needs for one report. */
@@ -358,6 +360,12 @@ export const documents = {
         action: input.mode==="clerk_copy"?"emailed_clerk_copy":"emailed",
         detail: input.to.join(", ") + (providerId ? " · " + providerId : ""),
       }).catch(() => console.error("Could not log accepted report email", providerId));
+      if(input.mode==="final"&&providerId&&report.lockedAt&&finalLock(report)){
+        await db.insert(schema.auditLog).values({
+          id:newId("aud"),userId:report.userId,entityType:dispatchType,entityId:report.id,action:"accepted",
+          detail:JSON.stringify({key,lock:report.lockedAt.toISOString(),recipients:[...new Set(input.to.map(recipientProof))]}),
+        }).catch(()=>console.error("Could not record booking final dispatch",providerId));
+      }
       return { ok: true, sentTo: input.to, providerId };
     }),
 };

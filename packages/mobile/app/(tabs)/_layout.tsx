@@ -9,6 +9,7 @@ export default function TabLayout(){const c=useColors();const {t}=useLanguage();
 <Tabs.Screen name="index" options={{title:t("Home"),tabBarIcon:({color,focused})=><TabIcon name="home-outline" active="home" color={color} focused={focused}/>}}/>
 <Tabs.Screen name="explore" options={{title:t("Properties"),tabBarIcon:({color,focused})=><TabIcon name="business-outline" active="business" color={color} focused={focused}/>}}/>
 <Tabs.Screen name="reports" options={{title:t("Reports"),tabBarIcon:({color,focused})=><TabIcon name="document-text-outline" active="document-text" color={color} focused={focused}/>}}/>
-<Tabs.Screen name="guru" options={{title:"Guru",tabBarIcon:({color,focused})=><TabIcon name="sparkles-outline" active="sparkles" color={color} focused={focused}/>}}/>
+<Tabs.Screen name="bookings" options={{title:t("Bookings"),tabBarIcon:({color,focused})=><TabIcon name="calendar-outline" active="calendar" color={color} focused={focused}/>}}/>
+<Tabs.Screen name="guru" options={{href:null}}/>
 <Tabs.Screen name="account" options={{title:t("Account"),tabBarIcon:({color,focused})=><TabIcon name="person-outline" active="person" color={color} focused={focused}/>}}/>
 </Tabs>;}

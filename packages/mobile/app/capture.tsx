@@ -1,3 +1,6 @@
+import {downloadDraft,enableVault,type DraftRow,type LocalDraft} from "@/lib/offline";
+import {queueOfflinePhoto} from "@/lib/offline-photos";
+import {PhotoStorageAdvice,assertPhotoWriteSpace} from "@/components/photo-storage-advice";
 import {useEffect,useRef,useState} from "react";
 import {type CameraView,useCameraPermissions} from "expo-camera";
 import {PinchCamera} from "@/components/pinch-camera";
@@ -16,10 +19,10 @@ import {Field,useWork} from "@/components/editor-ui";
 import {useColors} from "@/hooks/use-colors";
 import {uploadWithRetry,orderedPhotoPipeline} from "@/lib/photo-upload";
 import {classifyPhoto,guruVisionAvailable,compareWithConfirmed,rankReferences,referenceStatus,learnReference} from "@/lib/guru-vision";
-import {useSession} from "@/lib/session";
+import {sessionUserId,useSession} from "@/lib/session";
 import {sortRoomPhoto,referenceKeys,referenceClassNames,visualChoices,chooseReference,type ReferenceChoice,type RankedPhotoItem,type VisionLabel} from "@/lib/guru-photo-match";
 
-type PendingPhoto={uri:string;id:string;caption:string;width?:number;assignment?:string|null;suggestion?:string;analysisStatus?:"matched"|"unmatched"|"failed"|"manual";candidates?:RankedPhotoItem[];labels?:VisionLabel[];visualCandidates?:ReferenceChoice[];learned?:boolean};
+type PendingPhoto={uri:string;id:string;caption:string;width?:number;owned?:boolean;assignment?:string|null;suggestion?:string;analysisStatus?:"matched"|"unmatched"|"failed"|"manual";candidates?:RankedPhotoItem[];labels?:VisionLabel[];visualCandidates?:ReferenceChoice[];learned?:boolean};
 export default function Capture(){
  const params=useLocalSearchParams<{reportId?:string;propertyId?:string;roomId?:string;itemId?:string;meterId?:string;keyId?:string;alarmId?:string;source?:"camera"|"library"|"review";guru?:string}>();
  const router=useRouter();const cache=useQueryClient();const c=useColors();const scope=useSession()?.userId;const [permission,request]=useCameraPermissions();const camera=useRef<CameraView>(null);
@@ -95,10 +98,31 @@ export default function Capture(){
  const refresh=()=>{if(propertyId)void cache.invalidateQueries({queryKey:["property",propertyId]});else if(reportId){void cache.invalidateQueries({queryKey:["inspection",reportId]});void cache.invalidateQueries({queryKey:["guru-room",reportId],refetchType:"none"});void cache.invalidateQueries({queryKey:["item-photo-count",reportId],refetchType:"none"});void cache.invalidateQueries({refetchType:"none",predicate:q=>["reports","dashboard","delivery"].includes(String(q.queryKey[0]))});}};
  const back=()=>{if(work.busy)return;if(pending.length)Alert.alert("Discard unsaved photographs?","Photographs already uploaded will remain in the report.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:()=>{refresh();router.back();}}]);else{refresh();router.back();}};
  const add=(photos:PendingPhoto[])=>{P(old=>[...old,...photos.slice(0,Math.max(0,cap-existing-uploaded-old.length))]);if(guru)setPhotoView("waiting");A(photos[0]?.id??null);};
- const pick=()=>void work.run(async()=>{if(!countReady||remaining<1)return;const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:remaining>1,selectionLimit:remaining,quality:1});if(result.canceled)return;add(result.assets.slice(0,remaining).map(a=>({uri:a.uri,id:Crypto.randomUUID(),caption:"",width:a.width})));R(false);M("review");});
+ const pick=()=>void work.run(async()=>{if(!countReady||remaining<1)return;assertPhotoWriteSpace();const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:remaining>1,selectionLimit:remaining,quality:1});if(result.canceled)return;add(result.assets.slice(0,remaining).map(a=>({uri:a.uri,id:Crypto.randomUUID(),caption:"",width:a.width})));R(false);M("review");});
  const openedLibrary=useRef(false);
  useEffect(()=>{if(params.source==="library"&&countReady&&remaining>0&&!openedLibrary.current){openedLibrary.current=true;pick();}},[params.source,countReady,remaining]);
- const snap=()=>void work.run(async()=>{if(!ready||remaining<1)return;const photo=await camera.current?.takePictureAsync({quality:.9});if(!photo)throw Error("Camera did not return a photograph.");add([{uri:photo.uri,id:Crypto.randomUUID(),caption:"",width:photo.width}]);if(remaining===1){R(false);M("review");}});
+ const snap=()=>void work.run(async()=>{if(!ready||remaining<1)return;assertPhotoWriteSpace();const photo=await camera.current?.takePictureAsync({quality:.9});if(!photo)throw Error("Camera did not return a photograph.");add([{uri:photo.uri,id:Crypto.randomUUID(),caption:"",width:photo.width,owned:true}]);if(remaining===1){R(false);M("review");}});
+ const account=useQuery({queryKey:["photo-backup-account",scope],queryFn:()=>client.account.me(),enabled:!!scope&&!!reportId&&!propertyId&&!meterId&&!keyId&&!alarmId});
+ const canSaveOnPhone=!!(scope&&account.data?.id===scope&&!account.data.disabled&&["clerk","admin"].includes(account.data.role)&&reportId&&!propertyId&&!meterId&&!keyId&&!alarmId);
+ const saveOnPhone=()=>void work.run(async()=>{
+  if(!scope||!reportId||!canSaveOnPhone||!pending.length||(guru&&unresolved))return;
+  assertPhotoWriteSpace();
+  const vault=await enableVault(scope);
+  const guard=()=>{if(sessionUserId()!==vault.owner)throw Error("The signed-in account changed. Open the offline workspace with the original account.");};
+  try{
+   guard();
+   const existing=await vault.db.getFirstAsync<DraftRow>("SELECT id,payload,dirty,savedAt FROM drafts WHERE id=? AND owner=?",reportId,vault.owner);
+   const draft:LocalDraft=existing?.dirty?JSON.parse(existing.payload):await downloadDraft(vault,reportId);
+   for(const photo of pending){
+    guard();
+    await queueOfflinePhoto(vault,draft,{roomId:roomId??null,itemId:(guru?photo.assignment:itemId)??null},{uri:photo.uri,width:photo.width},photo.caption,"offline-"+photo.id);
+    if(photo.owned)try{new File(photo.uri).delete();}catch{/* Camera cache may already have been cleared. */}
+    P(old=>old.filter(p=>p.id!==photo.id));U(v=>v+1);
+   }
+  }finally{await vault.db.closeAsync();}
+  router.replace({pathname:"/offline",params:{reportId,openSaved:"1"}});
+ });
+ const confirmPhoneSave=()=>Alert.alert("Keep photos on this phone?","Photos will be saved privately in the encrypted Offline workspace, not your camera roll. They won't appear on the online report until you tap Sync photos. Use this only on a phone you control.",[{text:"Cancel",style:"cancel"},{text:"Save on phone",onPress:saveOnPhone}]);
  const put=async(url:string,uri:string)=>{const file=new File(uri);await uploadWithRetry(()=>nativeFetch(url,{method:"PUT",headers:{"Content-Type":"image/jpeg"},body:file}));};
  const save=()=>void work.run(async()=>{if(!propertyId&&!reportId)throw Error("No photograph destination selected.");if(!pending.length)return;if(guru&&unresolved)throw Error("Review all unassigned photos before uploading.");B(true);R(false);M("review");
  try{
@@ -132,8 +156,9 @@ export default function Capture(){
  }finally{B(false);refresh();}
  });
  return <Screen compact scrollEnabled={!pinching} title={guru?"Guru photo sorting":propertyId?"Property cover photograph":"Photograph evidence"} subtitle={guru?"Capture or import up to 80 room photos":itemId?`Up to ${ITEM_PHOTO_LIMIT} photos per item`:propertyId?"One cover photograph":`Capture or import up to ${MOBILE_PHOTO_BATCH_LIMIT} photos at a time`}>
+ <PhotoStorageAdvice/>
  <Action kind="quiet" icon="chevron-back" label="Back" disabled={work.busy} onPress={back}/>
- {work.error&&<Panel><Line>{work.error}</Line><Line muted>Any successfully saved photos are retained. Retry the remaining photographs.</Line></Panel>}
+ {work.error&&<Panel><Line>{work.error}</Line><Line muted>Photos already saved are kept. Retry the remaining photos.</Line></Panel>}
  {guru&&<Panel><Line>Guru checks the whole photo and uses close-up details to check its suggestion. Review each placement before saving.</Line><Line muted>{refStatus.data?.references||refStatus.data?.learned?((refStatus.data.references+refStatus.data.learned)+" private visual references available"):"No visual library imported. Open Guru to import the report reference pack."}</Line>{roomQuery.isError&&<Action label="Retry loading room" onPress={()=>void roomQuery.refetch()}/>}</Panel>}
  {(itemId||guru)&&!countReady?<Panel><Line>{guru?(roomQuery.isError?"Unable to load room.":roomQuery.data?.report.lockedAt?"Report is signed and locked.":"Loading room items…"):countQuery.isError?"Unable to check existing photographs.":"Checking existing photographs…"}</Line>{countQuery.isError&&<Action label="Retry" onPress={()=>void countQuery.refetch()}/>}</Panel>:<>
  <Panel><Progress value={existing+uploaded+pending.length} total={cap}/><Line muted>{existing+uploaded} saved · {guru?assigned.length+" ready to upload":pending.length+" ready to upload"} · {remaining} slots remaining</Line></Panel>
@@ -162,6 +187,7 @@ export default function Capture(){
  {mode==="review"&&selected&&<><Image source={{uri:selected.uri}} style={{height:260,width:"100%",borderRadius:6}} resizeMode="contain"/>{guru&&<><Line>{selected.assignment===undefined?(selected.analysisStatus?"Needs assignment":"Awaiting analysis"):selected.assignment===null?"Room overview":roomItems.find(i=>i.id===selected.assignment)?.name??"Item no longer available"}</Line>{!!selected.suggestion&&<Line muted>{selected.suggestion}</Line>}{selected.visualCandidates?.length?<><Line>Similar labelled inventory photos</Line>{selected.visualCandidates.map(candidate=><Action key={candidate.id??"overview"} kind="secondary" label={candidate.name+" · visual reference"} disabled={work.busy} onPress={()=>assign(selected.id,candidate.id)}/>)}</>:null}{selected.assignment!==undefined&&selected.analysisStatus==="manual"&&<Action kind="quiet" icon="sparkles-outline" label={selected.learned?"Photo taught to Guru":"Teach Guru this assignment"} disabled={work.busy||!!selected.learned} onPress={()=>teach(selected)}/>} {selected.candidates?.length? <><Line>Guru suggested destinations (check the evidence)</Line>{selected.candidates.map(candidate=><Action key={candidate.id} kind="secondary" label={candidate.name+" · "+candidate.label} disabled={work.busy} onPress={()=>assign(selected.id,candidate.id)}/>)}</>:null}{selected.assignment===undefined&&<Action kind="quiet" label="Compare with my confirmed photos" disabled={work.busy} onPress={()=>void similarTo(selected)}/>}<Action kind="quiet" label={showAllItems?"Hide full item list":"Show all room items"} onPress={()=>setShowAllItems(v=>!v)}/><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{[{id:null,name:"Room overview"},...(showAllItems||!selected.candidates?.length?roomItems:roomItems.filter(i=>i.id===selected.assignment))].map(i=><Pressable key={i.id??"overview"} disabled={work.busy} accessibilityRole="button" accessibilityState={{selected:selected.assignment===i.id}} onPress={()=>assign(selected.id,i.id)} style={{padding:10,borderRadius:5,borderWidth:1,borderColor:c.border,backgroundColor:selected.assignment===i.id?c.primary:c.card}}><Text style={{color:selected.assignment===i.id?c.primaryForeground:c.foreground}}>{i.name}</Text></Pressable>)}</View></>}{!propertyId&&!work.busy&&<Field label="Caption (optional)" value={selected.caption} onChange={v=>P(old=>old.map(p=>p.id===selected.id?{...p,caption:v.slice(0,300)}:p))}/>}<Action kind="danger" icon="trash-outline" label="Remove selected photograph" disabled={work.busy} onPress={()=>P(old=>old.filter(p=>p.id!==selected.id))}/></>}
  {mode==="camera"&&<Action kind="secondary" label="Review photographs" disabled={work.busy} onPress={()=>{R(false);M("review");}}/>}
  {guru&&unresolved>0&&<Line muted>{waiting.length} awaiting analysis · {needsReview.length} require manual assignment before uploading.</Line>}
+ {canSaveOnPhone&&<Action kind="secondary" icon="save-outline" label="Save on this phone first" disabled={work.busy||(guru&&unresolved>0)} onPress={confirmPhoneSave}/>}
  <Action icon="cloud-upload-outline" label={uploading?"Uploading…":(guru?"Confirm & upload ":"Upload ")+pending.length+" photograph"+(pending.length===1?"":"s")} disabled={work.busy||(guru&&unresolved>0)} onPress={save}/>
  </Panel>}
  {remaining===0&&!pending.length&&<Line>Photograph limit reached. Remove an existing photo from the report to add another.</Line>}

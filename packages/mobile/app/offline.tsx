@@ -1,3 +1,4 @@
+import {PhotoStorageAdvice,assertPhotoWriteSpace} from "@/components/photo-storage-advice";
 import { useEffect,useRef,useState } from "react";
 import { Alert,AppState,Image,Text,View,Pressable } from "react-native";
 import {FocusInput} from "@/components/keyboard-scroll";
@@ -6,7 +7,7 @@ import {PinchCamera} from "@/components/pinch-camera";
 import {ITEM_PHOTO_LIMIT,itemPhotoSlots} from "../../web/src/api/lib/evidence-photo-limits";
 import * as ImagePicker from "expo-image-picker";
 import { useQueryClient } from "@tanstack/react-query";
-import { countOfflinePhotos,listOfflinePhotos,offlinePhotoPreview,queueOfflinePhoto,removeOfflinePhoto,syncOfflinePhotos,type OfflinePhoto } from "@/lib/offline-photos";
+import { clearSyncedPhotoCopies,countOfflinePhotos,listOfflinePhotos,offlinePhotoPreview,queueOfflinePhoto,removeOfflinePhoto,syncOfflinePhotos,type OfflinePhoto } from "@/lib/offline-photos";
 import { useRouter,useLocalSearchParams } from "expo-router";
 import { Screen,Panel,Line,Action,reportType } from "@/components/mobile-ui";
 import { useColors } from "@/hooks/use-colors";
@@ -23,7 +24,7 @@ export default function Offline(){
  const [photoItem,setPhotoItem]=useState<string|null>(null);
  const [photos,setPhotos]=useState<OfflinePhoto[]>([]),[counts,setCounts]=useState<Record<string,number>>({});
  const [progress,setProgress]=useState<{done:number;total:number}|null>(null);
- const {reportId}=useLocalSearchParams<{reportId?:string}>();
+ const {reportId,openSaved}=useLocalSearchParams<{reportId?:string;openSaved?:string}>();
  const [vault,setVault]=useState<Vault|null>(null),[rows,setRows]=useState<DraftRow[]>([]),[draft,setDraft]=useState<LocalDraft|null>(null),[roomId,setRoomId]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
  const active=useRef<Vault|null>(null),mounted=useRef(true),inFlight=useRef(false);
  const [changed,setChanged]=useState(false);
@@ -46,6 +47,10 @@ export default function Offline(){
   const v=online?await enableVault(session!.userId):await unlockVault();
   if(!mounted.current||(sessionUserId()&&sessionUserId()!==v.owner)){await v.db.closeAsync();if(mounted.current)throw Error("Sign in to the account that owns the offline workspace.");return;}
   active.current=v;setVault(v);await refresh(v);
+  if(openSaved==="1"&&typeof reportId==="string"){
+   const row=await v.db.getFirstAsync<DraftRow>("SELECT id,payload,dirty,savedAt FROM drafts WHERE id=? AND owner=?",reportId,v.owner);
+   if(row&&mounted.current&&active.current===v){await refresh(v,row.id);if(mounted.current&&active.current===v)setDraft(JSON.parse(row.payload));}
+  }
  }
  async function select(row:DraftRow){if(changed||!vault)return;const d:LocalDraft=JSON.parse(row.payload);await refresh(vault,d.id);setDraft(d);setRoomId(null);setPhotoItem(null);resetCamera();setMessage(row.dirty?"Notes saved on this device, not uploaded.":"Downloaded from website.");}
  async function download(){if(!vault||typeof reportId!=="string")return;const d=await downloadDraft(vault,reportId);await refresh(vault,d.id);setDraft(d);setRoomId(null);setPhotoItem(null);resetCamera();setChanged(false);setMessage("Report prepared for offline use.");}
@@ -54,12 +59,14 @@ export default function Offline(){
  async function save(){if(!draft||!vault)return;await saveDraft(vault,draft);setChanged(false);await refresh(vault);setMessage("Notes saved securely on this device. They were not uploaded.");}
  const room=draft?.rooms.find(r=>r.id===roomId);
  const target={roomId:room?.id??null,itemId:room?photoItem:null};
+ const pendingCount=photos.filter(p=>!p.synced).length;
  const targetPhotos=photos.filter(p=>p.roomId===target.roomId&&p.itemId===target.itemId);
- const itemRemaining=target.itemId?itemPhotoSlots(draft?.photoCounts?.[target.itemId]??0,targetPhotos.length):null;
+ const itemRemaining=target.itemId?itemPhotoSlots(draft?.photoCounts?.[target.itemId]??0,targetPhotos.filter(p=>!draft?.uploadedPhotoIds?.includes(p.id)).length):null;
  const targetName=photoItem&&room?room.items.find(i=>i.id===photoItem)?.name:room?.name??"Report overview";
  function destination(item:string|null){resetCamera();setPhotoItem(item);setMessage("");}
  async function takePhoto(){
   if(!cameraReady||!vault||!draft||itemRemaining===0)return;
+  assertPhotoWriteSpace();
   const photo=await camera.current?.takePictureAsync({quality:.9});
   if(!photo)throw Error("No photograph was saved. Please retake it.");
   await queueOfflinePhoto(vault,draft,target,{uri:photo.uri,width:photo.width,owned:true},"");
@@ -67,6 +74,7 @@ export default function Offline(){
  }
  async function addPhotos(){
   if(!vault||!draft)return;
+  assertPhotoWriteSpace();
   const limit=itemRemaining??30;
   if(!limit)throw Error(`This item has reached its ${ITEM_PHOTO_LIMIT}-photo limit.`);
   const pick=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:limit>1,selectionLimit:limit,quality:1});
@@ -82,7 +90,7 @@ export default function Offline(){
   if(!vault||!draft)return;resetCamera();
   try{
    const r=await syncOfflinePhotos(vault,draft.id,(done,total)=>{if(mounted.current)setProgress({done,total});});
-   setMessage(r.synced+" synced · "+r.remaining+" still on this phone."+ (r.reason?" "+r.reason:""));
+   setMessage(r.synced+" synced and kept on this phone · "+r.remaining+" still waiting."+ (r.reason?" "+r.reason:""));
   }finally{
    setProgress(null);
    await refresh(vault,draft.id);
@@ -91,7 +99,7 @@ export default function Offline(){
    if(AppState.currentState==="background"&&!changed)closeVault();
   }
  }
- const photoActions=draft&&<Panel><Line>Photos: {targetName}</Line><Line muted>{targetPhotos.length} waiting on this phone for this destination.</Line>
+ const photoActions=draft&&<Panel><Line>Photos: {targetName}</Line><Line muted>{targetPhotos.filter(p=>!p.synced).length} waiting · {targetPhotos.filter(p=>p.synced).length} synced and kept on this phone</Line>
  {itemRemaining!==null&&<Line muted>{itemRemaining} of {ITEM_PHOTO_LIMIT} item slots remaining.</Line>}
  <Action icon="camera-outline" label={cameraOpen?"Close camera":"Take offline photos"} disabled={busy||(!cameraOpen&&itemRemaining===0)} onPress={()=>{if(cameraOpen)resetCamera();else showCamera(true);}}/>
  <Action icon="images-outline" label="Choose photos for offline storage" disabled={busy||itemRemaining===0} onPress={()=>void run(addPhotos)}/>
@@ -99,20 +107,22 @@ export default function Offline(){
  <Line muted>Pinch with two fingers to zoom in or out.</Line>
  <Action label="Take and save photo" disabled={busy||!cameraReady||itemRemaining===0} onPress={()=>void run(takePhoto)}/></>:<Action label="Allow camera access" disabled={busy} onPress={()=>void requestPermission()}/>)}
  {targetPhotos.length>0&&<Action kind="quiet" label={reviewPhotos?"Hide saved photos":"Review saved photos"} disabled={busy} onPress={()=>{setReviewPhotos(!reviewPhotos);setPreview(null);}}/>}
- {reviewPhotos&&[...targetPhotos].reverse().map(p=><View key={p.id} style={{gap:6}}><Line muted>{new Date(p.capturedAt).toLocaleString()} · saved locally</Line>
+ {reviewPhotos&&[...targetPhotos].reverse().map(p=><View key={p.id} style={{gap:6}}><Line muted>{new Date(p.capturedAt).toLocaleString()} · {p.synced?"Synced · on this phone":"On this phone · waiting to sync"}</Line>
   {preview?.id===p.id?<><Image source={{uri:preview.uri}} style={{width:"100%",height:180,borderRadius:6}} resizeMode="contain"/>
-  <Action kind="quiet" label="Remove this photo from the queue" disabled={busy} onPress={()=>Alert.alert("Remove this local photo?","It will not be included in the next sync.",[{text:"Keep photo",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void run(async()=>{if(vault&&draft){await removeOfflinePhoto(vault,draft.id,p.id);setPreview(null);await refresh(vault,draft.id);}})}])}/></>:<Action kind="quiet" label="Preview saved photo" disabled={busy} onPress={()=>void run(async()=>{if(vault&&draft)setPreview({id:p.id,uri:await offlinePhotoPreview(vault,draft.id,p.id)});})}/>}</View>)}</Panel>;
+  <Action kind="quiet" label={p.synced?"Remove local copy":"Remove from queue"} disabled={busy} onPress={()=>Alert.alert("Remove this local photo?",p.synced?"The synced report photo will not be changed.":"It will not be included in the next sync.",[{text:"Keep photo",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void run(async()=>{if(vault&&draft){await removeOfflinePhoto(vault,draft.id,p.id);setPreview(null);await refresh(vault,draft.id);}})}])}/></>:<Action kind="quiet" label="Preview saved photo" disabled={busy} onPress={()=>void run(async()=>{if(vault&&draft)setPreview({id:p.id,uri:await offlinePhotoPreview(vault,draft.id,p.id)});})}/>}</View>)}</Panel>;
  const field={color:c.foreground,borderWidth:1,borderColor:c.border,borderRadius:6,padding:12,minHeight:64,fontSize:15};
  function chips<T extends string>(title:string,values:readonly T[],selected:T|null,set:(v:T|null)=>void){return <><Line muted>{title}</Line><View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{values.map(v=><Pressable key={v} disabled={busy} accessibilityRole="button" accessibilityState={{selected:v===selected}} onPress={()=>set(v===selected?null:v)} style={{padding:10,minHeight:44,borderRadius:6,backgroundColor:v===selected?c.primary:c.secondary}}><Text style={{color:v===selected?c.primaryForeground:c.foreground}}>{v.replaceAll("_"," ")}</Text></Pressable>)}</View></>;}
  return <Screen compact scrollEnabled={!pinching} title="Offline inspections" subtitle="Encrypted photos · manual sync">
- {!vault?<><Line>Download draft reports while connected. Unlock them with your device biometrics when offline.</Line><Action label={busy?"Unlocking…":"Unlock saved drafts"} disabled={busy} onPress={()=>void run(()=>open())}/>{session&&<><Line muted>Only enable offline storage on a device you control. Downloaded drafts and queued photos are kept encrypted on this device and unlocked with your device biometrics. Queued photos upload only when you tap Sync photos.</Line><Action kind="secondary" label="Enable or renew offline storage" disabled={busy} onPress={()=>void run(()=>open(true))}/></>}</>:<>
+ {!vault?<><Line>Download draft reports while connected. Unlock them with your device biometrics when offline.</Line><Action label={busy?"Unlocking…":"Unlock saved drafts"} disabled={busy} onPress={()=>void run(()=>open())}/>{session&&<><Line muted>Only enable offline storage on a device you control. Synced photo copies are kept here until you clear them. Downloaded drafts and queued photos are kept encrypted on this device and unlocked with your device biometrics. Queued photos upload only when you tap Sync photos.</Line><Action kind="secondary" label="Enable or renew offline storage" disabled={busy} onPress={()=>void run(()=>open(true))}/></>}</>:<>
  {typeof reportId==="string"&&session&&<Action label="Download selected draft" disabled={busy||changed} onPress={()=>void run(download)}/>}
  <Line muted>{rows.length} downloaded · {rows.filter(r=>r.dirty).length} saved locally, not uploaded</Line>
  {!draft&&rows.map(r=>{const d:LocalDraft=JSON.parse(r.payload);return <Panel key={r.id}><Line>{d.address}</Line><Line muted>{reportType(d.type)} · {counts[r.id]??0} photos waiting{r.dirty?" · local notes not uploaded":""}</Line><Action label="Open draft" disabled={busy} onPress={()=>void run(()=>select(r))}/></Panel>;})}
- {draft&&<><Panel><Line>{draft.address}</Line><Line muted>{reportType(draft.type)} · {draft.reference}</Line><Line muted>{changed?"Unsaved edits — tap Save on device":"Local copy only"}</Line><Line>{photos.length} photo{photos.length===1?"":"s"} waiting to sync</Line>
+ {draft&&<><Panel><Line>{draft.address}</Line><Line muted>{reportType(draft.type)} · {draft.reference}</Line><Line muted>{changed?"Unsaved edits — tap Save on device":"Local copy only"}</Line><Line>{pendingCount} waiting to sync · {photos.length-pendingCount} synced copies kept</Line>
  {progress&&<Line muted>Synced {progress.done} of {progress.total}…</Line>}
- <Action icon="cloud-upload-outline" label="Sync photos" disabled={busy||!photos.length||!session||session.userId!==vault.owner} onPress={()=>void run(sync)}/>
- {!session&&photos.length>0&&<Line muted>To sync, reconnect and sign in to the same account, then reopen this draft and tap Sync photos.</Line>}<Action label={busy?"Saving…":"Save on device"} disabled={busy||!changed} onPress={()=>void run(save)}/><Action label="Back to offline drafts" disabled={busy||changed} onPress={()=>{setDraft(null);setRoomId(null);setPhotoItem(null);resetCamera();}}/></Panel>
+ <Action icon="cloud-upload-outline" label="Sync photos" disabled={busy||!pendingCount||!session||session.userId!==vault.owner} onPress={()=>void run(sync)}/>
+ {photos.length>pendingCount&&<Action kind="quiet" label="Clear synced copies from this phone" disabled={busy} onPress={()=>Alert.alert("Clear synced copies?","Report photos on the server and unsynced photos on this phone will stay untouched.",[{text:"Cancel",style:"cancel"},{text:"Clear copies",style:"destructive",onPress:()=>void run(async()=>{if(vault&&draft){await clearSyncedPhotoCopies(vault,draft.id);setPreview(null);await refresh(vault,draft.id);}})}])}/>}
+ <PhotoStorageAdvice/>
+ {!session&&pendingCount>0&&<Line muted>To sync, reconnect and sign in to the same account, then reopen this draft and tap Sync photos.</Line>}<Action label={busy?"Saving…":"Save on device"} disabled={busy||!changed} onPress={()=>void run(save)}/><Action label="Back to offline drafts" disabled={busy||changed} onPress={()=>{setDraft(null);setRoomId(null);setPhotoItem(null);resetCamera();}}/></Panel>
  {!room&&photoActions}
  {!room&&draft.rooms.map(r=><Panel key={r.id}><Line>{r.name}</Line><Line muted>{r.items.length} items · {r.completed?"Completed":"In progress"}</Line><Action label="Open room" disabled={busy} onPress={()=>{resetCamera();setPhotoItem(null);setRoomId(r.id);}}/></Panel>)}
  {room&&<><Panel><Line>{room.name}</Line><Action kind="quiet" label="Select room overview photos" disabled={busy} onPress={()=>destination(null)}/>{chips("Room condition",conditions,room.condition,v=>updateRoom({condition:v}))}{chips("Room cleanliness",cleanliness,room.cleanliness,v=>updateRoom({cleanliness:v}))}<FocusInput accessibilityLabel="Room notes" editable={!busy} multiline maxLength={4000} style={field} placeholder="Room notes" placeholderTextColor={c.mutedForeground} value={room.notes} onChangeText={notes=>updateRoom({notes})}/><Action label={room.completed?"Mark incomplete":"Mark room complete"} disabled={busy} onPress={()=>updateRoom({completed:!room.completed})}/></Panel>

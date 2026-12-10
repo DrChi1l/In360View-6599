@@ -12,7 +12,7 @@ export const isReportArchived = sql<boolean>`exists (
     and archive_event.user_id = reports.user_id
     and archive_event.action = 'archived'
 )`;
-export const activeReport = sql<boolean>`not (${isReportArchived})`;
+export const activeReport = sql<boolean>`not (${isReportArchived}) and not exists (select 1 from audit_log as offline_job where offline_job.id = 'offline-import:' || reports.id and offline_job.user_id = reports.user_id and offline_job.action = 'pending')`;
 export const restoredReport = { action: "restored" } as const;
 export const archiveRow = (reportId: string, userId: string) => ({
   id: reportArchiveId(reportId), entityType: reportArchiveType, entityId: reportId, userId, action: "archived",

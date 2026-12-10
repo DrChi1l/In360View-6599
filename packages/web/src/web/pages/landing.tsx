@@ -380,7 +380,10 @@ export default function Landing() {
               <Link href="/founding-50" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-900">
                 Join the Founding 50 waitlist <ArrowRight aria-hidden="true" className="size-4" />
               </Link>
-              <p className="text-xs leading-relaxed text-ink-700">Planned upgrades. Availability and timings will be confirmed. No payment to join.</p>
+              <Link href="/tenancy-onboarding" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-900 hover:bg-brand-100">
+                Try the tenancy demo <ArrowRight aria-hidden="true" className="size-4" />
+              </Link>
+              <p className="w-full text-xs leading-relaxed text-ink-700">Planned upgrades. Availability and timings will be confirmed. No payment to join.</p>
             </div>
           </div>
         </section>

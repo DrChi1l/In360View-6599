@@ -18,6 +18,7 @@ import { portal } from "./routes/portal";
 import { mobileNotifications, revokeMobileNotificationDevice } from "./routes/mobile-notifications";
 import { ping } from "./routes/ping";
 import { properties } from "./routes/properties";
+import { reportAudit } from "./routes/report-audit";
 import { reports } from "./routes/reports";
 import { search } from "./routes/search";
 import { publicSigning, tenancySigning } from "./routes/tenancy-signing";
@@ -45,6 +46,7 @@ export const router = {
   addresses,
   properties,
   reports,
+  reportAudit,
   inspection,
   photos,
   signatures,

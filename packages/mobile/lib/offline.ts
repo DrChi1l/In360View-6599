@@ -14,7 +14,7 @@ type Grade=typeof conditions[number]|null;
 type Clean=typeof cleanliness[number]|null;
 export type LocalItem={id:string;name:string;condition:Grade;cleanliness:Clean;description:string;notes:string};
 export type LocalRoom={id:string;name:string;condition:Grade;cleanliness:Clean;notes:string;completed:boolean;items:LocalItem[]};
-export type LocalDraft={id:string;address:string;type:string;reference:string;sourceUpdatedAt:string;downloadedAt:number;photoCounts?:Record<string,number>;rooms:LocalRoom[]};
+export type LocalDraft={id:string;address:string;type:string;reference:string;sourceUpdatedAt:string;downloadedAt:number;photoCounts?:Record<string,number>;uploadedPhotoIds?:string[];rooms:LocalRoom[]};
 export type DraftRow={id:string;payload:string;dirty:number;savedAt:number};
 export type Vault={owner:string;db:SQLite.SQLiteDatabase};
 function nativeOnly(){if(Platform.OS!=="ios"&&Platform.OS!=="android")throw Error("Offline inspections require the native Android or iOS app.");}
@@ -30,9 +30,14 @@ async function open(key:string,owner:string):Promise<Vault>{
   await db.execAsync(`CREATE TABLE IF NOT EXISTS offline_photos (
     id TEXT PRIMARY KEY, owner TEXT NOT NULL, reportId TEXT NOT NULL, roomId TEXT, itemId TEXT,
     width INTEGER NOT NULL, height INTEGER NOT NULL, caption TEXT NOT NULL, capturedAt INTEGER NOT NULL,
-    byteSize INTEGER NOT NULL, image BLOB NOT NULL, thumbnail BLOB NOT NULL, storageKey TEXT, thumbKey TEXT
+    byteSize INTEGER NOT NULL, image BLOB NOT NULL, thumbnail BLOB NOT NULL, storageKey TEXT, thumbKey TEXT, synced INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS offline_photos_owner_report ON offline_photos(owner,reportId);`);
+  const hasSyncedColumn=async()=> (await db.getAllAsync<{name:string}>("PRAGMA table_info(offline_photos)")).some(c=>c.name==="synced");
+  if(!await hasSyncedColumn()){
+   try{await db.execAsync("ALTER TABLE offline_photos ADD COLUMN synced INTEGER NOT NULL DEFAULT 0");}
+   catch(error){if(!await hasSyncedColumn())throw error;}
+  }
   return {owner,db};
  }catch(e){await db.closeAsync().catch(()=>{});throw e;}
 }
@@ -75,13 +80,13 @@ export async function saveDraft(v:Vault,draft:LocalDraft){
 export async function downloadDraft(v:Vault,id:string){
  if(!accessToken())throw Error("Reconnect and sign in to download a report.");
  const me=await client.account.me();if(!me||me.id!==v.owner||me.disabled||!["clerk","admin"].includes(me.role))throw Error("Account mismatch.");
- const d=await client.reports.get({id});
+ const [d,evidence]=await Promise.all([client.reports.get({id}),client.photos.offlineState({reportId:id})]);
  if(d.report.lockedAt||d.report.status!=="draft")throw Error("Only unsigned draft inspections may be prepared offline.");
  const grade=(s:string|null):Grade=>conditions.includes(s as NonNullable<Grade>)?s as Grade:null;
  const clean=(s:string|null):Clean=>cleanliness.includes(s as NonNullable<Clean>)?s as Clean:null;
  const photoCounts:Record<string,number>={};
  for(const p of d.photos)if(p.itemId)photoCounts[p.itemId]=(photoCounts[p.itemId]??0)+1;
- const draft:LocalDraft={id,address:[d.property.addressLine1,d.property.postcode].filter(Boolean).join(", "),type:d.report.type,reference:d.report.reference??id,sourceUpdatedAt:new Date(d.report.updatedAt).toISOString(),downloadedAt:Date.now(),photoCounts,rooms:d.rooms.map(r=>({id:r.id,name:r.name,condition:grade(r.condition),cleanliness:clean(r.cleanliness),notes:r.notes??"",completed:r.completed,items:r.items.map(i=>({id:i.id,name:i.name,condition:grade(i.condition),cleanliness:clean(i.cleanliness),description:i.description??"",notes:i.notes??""}))}))};
+ const draft:LocalDraft={id,address:[d.property.addressLine1,d.property.postcode].filter(Boolean).join(", "),type:d.report.type,reference:d.report.reference??id,sourceUpdatedAt:new Date(d.report.updatedAt).toISOString(),downloadedAt:Date.now(),photoCounts,uploadedPhotoIds:evidence.photos.flatMap(p=>p.clientId?[p.clientId]:[]),rooms:d.rooms.map(r=>({id:r.id,name:r.name,condition:grade(r.condition),cleanliness:clean(r.cleanliness),notes:r.notes??"",completed:r.completed,items:r.items.map(i=>({id:i.id,name:i.name,condition:grade(i.condition),cleanliness:clean(i.cleanliness),description:i.description??"",notes:i.notes??""}))}))};
  const result=await v.db.runAsync("INSERT INTO drafts(id,owner,payload,dirty,savedAt) VALUES(?,?,?,0,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,savedAt=excluded.savedAt WHERE drafts.owner=excluded.owner AND drafts.dirty=0",id,v.owner,JSON.stringify(draft),Date.now());
  if(result.changes!==1)throw Error("Unsynchronised edits already exist. The local draft has not been replaced.");
  return draft;
@@ -97,7 +102,7 @@ export async function assertNoPendingOfflineReport(owner:string, reportId:string
  const vault=await open(key,owner);
  try{
   const pending=await vault.db.getFirstAsync<{pending:number}>(`SELECT (
-   EXISTS (SELECT 1 FROM offline_photos WHERE owner=? AND reportId=?) OR
+   EXISTS (SELECT 1 FROM offline_photos WHERE owner=? AND reportId=? AND synced=0) OR
    EXISTS (SELECT 1 FROM drafts WHERE owner=? AND id=? AND dirty=1)
   ) AS pending`,owner,reportId,owner,reportId);
   if(pending?.pending)throw Error("This report has unsynced work on this phone. Open Offline workspace and save or sync it before removing the report.");

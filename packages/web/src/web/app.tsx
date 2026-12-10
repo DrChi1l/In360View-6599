@@ -134,7 +134,7 @@ function App() {
         <Route path="/tenancy-onboarding/sign"><TenancySigningTenant /></Route>
         <Route path="/tenancy-onboarding/workspace"><TenancyAgreementWorkspace /></Route>
         <Route path="/tenancy-onboarding/example"><TenancyAgreementExample /></Route>
-        <Route path="/tenancy-onboarding"><Redirect to="/#coming-next" /></Route>
+        <Route path="/tenancy-onboarding"><TenancyOnboardingDemo /></Route>
         {import.meta.env.VITE_MOVE_IN_PACKS_PREVIEW === "1" && <Route path="/preview/move-in-packs"><TenancyOnboardingDemo /></Route>}
 
         {["letting-agents","landlords","inventory-clerks","technology","sample-reports","areas","about","contact"].map(page=><Route key={page} path={"/"+page}><MarketingPage key={page} page={page}/></Route>)}

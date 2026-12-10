@@ -3,7 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import * as Crypto from "expo-crypto";
 import { Platform } from "react-native";
 import { client } from "./api";
-import { accessToken } from "./session";
+import { accessToken,sessionUserId } from "./session";
 
 const OWNER="in360view.offline.owner.v1", KEY="in360view.offline.key.v1", ENABLED="in360view.offline.enabled.v1";
 const options={requireAuthentication:true,authenticationPrompt:"Unlock your offline inspections",keychainService:"in360view-offline-v1",keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY};
@@ -12,9 +12,13 @@ export const conditions=["excellent","good","fair","poor","damaged","na"] as con
 export const cleanliness=["clean","generally_clean","fair","poor","very_poor","na"] as const;
 type Grade=typeof conditions[number]|null;
 type Clean=typeof cleanliness[number]|null;
-export type LocalItem={id:string;name:string;condition:Grade;cleanliness:Clean;description:string;notes:string};
+export type LocalItem={id:string;name:string;quantity?:number;changeStatus?:"unchanged"|"changed"|"damaged"|"missing"|"cleaning_required"|null;condition:Grade;cleanliness:Clean;description:string;notes:string};
 export type LocalRoom={id:string;name:string;condition:Grade;cleanliness:Clean;notes:string;completed:boolean;items:LocalItem[]};
-export type LocalDraft={id:string;address:string;type:string;reference:string;sourceUpdatedAt:string;downloadedAt:number;photoCounts?:Record<string,number>;uploadedPhotoIds?:string[];rooms:LocalRoom[]};
+export type LocalSummary={tenantPresent:boolean;weather:string;summaryNotes:string;maintenanceIssues:string;tenantObservations:string};
+export type LocalInspectionType="check_in"|"check_out"|"mid_term"|"inventory_only";
+export type OfflineChecks={meters:{meterType:string;reading:string;serialNumber:string;location:string;notes:string}[];keys:{description:string;quantity:number;notes:string}[];alarms:{alarmType:string;location:string;status:"working"|"not_working"|"missing"|"not_tested";notes:string}[]};
+export const emptyOfflineChecks:OfflineChecks={meters:[],keys:[],alarms:[]};
+export type LocalDraft={checks?:OfflineChecks;localNew?:{propertyId:string;type:LocalInspectionType;inspectionDate:number};summary?:LocalSummary;ready?:string;syncStarted?:boolean;synced?:boolean;id:string;address:string;type:string;reference:string;sourceUpdatedAt:string;downloadedAt:number;photoCounts?:Record<string,number>;uploadedPhotoIds?:string[];rooms:LocalRoom[]};
 export type DraftRow={id:string;payload:string;dirty:number;savedAt:number};
 export type Vault={owner:string;db:SQLite.SQLiteDatabase};
 function nativeOnly(){if(Platform.OS!=="ios"&&Platform.OS!=="android")throw Error("Offline inspections require the native Android or iOS app.");}
@@ -26,6 +30,7 @@ async function open(key:string,owner:string):Promise<Vault>{
   if(!cipher?.cipher_version)throw Error("Encrypted storage is unavailable. Install the native SQLCipher build, not Expo Go.");
   await db.execAsync("PRAGMA key = \"x'"+key+"'\";");
   await db.getFirstAsync("SELECT count(*) FROM sqlite_master");
+  await db.execAsync("CREATE TABLE IF NOT EXISTS offline_properties(id TEXT PRIMARY KEY, owner TEXT NOT NULL, address TEXT NOT NULL)");
   await db.execAsync("CREATE TABLE IF NOT EXISTS drafts (id TEXT PRIMARY KEY, owner TEXT NOT NULL, payload TEXT NOT NULL, dirty INTEGER NOT NULL DEFAULT 0, savedAt INTEGER NOT NULL);");
   await db.execAsync(`CREATE TABLE IF NOT EXISTS offline_photos (
     id TEXT PRIMARY KEY, owner TEXT NOT NULL, reportId TEXT NOT NULL, roomId TEXT, itemId TEXT,
@@ -72,6 +77,34 @@ export async function unlockVault():Promise<Vault>{
  return open(key,grant.owner);
 }
 export async function disableOfflineUnlock(){if(Platform.OS==="android"||Platform.OS==="ios")await SecureStore.deleteItemAsync(ENABLED);}
+export const emptySummary:LocalSummary={tenantPresent:false,weather:"",summaryNotes:"",maintenanceIssues:"",tenantObservations:""};
+export const localId=(prefix:"rep"|"roo"|"itm")=>prefix+"_"+Crypto.randomUUID().replaceAll("-","");
+export type OfflineProperty={id:string;address:string};
+export async function prepareOfflineProperty(v:Vault,propertyId:string){
+ if(sessionUserId()!==v.owner)throw Error("Sign in with this account before preparing a property.");
+ const detail=await client.properties.get({id:propertyId});
+ if(sessionUserId()!==v.owner||detail.property.archived)throw Error("This property is not available.");
+ const p=detail.property;
+ await v.db.runAsync("INSERT INTO offline_properties(id,owner,address) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET address=excluded.address WHERE offline_properties.owner=excluded.owner",p.id,v.owner,[p.addressLine1,p.postcode].filter(Boolean).join(", "));
+}
+export function listOfflineProperties(v:Vault){return v.db.getAllAsync<OfflineProperty>("SELECT id,address FROM offline_properties WHERE owner=? ORDER BY address",v.owner);}
+export async function newOfflineReport(v:Vault,property:OfflineProperty,type:LocalInspectionType){
+ const prepared=await v.db.getFirstAsync<OfflineProperty>("SELECT id,address FROM offline_properties WHERE owner=? AND id=?",v.owner,property.id);
+ if(!prepared)throw Error("Prepare this property while online first.");
+ const now=Date.now(),id=localId("rep");
+ const d:LocalDraft={id,address:prepared.address,type,reference:"Local draft",downloadedAt:now,sourceUpdatedAt:new Date(now).toISOString(),rooms:[],summary:{...emptySummary},localNew:{propertyId:prepared.id,type,inspectionDate:now}};
+ await v.db.runAsync("INSERT INTO drafts(id,owner,payload,dirty,savedAt) VALUES(?,?,?,1,?)",id,v.owner,JSON.stringify(d),now);
+ return d;
+}
+export async function markOfflineDraftSynced(v:Vault,draft:LocalDraft){
+ const r=await v.db.runAsync("UPDATE drafts SET payload=?,dirty=0,savedAt=? WHERE id=? AND owner=?",JSON.stringify(draft),Date.now(),draft.id,v.owner);
+ if(r.changes!==1)throw Error("The report synced, but this phone could not record the confirmation. Retry without starting a new report.");
+}
+export function offlineCreatePayload(d:LocalDraft){
+ if(!d.localNew)throw Error("Not a new offline report.");
+ return {id:d.id,...d.localNew,summary:d.summary??emptySummary,...(d.checks??emptyOfflineChecks),rooms:d.rooms.map(({id,name,condition,cleanliness,notes,completed,items})=>({id,name,values:{condition,cleanliness,notes,completed},
+  items:items.map(({id,name,condition,cleanliness,notes,description,quantity,changeStatus})=>({id,name,values:{condition,cleanliness,notes,description,quantity:quantity??1,changeStatus:changeStatus??null}}))}))};
+}
 export async function listDrafts(v:Vault){return v.db.getAllAsync<DraftRow>("SELECT id,payload,dirty,savedAt FROM drafts WHERE owner=? ORDER BY savedAt DESC",v.owner);}
 export async function saveDraft(v:Vault,draft:LocalDraft){
  const r=await v.db.runAsync("UPDATE drafts SET payload=?,dirty=1,savedAt=? WHERE id=? AND owner=?",JSON.stringify(draft),Date.now(),draft.id,v.owner);

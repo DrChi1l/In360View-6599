@@ -1,3 +1,4 @@
+import {useNetworkState} from "expo-network";
 import {useEffect,useState} from "react";
 import {Alert,Image,Keyboard,Linking,View,Text,Pressable} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
@@ -60,6 +61,7 @@ function ChecklistEditor({room,locked,onSaved,onNext,nextLabel,onDirty,reportId,
 }
 export default function Inspection(){
  const {id,roomId:initialRoom,itemId:initialItem}=useLocalSearchParams<{id:string;roomId?:string;itemId?:string}>();const router=useRouter();const cache=useQueryClient();const work=useWork();const c=useColors();
+ const network=useNetworkState(),offline=network.isConnected===false||network.isInternetReachable===false;
  const q=useQuery({queryKey:["inspection",id],queryFn:()=>client.reports.get({id}),enabled:!!id});const d=q.data;
  const [selected,S]=useState<string|null>(typeof initialRoom==="string"?initialRoom:null);const [itemId,J]=useState<string|null>(typeof initialItem==="string"?initialItem:null);const [newRoom,R]=useState("");const [newItem,I]=useState("");const [adding,A]=useState(false);const [overview,O]=useState(false);const [evidence,E]=useState(false);const [checklistDirty,setChecklistDirty]=useState(false);
  const invalidateOther=()=>void cache.invalidateQueries({predicate:query=>query.queryKey[0]!=="inspection",refetchType:"none"});const refresh=async()=>{await q.refetch();invalidateOther();};const room=d?.rooms.find(r=>r.id===selected);const item=room?.items.find(i=>i.id===itemId);const locked=!!d?.report.lockedAt;const checklist=room?.roomType===checklistRoomType;const isChecklist=d?.rooms.some(r=>r.roomType===checklistRoomType)??false;const done=d?.rooms.filter(r=>r.completed).length??0;const total=d?.rooms.length??0;
@@ -91,11 +93,14 @@ export default function Inspection(){
     Alert.alert(result.mode==="archived"?"Report archived":"Report deleted",result.mode==="archived"?"You can restore it from Archived reports on this property.":undefined);
    })}]);
  };
+ const openOffline=()=>router.push({pathname:"/offline",params:{reportId:id,openSaved:"1",...(room?{roomId:room.id}:{}),...(item?{itemId:item.id}:{})}});
  const nextRoomLabel=nextRoom?"Complete & next section":"Complete & review report";
  const nextItemLabel=nextItem?"Save & next item":"Save & review room";
  return <Screen key={item?.id??room?.id??"overview"} compact title={item?.name??room?.name??d?.property.addressLine1??"Inspection"} subtitle={d?room?`Section ${d.rooms.findIndex(r=>r.id===room.id)+1} of ${d.rooms.length}${item?` · Item ${room.items.findIndex(i=>i.id===item.id)+1} of ${room.items.length}`:""}`:reportType(d.report.type)+" · "+(d.report.reference??d.report.status):undefined}>
  <Action kind="quiet" icon="chevron-back" label={item?"Back to room":room?"All inspection sections":"Back to reports"} onPress={back}/>
- <QueryState loading={q.isPending} error={q.isError} retry={()=>void q.refetch()}/>{work.error&&<Line>{work.error}</Line>}{room&&!item&&nextRoom&&<Line muted>Next section: {nextRoom.name}</Line>}
+ {offline&&<Panel><Line>No internet connection. You can keep this screen open or continue a downloaded draft. Unsaved changes from the online editor don’t move to the offline draft.</Line>{id&&<Action kind="secondary" icon="cloud-offline-outline" label="Open offline copy" disabled={checklistDirty} onPress={openOffline}/>}</Panel>}
+ {!offline&&room&&!locked&&d?.report.status==="draft"&&<Action kind="quiet" icon="cloud-offline-outline" label="Work offline" disabled={checklistDirty} onPress={openOffline}/>}
+ <QueryState loading={q.isPending&&!offline} error={q.isError&&!offline} retry={()=>void q.refetch()}/>{work.error&&<Line>{work.error}</Line>}{room&&!item&&nextRoom&&<Line muted>Next section: {nextRoom.name}</Line>}
  {d&&<>{locked&&<Panel><Line>Signed report — read only</Line></Panel>}
  {room&&checklist?<>{!locked&&<Action icon="sparkles-outline" label="Guru – sort section photos" disabled={checklistDirty} onPress={openGuru}/>}<ChecklistEditor key={room.id} room={room} locked={locked} onSaved={saved} onNext={advanceRoom} nextLabel={nextRoomLabel} onDirty={setChecklistDirty} reportId={id} photos={d.photos} onDelete={deleteItem} deleting={work.busy} onRemoveSection={deleteSection}/>{!locked&&<PhotoActions reportId={id} roomId={room.id} count={photos.length} disabled={checklistDirty}/> }</>:item&&room?<>{!locked&&<PhotoActions reportId={id} roomId={room.id} itemId={item.id} count={photos.length}/>} {!locked&&<Action kind="secondary" icon="sparkles-outline" label="Guru – sort photos across this room" onPress={openGuru}/>}<Section title="Item assessment"/><Editor key={item.id} reportId={id} room={room} item={item} locked={locked} refresh={refresh} onSaved={saved} onNext={advanceItem} nextLabel={nextItemLabel}/></>:room?<>
  <Panel><Progress value={room.items.filter(i=>i.condition&&i.cleanliness).length} total={room.items.length}/><Line muted>{room.completed?"Room marked complete":"Assess items, review the room and save its completion status."}</Line></Panel>
@@ -118,7 +123,7 @@ export default function Inspection(){
  {d.report.type==="mid_term"&&<NavRow title="Report cover & branding" detail="Front photograph, prepared by and logo" icon="image-outline" onPress={()=>router.push({pathname:"/report-details",params:{id}})}/>}
  <NavRow title="Inspection details" detail="Tenant presence, summary, meters, keys and alarms" icon="key-outline" onPress={()=>router.push({pathname:"/report-details",params:{id}})}/>
  <Section title="03   Evidence"/>
- {!locked&&d.report.status==="draft"&&<NavRow title="Prepare for offline use" detail="Download this report before your visit and sync saved photos later." icon="cloud-offline-outline" onPress={()=>router.push({pathname:"/offline",params:{reportId:id}})}/>}
+ {!locked&&d.report.status==="draft"&&<NavRow title="Work offline" detail="Download this draft before the visit. Photos and notes save on this phone." icon="cloud-offline-outline" onPress={openOffline}/>}
  {!locked&&<Action kind="secondary" icon="camera-outline" label="Take or upload report photographs" onPress={()=>router.push({pathname:"/capture",params:{reportId:id}})}/>}
  <NavRow title={evidence?"Hide evidence gallery":"Evidence gallery"} detail={photos.length+" photographs"} icon="images-outline" onPress={()=>E(!evidence)}/>
  {evidence&&<View style={{gap:10}}>{photos.map(p=><Panel key={p.id}><Image source={{uri:p.thumbUrl}} style={{width:"100%",height:180,borderRadius:6}} resizeMode="contain"/><Line muted>{p.caption??"Inspection evidence"}</Line>{!locked&&<Action kind="danger" label="Remove photograph" onPress={()=>confirm("Remove photograph?",()=>work.run(async()=>{await client.photos.remove({id:p.id});await refresh();}))}/>}</Panel>)}</View>}

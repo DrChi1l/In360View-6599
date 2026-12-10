@@ -1,10 +1,8 @@
-import { TENANCY_SIGNING_PRICE } from "../lib/tenancy-signing-price";
 import {InventoryFAQ} from "../components/inventory-faq";
 import { MarketingHomeSections } from "../components/marketing-sections";
 import { useLang } from "../lib/i18n";
 import { usePublicSeo } from "../lib/public-seo";
 import { ChristmasHeroDecor, ChristmasStreet, DecemberGift, isChristmasSeason } from "../components/christmas";
-import { GuruChat } from "../components/guru-chat";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
@@ -286,7 +284,7 @@ export default function Landing() {
     setAuthMode(mode);
     setAuthOpen(true);
   }
-  useEffect(()=>{if(["#services","#faq"].includes(window.location.hash))requestAnimationFrame(()=>document.getElementById(window.location.hash.slice(1))?.scrollIntoView({block:"start"}));},[]);
+  useEffect(()=>{if(["#services","#faq","#coming-next"].includes(window.location.hash))requestAnimationFrame(()=>document.getElementById(window.location.hash.slice(1))?.scrollIntoView({block:"start"}));},[]);
 
   useEffect(() => {
     if (location === "/sign-in") {
@@ -305,7 +303,6 @@ export default function Landing() {
   return (
     <div className="min-h-screen bg-white">
       <BookingDialog open={booking.open} onClose={booking.hide} decemberOffer={booking.decemberOffer} />
-      {!booking.open && <GuruChat onBook={booking.show} />}
       <AuthDialog open={authOpen} onClose={closeAuth} initialMode={authMode} />
       <PublicHeader onBook={booking.show} onSignIn={()=>openAuth()}/>
 
@@ -362,38 +359,28 @@ export default function Landing() {
       </section>
 
       {language === "en" && location === "/" && (
-        <section className="mx-auto max-w-6xl px-5 pt-7 sm:pt-10" aria-labelledby="tenancy-home-heading">
-          <div className="grid items-center gap-6 rounded-2xl border border-brand-100 bg-brand-50 p-5 sm:p-8 md:grid-cols-[1.5fr_1fr] md:gap-10">
-            <div>
-              <p className="inline-flex items-center gap-2 rounded-full border border-brand-100 bg-white px-3 py-1 text-xs font-semibold text-brand-900">
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-gold-400" />
-                Tenancy agreements for England
-              </p>
-              <h2 id="tenancy-home-heading" className="mt-3 text-2xl font-bold tracking-tight text-brand-900 sm:text-3xl">
-                Tenancy Onboarding
-              </h2>
-              <p className="mt-2 max-w-lg text-sm leading-relaxed text-ink-700 sm:text-base">
-                See a sample tenancy agreement and prepare your own draft with a landlord account.
-              </p>
-              <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <Link href="/tenancy-onboarding/workspace" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800">
-                  Create an account <ArrowRight aria-hidden="true" className="size-4" />
-                </Link>
-                <Link href="/tenancy-onboarding" className="inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-semibold text-brand-900 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800">
-                  Try the demo
-                </Link>
-              </div>
-              <p className="mt-2 text-xs leading-relaxed text-ink-600">{TENANCY_SIGNING_PRICE} one-off launch price for the In360View agreement with online signing. No subscription required. The pilot remains free; checkout isn’t open yet.</p>
-            </div>
-            <div className="rounded-xl border border-brand-100 bg-white p-4 sm:p-5">
-              <p className="flex items-center gap-2 text-sm font-bold text-brand-900">
-                <ClipboardList aria-hidden="true" className="size-5" /> Sample move-in checklist
-              </p>
-              <ul className="mt-3 divide-y divide-ink-100 text-sm text-ink-700">
-                <li className="flex items-center gap-2 py-2"><FileText aria-hidden="true" className="size-4 text-brand-700" /> Safety certificates</li>
-                <li className="flex items-center gap-2 py-2"><CheckCircle2 aria-hidden="true" className="size-4 text-brand-700" /> Document delivery</li>
-                <li className="flex items-center gap-2 pt-2"><PenLine aria-hidden="true" className="size-4 text-brand-700" /> Tenancy agreement</li>
-              </ul>
+        <section id="coming-next" className="mx-auto max-w-6xl scroll-mt-24 px-5 pt-7 sm:pt-10" aria-labelledby="coming-next-title">
+          <div className="rounded-2xl border border-brand-100 bg-brand-50 p-6 sm:p-8">
+            <p className="text-xs font-bold uppercase tracking-widest text-brand-800">Coming Next at In360View</p>
+            <h2 id="coming-next-title" className="mt-2 text-2xl font-bold tracking-tight text-brand-900 sm:text-3xl">Less admin between the visit and the report.</h2>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-700 sm:text-base">We’re starting with check-ins, check-outs and mid-term inspections. Here’s what we’re working on next.</p>
+            <ul className="mt-5 grid gap-3 sm:grid-cols-3">
+              {[
+                ["Better offline inspections", "More of the visit on your phone, even when the signal drops."],
+                ["Smarter photo organisation", "Help sorting room photos, with the clerk in control."],
+                ["Simpler tenancy admin", "An easier way to organise and share the paperwork around a tenancy."],
+              ].map(([title, description])=>(
+                <li key={title} className="rounded-xl border border-brand-100 bg-white p-4">
+                  <h3 className="font-semibold text-brand-900">{title}</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-ink-700">{description}</p>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <Link href="/founding-50" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-900">
+                Join the Founding 50 waitlist <ArrowRight aria-hidden="true" className="size-4" />
+              </Link>
+              <p className="text-xs leading-relaxed text-ink-700">Planned upgrades. Availability and timings will be confirmed. No payment to join.</p>
             </div>
           </div>
         </section>

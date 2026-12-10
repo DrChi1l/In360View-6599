@@ -2,7 +2,6 @@ import {lazy,Suspense} from "react";
 import {Loading} from "./components/empty-state";
 const Clients=lazy(()=>import("./pages/clients"));
 const MarketingPage=lazy(()=>import("./pages/marketing"));
-const GuruDemo=lazy(()=>import("./pages/guru-demo"));
 const GuruTraining=lazy(()=>import("./pages/guru-training"));
 const GuruManagement=lazy(()=>import("./pages/guru-management"));
 import { Redirect, Route, Switch } from "wouter";
@@ -131,11 +130,11 @@ function App() {
           )}
         </Route>
 
-        <Route path="/guru-demo"><GuruDemo /></Route>
+        <Route path="/guru-demo"><Redirect to="/#coming-next" /></Route>
         <Route path="/tenancy-onboarding/sign"><TenancySigningTenant /></Route>
         <Route path="/tenancy-onboarding/workspace"><TenancyAgreementWorkspace /></Route>
         <Route path="/tenancy-onboarding/example"><TenancyAgreementExample /></Route>
-        <Route path="/tenancy-onboarding"><TenancyOnboardingDemo /></Route>
+        <Route path="/tenancy-onboarding"><Redirect to="/#coming-next" /></Route>
         {import.meta.env.VITE_MOVE_IN_PACKS_PREVIEW === "1" && <Route path="/preview/move-in-packs"><TenancyOnboardingDemo /></Route>}
 
         {["letting-agents","landlords","inventory-clerks","technology","sample-reports","areas","about","contact"].map(page=><Route key={page} path={"/"+page}><MarketingPage key={page} page={page}/></Route>)}

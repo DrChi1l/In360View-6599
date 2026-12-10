@@ -204,6 +204,8 @@ export default function ReportDetail({ id }: { id?: string }) {
           {dirty.length > 0 && <p className="text-sm">Save your edited sections before finishing or exporting.</p>}
           <fieldset disabled={dirty.length > 0}><Pdf key={report.id} reportId={report.id} contact={property.landlordEmail} checklist={checklist} canPublish={me.data?.role==="admin"&&me.data?.id===report.userId} locked={locked} clerkCopy={report.type!=="mid_term"&&report.type!=="inventory_only"&&signatures.some(s=>s.signerRole==="clerk")&&!signatures.some(s=>s.signerRole==="tenant")} /></fieldset>
 
+          {me.data?.id===report.userId && <AuditDownload key={report.id} reportId={report.id} />}
+
           {!locked && (
             <Card className="p-4">
               {confirmDelete ? (
@@ -941,6 +943,29 @@ function Alarms({ reportId, rows, locked }: { reportId: string; rows: AlarmRow[]
       </Card>
     </section>
   );
+}
+
+function AuditDownload({ reportId }: { reportId: string }) {
+  const audit=useMutation({
+    mutationFn:async()=>{
+      const {filename,base64}=await client.reportAudit.download({reportId});
+      const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+      const url=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));
+      const link=document.createElement("a");
+      link.href=url;link.download=filename;
+      document.body.appendChild(link);
+      try{link.click();}finally{link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),30_000);}
+    },
+  });
+  return <Card className="p-4">
+    <SectionTitle className="mb-2 text-[15px]">Audit trail</SectionTitle>
+    <p className="mb-3 text-[13px] text-ink-600">Download a separate PDF of saved inspection activity. Your inspection report is unchanged.</p>
+    <Button type="button" variant="outline" className="w-full justify-start" disabled={audit.isPending} onClick={()=>audit.mutate()}>
+      {audit.isPending?<Spinner />:<Download className="size-4" />}
+      {audit.isPending?"Preparing audit trail…":"Download audit trail"}
+    </Button>
+    <ErrorNote error={audit.error} className="mt-2" />
+  </Card>;
 }
 
 /* ------------------------------------------------------------------- pdf */

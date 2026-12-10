@@ -402,6 +402,13 @@ export const bookings = {
           .where(eq(schema.bookingRequests.id, id))
           .returning();
         if (!row) throw new ORPCError("NOT_FOUND", { message: "Booking not found" });
+        if(moved||row.status!==before.status){
+          await tx.insert(schema.auditLog).values({
+            id:newId("aud"),userId:context.user.id,entityType:"booking",entityId:row.id,
+            action:moved?"rescheduled":row.status,createdAt:row.updatedAt,
+            detail:row.status==="confirmed"?date+" "+time+" ("+bookingTimeZone(row.propertyCountry)+")":null,
+          });
+        }
         return { before, row, moved };
       });
 

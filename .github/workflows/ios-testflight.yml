@@ -19,10 +19,11 @@ concurrency:
 jobs:
   ios:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 60
     env:
       CI: "1"
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
       EXPO_NO_TELEMETRY: "1"
       IN360VIEW_IOS_PUSH: ${{ vars.IN360VIEW_IOS_PUSH }}
       # Public client configuration, identical to the live website. Never use a service-role key here.
@@ -62,12 +63,15 @@ jobs:
       - name: Verify Xcode and install locked dependencies
         run: |
           set -euo pipefail
+          test -d "$DEVELOPER_DIR"
           xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          printf 'iPhone SDK %s\n' "$sdk"
+          [[ "${sdk%%.*}" -ge 26 ]]
           bun --version
           bun install --frozen-lockfile
           grep -q '"expo-image-picker"' bun.lock
-          bun test packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts packages/mobile/tests/keyboard-layout.test.ts packages/mobile/tests/offline-photos.test.ts packages/mobile/tests/camera-zoom.test.ts
+          bun test packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts packages/mobile/tests/keyboard-layout.test.ts packages/mobile/tests/offline-photos.test.ts packages/mobile/tests/camera-zoom.test.ts packages/mobile/tests/offline-autosave.test.ts packages/mobile/tests/offline-new-sync.test.ts
       - name: Generate native iOS project
         working-directory: packages/mobile
         run: |

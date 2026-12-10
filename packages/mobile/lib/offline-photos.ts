@@ -1,23 +1,25 @@
+import {copyReportPhotoToGallery} from "./report-gallery";
 import * as Crypto from "expo-crypto";
-import { File } from "expo-file-system";
+import { File, Paths } from "expo-file-system";
 import { fetch as nativeFetch } from "expo/fetch";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import { client } from "./api";
 import type {LocalDraft,Vault} from "./offline";
 import { accessToken, sessionUserId } from "./session";
 import { ITEM_PHOTO_LIMIT, planOfflinePhotoSync, preparePhotoReceipt, registerThenRemove, type PhotoTarget } from "./offline-photo-plan";
+import { photoStorageLevel } from "./photo-storage-budget";
 import { orderedPhotoPipeline, uploadWithRetry } from "./photo-upload";
 
 type Receipt={storageKey:string;thumbKey:string};
-export type OfflinePhoto=PhotoTarget & {id:string;reportId:string;width:number;height:number;caption:string;capturedAt:number;storageKey:string|null;thumbKey:string|null};
+export type OfflinePhoto=PhotoTarget & {id:string;reportId:string;width:number;height:number;caption:string;capturedAt:number;storageKey:string|null;thumbKey:string|null;synced:number};
 const PHOTO_BYTES=3*1024*1024, THUMB_BYTES=300*1024, VAULT_BYTES=250*1024*1024;
-const FIELDS="id,reportId,roomId,itemId,width,height,caption,capturedAt,storageKey,thumbKey";
+const FIELDS="id,reportId,roomId,itemId,width,height,caption,capturedAt,storageKey,thumbKey,synced";
 
 export function listOfflinePhotos(v:Vault,reportId:string){
  return v.db.getAllAsync<OfflinePhoto>("SELECT "+FIELDS+" FROM offline_photos WHERE owner=? AND reportId=? ORDER BY capturedAt,rowid",v.owner,reportId);
 }
 export async function countOfflinePhotos(v:Vault){
- const rows=await v.db.getAllAsync<{reportId:string;total:number}>("SELECT reportId,count(*) AS total FROM offline_photos WHERE owner=? GROUP BY reportId",v.owner);
+ const rows=await v.db.getAllAsync<{reportId:string;total:number}>("SELECT reportId,count(*) AS total FROM offline_photos WHERE owner=? AND synced=0 GROUP BY reportId",v.owner);
  return Object.fromEntries(rows.map(r=>[r.reportId,r.total]));
 }
 function allowedTarget(draft:LocalDraft,target:PhotoTarget){
@@ -27,9 +29,11 @@ function allowedTarget(draft:LocalDraft,target:PhotoTarget){
 function removeTemp(uri:string|undefined,source:string){
  if(uri&&uri!==source)try{new File(uri).delete();}catch{/* Native cache is also evictable. */}
 }
-export async function queueOfflinePhoto(v:Vault,draft:LocalDraft,target:PhotoTarget,source:{uri:string;width:number;owned?:boolean},caption:string){
+export async function queueOfflinePhoto(v:Vault,draft:LocalDraft,target:PhotoTarget,source:{uri:string;width?:number;owned?:boolean},caption:string,clientId="offline-"+Crypto.randomUUID()){
  let full:Awaited<ReturnType<typeof manipulateAsync>>|undefined, thumb:Awaited<ReturnType<typeof manipulateAsync>>|undefined;
  try{
+  const previous=await v.db.getFirstAsync("SELECT id FROM offline_photos WHERE owner=? AND reportId=? AND id=?",v.owner,draft.id,clientId);
+  if(previous)return "off";
   if(!allowedTarget(draft,target))throw Error("Select a room or item from this downloaded report.");
   full=await manipulateAsync(source.uri,[{resize:{width:Math.min(source.width||1600,1600)}}],{compress:.82,format:SaveFormat.JPEG});
   thumb=await manipulateAsync(full.uri,[{resize:{width:Math.min(full.width,400)}}],{compress:.70,format:SaveFormat.JPEG});
@@ -37,16 +41,20 @@ export async function queueOfflinePhoto(v:Vault,draft:LocalDraft,target:PhotoTar
   if(!image.byteLength||!thumbnail.byteLength||image.byteLength>PHOTO_BYTES||thumbnail.byteLength>THUMB_BYTES)throw Error("This image is too large to save offline. Try photographing the item again.");
   const prior=target.itemId?draft.photoCounts?.[target.itemId]??0:0;
   const size=image.byteLength+thumbnail.byteLength;
+  let available:number|undefined;
+  try{available=Paths.availableDiskSpace;}catch{/* Storage information is not available on every platform. */}
+  if(photoStorageLevel(available,size)==="critical")throw Error("Not enough space to save the photo. Free up space and try again.");
   // One statement on the keyed SQLCipher connection: the rows and their limits
   // are evaluated atomically without opening a second, unkeyed connection.
   const saved=await v.db.runAsync(`INSERT INTO offline_photos(id,owner,reportId,roomId,itemId,width,height,caption,capturedAt,byteSize,image,thumbnail)
    SELECT ?,?,?,?,?,?,?,?,?,?,?,?
    WHERE EXISTS(SELECT 1 FROM drafts WHERE id=? AND owner=?)
-   AND ((SELECT coalesce(sum(byteSize),0) FROM offline_photos WHERE owner=?)+?)<=?
-   AND (? IS NULL OR ((SELECT count(*) FROM offline_photos WHERE owner=? AND reportId=? AND itemId=?)+?)<?)`,
-   "offline-"+Crypto.randomUUID(),v.owner,draft.id,target.roomId,target.itemId,full.width,full.height,caption.slice(0,300),Date.now(),size,image,thumbnail,
-   draft.id,v.owner,v.owner,size,VAULT_BYTES,target.itemId,v.owner,draft.id,target.itemId,prior,ITEM_PHOTO_LIMIT);
+   AND ((SELECT coalesce(sum(byteSize),0) FROM offline_photos WHERE owner=? AND synced=0)+?)<=?
+   AND (? IS NULL OR ((SELECT count(*) FROM offline_photos WHERE owner=? AND reportId=? AND itemId=? AND id NOT IN (SELECT value FROM json_each(?)))+?)<?)`,
+   clientId,v.owner,draft.id,target.roomId,target.itemId,full.width,full.height,caption.slice(0,300),Date.now(),size,image,thumbnail,
+   draft.id,v.owner,v.owner,size,VAULT_BYTES,target.itemId,v.owner,draft.id,target.itemId,JSON.stringify(draft.uploadedPhotoIds??[]),prior,ITEM_PHOTO_LIMIT);
   if(saved.changes!==1)throw Error(`Photo not saved. Check the downloaded report, the ${ITEM_PHOTO_LIMIT}-photo item limit and available offline storage.`);
+  return await copyReportPhotoToGallery(v.owner,draft.id,clientId,full.uri);
  }finally{
   removeTemp(thumb?.uri,source.uri);removeTemp(full?.uri,source.uri);
   if(source.owned)try{new File(source.uri).delete();}catch{/* Never delete the original from the photo library. */}
@@ -59,6 +67,9 @@ export async function offlinePhotoPreview(v:Vault,reportId:string,id:string){
  let bytes="";
  for(let i=0;i<row.thumbnail.length;i+=8192)bytes+=String.fromCharCode(...row.thumbnail.subarray(i,i+8192));
  return "data:image/jpeg;base64,"+btoa(bytes);
+}
+export async function clearSyncedPhotoCopies(v:Vault,reportId:string){
+ await v.db.runAsync("DELETE FROM offline_photos WHERE owner=? AND reportId=? AND synced=1",v.owner,reportId);
 }
 export async function removeOfflinePhoto(v:Vault,reportId:string,id:string){
  await v.db.runAsync("DELETE FROM offline_photos WHERE owner=? AND reportId=? AND id=?",v.owner,reportId,id);
@@ -84,7 +95,7 @@ export async function syncOfflinePhotos(v:Vault,reportId:string,onProgress:(done
  const me=await client.account.me();
  guard();
  if(!me||me.id!==v.owner||me.disabled||!["clerk","admin"].includes(me.role))throw Error("This account is not allowed to sync these photos.");
- const queued=await listOfflinePhotos(v,reportId);
+ const queued=(await listOfflinePhotos(v,reportId)).filter(p=>!p.synced);
  onProgress(0,queued.length);
  if(!queued.length)return {synced:0,remaining:0,reason:""};
  guard();
@@ -93,7 +104,9 @@ export async function syncOfflinePhotos(v:Vault,reportId:string,onProgress:(done
  const plan=planOfflinePhotoSync(queued,current);
  let synced=0,failed=0;
  const finish=async(p:OfflinePhoto)=>{
-  guard();await removeOfflinePhoto(v,p.reportId,p.id);onProgress(++synced,queued.length);
+  guard();
+  await v.db.runAsync("UPDATE offline_photos SET synced=1 WHERE owner=? AND reportId=? AND id=?",v.owner,p.reportId,p.id);
+  onProgress(++synced,queued.length);
  };
  for(const p of plan.alreadySaved)await finish(p);
  for(let offset=0;offset<plan.ready.length;offset+=20){

@@ -61,12 +61,13 @@ export async function issueBookingLink(email: string, origin: string) {
 }
 
 /** The email address a link belongs to, or null if it is unknown or expired. */
-export async function emailForToken(token: string) {
+export async function emailForToken(token: string, maxAgeMinutes?: number) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
   const [link] = await db
     .select()
     .from(schema.bookingAccessLinks)
-    .where(and(eq(schema.bookingAccessLinks.tokenHash, digest(token)), gt(schema.bookingAccessLinks.expiresAt, new Date())));
+    .where(and(eq(schema.bookingAccessLinks.tokenHash, digest(token)), gt(schema.bookingAccessLinks.expiresAt, new Date()),
+      maxAgeMinutes === undefined ? undefined : gt(schema.bookingAccessLinks.expiresAt, new Date(Date.now() + LINK_DAYS * 86_400_000 - maxAgeMinutes * 60_000))));
   return link?.email ?? null;
 }
 

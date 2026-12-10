@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
-import { sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { bookingLinkId, bookingProgress, linkType, reportLinkId } from "../lib/booking-progress";
+import { bookingDownloadAllowed, bookingPropertyMatches, bookingReportType, requiredEmails } from "../lib/booking-progress-policy";
+import { adminOnly } from "../middleware/auth";
+import { presignGet } from "../lib/s3";
 import { base } from "../__core/app";
 import { db } from "../database";
 import * as schema from "../database/schema";
@@ -28,6 +32,25 @@ async function underLimit(key: string, max: number) {
     })
     .returning();
   return rate.hits <= max;
+}
+
+async function staffBooking(id:string){
+  const [booking]=await db.select().from(schema.bookingRequests).where(eq(schema.bookingRequests.id,id));
+  if(!booking || !["confirmed","done"].includes(booking.status))throw new ORPCError("NOT_FOUND");
+  return booking;
+}
+
+async function bookingCandidates(booking:typeof schema.bookingRequests.$inferSelect, owner:string, id?:string){
+  const r=schema.reports,p=schema.properties;
+  const type=bookingReportType(booking.inspectionType);
+  if(!type)return [];
+  const rows=await db.select({report:{id:r.id,type:r.type,inspectionDate:r.inspectionDate,reference:r.reference,status:r.status},property:p})
+    .from(r).innerJoin(p,and(eq(p.id,r.propertyId),eq(p.userId,owner)))
+    .where(and(eq(r.userId,owner),eq(r.type,type),id?eq(r.id,id):undefined,
+      sql`lower(trim(${p.landlordEmail})) = ${normaliseEmail(booking.contactEmail)}`,
+      sql`not exists(select 1 from ${schema.auditLog} where ${schema.auditLog.id} = 'report-booking:' || ${r.id})`))
+    .orderBy(desc(r.inspectionDate)).limit(id?1:50);
+  return rows.filter(x=>bookingPropertyMatches(booking,x.property)).map(x=>x.report);
 }
 
 /**
@@ -65,6 +88,51 @@ export const myBookings = {
       throw new ORPCError("NOT_FOUND", { message: "This link has expired or is not valid." });
     }
     const rows = await bookingsForEmail(email);
-    return { email, bookings: rows.map(customerView) };
+    const progress=await bookingProgress(rows);
+    return { email, freshForDownload: await emailForToken(input.token,30)===email, bookings: rows.map(b=>{
+      const p=progress.get(b.id);
+      return {...customerView(b),trackingId:b.id,reportStage:b.status==="done"?p?.stage??null:null,reportSentAt:p?.sentAt??null,canDownload:!!p?.key};
+    }) };
+  }),
+  download:base.input(z.object({token:z.string().max(100),bookingId:z.string().min(1).max(100)})).handler(async({input})=>{
+    const email=await emailForToken(input.token,30);
+    if(!email)throw new ORPCError("NOT_FOUND");
+    const [booking]=await db.select().from(schema.bookingRequests).where(and(eq(schema.bookingRequests.id,input.bookingId),eq(schema.bookingRequests.contactEmail,normaliseEmail(email))));
+    if(!booking||!bookingDownloadAllowed(booking.contactEmail,email))throw new ORPCError("NOT_FOUND");
+    const release=(await bookingProgress([booking])).get(booking.id);
+    if(!release?.key)throw new ORPCError("NOT_FOUND");
+    return {url:await presignGet(release.key,60,true)};
+  }),
+  progressForStaff:adminOnly.input(z.object({bookingId:z.string().max(100)})).handler(async({input,context})=>{
+    const booking=await staffBooking(input.bookingId);
+    const progress=(await bookingProgress([booking])).get(booking.id);
+    const [assigned]=await db.select({owner:schema.auditLog.userId}).from(schema.auditLog).where(eq(schema.auditLog.id,bookingLinkId(booking.id)));
+    if(assigned&&assigned.owner!==context.user.id)throw new ORPCError("FORBIDDEN");
+    return {reportId:progress?.reportId??null,stage:progress?.stage??null,requiredRecipients:requiredEmails(booking),
+      candidates:assigned?[]:await bookingCandidates(booking,context.user.id)};
+  }),
+  linkReport:adminOnly.input(z.object({bookingId:z.string().max(100),reportId:z.string().max(100)})).handler(async({input,context})=>{
+    const booking=await staffBooking(input.bookingId);
+    const [candidate]=await bookingCandidates(booking,context.user.id,input.reportId);
+    if(!candidate)throw new ORPCError("CONFLICT",{message:"This report does not match the booking or is already linked."});
+    await db.transaction(async tx=>{
+      const [bookingLink]=await tx.insert(schema.auditLog).values({id:bookingLinkId(booking.id),userId:context.user.id,
+        entityType:linkType,entityId:booking.id,action:"linked",detail:candidate.id}).onConflictDoNothing().returning({id:schema.auditLog.id});
+      if(!bookingLink)throw new ORPCError("CONFLICT",{message:"This booking is already linked to a report."});
+      const [reportLink]=await tx.insert(schema.auditLog).values({id:reportLinkId(candidate.id),userId:context.user.id,
+        entityType:linkType,entityId:candidate.id,action:"linked",detail:booking.id}).onConflictDoNothing().returning({id:schema.auditLog.id});
+      if(!reportLink)throw new ORPCError("CONFLICT",{message:"This report is already linked to another booking."});
+    });
+    return {ok:true};
+  }),
+  unlinkReport:adminOnly.input(z.object({bookingId:z.string().max(100),reportId:z.string().max(100)})).handler(async({input,context})=>{
+    await db.transaction(async tx=>{
+      const [removed]=await tx.delete(schema.auditLog).where(and(eq(schema.auditLog.id,bookingLinkId(input.bookingId)),
+        eq(schema.auditLog.userId,context.user.id),eq(schema.auditLog.detail,input.reportId))).returning({id:schema.auditLog.id});
+      if(!removed)throw new ORPCError("NOT_FOUND");
+      await tx.delete(schema.auditLog).where(and(eq(schema.auditLog.id,reportLinkId(input.reportId)),
+        eq(schema.auditLog.userId,context.user.id),eq(schema.auditLog.detail,input.bookingId)));
+    });
+    return {ok:true};
   }),
 };

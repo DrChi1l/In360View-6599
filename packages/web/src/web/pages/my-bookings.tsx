@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { client } from "../lib/api";
 import { Link } from "wouter";
 import { ArrowLeft, CalendarCheck2, CalendarClock, CheckCircle2, Clock, Home, KeyRound, Mail, MapPin, Phone, XCircle } from "lucide-react";
 import { Logo } from "../components/logo";
@@ -13,6 +14,7 @@ import type { CustomerBooking } from "../../api/lib/booking-customer";
 import { cn } from "@/lib/utils";
 
 type Status = CustomerBooking["status"];
+type TrackedBooking = Awaited<ReturnType<typeof client.myBookings.list>>["bookings"][number];
 
 const COPY = {
   en: {
@@ -40,7 +42,7 @@ const COPY = {
     tenant: "Tenant",
     access: "Keys / access",
     at: "at",
-    steps: ["Requested", "Booked in", "Completed"],
+    steps: ["Requested", "Booked in", "Visit completed"],
     status: {
       new: "Enquiry received. We’ll email you to confirm the date and time.",
       confirmed: "Booked in. We'll see you then.",
@@ -153,7 +155,7 @@ export default function MyBookings({ token }: { token?: string }) {
         {token && list.isLoading ? (
           <Loading />
         ) : token && list.data ? (
-          <BookingList email={list.data.email} bookings={list.data.bookings} />
+          <BookingList email={list.data.email} bookings={list.data.bookings} token={token!} freshForDownload={list.data.freshForDownload} />
         ) : (
           <>
             <h1 className="text-[32px] font-bold leading-tight text-ink-900 sm:text-[40px]">{c.title}</h1>
@@ -236,7 +238,7 @@ function RequestLink() {
   );
 }
 
-function BookingList({ email, bookings }: { email: string; bookings: CustomerBooking[] }) {
+function BookingList({ email, bookings, token, freshForDownload }: { email: string; bookings: TrackedBooking[]; token: string; freshForDownload: boolean }) {
   const c = useCopy(COPY);
   const today = todayIso();
   const slotDate = (b: CustomerBooking) => b.confirmedDate ?? b.requestedDate;
@@ -260,7 +262,7 @@ function BookingList({ email, bookings }: { email: string; bookings: CustomerBoo
           <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.12em] text-ink-500">{c.upcoming}</h2>
           <div className="grid gap-3">
             {upcoming.map((b) => (
-              <BookingCard key={b.reference} b={b} />
+              <BookingCard key={b.reference} b={b} token={token} freshForDownload={freshForDownload} />
             ))}
           </div>
         </section>
@@ -271,7 +273,7 @@ function BookingList({ email, bookings }: { email: string; bookings: CustomerBoo
           <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.12em] text-ink-500">{c.earlier}</h2>
           <div className="grid gap-3">
             {earlier.map((b) => (
-              <BookingCard key={b.reference} b={b} />
+              <BookingCard key={b.reference} b={b} token={token} freshForDownload={freshForDownload} />
             ))}
           </div>
         </section>
@@ -290,9 +292,24 @@ function BookingList({ email, bookings }: { email: string; bookings: CustomerBoo
   );
 }
 
-function BookingCard({ b }: { b: CustomerBooking }) {
+function BookingCard({ b, token, freshForDownload }: { b: TrackedBooking; token: string; freshForDownload: boolean }) {
   const c = useCopy(COPY);
   const { lang } = useLang();
+  const [downloadStatus, setDownloadStatus] = useState<"" | "loading" | "error">("");
+  const labels = lang==="es"
+    ? {preparing:"Preparando el informe",signatures:"Pendiente de firmas",finalised:"Informe finalizado",sent:"Informe final enviado",download:"Descargar PDF final",error:"No se pudo descargar el informe. Actualice la página e inténtelo de nuevo."}
+    : {preparing:"Preparing the report",signatures:"Awaiting signatures",finalised:"Report finalised",sent:"Final report emailed",download:"Download final PDF",error:"The report could not be downloaded. Refresh and try again."};
+  async function download() {
+    setDownloadStatus("loading");
+    try {
+      const {url} = await client.myBookings.download({token,bookingId:b.trackingId});
+      const link=document.createElement("a");
+      link.href=url;
+      link.rel="noreferrer";
+      link.click();
+      setDownloadStatus("");
+    } catch {setDownloadStatus("error");}
+  }
   const booked = b.status === "confirmed" || b.status === "done";
   const date = booked ? b.confirmedDate! : b.requestedDate;
   const time = booked ? b.confirmedTime! : b.requestedTime;
@@ -309,7 +326,7 @@ function BookingCard({ b }: { b: CustomerBooking }) {
             BADGE_TONE[b.status],
           )}
         >
-          {c.badge[b.status]}
+          {b.reportStage ? labels[b.reportStage] : c.badge[b.status]}
         </span>
         <span className="text-[12px] font-medium tabular-nums text-ink-500">
           {c.ref} {b.reference}
@@ -354,12 +371,12 @@ function BookingCard({ b }: { b: CustomerBooking }) {
       </p>
 
       {step >= 0 ? (
-        <ol className="mt-4 grid grid-cols-3 gap-1.5" aria-label={c.status[b.status]}>
-          {c.steps.map((label, i) => (
+        <ol className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label={c.status[b.status]}>
+          {[...c.steps, labels.sent].map((label, i) => (
             <li key={label} className="grid gap-1.5">
-              <span className={cn("h-1.5 rounded-full", i <= step ? "bg-ok" : "bg-ink-100")} aria-hidden />
-              <span className={cn("text-[11px] font-medium", i <= step ? "text-ink-900" : "text-ink-500")}>
-                {i <= step && <CheckCircle2 className="mr-1 inline size-3 text-ok" aria-hidden />}
+              <span className={cn("h-1.5 rounded-full", i <= (b.reportStage==="sent"?3:step) ? "bg-ok" : "bg-ink-100")} aria-hidden />
+              <span className={cn("text-[11px] font-medium", i <= (b.reportStage==="sent"?3:step) ? "text-ink-900" : "text-ink-500")}>
+                {i <= (b.reportStage==="sent"?3:step) && <CheckCircle2 className="mr-1 inline size-3 text-ok" aria-hidden />}
                 {label}
               </span>
             </li>
@@ -376,6 +393,12 @@ function BookingCard({ b }: { b: CustomerBooking }) {
         {c.status[b.status]}
       </p>
 
+      {b.canDownload && <div className="mt-3">
+        {freshForDownload
+          ? <Button type="button" onClick={()=>void download()} disabled={downloadStatus==="loading"}>{labels.download}</Button>
+          : <Link href="/my-bookings" className="inline-block p-2 font-semibold text-brand-800 underline">{lang==="es"?"Pedir un enlace nuevo para descargar el PDF":"Request a fresh link to download the PDF"}</Link>}
+        {downloadStatus==="error" && <p className="mt-2 text-sm" role="alert">{labels.error}</p>}
+      </div>}
       <dl className="mt-4 grid gap-3 border-t border-ink-100 pt-3.5 text-[13px] sm:grid-cols-3">
         <div>
           <dt className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.08em] text-ink-500">

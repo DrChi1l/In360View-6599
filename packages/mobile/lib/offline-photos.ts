@@ -1,3 +1,4 @@
+import {copyReportPhotoToGallery} from "./report-gallery";
 import * as Crypto from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import { fetch as nativeFetch } from "expo/fetch";
@@ -32,7 +33,7 @@ export async function queueOfflinePhoto(v:Vault,draft:LocalDraft,target:PhotoTar
  let full:Awaited<ReturnType<typeof manipulateAsync>>|undefined, thumb:Awaited<ReturnType<typeof manipulateAsync>>|undefined;
  try{
   const previous=await v.db.getFirstAsync("SELECT id FROM offline_photos WHERE owner=? AND reportId=? AND id=?",v.owner,draft.id,clientId);
-  if(previous)return;
+  if(previous)return "off";
   if(!allowedTarget(draft,target))throw Error("Select a room or item from this downloaded report.");
   full=await manipulateAsync(source.uri,[{resize:{width:Math.min(source.width||1600,1600)}}],{compress:.82,format:SaveFormat.JPEG});
   thumb=await manipulateAsync(full.uri,[{resize:{width:Math.min(full.width,400)}}],{compress:.70,format:SaveFormat.JPEG});
@@ -53,6 +54,7 @@ export async function queueOfflinePhoto(v:Vault,draft:LocalDraft,target:PhotoTar
    clientId,v.owner,draft.id,target.roomId,target.itemId,full.width,full.height,caption.slice(0,300),Date.now(),size,image,thumbnail,
    draft.id,v.owner,v.owner,size,VAULT_BYTES,target.itemId,v.owner,draft.id,target.itemId,JSON.stringify(draft.uploadedPhotoIds??[]),prior,ITEM_PHOTO_LIMIT);
   if(saved.changes!==1)throw Error(`Photo not saved. Check the downloaded report, the ${ITEM_PHOTO_LIMIT}-photo item limit and available offline storage.`);
+  return await copyReportPhotoToGallery(v.owner,draft.id,clientId,full.uri);
  }finally{
   removeTemp(thumb?.uri,source.uri);removeTemp(full?.uri,source.uri);
   if(source.owned)try{new File(source.uri).delete();}catch{/* Never delete the original from the photo library. */}

@@ -22,6 +22,7 @@
       "supportsTablet": true,
       "icon": "./assets/app-icon-102.png",
       "infoPlist": {
+        "PHPhotoLibraryPreventAutomaticLimitedAccessAlert": true,
         "CFBundleLocalizations": [
           "en",
           "ro",
@@ -64,7 +65,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow In360View to select property inspection evidence from your photo library.",
+          "photosPermission": "Allow In360View to select inspection evidence and save copies to report albums when you turn on camera roll copies.",
           "cameraPermission": "Allow In360View to capture property inspection evidence.",
           "microphonePermission": false
         }

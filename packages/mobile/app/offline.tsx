@@ -1,3 +1,4 @@
+import {ReportGalleryControl} from "@/components/report-gallery-control";
 import {PhotoStorageAdvice,assertPhotoWriteSpace} from "@/components/photo-storage-advice";
 import { useEffect,useRef,useState } from "react";
 import { Alert,AppState,Image,Text,View,Pressable } from "react-native";
@@ -69,8 +70,8 @@ export default function Offline(){
   assertPhotoWriteSpace();
   const photo=await camera.current?.takePictureAsync({quality:.9});
   if(!photo)throw Error("No photograph was saved. Please retake it.");
-  await queueOfflinePhoto(vault,draft,target,{uri:photo.uri,width:photo.width,owned:true},"");
-  await refresh(vault,draft.id);setMessage("Photo saved on this phone. Not uploaded.");
+  const gallery=await queueOfflinePhoto(vault,draft,target,{uri:photo.uri,width:photo.width,owned:true},"");
+  await refresh(vault,draft.id);setMessage("Photo saved in the Offline workspace. Not uploaded."+(gallery==="failed"?" Camera roll copy failed; check Photos permission and storage.":""));
  }
  async function addPhotos(){
   if(!vault||!draft)return;
@@ -79,11 +80,11 @@ export default function Offline(){
   if(!limit)throw Error(`This item has reached its ${ITEM_PHOTO_LIMIT}-photo limit.`);
   const pick=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:limit>1,selectionLimit:limit,quality:1});
   if(pick.canceled)return;
-  let saved=0;try{
-   for(const image of pick.assets.slice(0,limit)){await queueOfflinePhoto(vault,draft,target,image,"");saved++;}
+  let saved=0,galleryFailures=0;try{
+   for(const image of pick.assets.slice(0,limit)){if((await queueOfflinePhoto(vault,draft,target,image,""))==="failed")galleryFailures++;saved++;}
   }finally{
    await refresh(vault,draft.id);
-   if(saved)setMessage(saved+" photo"+(saved===1?"":"s")+" saved on this phone. Not uploaded.");
+   if(saved)setMessage(saved+" photo"+(saved===1?"":"s")+" saved in the Offline workspace. Not uploaded."+(galleryFailures?" Some camera roll copies could not be saved.":""));
   }
  }
  async function sync(){
@@ -122,6 +123,7 @@ export default function Offline(){
  <Action icon="cloud-upload-outline" label="Sync photos" disabled={busy||!pendingCount||!session||session.userId!==vault.owner} onPress={()=>void run(sync)}/>
  {photos.length>pendingCount&&<Action kind="quiet" label="Clear synced copies from this phone" disabled={busy} onPress={()=>Alert.alert("Clear synced copies?","Report photos on the server and unsynced photos on this phone will stay untouched.",[{text:"Cancel",style:"cancel"},{text:"Clear copies",style:"destructive",onPress:()=>void run(async()=>{if(vault&&draft){await clearSyncedPhotoCopies(vault,draft.id);setPreview(null);await refresh(vault,draft.id);}})}])}/>}
  <PhotoStorageAdvice/>
+ <ReportGalleryControl owner={vault.owner} reportId={draft.id} disabled={busy}/>
  {!session&&pendingCount>0&&<Line muted>To sync, reconnect and sign in to the same account, then reopen this draft and tap Sync photos.</Line>}<Action label={busy?"Saving…":"Save on device"} disabled={busy||!changed} onPress={()=>void run(save)}/><Action label="Back to offline drafts" disabled={busy||changed} onPress={()=>{setDraft(null);setRoomId(null);setPhotoItem(null);resetCamera();}}/></Panel>
  {!room&&photoActions}
  {!room&&draft.rooms.map(r=><Panel key={r.id}><Line>{r.name}</Line><Line muted>{r.items.length} items · {r.completed?"Completed":"In progress"}</Line><Action label="Open room" disabled={busy} onPress={()=>{resetCamera();setPhotoItem(null);setRoomId(r.id);}}/></Panel>)}

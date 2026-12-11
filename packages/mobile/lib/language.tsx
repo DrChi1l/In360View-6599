@@ -6,6 +6,15 @@ export type Preference=Language|"system";
 export const options=[{id:"system",flag:"",label:"System language"},{id:"en",flag:"🇬🇧",label:"English"},{id:"ro",flag:"🇷🇴",label:"Română"},{id:"es",flag:"🇪🇸",label:"Español"}] as const;
 const KEY="in360view.language.v1";
 const copy:Record<string,[string,string]>={
+  "Your profile photo": ["Fotografia ta de profil","Tu foto de perfil"],
+  "Your profile photo is visible only in your account. It won’t appear on reports or invoices.": ["Fotografia de profil este vizibilă doar în contul tău. Nu apare în rapoarte sau facturi.","Tu foto de perfil solo es visible en tu cuenta. No aparece en informes ni facturas."],
+  "Add profile photo": ["Adaugă o fotografie de profil","Añadir foto de perfil"],
+  "Change photo": ["Schimbă fotografia","Cambiar foto"],
+  "Remove photo": ["Elimină fotografia","Eliminar foto"],
+  "Saving photo…": ["Se salvează fotografia…","Guardando foto…"],
+  "Removing…": ["Se elimină…","Eliminando…"],
+  "This image couldn’t be opened. Try a JPEG or PNG.": ["Imaginea nu a putut fi deschisă. Încearcă un fișier JPEG sau PNG.","No se pudo abrir la imagen. Prueba con un archivo JPEG o PNG."],
+  "Unable to prepare the profile photo.": ["Fotografia de profil nu a putut fi pregătită.","No se pudo preparar la foto de perfil."],
   "Need a one-off inventory?": ["Ai nevoie de un inventar punctual?", "¿Necesitas un inventario puntual?"],
   "No account needed. We’ll confirm availability by email.": ["Nu ai nevoie de cont. Îți confirmăm disponibilitatea prin e-mail.", "No necesitas una cuenta. Te confirmaremos la disponibilidad por correo."],
   "Enquire as a guest": ["Trimite o solicitare fără cont", "Solicitar sin cuenta"],
@@ -532,3 +541,4 @@ export function LanguageProvider({children}:{children:ReactNode}){
  return <Context.Provider value={{language,preference,setPreference,t}}>{children}</Context.Provider>;
 }
 export const useLanguage=()=>useContext(Context);
+

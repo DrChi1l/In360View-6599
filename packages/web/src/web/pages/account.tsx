@@ -9,7 +9,7 @@ import { Card, Field, Input, SectionTitle, Select } from "../components/ui/field
 import { ErrorNote, Loading } from "../components/empty-state";
 import { useMe, useUpdateProfile } from "../queries/account";
 import { authClient } from "../lib/auth";
-import { initials } from "../lib/format";
+import { ProfilePhoto } from "../components/profile-photo";
 import { USER_ROLES, USER_ROLE_LABELS, type UserRole } from "../../api/lib/domain";
 
 export default function Account() {
@@ -69,14 +69,8 @@ export default function Account() {
             <a className="underline" href="/terms">Booking terms</a>
           </div>
         </Card>
-        <Card className="flex items-center gap-3 p-4">
-          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-brand-800 text-[15px] font-semibold text-white">
-            {initials(profile.name)}
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-[16px] font-semibold text-ink-900">{profile.name || "Unnamed user"}</p>
-            <p className="truncate text-[13px] text-ink-500">{profile.email}</p>
-          </div>
+        <Card className="p-4">
+          <ProfilePhoto key={profile.id} userId={profile.id} name={profile.name} email={profile.email} />
         </Card>
 
 

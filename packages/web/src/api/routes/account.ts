@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { PROFILE_PHOTO_LIMIT, readProfilePhoto, writeProfilePhoto, removeProfilePhoto } from "../lib/profile-photo";
 import { cleanLogoPng } from "../lib/logo-upload";
 import { presignGet, putObject } from "../lib/s3";
 import { newId } from "../lib/ids";
@@ -12,6 +13,16 @@ import { SELF_ASSIGNABLE_ROLES, canSelfChangeRole } from "../lib/domain";
 import { authed, withUser } from "../middleware/auth";
 
 export const account = {
+  profilePhoto: authed.handler(async ({ context }) => ({
+    userId: context.user.id, png: await readProfilePhoto(context.user.id),
+  })),
+  saveProfilePhoto: authed.input(z.strictObject({ png: z.string().max(PROFILE_PHOTO_LIMIT) })).handler(async ({ input, context }) => ({
+    userId: context.user.id, png: await writeProfilePhoto(context.user.id, input.png),
+  })),
+  removeProfilePhoto: authed.handler(async ({ context }) => {
+    await removeProfilePhoto(context.user.id);
+    return { userId: context.user.id, png: null };
+  }),
   saveLogo: authed.input(z.object({ reportId: z.string().optional(), png: z.string().max(2_400_000) })).handler(async ({ input, context }) => {
     const report = input.reportId ? await loadReport(input.reportId, context.user.id, context.user.role) : null;
     if (report) {

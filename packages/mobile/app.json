@@ -37,7 +37,7 @@
     },
     "name": "In360View",
     "slug": "in360view",
-    "version": "1.0.44",
+    "version": "1.0.45",
     "scheme": "in360view",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
@@ -65,7 +65,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow In360View to select inspection evidence and save copies to report albums when you turn on camera roll copies.",
+          "photosPermission": "Allow In360View to choose a profile photo or inspection evidence, and save copies to report albums when you turn on camera roll copies.",
           "cameraPermission": "Allow In360View to capture property inspection evidence.",
           "microphonePermission": false
         }

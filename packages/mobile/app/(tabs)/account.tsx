@@ -1,4 +1,5 @@
 import {useLanguage} from "@/lib/language";
+import {ProfilePhoto} from "@/components/profile-photo";
 import {LanguagePicker} from "@/components/language-picker";
 import Constants from "expo-constants";
 import {useState} from "react";
@@ -9,7 +10,7 @@ import {Ionicons} from "@expo/vector-icons";
 import {client,orpc} from "@/lib/api";
 import {disableAdminNotifications} from "@/lib/admin-notifications";
 import {signOut} from "@/lib/session";
-import {Screen,Panel,Line,Action,QueryState,Section,brand} from "@/components/mobile-ui";
+import {Screen,Panel,Line,Action,QueryState,Section} from "@/components/mobile-ui";
 import {legalUrls,openLegalUrl} from "@/components/legal-links";
 import {Field,useWork} from "@/components/editor-ui";
 import {useColors} from "@/hooks/use-colors";
@@ -28,7 +29,7 @@ export default function Account(){
  {section!=="menu"&&<Action kind="quiet" icon="chevron-back" label={t("Back to account")} onPress={back}/>}
  <QueryState loading={q.isPending} error={q.isError} retry={()=>void q.refetch()}/>
  {section==="menu"&&<>
- {q.data&&<Panel><View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{height:36,width:36,backgroundColor:c.accent,alignItems:"center",justifyContent:"center",borderRadius:3}}><Ionicons name="person-outline" size={19} color={c.primary}/></View><View style={{flex:1}}><Line>{q.data.name}</Line><Line muted>{q.data.email}</Line><Line muted>{[q.data.companyName,q.data.role].filter(Boolean).join(" · ")}</Line></View></View></Panel>}
+  {q.data&&<Panel><ProfilePhoto key={q.data.id} userId={q.data.id} name={q.data.name} email={q.data.email} detail={[q.data.companyName,q.data.role].filter(Boolean).join(" · ")}/></Panel>}
  <Action kind="primary" icon="cloud-offline-outline" label={t("Offline workspace")} onPress={()=>router.push("/offline")}/>
  <Section title={t("Workspace")}/>
  <View style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:3,overflow:"hidden"}}>

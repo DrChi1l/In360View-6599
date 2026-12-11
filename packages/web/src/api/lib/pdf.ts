@@ -1,3 +1,4 @@
+import { mapPdfWork } from "./pdf-work-queue";
 import type { SubmittedTenantReview } from "./tenant-review";
 import { splitInventoryItems, distinctDescription, cleanAddress, REPORT_READING_NOTE, GRADE_GUIDE, SIGNATURE_GUIDE, reportPurpose } from "./report-presentation";
 import { circularLogoSize, FOOTER_LOGO_DIAMETER } from "./logo-layout";
@@ -1069,16 +1070,11 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     throw new Error("This report exceeds the 700-image PDF limit. Export cannot silently omit evidence.");
   }
   const renderGroup = async (rows: {photo:PdfPhoto; caption:string; sub?:string|null}[]) => {
-    const images: GridImage[] = [];
-    // Small batches bound both memory and simultaneous requests; Promise.all preserves exhibit order.
-    const count = midTerm ? 4 : 1;
-    for (let start=0; start<rows.length; start+=count) {
-      images.push(...await Promise.all(rows.slice(start,start+count).map(async ({photo,caption,sub})=>{
-        const image=await loadImage(photo);
-        if (!image) missing.add(caption);
-        return {image,caption,sub:sub??null,recordedAt:photo.createdAt,url:galleryImageLink(data.galleryUrl,photo.id)};
-      })));
-    }
+    // Keep the existing concurrency limits, photo bytes and evidence fallbacks.
+    const images = await mapPdfWork(rows, midTerm ? 4 : 1, async ({photo,caption,sub}) => ({
+      image:await loadImage(photo),caption,sub:sub??null,recordedAt:photo.createdAt,url:galleryImageLink(data.galleryUrl,photo.id),
+    }));
+    for (const row of images) if (!row.image) missing.add(row.caption);
     return images;
   };
 

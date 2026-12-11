@@ -10,7 +10,8 @@ import { resolveReportLogo } from "../lib/report-branding";
 import { newId } from "../lib/ids";
 import { buildReportPdf, IncompletePdfEvidence, type PdfReportData } from "../lib/pdf";
 import { emailConfigured, sendEmail, escapeHtml } from "../lib/email";
-import { getObjectBytes, presignGet, putObject } from "../lib/s3";
+import { storedPdfSize } from "../lib/pdf-work-queue";
+import { getObjectBytes, headObjectSize, presignGet, putObject } from "../lib/s3";
 import { adminOnly, authed } from "../middleware/auth";
 import { loadReport } from "./reports";
 import { tenantReviewRecord } from "../lib/tenant-review";
@@ -121,11 +122,13 @@ function pdfFailure(stage: string, reference: string, cause: unknown, hint: stri
 
 async function storePdf(report: typeof schema.reports.$inferSelect, options:{clerkCopy?:boolean;strictSignatures?:boolean}={}) {
   const reference = crypto.randomUUID().slice(0,8);
+  const start = performance.now();
   console.info("PDF_EXPORT_START", { reference, type: report.type });
   let data: Awaited<ReturnType<typeof collectReportData>>;
   try { data = await collectReportData(report.id); }
   catch(cause) { throw pdfFailure("DATA",reference,cause,"Inspection data could not be loaded"); }
   const gallery=prepareReportGallery(data);
+  const collected = performance.now();
   let bytes: Uint8Array;
   try { bytes = await buildReportPdf({...data, ...options,galleryUrl:gallery?.url},getObjectBytes,report.type==="mid_term"); }
   catch(cause) {
@@ -142,12 +145,14 @@ async function storePdf(report: typeof schema.reports.$inferSelect, options:{cle
       : "The PDF layout could not be rendered";
     throw pdfFailure("RENDER",reference,cause,hint);
   }
-  console.info("PDF_EXPORT_RENDERED",{reference,bytes:bytes.byteLength});
+  const rendered = performance.now();
+  console.info("PDF_EXPORT_RENDERED",{reference,bytes:bytes.byteLength,collectMs:Math.round(collected-start),renderMs:Math.round(rendered-collected)});
   const layoutFolder = report.type === "mid_term" ? COMPLETE_MID_TERM_PDF_FOLDER : "branding-v10/";
   const key = `properties/${report.propertyId}/reports/${report.id}/${layoutFolder}${newId("pdf")}/${report.reference ?? report.id}.pdf`;
   try { await putObject(key, bytes, "application/pdf"); }
   catch(cause) { throw pdfFailure("STORAGE",reference,cause, /EntityTooLarge/i.test(cause instanceof Error?cause.name:"")?"The report exceeds the storage file-size limit even after PDF compression":"The PDF was rendered but storage could not save it"); }
-  console.info("PDF_EXPORT_STORED",{reference});
+  const stored = performance.now();
+  console.info("PDF_EXPORT_STORED",{reference,uploadMs:Math.round(stored-rendered)});
   let url: string, downloadUrl: string;
   try { [url,downloadUrl] = await Promise.all([presignGet(key),presignGet(key,3600,true)]); }
   catch(cause) { throw pdfFailure("LINK",reference,cause,"The PDF was created but a secure download link could not be issued"); }
@@ -162,7 +167,8 @@ async function storePdf(report: typeof schema.reports.$inferSelect, options:{cle
     });
   } catch(cause) { throw pdfFailure("SAVE",reference,cause,"The PDF was created but the report record could not be updated"); }
   if(!saved.length) throw new ORPCError("CONFLICT",{message:"The inspection changed during export. Please retry."});
-  console.info("PDF_EXPORT_COMPLETE",{reference});
+  const done = performance.now();
+  console.info("PDF_EXPORT_COMPLETE",{reference,saveAndLinkMs:Math.round(done-stored),totalMs:Math.round(done-start)});
   return {key,generatedAt:saved[0].generatedAt,bytes,url,downloadUrl};
 }
 
@@ -266,14 +272,14 @@ export const documents = {
     const review=await tenantReviewRecord(report.id);
     if(review?.status==="submitted"&&review.finalRecord){
       const key=review.finalRecord.key;
-      const bytes=await getObjectBytes(key);
-      if(!bytes)throw new ORPCError("PRECONDITION_FAILED",{message:"The final signed PDF is unavailable. Contact support."});
-      return {key,url:await presignGet(key),downloadUrl:await presignGet(key,3600,true),generatedAt:new Date(review.finalRecord.at),sizeBytes:bytes.byteLength};
+      const sizeBytes=await storedPdfSize(key,{head:headObjectSize,read:getObjectBytes});
+      if(sizeBytes===null)throw new ORPCError("PRECONDITION_FAILED",{message:"The final signed PDF is unavailable. Contact support."});
+      return {key,url:await presignGet(key),downloadUrl:await presignGet(key,3600,true),generatedAt:new Date(review.finalRecord.at),sizeBytes};
     }
     if(report.lockedAt&&report.pdfKey&&(report.type!=="mid_term"||reportPdfBrandingCurrent(report,await resolveReportLogo(report)))){
-      const bytes=await getObjectBytes(report.pdfKey);
-      if(!bytes)throw new ORPCError("PRECONDITION_FAILED",{message:"The signed PDF is unavailable. Contact support."});
-      return {key:report.pdfKey,url:await presignGet(report.pdfKey),downloadUrl:await presignGet(report.pdfKey,3600,true),generatedAt:report.pdfGeneratedAt,sizeBytes:bytes.byteLength};
+      const sizeBytes=await storedPdfSize(report.pdfKey,{head:headObjectSize,read:getObjectBytes});
+      if(sizeBytes===null)throw new ORPCError("PRECONDITION_FAILED",{message:"The signed PDF is unavailable. Contact support."});
+      return {key:report.pdfKey,url:await presignGet(report.pdfKey),downloadUrl:await presignGet(report.pdfKey,3600,true),generatedAt:report.pdfGeneratedAt,sizeBytes};
     }
     const { key, generatedAt, bytes, url, downloadUrl } = await storePdf(report,{strictSignatures:!!report.lockedAt&&report.type!=="mid_term"});
     await db.insert(schema.auditLog).values({

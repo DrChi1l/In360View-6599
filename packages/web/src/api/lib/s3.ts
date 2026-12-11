@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export const s3 = new S3Client({
@@ -46,6 +46,12 @@ export async function getObjectBytes(key: string, abortSignal?: AbortSignal): Pr
     if(!/NoSuchKey|NotFound/.test(kind))console.warn("STORAGE_READ_FAILED",{kind});
     return null;
   }
+}
+
+/** Bound the extra request; callers can fall back to a normal read. */
+export async function headObjectSize(key: string): Promise<number | null> {
+  const result = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }), { abortSignal: AbortSignal.timeout(900) });
+  return result.ContentLength ?? null;
 }
 
 export async function deleteObject(key: string) {

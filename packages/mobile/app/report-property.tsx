@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {OfflineStartAction} from "@/components/offline-start-action";
 import {useRouter} from "expo-router";
 import {UkPostcodePicker} from "@/components/uk-postcode-picker";
 import {Action,Panel,Screen} from "@/components/mobile-ui";
@@ -7,7 +8,7 @@ import {ukPostcode} from "../../web/src/api/lib/uk-postcode";
 export default function ReportProperty(){
  const router=useRouter(),[postcode,P]=useState("");
  const full=ukPostcode(postcode);
- return <Screen title="New inspection" subtitle="Choose a property first">
+ return <Screen title="New inspection" subtitle="Choose a property first" topAction={<OfflineStartAction/>}>
   <Action kind="quiet" icon="chevron-back" label="Back to reports" onPress={()=>router.back()}/>
   <Panel>
    <UkPostcodePicker value={postcode} onChange={P}

@@ -1255,8 +1255,8 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     sectionHeading(d,"Keys, meters & alarms",{space:94});
     const evidenceRefs=new Map(sections.flatMap(section=>section.photos).map((p,i)=>[p.id,"E"+String(i+1).padStart(2,"0")]));
     const entries=[
-      ...data.keys.map(k=>({title:k.description,detail:[k.quantity+" key"+(k.quantity===1?"":"s"),k.notes].filter(Boolean).join(" · "),pictures:data.photos.filter(p=>k.id&&p.keyId===k.id),alert:false})),
       ...data.meters.map(m=>({title:meterName(m.meterType)+" meter",detail:[m.reading&&"Reading: "+m.reading,m.location&&"Location: "+m.location,m.serialNumber&&"Serial: "+m.serialNumber].filter(Boolean).join(" · ")||"No reading, serial or location recorded.",pictures:data.photos.filter(p=>m.id&&p.meterId===m.id),alert:false})),
+      ...data.keys.map(k=>({title:k.description,detail:[k.quantity+" key"+(k.quantity===1?"":"s"),k.notes].filter(Boolean).join(" · "),pictures:data.photos.filter(p=>k.id&&p.keyId===k.id),alert:false})),
       ...(data.alarms??[]).map(a=>({title:alarmName(a.alarmType),detail:[a.status&&"Recorded status: "+(ALARM_STATUS_LABELS[a.status]??"Not recorded"),a.location,a.notes].filter(Boolean).join(" · ")||"No check recorded.",pictures:data.photos.filter(p=>p.alarmId===a.id),alert:a.status==="not_working"||a.status==="missing"})),
     ];
     if(!entries.length)d.text("No keys, meter readings or alarm checks were recorded.",{size:9.5,gapAfter:10});

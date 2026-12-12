@@ -1,3 +1,4 @@
+import {OfflineStartAction} from "@/components/offline-start-action";
 import {PhotoStorageAdvice} from "@/components/photo-storage-advice";
 import {PropertyReportArchive} from "@/components/property-report-archive";
 import {UkAddressSearch} from "@/components/uk-address-search";
@@ -39,7 +40,8 @@ export default function Property(){
  const startFor=(forTenancy?:string)=>{K(null);Present(null);S(undefined);selectTenancy(forTenancy);Start(true);};
  const open=(rid:string)=>router.push({pathname:"/inspection",params:{id:rid}});
  const create=()=>work.run(async()=>{if(!kind||!me.data||!permitted.includes(kind))throw Error("Choose an inspection type available to this account.");const report=await client.reports.create({propertyId:id,type:kind,tenantPresent:present==="yes",...(tenancyId!==undefined?{tenancyId}:{}),...(kind==="check_out"&&base?{baseReportId:base}:{})});await cache.invalidateQueries();K(null);Start(false);open(report.id);});
- return <Screen compact title={id==="new"?"New property":edit?"Edit property":d?.property.addressLine1??"Property"} subtitle={d&&!edit?[d.property.city,d.property.postcode==="—"?null:d.property.postcode].filter(Boolean).join(" · "):undefined}>
+ return <Screen compact title={id==="new"?"New property":edit?"Edit property":d?.property.addressLine1??"Property"} subtitle={d&&!edit?[d.property.city,d.property.postcode==="—"?null:d.property.postcode].filter(Boolean).join(" · "):undefined}
+ topAction={start&&!edit&&d&&!d.property.archived&&["clerk","admin"].includes(me.data?.role??"")?<OfflineStartAction propertyId={id} disabled={work.busy}/>:undefined}>
  <Action kind="quiet" icon="chevron-back" label={edit&&id!=="new"?"Cancel editing":start?"Cancel new inspection":"Back to properties"} onPress={()=>{if(edit&&id!=="new")setEdit(false);else if(start){K(null);Start(false);Present(null);setAddTenancy(false);}else router.back();}}/>
  {work.error&&<Line>{work.error}</Line>}{id!=="new"&&<QueryState loading={q.isPending} error={q.isError} retry={()=>void q.refetch()}/>}
  {edit?<Panel><Section title="Property details"/><UkAddressSearch seed={seeded} onPick={row=>{A(row.line);A2("");if(row.city)C(row.city);if(row.postcode)P(row.postcode);ST(row.kind==="street"?row.line:"");}}/>{streetOnly&&address===streetOnly&&<Line muted>Add the house or flat number to the address.</Line>}<UkPostcodePicker value={postcode} onChange={P}

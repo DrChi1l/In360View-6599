@@ -1,3 +1,4 @@
+import {offlineStartProperties} from "@/lib/offline-start";
 import {syncNewInspection} from "@/lib/offline-new-sync";
 import * as Crypto from "expo-crypto";
 import {client} from "@/lib/api";
@@ -30,7 +31,8 @@ export default function Offline(){
  const [photoItem,setPhotoItem]=useState<string|null>(null);
  const [photos,setPhotos]=useState<OfflinePhoto[]>([]),[counts,setCounts]=useState<Record<string,number>>({});
  const [progress,setProgress]=useState<{done:number;total:number}|null>(null);
- const {reportId,openSaved,roomId:initialRoom,itemId:initialItem,prepareProperty}=useLocalSearchParams<{reportId?:string;openSaved?:string;roomId?:string;itemId?:string;prepareProperty?:string}>();
+ const {reportId,openSaved,roomId:initialRoom,itemId:initialItem,prepareProperty,entry}=useLocalSearchParams<{reportId?:string;openSaved?:string;roomId?:string;itemId?:string;prepareProperty?:string;entry?:string}>();
+ const newReportEntry=entry==="new-report";
  const [properties,setProperties]=useState<OfflineProperty[]>([]),[newRoom,setNewRoom]=useState(""),[newItem,setNewItem]=useState("");
  const network=useNetworkState(),offline=network.isConnected===false||network.isInternetReachable===false;
  const [vault,setVault]=useState<Vault|null>(null),[rows,setRows]=useState<DraftRow[]>([]),[draft,setDraft]=useState<LocalDraft|null>(null),[roomId,setRoomId]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
@@ -200,6 +202,8 @@ export default function Offline(){
    if(AppState.currentState==="background"&&!autosave.current?.pending())closeVault();
   }
  }
+ const scopedProperty=typeof prepareProperty==="string"?prepareProperty:undefined;
+ const startProperties=offlineStartProperties(properties,newReportEntry,scopedProperty);
  const photoActions=draft&&!draft.syncStarted&&!draft.synced&&!draft.ready&&<Panel><Line>Photos: {targetName}</Line><Line muted>{targetPhotos.filter(p=>!p.synced).length} waiting · {targetPhotos.filter(p=>p.synced).length} synced and kept on this phone</Line>
  {itemRemaining!==null&&<Line muted>{itemRemaining} of {ITEM_PHOTO_LIMIT} item slots remaining.</Line>}
  <Action icon="camera-outline" label={cameraOpen?"Close camera":"Take offline photos"} disabled={busy||(!cameraOpen&&itemRemaining===0)} onPress={()=>{if(cameraOpen)resetCamera();else showCamera(true);}}/>
@@ -214,11 +218,12 @@ export default function Offline(){
  const field={color:c.foreground,borderWidth:1,borderColor:c.border,borderRadius:6,padding:12,minHeight:64,fontSize:15};
  function chips<T extends string>(title:string,values:readonly T[],selected:T|null,set:(v:T|null)=>void){return <><Line muted>{title}</Line><View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{values.map(v=><Pressable key={v} disabled={editingDisabled||!!draft?.ready} accessibilityRole="button" accessibilityState={{selected:v===selected}} onPress={()=>set(v===selected?null:v)} style={{padding:10,minHeight:44,borderRadius:6,backgroundColor:v===selected?c.primary:c.secondary}}><Text style={{color:v===selected?c.primaryForeground:c.foreground}}>{v.replaceAll("_"," ")}</Text></Pressable>)}</View></>;}
  return <Screen compact scrollEnabled={!pinching} title="Offline inspections" subtitle={offline?"No signal · working on this phone":"Encrypted drafts · manual photo sync"}>
- {!vault?<><Line>Download draft reports while connected. Unlock them with your device biometrics when offline.</Line><Action label={busy?"Unlocking…":"Unlock saved drafts"} disabled={busy} onPress={()=>void run(()=>open())}/>{session&&<><Line muted>Only enable offline storage on a device you control. Synced photo copies are kept here until you clear them. Downloaded drafts and queued photos are kept encrypted on this device and unlocked with your device biometrics. Queued photos upload only when you tap Sync photos.</Line><Action kind="secondary" label="Enable or renew offline storage" disabled={busy||offline} onPress={()=>void run(()=>open(true))}/>{typeof reportId==="string"&&!offline&&<Action label="Download & work offline" disabled={busy} onPress={()=>void run(prepare)}/>}</>}</>:<>
+ {!vault?<><Line>{newReportEntry?"Unlock the offline workspace to start a report on this phone. For a property you haven’t prepared yet, set it up while connected.":"Download draft reports while connected. Unlock them with your device biometrics when offline."}</Line><Action label={busy?"Unlocking…":"Unlock saved drafts"} disabled={busy} onPress={()=>void run(()=>open())}/>{session&&<><Line muted>Only enable offline storage on a device you control. Synced photo copies are kept here until you clear them. Downloaded drafts and queued photos are kept encrypted on this device and unlocked with your device biometrics. Queued photos upload only when you tap Sync photos.</Line><Action kind="secondary" label="Enable or renew offline storage" disabled={busy||offline} onPress={()=>void run(async()=>{await open(true);if(newReportEntry&&scopedProperty){const v=active.current;if(v){const saved=await listOfflineProperties(v);if(!saved.some(p=>p.id===scopedProperty))await saveProperty();}}})}/>{typeof reportId==="string"&&!offline&&<Action label="Download & work offline" disabled={busy} onPress={()=>void run(prepare)}/>}</>}</>:<>
  {typeof reportId==="string"&&session&&<Action label="Download selected draft" disabled={busy||changed||offline} onPress={()=>void run(download)}/>}
- {typeof prepareProperty==="string"&&session&&<Action label="Save this property for offline reports" disabled={busy||offline} onPress={()=>void run(saveProperty)}/>}
+ {scopedProperty&&session&&(!newReportEntry||!startProperties.length)&&<Action label="Save this property for offline reports" disabled={busy||offline} onPress={()=>void run(saveProperty)}/>}
  <Line muted>{rows.length} saved on this phone · {rows.filter(r=>r.dirty).length} saved locally, not uploaded</Line>
- {!draft&&properties.map(p=><Panel key={p.id}><Line>{p.address}</Line><Line muted>Start a new report on this phone. Nothing is created online until you sync.</Line>{(["check_in","check_out","mid_term","inventory_only"] as const).map(type=><Action key={type} kind="secondary" label={"New "+reportType(type)} disabled={busy} onPress={()=>void run(()=>makeReport(p,type))}/>)}</Panel>)}
+ {newReportEntry&&!draft&&!startProperties.length&&<Line muted>{scopedProperty?(offline?"This property isn’t on this phone. Reconnect to prepare it for offline reports.":"Save this property to this phone, then choose an inspection type."):("No properties are prepared. Open a property while online and use Offline from the new inspection screen.")}</Line>}
+ {!draft&&startProperties.map(p=><Panel key={p.id}><Line>{p.address}</Line><Line muted>Start a new report on this phone. Nothing is created online until you sync.</Line>{(["check_in","check_out","mid_term","inventory_only"] as const).map(type=><Action key={type} kind="secondary" label={"New "+reportType(type)} disabled={busy} onPress={()=>void run(()=>makeReport(p,type))}/>)}</Panel>)}
  {!draft&&rows.map(r=>{const d:LocalDraft=JSON.parse(r.payload);return <Panel key={r.id}><Line>{d.address}</Line><Line muted>{reportType(d.type)} · {counts[r.id]??0} photos waiting{r.dirty?" · local notes not uploaded":""}</Line><Action label="Open draft" disabled={busy} onPress={()=>void run(()=>select(r))}/></Panel>;})}
  {draft&&<><Panel><Line>{draft.address}</Line><Line muted>{reportType(draft.type)} · {draft.reference}</Line><Line muted>{changed?"Changes waiting for a secure save":"Notes and ratings save automatically on this phone"}</Line><Line>{pendingCount} waiting to sync · {photos.length-pendingCount} synced copies kept</Line>
  {progress&&<Line muted>Synced {progress.done} of {progress.total}…</Line>}

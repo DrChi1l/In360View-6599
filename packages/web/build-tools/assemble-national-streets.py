@@ -94,10 +94,30 @@ def encode(regions, total, target):
     print(json.dumps(meta), flush=True)
 
 
+def fill_gaps(output, extra):
+    """Do not alter choices from the released access-road snapshot."""
+    ranges = {}
+    baseline = json.loads((output / "coverage.json").read_text())
+    for source in output.glob("*.json"):
+        if source.name == "coverage.json":
+            continue
+        ranges[source.stem] = json.loads(gzip.decompress(base64.b64decode(json.loads(source.read_text()))))
+    old_count = sum(map(len, ranges.values()))
+    if baseline["covered"] != old_count:
+        raise RuntimeError("Baseline count mismatch")
+    for area, codes in extra.items():
+        dest = ranges.setdefault(area, {})
+        for postcode, streets in codes.items():
+            dest.setdefault(postcode, streets)
+    print(f"Added {sum(map(len, ranges.values()))-old_count} postcode gaps", flush=True)
+    return ranges
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("inputs", "output"):
         parser.add_argument(name, type=pathlib.Path)
+    parser.add_argument("--fill-gaps", action="store_true")
     a = parser.parse_args()
     total = source_codes(a.inputs / "current.zip", a.inputs / "current.tsv")
     print(f"{total} current Great Britain postcodes in Code-Point Open", flush=True)
@@ -105,11 +125,16 @@ if __name__ == "__main__":
     join = a.inputs / "join"
     subprocess.run(["g++", "-std=c++20", "-O3", "-o", str(join),
                     str(pathlib.Path(__file__).with_name("national-street-join.cpp"))], check=True)
+    roads = "road-usrn.zip" if a.fill_gaps else "roadlinks.zip"
+    links = "uplinks-usrn.zip" if a.fill_gaps else "uplinks.zip"
+    mode = ["--usrn"] if a.fill_gaps else []
     with subprocess.Popen([str(join.resolve()), str(a.inputs / "current.tsv"),
                            str(a.inputs / "roadnames.tsv"), str(a.inputs / "onsud.zip"),
-                           str(a.inputs / "roadlinks.zip"), str(a.inputs / "uplinks.zip")],
+                           str(a.inputs / roads), str(a.inputs / links), *mode],
                           stdout=subprocess.PIPE, text=True, encoding="utf-8") as child:
         result = collect(child.stdout)
         if child.wait():
             sys.exit("Road join failed")
+    if a.fill_gaps:
+        result = fill_gaps(a.output, result)
     encode(result, total, a.output)

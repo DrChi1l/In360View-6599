@@ -17,6 +17,15 @@ const interior=await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" 
 const reader=async (key:string)=>key==="fixture/front.png"?facade:key==="fixture/kitchen.png"?interior:null;
 const item=(id:string,name:string,description:string,notes:string|null,condition="good",changeStatus:string|null=null,previousItemId:string|null=null)=>({id,name,quantity:1,condition,cleanliness:"clean",description,notes,changeStatus,previousItemId});
 for(const [type,file] of [["check_in","check-in"],["check_out","check-out"],["mid_term","mid-term"]] as const){
+ // Preserve the owner-approved PDF verbatim. Other samples still use the generator.
+ if(file==="check-in"){
+  const bytes=await readFile(new URL("./samples/approved-check-in.pdf",import.meta.url));
+  const doc=await PDFDocument.load(bytes);
+  assert.equal(doc.getPageCount(),8);
+  await writeFile(new URL(file+".pdf",out),bytes);
+  console.log("Approved public Check-In sample copied:",bytes.length,"bytes");
+  continue;
+ }
  const mid=type==="mid_term",co=type==="check_out";
  const rooms:PdfReportData["rooms"]=mid?[{id:"kitchen",name:"Kitchen",roomType:checklistRoomType,condition:null,cleanliness:null,notes:"Illustrative inspection observations only.",items:[item("walls","Walls & Ceilings","Satisfactory",null),item("sink","Sink/Taps","Good",null),item("damp","Signs of Damp, Mold, or Leaks","Satisfactory",null)]}]:[{id:"kitchen",name:"Kitchen",condition:"good",cleanliness:"clean",notes:"Illustrative room assessment.",items:[item("walls","Walls","Painted walls",co?"Additional light surface mark noted at check-out.":"Minor surface mark near window.",co?"fair":"good",co?"changed":null,co?"previous-wall":null),item("sink","Sink and taps","Single bowl sink with mixer tap","Clean at inspection"),item("floor","Flooring","Wood-effect flooring","No additional defects recorded in this example")]}];
  const data:PdfReportData={

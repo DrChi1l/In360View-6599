@@ -11,6 +11,7 @@ import {sessionUserId,useSession} from "./session";
 
 const setting="in360view.push.consent.v1", pending="in360view.push.revoke.v1";
 export const nativePushEnabled=Platform.OS!=="web"&&Constants.expoConfig?.extra?.nativePushEnabled===true;
+export const directApplePush=Platform.OS==="ios"&&Constants.expoConfig?.extra?.directApplePush===true;
 type Consent={userId:string;proof:string};
 let queue:Promise<unknown>=Promise.resolve();
 let lastRenewed=0;
@@ -50,13 +51,22 @@ export function disableAdminNotifications(){
  });
 }
 function allowed(permissions:Notifications.NotificationPermissionsStatus){
+ if(directApplePush)return permissions.ios?.status===Notifications.IosAuthorizationStatus.AUTHORIZED && permissions.ios?.allowsAlert===true;
  return permissions.granted||permissions.ios?.status===Notifications.IosAuthorizationStatus.PROVISIONAL;
 }
 async function register(value:Consent){
  const projectId=Constants.expoConfig?.extra?.eas?.projectId;
  const platform=Platform.OS;
- if((platform!=="ios"&&platform!=="android")||!projectId)throw Error("Notifications are not configured for this build.");
- const {data:token}=await Notifications.getExpoPushTokenAsync({projectId});
+ if(platform!=="ios"&&platform!=="android")throw Error("Notifications are not configured for this build.");
+ let token:string;
+ if(directApplePush){
+  const native=await Notifications.getDevicePushTokenAsync();
+  if(native.type!=="ios"||typeof native.data!=="string")throw Error("Could not register this iPhone for alerts.");
+  token="apns:"+native.data.toLowerCase();
+ }else{
+  if(!projectId)throw Error("Notifications are not configured for this build.");
+  token=(await Notifications.getExpoPushTokenAsync({projectId})).data;
+ }
  if(sessionUserId()!==value.userId)throw Error("Sign in again before enabling notifications.");
  await client.mobileNotifications.register({token,proof:value.proof,platform});
  // If writing local consent fails, revoke the server registration immediately.

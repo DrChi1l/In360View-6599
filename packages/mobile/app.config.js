@@ -6,7 +6,7 @@ module.exports = ({config}) => {
  const enabled = ios || Boolean(googleFile);
  return {
   ...config,
-  extra:{...config.extra,nativePushEnabled:enabled},
+  extra:{...config.extra,nativePushEnabled:enabled,directApplePush:ios},
   android:{...config.android,...(googleFile?{googleServicesFile:googleFile}:{})},
   plugins:[...(config.plugins??[]),...(enabled?[["expo-notifications",{
    defaultChannel:"admin-updates",mode:ios?"production":"development",

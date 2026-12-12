@@ -122,18 +122,34 @@ jobs:
           ARCHIVE="$RUNNER_TEMP/In360View.xcarchive"
           xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic "${AUTH[@]}" archive
           APP="$ARCHIVE/Products/Applications/In360View.app"
-          test -f "$APP/main.jsbundle"
+          if [[ ! -f "$APP/main.jsbundle" ]]; then
+            echo "::error::Archive succeeded but the expected In360View app bundle was not found."
+            exit 1
+          fi
           if [[ "$IN360VIEW_IOS_PUSH" == "true" ]]; then
+            echo "Checking the signed iPhone archive for the Apple Push entitlement."
             ENTITLEMENTS="$RUNNER_TEMP/in360view-app-entitlements.plist"
-            codesign -d --entitlements - "$APP" > "$ENTITLEMENTS" 2>/dev/null
-            APS_ENV=$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$ENTITLEMENTS")
-            [[ "$APS_ENV" == "development" || "$APS_ENV" == "production" ]] || { echo "Signed app has no valid Apple Push entitlement"; exit 1; }
+            if ! /usr/bin/codesign -d --entitlements :- "$APP" > "$ENTITLEMENTS"; then
+              echo "::error::Could not read the signed iPhone archive entitlements."
+              exit 1
+            fi
+            if ! APS_ENV=$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$ENTITLEMENTS"); then
+              echo "::error::The signed iPhone archive does not contain aps-environment. Check the Push Notifications capability and the provisioning profile for the existing In360View App ID."
+              exit 1
+            fi
+            case "$APS_ENV" in
+              development|production) echo "Signed archive contains the Apple Push entitlement." ;;
+              *) echo "::error::The signed iPhone archive contains an unsupported Apple Push entitlement."; exit 1 ;;
+            esac
           fi
           node -e 'const fs=require("fs");const bundle=fs.readFileSync(process.argv[1]);const required=[process.env.EXPO_PUBLIC_SUPABASE_URL,process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,"Swipe left on an item","Upload photos","photos per item","Choose photos","Guru photo sorting","Sort with Guru","Guru assistant","Open Guru assistant","Smart Photo Sorting","Smart Report Writing","Report Review","Compare Inspections","Ask Guru","Awaiting analysis","Needs review","Retry failed analysis","Guru suggested destinations","Compare with my confirmed photos","consumer unit","mattress protector","bathroom fixings","Photo match:","Guru checks the whole photo","Import Guru reference library","Visual reference match","Teach Guru this assignment"];for(const [i,v] of required.entries()){if(!v||!bundle.includes(Buffer.from(v)))throw Error(i<2?"Compiled bundle missing required sign-in configuration":"Compiled bundle missing feature marker: "+v);}console.log("Verified compiled sign-in configuration and photo/delete feature markers");' "$APP/main.jsbundle"
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
           BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
           EXPECTED=$(node -p 'require("./app.json").expo.version')
-          test "$VERSION" = "$EXPECTED"
+          if [[ "$VERSION" != "$EXPECTED" ]]; then
+            echo "::error::The archive app version does not match the release version."
+            exit 1
+          fi
           printf 'Verified archive version %s (build %s)\n' "$VERSION" "$BUILD" >> "$GITHUB_STEP_SUMMARY"
           OPTIONS="$RUNNER_TEMP/ExportOptions.plist"
           /usr/libexec/PlistBuddy -c 'Add :method string app-store-connect' "$OPTIONS"

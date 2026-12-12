@@ -18,3 +18,12 @@ test("postcode rates without spaces",()=>{expect(suggestedJobRate({postcode:"HP1
 
 import {estimateSpainQuote} from "../src/web/lib/public-pricing";
 test("Spain pricing stays separate from UK pricing and preserves booking country",()=>{expect(estimateSpainQuote({area:"sagunto",bedrooms:2,service:"check_in"})).toBe(75);expect(estimateSpainQuote({area:"pucol",bedrooms:4,service:"check_out"})).toBe(90);expect(estimateSpainQuote({area:"massamagrell",bedrooms:5,service:"check_in"})).toBe(135);expect(estimateSpainQuote({area:"sagunto",bedrooms:1,service:"mid_term"})).toBe(30);expect(estimateSpainQuote({area:"sagunto",bedrooms:1,service:"inventory_only"})).toBeNull();expect(bookingHref({area:"ealing",country:"ES",bedrooms:2,service:"check_in"})).toContain("quoteCountry=ES");});
+
+import { publicUkPriceBand } from "../src/web/lib/public-market";
+test("UK guide prices use the approved tariff without choosing a default area",()=>{
+ expect(publicUkPriceBand("check_in",2)).toBe("£90–£125");
+ expect(publicUkPriceBand("inventory_only",5)).toBe("£130–£180");
+ expect(publicUkPriceBand("check_out",4)).toBe("£80–£100");
+ expect(publicUkPriceBand("mid_term",3)).toBe("£50");
+ expect(publicUkPriceBand("check_in",6)).toBe("On enquiry");
+});

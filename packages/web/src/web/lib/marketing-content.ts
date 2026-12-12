@@ -1,3 +1,4 @@
+import { PUBLIC_UK_ONLY } from "./public-market";
 type LocalCopy = {name:string; context:string; esContext:string};
 export const locations:Record<string,LocalCopy>={
  cluj:{name:"Cluj",context:"We provide property inventory and inspection services throughout Cluj County, Romania, subject to local availability. Contact us with the full address for a quote in RON.",esContext:"Ofrecemos inventarios e inspecciones en el condado de Cluj, Rumanía, según disponibilidad. Contacte con nosotros para obtener un presupuesto en RON."},
@@ -20,4 +21,4 @@ export function isSpanishCoverage(area?:string){return coverageRegion(area)==="v
 export function coveragePricingArea(area?:string):"ealing"|"bucks"|"berks"{const r=coverageRegion(area);return r==="high-wycombe"||r==="buckinghamshire"?"bucks":r==="slough"||r==="berkshire"?"berks":"ealing";}
 export function coverageSpainArea(area?:string):"sagunto"|"pucol"|"massamagrell"{return area==="pucol"||area==="massamagrell"?area:"sagunto";}
 for(const [name] of coverageTowns){const slug=coverageTownSlug(name);if(!locations[slug])locations[slug]={name,context:"Arrange an inventory or inspection in "+name+". Provide your full property address and preferred date to confirm availability.",esContext:"Solicite un inventario o una inspección en "+name+". Indique la dirección completa y la fecha preferida para confirmar la disponibilidad."};}
-export const publicPaths=["/","/prices","/sample-reports","/letting-agents","/landlords","/inventory-clerks","/technology","/areas","/about","/contact",...Object.keys(locations).map(k=>"/areas/"+k)];
+export const publicPaths=["/","/prices","/sample-reports","/letting-agents","/landlords","/inventory-clerks","/technology","/about","/contact",...(PUBLIC_UK_ONLY?[]:["/areas",...Object.keys(locations).map(k=>"/areas/"+k)])];

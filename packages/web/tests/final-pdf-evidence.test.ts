@@ -1,0 +1,38 @@
+import { expect,test } from "bun:test";
+import { PDFDocument } from "pdf-lib";
+import { PNG } from "pngjs";
+import { buildReportPdf, IncompletePdfEvidence, type PdfReportData } from "../src/api/lib/pdf";
+
+const at=new Date("2026-12-12T10:00:00Z");
+const picture=PNG.sync.write({width:2,height:2,data:Buffer.from([
+  115,45,33,255,24,48,66,255,50,80,100,255,60,70,90,255
+])} as PNG);
+const base:PdfReportData={
+  report:{id:"dummy-report",type:"check_in",status:"completed",reference:"CI-DUMMY",inspectionDate:at,clerkName:"Test clerk",clerkEmail:null,tenantPresent:false,weather:null,generalCondition:"good",generalCleanliness:"clean",maintenanceIssues:null,tenantObservations:null,summaryNotes:null,completedAt:at,lockedAt:null},
+  property:{addressLine1:"1 Fictional Street",addressLine2:null,city:null,postcode:"",reference:null,propertyType:"Flat",furnishing:"Unfurnished",bedrooms:1,bathrooms:1,landlordName:null,landlordEmail:null,tenantName:null,tenantEmail:null,notes:null},
+  rooms:[{id:"kitchen",name:"Kitchen",condition:"good",cleanliness:"clean",notes:null,items:[{id:"walls",name:"Walls",quantity:1,condition:null,cleanliness:null,description:null,notes:null,changeStatus:null,previousItemId:null}]}],
+  photos:[{id:"p1",roomId:"kitchen",itemId:"walls",caption:"Fictional evidence",storageKey:"p1.png",thumbKey:null,createdAt:at}],
+  signatures:[{signerRole:"clerk",signerName:"Test clerk",signerEmail:null,statement:"Synthetic signature",signedAt:at,storageKey:"sig.png"}],
+  meters:[],keys:[],alarms:[],previousItems:{},
+};
+
+for(const type of ["check_in","check_out","inventory_only","mid_term"] as const){
+  test(type+" refuses an incomplete final PDF, then succeeds on retry",async()=>{
+    const sample={...base,report:{...base.report,type,status:"signed",lockedAt:at},strictSignatures:true};
+    const missing=async(key:string)=>key==="sig.png"?picture:null;
+    await expect(buildReportPdf(sample,missing,true)).rejects.toBeInstanceOf(IncompletePdfEvidence);
+    const ready=await buildReportPdf(sample,async()=>picture,true);
+    expect((await PDFDocument.load(ready)).getPageCount()).toBeGreaterThan(2);
+  });
+}
+test("an editable preview can still be opened with pending evidence",async()=>{
+  expect((await PDFDocument.load(await buildReportPdf(base,async()=>null))).getPageCount()).toBeGreaterThan(2);
+});
+test("a complete 120-photo report still generates under the final safeguard",async()=>{
+  const read=new Set<string>();
+  const photos=Array.from({length:120},(_,i)=>({...base.photos[0]!,id:"p"+i,storageKey:"photos/"+i+".png"}));
+  const data={...base,photos,report:{...base.report,status:"signed",lockedAt:at},strictSignatures:true};
+  const bytes=await buildReportPdf(data,async key=>{if(key.startsWith("photos/"))read.add(key);return picture;},true);
+  expect(read.size).toBe(120);
+  expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThan(20);
+});

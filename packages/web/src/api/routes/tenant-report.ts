@@ -1,5 +1,5 @@
 import {prepareReportGallery,persistReportGallery} from "../lib/report-gallery";
-import { buildReportPdf } from "../lib/pdf";
+import { buildReportPdf, IncompletePdfEvidence } from "../lib/pdf";
 import { createHash } from "node:crypto";
 import { and } from "drizzle-orm";
 import { redraftTenantReview, serialiseSnapshot } from "../lib/tenant-store";
@@ -281,8 +281,15 @@ async function renderReview(report:ReportRow,review:SubmittedTenantReview,finalR
  data.signatures.push({signerRole:"tenant",signerName:review.name,signerEmail:review.sentTo,statement:review.declaration,signedAt:new Date(review.submittedAt!),storageKey:review.signatureKey});
  const pdfData={...data,report:finalReview?{...data.report,status:"signed",lockedAt:data.report.lockedAt??new Date()}:data.report,tenantReview:review,finalReview};
  const gallery=prepareReportGallery(pdfData);
- try{return {bytes:await buildReportPdf({...pdfData,galleryUrl:gallery?.url}),gallery};}
- catch(cause){throw new ORPCError("PRECONDITION_FAILED",{message:"The reviewed PDF could not be generated. Check the required signature images and evidence before finalising."});}
+ try{return {bytes:await buildReportPdf({...pdfData,galleryUrl:gallery?.url},getObjectBytes,finalReview),gallery};}
+ catch(cause){
+   if(cause instanceof IncompletePdfEvidence){
+     const shown=cause.references.slice(0,8).join(", ");
+     const extra=cause.references.length>8?" and "+(cause.references.length-8)+" more":"";
+     throw new ORPCError("PRECONDITION_FAILED",{message:"The report was not finalised. Photos could not be included ("+shown+extra+"). Check the photos and sync pending uploads, then try again."});
+   }
+   throw new ORPCError("PRECONDITION_FAILED",{message:"The reviewed PDF could not be generated. Check the required signature images and evidence before finalising."});
+ }
 }
 async function tenantAction<T>(stage:string,action:()=>Promise<T>):Promise<T>{
  try{return await action();}catch(cause){

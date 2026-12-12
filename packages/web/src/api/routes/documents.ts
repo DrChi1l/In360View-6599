@@ -121,17 +121,21 @@ function pdfFailure(stage: string, reference: string, cause: unknown, hint: stri
   return new ORPCError("PRECONDITION_FAILED", { message: hint + " (PDF-" + stage + " / " + reference + ").", cause });
 }
 
-async function storePdf(report: typeof schema.reports.$inferSelect, options:{clerkCopy?:boolean;strictSignatures?:boolean}={}) {
+type ReportRow = typeof schema.reports.$inferSelect;
+type ExportOptions = {clerkCopy?:boolean;strictSignatures?:boolean};
+
+async function stageReportPdf(report: ReportRow, options:ExportOptions, finalisedAt?:Date) {
   const reference = crypto.randomUUID().slice(0,8);
   const start = performance.now();
   console.info("PDF_EXPORT_START", { reference, type: report.type });
   let data: Awaited<ReturnType<typeof collectReportData>>;
   try { data = await collectReportData(report.id); }
   catch(cause) { throw pdfFailure("DATA",reference,cause,"Inspection data could not be loaded"); }
+  if (finalisedAt) data.report = {...data.report, status:"signed", lockedAt:finalisedAt};
   const gallery=prepareReportGallery(data);
   const collected = performance.now();
   let bytes: Uint8Array;
-  try { bytes = await buildReportPdf({...data, ...options,galleryUrl:gallery?.url},getObjectBytes,report.type==="mid_term"); }
+  try { bytes = await buildReportPdf({...data, ...options,galleryUrl:gallery?.url},getObjectBytes,report.type==="mid_term" || !!report.lockedAt || !!options.strictSignatures || !!finalisedAt); }
   catch(cause) {
     if (cause instanceof IncompletePdfEvidence) {
       const shown=cause.references.slice(0,8).join(", ");
@@ -154,13 +158,23 @@ async function storePdf(report: typeof schema.reports.$inferSelect, options:{cle
   catch(cause) { throw pdfFailure("STORAGE",reference,cause, /EntityTooLarge/i.test(cause instanceof Error?cause.name:"")?"The report exceeds the storage file-size limit even after PDF compression":"The PDF was rendered but storage could not save it"); }
   const stored = performance.now();
   console.info("PDF_EXPORT_STORED",{reference,uploadMs:Math.round(stored-rendered)});
+  return {reference,start,stored,key,bytes,gallery,resolvedLogoKey:data.resolvedLogoKey};
+}
+
+/** Save a complete signed PDF before applying the report lock. */
+export function stageFinalInventoryPdf(report: ReportRow, finalisedAt:Date) {
+  return stageReportPdf(report,{strictSignatures:true},finalisedAt);
+}
+
+async function storePdf(report: ReportRow, options:ExportOptions={}) {
+  const {reference,start,stored,key,bytes,gallery,resolvedLogoKey} = await stageReportPdf(report,options);
   let url: string, downloadUrl: string;
   try { [url,downloadUrl] = await Promise.all([presignGet(key),presignGet(key,3600,true)]); }
   catch(cause) { throw pdfFailure("LINK",reference,cause,"The PDF was created but a secure download link could not be issued"); }
   let saved: {generatedAt: Date | null}[];
   try {
     saved = await db.transaction(async tx=>{
-      const rows=await tx.update(schema.reports).set({ ...(data.resolvedLogoKey ? { reportLogo: data.resolvedLogoKey } : {}), pdfKey: key, pdfGeneratedAt: sql`now() at time zone 'utc'` })
+      const rows=await tx.update(schema.reports).set({ ...(resolvedLogoKey ? { reportLogo: resolvedLogoKey } : {}), pdfKey: key, pdfGeneratedAt: sql`now() at time zone 'utc'` })
       .where(and(eq(schema.reports.id, report.id), eq(schema.reports.updatedAt, report.updatedAt)))
       .returning({ generatedAt: schema.reports.pdfGeneratedAt });
       if(rows.length)await persistReportGallery(gallery,tx);

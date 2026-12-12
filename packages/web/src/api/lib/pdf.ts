@@ -1147,7 +1147,9 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     try {
       const jpeg = midTerm ? await encodeMidTermPhoto(bytes,maxSide,quality,budget)
         : await cleanTenantImage(Buffer.from(bytes),"photo",{maxSide,quality,maxBytes:budget});
-      return await doc.embedJpg(jpeg);
+      // pdf-lib 1.17 reads the backing buffer from byte zero, even for a sliced Buffer.
+      const exactJpeg = jpeg.byteOffset===0 && jpeg.byteLength===jpeg.buffer.byteLength ? jpeg : Uint8Array.from(jpeg);
+      return await doc.embedJpg(exactJpeg);
     } catch { return null; }
   };
   const missing = new Set<string>();

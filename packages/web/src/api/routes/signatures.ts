@@ -11,6 +11,8 @@ import { newId } from "../lib/ids";
 import { deleteObject, presignGet, putObject } from "../lib/s3";
 import { authed } from "../middleware/auth";
 import { assertEditable, loadReport } from "./reports";
+import { stageFinalInventoryPdf } from "./documents";
+import { persistReportGallery } from "../lib/report-gallery";
 
 const SIGNER_ROLES = ["clerk", "tenant", "landlord", "agent"] as const;
 
@@ -128,20 +130,30 @@ export const signatures = {
       .where(eq(schema.signatures.reportId, report.id));
     const problem=finaliseProblem(report,signed);
     if(problem)throw new ORPCError("BAD_REQUEST",{message:problem});
-    const branding = await resolveReportLogo(report);
-    const [row] = await db
-      .update(schema.reports)
-      .set({
-        reportLogo: branding,
-        pdfKey: null, pdfGeneratedAt: null,
-        status: report.type==="mid_term"?"completed":"signed",
-        lockedAt: new Date(),
-        completedAt: report.completedAt ?? new Date(),
-        updatedAt: new Date(),
-      })
-      .where(and(eq(schema.reports.id, report.id), isNull(schema.reports.lockedAt), eq(schema.reports.updatedAt, report.updatedAt)))
-      .returning();
-    if (!row) throw new ORPCError("CONFLICT", { message: "Report changed during signing. Reload and try again." });
+    const finalisedAt = new Date();
+    const pdf = report.type==="mid_term" ? null : await stageFinalInventoryPdf(report,finalisedAt);
+    const branding = pdf ? pdf.resolvedLogoKey : await resolveReportLogo(report);
+    const row = await db.transaction(async tx=>{
+      const [locked] = await tx.update(schema.reports)
+        .set({
+          reportLogo: branding,
+          pdfKey: pdf?.key ?? null,
+          pdfGeneratedAt: pdf ? finalisedAt : null,
+          status: report.type==="mid_term"?"completed":"signed",
+          lockedAt: finalisedAt,
+          completedAt: report.completedAt ?? finalisedAt,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(schema.reports.id, report.id), isNull(schema.reports.lockedAt), eq(schema.reports.updatedAt, report.updatedAt)))
+        .returning();
+      if(locked && pdf) await persistReportGallery(pdf.gallery,tx);
+      return locked;
+    });
+    if (!row) {
+      // Nothing points to this attempt's unique key when the version check loses.
+      if(pdf) await deleteObject(pdf.key).catch(()=>console.warn("DISCARDED_FINAL_PDF_CLEANUP_FAILED"));
+      throw new ORPCError("CONFLICT", { message: "Report changed during signing. Reload and try again." });
+    }
     await db.insert(schema.auditLog).values({
       id: newId("aud"),
       userId: context.user.id,

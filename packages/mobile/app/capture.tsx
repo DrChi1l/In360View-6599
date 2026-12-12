@@ -22,19 +22,22 @@ import {useColors} from "@/hooks/use-colors";
 import {uploadWithRetry,orderedPhotoPipeline} from "@/lib/photo-upload";
 import {classifyPhoto,guruVisionAvailable,compareWithConfirmed,rankReferences,referenceStatus,learnReference} from "@/lib/guru-vision";
 import {sessionUserId,useSession} from "@/lib/session";
+import {suggestPhotoRoom,photoDestination} from "@/lib/guru-room-match";
 import {sortRoomPhoto,referenceKeys,referenceClassNames,visualChoices,chooseReference,type ReferenceChoice,type RankedPhotoItem,type VisionLabel} from "@/lib/guru-photo-match";
 
-type PendingPhoto={uri:string;id:string;caption:string;width?:number;owned?:boolean;assignment?:string|null;suggestion?:string;analysisStatus?:"matched"|"unmatched"|"failed"|"manual";candidates?:RankedPhotoItem[];labels?:VisionLabel[];visualCandidates?:ReferenceChoice[];learned?:boolean};
+type PendingPhoto={uri:string;id:string;caption:string;width?:number;owned?:boolean;destinationRoomId?:string;suggestedRoomIds?:string[];suggestedRoomId?:string;assignment?:string|null;suggestion?:string;analysisStatus?:"matched"|"unmatched"|"failed"|"manual";candidates?:RankedPhotoItem[];labels?:VisionLabel[];visualCandidates?:ReferenceChoice[];learned?:boolean};
 export default function Capture(){
  const params=useLocalSearchParams<{reportId?:string;propertyId?:string;roomId?:string;itemId?:string;meterId?:string;keyId?:string;alarmId?:string;source?:"camera"|"library"|"review";guru?:string}>();
  const router=useRouter();const cache=useQueryClient();const c=useColors();const scope=useSession()?.userId;const [permission,request]=useCameraPermissions();const camera=useRef<CameraView>(null);
  const [pending,P]=useState<PendingPhoto[]>([]);const [mode,M]=useState<"camera"|"review">(params.source==="library"||params.source==="review"?"review":"camera");const [ready,R]=useState(false);const [active,A]=useState<string|null>(null);const [uploaded,U]=useState(0);const [uploading,B]=useState(false);const [uploadProgress,setUploadProgress]=useState({done:0,total:0});const work=useWork();
  const {propertyId,reportId,roomId,itemId,meterId,keyId,alarmId}=params;
- const guru=params.guru==="1"&&!!reportId&&!!roomId&&!itemId&&!propertyId&&!meterId&&!keyId&&!alarmId;
+ const guru=params.guru==="1"&&!!reportId&&!itemId&&!propertyId&&!meterId&&!keyId&&!alarmId;
  const cap=propertyId?1:guru?80:itemId?ITEM_PHOTO_LIMIT:MOBILE_PHOTO_BATCH_LIMIT;
  const [pinching,setPinching]=useState(false);
  const roomQuery=useQuery({queryKey:["guru-room",reportId],queryFn:()=>client.reports.get({id:reportId!}),enabled:guru});
- const targetRoom=roomQuery.data?.rooms.find(r=>r.id===roomId);
+ const reportRooms=roomQuery.data?.rooms??[];
+ const targetRoom=reportRooms.find(r=>r.id===roomId);
+ const mixedRooms=guru&&!roomId;
  const roomItems=targetRoom?.items??[];
  const refStatus=useQuery({queryKey:["guru-reference-library",scope],queryFn:()=>referenceStatus(scope!),enabled:!!scope&&guru&&guruVisionAvailable,staleTime:0});
  const [analysing,setAnalysing]=useState(0);
@@ -42,9 +45,20 @@ export default function Capture(){
  const [photoView,setPhotoView]=useState<"waiting"|"review"|"assigned">("waiting");
  const [showAllItems,setShowAllItems]=useState(false);
  const itemCount=(id:string)=>(roomQuery.data?.photos.filter(p=>p.itemId===id).length??0);
- const assign=(id:string,target:string|null)=>{if(target&&itemCount(target)+pending.filter(p=>p.id!==id&&p.assignment===target).length>=ITEM_PHOTO_LIMIT){Alert.alert("Item photo limit","Choose another item or keep this as a room overview.");return;}P(old=>old.map(p=>p.id===id?{...p,assignment:target,suggestion:undefined,analysisStatus:"manual",learned:p.assignment===target?p.learned:false}:p));};
+ const roomFor=(p:PendingPhoto)=>reportRooms.find(r=>r.id===(p.destinationRoomId??roomId));
+ const chooseDestinationRoom=(id:string,nextId:string)=>{
+   const next=reportRooms.find(r=>r.id===nextId);
+   if(!next)return;
+   P(old=>old.map(p=>p.id===id&&(p.destinationRoomId!==next.id||p.assignment===undefined)?{...p,destinationRoomId:next.id,assignment:undefined,analysisStatus:"unmatched",suggestion:undefined,learned:false,visualCandidates:undefined,candidates:p.labels?sortRoomPhoto(p.labels,next.items).candidates.slice(0,5):undefined}:p));
+   setPhotoView("review");
+ };
+ const assign=(id:string,target:string|null)=>{
+   const photo=pending.find(p=>p.id===id);
+   const room=photo&&roomFor(photo);
+   if(!room||target&&!room.items.some(i=>i.id===target))return;
+   if(target&&itemCount(target)+pending.filter(p=>p.id!==id&&p.assignment===target).length>=ITEM_PHOTO_LIMIT){Alert.alert("Item photo limit","Choose another item or keep this as a room overview.");return;}P(old=>old.map(p=>p.id===id?{...p,assignment:target,suggestion:undefined,analysisStatus:"manual",learned:p.assignment===target?p.learned:false}:p));};
  const analyse=()=>void work.run(async()=>{
-   if(!targetRoom||roomQuery.data?.report.lockedAt)throw Error("An editable room is required.");
+   if(!reportRooms.length||(!mixedRooms&&!targetRoom)||roomQuery.data?.report.lockedAt)throw Error("An editable report with at least one room is required.");
    if(!guruVisionAvailable){setAnalysisMessage("Recognition is not available on this device. Assign photos manually.");return;}
    const batch=pending.filter(p=>p.assignment===undefined&&!p.analysisStatus);
    if(!batch.length)return;
@@ -59,6 +73,18 @@ export default function Capture(){
        const image=await manipulateAsync(photo.uri,[{resize:{width:Math.min(photo.width||1024,1024)}}],{compress:.85,format:SaveFormat.JPEG});
        analysisFiles.add(image.uri);
        const labels:VisionLabel[]=(await classifyPhoto(image.uri)).map(l=>({...l,view:"full"}));
+       const suggested=suggestPhotoRoom(labels,reportRooms);
+       if(mixedRooms){
+         const roomNames=suggested.candidates.map(r=>r.name).join(" or ");
+         P(old=>old.map(p=>p.id===photo.id?{...p,analysisStatus:"unmatched",labels,suggestedRoomId:suggested.room?.id,suggestedRoomIds:suggested.candidates.map(r=>r.id),
+           suggestion:suggested.room?"Likely room: "+suggested.room.name+". Confirm the room before choosing where to save it.":roomNames?"Possible rooms: "+roomNames+". Choose the one you photographed.":"Guru couldn’t identify a room from this photo. Choose its room manually."}:p));
+         continue;
+       }
+       if(suggested.room&&suggested.room.id!==targetRoom?.id){
+         P(old=>old.map(p=>p.id===photo.id?{...p,analysisStatus:"unmatched",labels,suggestedRoomId:suggested.room!.id,suggestedRoomIds:[suggested.room!.id],
+           suggestion:"This looks like "+suggested.room!.name+", not "+targetRoom?.name+". Check the room before saving."}:p));
+         continue;
+       }
        // The intact frame supplies context. Crops help identify details or conflicting evidence.
        if(image.width>=160&&image.height>=160){
          for(const [view,fraction] of [["centre",.60],["detail",.40]] as const){
@@ -74,17 +100,20 @@ export default function Capture(){
        const hits=scope?await rankReferences(image.uri,scope).catch(()=>[]):[];
        const visualCandidates=visualChoices(hits,roomItems).slice(0,4);
        const visual=chooseReference(hits,roomItems,semantic);
-       const conflict=!!hits[0]?.eligible&&!visual;
-       const result=visual??(!conflict?semantic:null);
+       // Similar-looking references alone are not enough to select a destination.
+       // Unrelated references must not cancel clear semantic evidence.
+       const strongestReference=chooseReference(hits,roomItems,null);
+       const conflict=!!semantic&&!!strongestReference&&strongestReference.id!==null&&strongestReference.id!==semantic.id&&strongestReference.label!==referenceClassNames.overview;
+       const result=conflict?null:semantic;
        const candidates=ranked.slice(0,5);
-       if(result&&(result.id===null||(used.get(result.id)??0)<ITEM_PHOTO_LIMIT)){if(result.id!==null)used.set(result.id,(used.get(result.id)??0)+1);matched++;P(old=>old.map(p=>p.id===photo.id?{...p,assignment:result.id,suggestion:(visual?"Visual reference match: ":"Photo match: ")+result.label,analysisStatus:"matched",candidates,labels,visualCandidates}:p));}
-       else P(old=>old.map(p=>p.id===photo.id?{...p,analysisStatus:"unmatched",candidates,labels,visualCandidates,suggestion:result?`Suggested item already has ${ITEM_PHOTO_LIMIT} photos. Choose another destination.`:"No reliable item match. Choose a destination."}:p));
+       if(result&&(result.id===null||(used.get(result.id)??0)<ITEM_PHOTO_LIMIT)){if(result.id!==null)used.set(result.id,(used.get(result.id)??0)+1);matched++;P(old=>old.map(p=>p.id===photo.id?{...p,assignment:result.id,suggestion:(visual?"Photo and reference agree: ":"Suggested from photo: ")+result.label,analysisStatus:"matched",candidates,labels,visualCandidates}:p));}
+       else P(old=>old.map(p=>p.id===photo.id?{...p,analysisStatus:"unmatched",candidates,labels,visualCandidates,suggestion:result?`Suggested item already has ${ITEM_PHOTO_LIMIT} photos. Choose another destination.`:conflict?"Photo and reference disagree. Choose where it belongs.":"No reliable item match. Review the suggestions or choose an item."}:p));
      }catch{failed++;P(old=>old.map(p=>p.id===photo.id?{...p,analysisStatus:"failed",suggestion:"Recognition failed. Retry or choose a destination."}:p));}
      finally{for(const uri of analysisFiles)if(uri!==photo.uri)try{new File(uri).delete();}catch{}}
-   }}finally{setAnalysing(0);setPhotoView(batch.length>matched?"review":"assigned");setAnalysisMessage(matched+" suggested · "+(batch.length-matched)+" need review"+(failed?" ("+failed+" could not be analysed)":"")+". Confirm the assignments before uploading.");}
+   }}finally{setAnalysing(0);A(batch[0]?.id??null);setPhotoView(batch.length>matched?"review":"assigned");setAnalysisMessage((mixedRooms?batch.length+" ready to review":matched+" suggested · "+(batch.length-matched)+" need review")+(failed?" ("+failed+" could not be analysed)":"")+". Confirm the assignments before uploading.");}
  });
- const similarTo=async(photo:PendingPhoto)=>{const refs=pending.filter(p=>p.id!==photo.id&&p.analysisStatus==="manual"&&typeof p.assignment==="string").slice(-12);if(!refs.length){Alert.alert("No confirmed reference yet","Manually assign a photograph to an item first.");return;}await work.run(async()=>{const result=await compareWithConfirmed(photo.uri,refs.map(p=>({uri:p.uri,itemId:p.assignment!})));if(!result){setAnalysisMessage("No close reference found. Choose an item manually.");return;}const name=roomItems.find(i=>i.id===result.itemId)?.name;if(!name)return;P(old=>old.map(p=>p.id===photo.id?{...p,suggestion:"Similar to your confirmed "+name+" photo — check before assigning.",candidates:[{id:result.itemId,name,score:0,label:"Clerk-confirmed reference",direct:false},...(p.candidates??[]).filter(c=>c.id!==result.itemId)].slice(0,5)}:p));});};
- const teach=(photo:PendingPhoto)=>{if(!scope||photo.assignment===undefined)return;const dest=roomItems.find(i=>i.id===photo.assignment);const keys=photo.assignment===null?["overview"]:dest?referenceKeys(dest.name):[];if(!keys.length){Alert.alert("No reference category","This custom item does not yet have a supported visual category.");return;}const run=(category:string)=>void work.run(async()=>{await learnReference(photo.uri,category,scope);P(old=>old.map(p=>p.id===photo.id?{...p,learned:true}:p));void cache.invalidateQueries({queryKey:["guru-reference-library",scope]});});Alert.alert("Teach Guru this photo?","Only teach the actual intended subject. Visual features are saved privately on this device, not the original photo.",[...keys.slice(0,4).map(k=>({text:referenceClassNames[k],onPress:()=>run(k)})),{text:"Cancel",style:"cancel"}]);};
+ const similarTo=async(photo:PendingPhoto)=>{const activeRoom=roomFor(photo);const refs=pending.filter(p=>p.id!==photo.id&&roomFor(p)?.id===activeRoom?.id&&p.analysisStatus==="manual"&&typeof p.assignment==="string").slice(-12);if(!refs.length){Alert.alert("No confirmed reference yet","Manually assign a photograph to an item first.");return;}await work.run(async()=>{const result=await compareWithConfirmed(photo.uri,refs.map(p=>({uri:p.uri,itemId:p.assignment!})));if(!result){setAnalysisMessage("No close reference found. Choose an item manually.");return;}const name=activeRoom?.items.find(i=>i.id===result.itemId)?.name;if(!name)return;P(old=>old.map(p=>p.id===photo.id?{...p,suggestion:"Similar to your confirmed "+name+" photo — check before assigning.",candidates:[{id:result.itemId,name,score:0,label:"Clerk-confirmed reference",direct:false},...(p.candidates??[]).filter(c=>c.id!==result.itemId)].slice(0,5)}:p));});};
+ const teach=(photo:PendingPhoto)=>{if(!scope||photo.assignment===undefined)return;const dest=roomFor(photo)?.items.find(i=>i.id===photo.assignment);const keys=photo.assignment===null?["overview"]:dest?referenceKeys(dest.name):[];if(!keys.length){Alert.alert("No reference category","This custom item does not yet have a supported visual category.");return;}const run=(category:string)=>void work.run(async()=>{await learnReference(photo.uri,category,scope);P(old=>old.map(p=>p.id===photo.id?{...p,learned:true}:p));void cache.invalidateQueries({queryKey:["guru-reference-library",scope]});});Alert.alert("Teach Guru this photo?","Only teach the actual intended subject. Visual features are saved privately on this device, not the original photo.",[...keys.slice(0,4).map(k=>({text:referenceClassNames[k],onPress:()=>run(k)})),{text:"Cancel",style:"cancel"}]);};
  const waiting=pending.filter(p=>p.assignment===undefined&&!p.analysisStatus);
  const needsReview=pending.filter(p=>p.assignment===undefined&&!!p.analysisStatus);
  const assigned=pending.filter(p=>p.assignment!==undefined);
@@ -93,10 +122,13 @@ export default function Capture(){
  const countQuery=useQuery({queryKey:["item-photo-count",reportId,itemId],queryFn:()=>client.photos.list({reportId:reportId!,itemId:itemId!,limit:ITEM_PHOTO_LIMIT}),enabled:!!reportId&&!!itemId,staleTime:0});
  const initialCount=useRef<number|null>(null);
  if(itemId&&initialCount.current===null&&countQuery.data&&!countQuery.isFetching)initialCount.current=countQuery.data.photos.length;
- const countReady=guru?!!targetRoom&&!roomQuery.isFetching&&!roomQuery.data?.report.lockedAt:!itemId||initialCount.current!==null;
+ const countReady=guru?(mixedRooms?reportRooms.length>0:!!targetRoom)&&!roomQuery.isFetching&&!roomQuery.data?.report.lockedAt:!itemId||initialCount.current!==null;
  const existing=initialCount.current??0;
  const remaining=Math.max(0,cap-existing-uploaded-pending.length);
  const selected=visible.find(p=>p.id===active)??visible[0];
+ const selectedRoom=selected?roomFor(selected):undefined;
+ const selectedItems=selectedRoom?.items??[];
+ const suggestedOverview=selected?.assignment===undefined&&selected?.suggestedRoomId&&(!selected.destinationRoomId||selected.destinationRoomId===selected.suggestedRoomId)?reportRooms.find(room=>room.id===selected.suggestedRoomId):undefined;
  const refresh=()=>{if(propertyId)void cache.invalidateQueries({queryKey:["property",propertyId]});else if(reportId){void cache.invalidateQueries({queryKey:["inspection",reportId]});void cache.invalidateQueries({queryKey:["guru-room",reportId],refetchType:"none"});void cache.invalidateQueries({queryKey:["item-photo-count",reportId],refetchType:"none"});void cache.invalidateQueries({refetchType:"none",predicate:q=>["reports","dashboard","delivery"].includes(String(q.queryKey[0]))});}};
  const back=()=>{if(work.busy)return;if(pending.length)Alert.alert("Discard unsaved photographs?","Photographs already uploaded will remain in the report.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:()=>{refresh();router.back();}}]);else{refresh();router.back();}};
  const add=(photos:PendingPhoto[])=>{P(old=>[...old,...photos.slice(0,Math.max(0,cap-existing-uploaded-old.length))]);if(guru)setPhotoView("waiting");A(photos[0]?.id??null);};
@@ -118,7 +150,9 @@ export default function Capture(){
    const draft:LocalDraft=existing?.dirty?JSON.parse(existing.payload):await downloadDraft(vault,reportId);
    for(const photo of pending){
     guard();
-    if((await queueOfflinePhoto(vault,draft,{roomId:roomId??null,itemId:(guru?photo.assignment:itemId)??null},{uri:photo.uri,width:photo.width},photo.caption,"offline-"+photo.id))==="failed")galleryFailures++;
+    const dest=guru?photoDestination(reportRooms,photo.destinationRoomId??roomId,photo.assignment):null;
+    if(guru&&!dest)throw Error("Choose a room and destination for every photo before saving.");
+    if((await queueOfflinePhoto(vault,draft,dest??{roomId:roomId??null,itemId:itemId??null},{uri:photo.uri,width:photo.width},photo.caption,"offline-"+photo.id))==="failed")galleryFailures++;
     if(photo.owned)try{new File(photo.uri).delete();}catch{/* Camera cache may already have been cleared. */}
     P(old=>old.filter(p=>p.id!==photo.id));U(v=>v+1);
    }
@@ -132,7 +166,16 @@ export default function Capture(){
  const save=()=>void work.run(async()=>{if(!propertyId&&!reportId)throw Error("No photograph destination selected.");if(!pending.length)return;if(guru&&unresolved)throw Error("Review all unassigned photos before uploading.");B(true);R(false);M("review");
  try{
   const batch=[...pending];setUploadProgress({done:0,total:batch.length});
-  if(guru){const latest=await client.reports.get({id:reportId!});const room=latest.rooms.find(r=>r.id===roomId);if(!room||latest.report.lockedAt)throw Error("Room is no longer editable.");for(const id of new Set(batch.map(p=>p.assignment).filter((v):v is string=>typeof v==="string"))){if(!room.items.some(i=>i.id===id))throw Error("An assigned item was removed. Review the photos again.");if(latest.photos.filter(p=>p.itemId===id).length+batch.filter(p=>p.assignment===id).length>ITEM_PHOTO_LIMIT)throw Error(`An item has reached its ${ITEM_PHOTO_LIMIT}-photo limit. Reassign some photos.`);}}
+  if(guru){
+    const latest=await client.reports.get({id:reportId!});
+    if(latest.report.lockedAt)throw Error("The report is no longer editable.");
+    for(const photo of batch){
+      const destination=photoDestination(latest.rooms,photo.destinationRoomId??roomId,photo.assignment);
+      if(!destination)throw Error("An assigned room or item was changed. Review the photos again.");
+    }
+    for(const id of new Set(batch.map(p=>p.assignment).filter((v):v is string=>typeof v==="string")))
+      if(latest.photos.filter(p=>p.itemId===id).length+batch.filter(p=>p.assignment===id).length>ITEM_PHOTO_LIMIT)throw Error(`An item has reached its ${ITEM_PHOTO_LIMIT}-photo limit. Reassign some photos.`);
+  }
   let failures=0,galleryFailures=0;
   const removeTemp=(uri:string,original:string)=>{if(uri!==original)try{new File(uri).delete();}catch{}};
   for(let offset=0;offset<batch.length;offset+=20){
@@ -152,7 +195,7 @@ export default function Capture(){
      }finally{if(full)removeTemp(full.uri,photo.uri);if(thumb)removeTemp(thumb.uri,photo.uri);}
     },async({photo,p,width,height})=>{
       if(propertyId)await client.properties.frontPhotoSet({propertyId,storageKey:p.storageKey,thumbKey:p.thumbKey,width,height});
-      else await client.photos.register({reportId:reportId!,roomId,itemId:guru?photo.assignment??null:itemId,meterId,keyId,alarmId,storageKey:p.storageKey,thumbKey:p.thumbKey,contentType:"image/jpeg",width,height,caption:photo.caption,clientId:photo.id});
+      else await client.photos.register({reportId:reportId!,roomId:guru?roomFor(photo)?.id:roomId,itemId:guru?photo.assignment??null:itemId,meterId,keyId,alarmId,storageKey:p.storageKey,thumbKey:p.thumbKey,contentType:"image/jpeg",width,height,caption:photo.caption,clientId:photo.id});
       P(old=>old.filter(x=>x.id!==photo.id));U(v=>v+1);setUploadProgress(v=>({...v,done:v.done+1}));
     });
     failures+=results.filter(r=>r.status==="rejected").length;
@@ -161,12 +204,12 @@ export default function Capture(){
   if(galleryFailures)Alert.alert("Some Photos copies weren’t saved","The report photos uploaded. Check Photos permission and phone storage.",[{text:"Back to report",onPress:()=>router.back()}]);else router.back();
  }finally{B(false);refresh();}
  });
- return <Screen compact scrollEnabled={!pinching} title={guru?"Guru photo sorting":propertyId?"Property cover photograph":"Photograph evidence"} subtitle={guru?"Capture or import up to 80 room photos":itemId?`Up to ${ITEM_PHOTO_LIMIT} photos per item`:propertyId?"One cover photograph":`Capture or import up to ${MOBILE_PHOTO_BATCH_LIMIT} photos at a time`}>
+ return <Screen compact scrollEnabled={!pinching} title={guru?"Guru photo sorting":propertyId?"Property cover photograph":"Photograph evidence"} subtitle={guru?(mixedRooms?"Capture or import up to 80 photos from this report":"Capture or import up to 80 room photos"):itemId?`Up to ${ITEM_PHOTO_LIMIT} photos per item`:propertyId?"One cover photograph":`Capture or import up to ${MOBILE_PHOTO_BATCH_LIMIT} photos at a time`}>
  <PhotoStorageAdvice/>
  {scope&&reportId&&!propertyId&&<ReportGalleryControl owner={scope} reportId={reportId} disabled={work.busy}/>} 
  <Action kind="quiet" icon="chevron-back" label="Back" disabled={work.busy} onPress={back}/>
  {work.error&&<Panel><Line>{work.error}</Line><Line muted>Photos already saved are kept. Retry the remaining photos.</Line></Panel>}
- {guru&&<Panel><Line>Guru checks the whole photo and uses close-up details to check its suggestion. Review each placement before saving.</Line><Line muted>{refStatus.data?.references||refStatus.data?.learned?((refStatus.data.references+refStatus.data.learned)+" private visual references available"):"No visual library imported. Open Guru to import the report reference pack."}</Line>{roomQuery.isError&&<Action label="Retry loading room" onPress={()=>void roomQuery.refetch()}/>}</Panel>}
+ {guru&&<Panel><Line>{mixedRooms?"Guru checks the whole photo first. Confirm its room, then save it as an overview or link it to an item.":"Guru checks the whole photo and uses details to suggest an item. Review each placement before saving."}</Line><Line muted>{refStatus.data?.references||refStatus.data?.learned?((refStatus.data.references+refStatus.data.learned)+" private visual references available"):"No visual library imported. Open Guru to import the report reference pack."}</Line>{roomQuery.isError&&<Action label="Retry loading room" onPress={()=>void roomQuery.refetch()}/>}</Panel>}
  {(itemId||guru)&&!countReady?<Panel><Line>{guru?(roomQuery.isError?"Unable to load room.":roomQuery.data?.report.lockedAt?"Report is signed and locked.":"Loading room items…"):countQuery.isError?"Unable to check existing photographs.":"Checking existing photographs…"}</Line>{countQuery.isError&&<Action label="Retry" onPress={()=>void countQuery.refetch()}/>}</Panel>:<>
  <Panel><Progress value={existing+uploaded+pending.length} total={cap}/><Line muted>{existing+uploaded} saved · {guru?assigned.length+" ready to upload":pending.length+" ready to upload"} · {remaining} slots remaining</Line></Panel>
  <View style={{flexDirection:"row",gap:8}}>
@@ -181,17 +224,20 @@ export default function Capture(){
  {pending.length>0&&<Panel>
  <Line>{pending.length} photograph{pending.length===1?"":"s"} selected</Line>{uploading&&<><Progress value={uploadProgress.done} total={uploadProgress.total}/><Line muted>Uploading and saving photographs…</Line></>}
  {guru&&<>
- <Action icon="sparkles-outline" label={analysing?"Analysing… "+waiting.length+" remaining":"Sort with Guru ("+waiting.length+")"} disabled={work.busy||waiting.length===0} onPress={analyse}/>
+ <Action icon="sparkles-outline" label={analysing?"Analysing photo "+analysing:mixedRooms?"Suggest rooms ("+waiting.length+")":"Sort with Guru ("+waiting.length+")"} disabled={work.busy||waiting.length===0} onPress={analyse}/>
  <View style={{flexDirection:"row",gap:6}}>{([{id:"waiting",label:"Awaiting analysis",count:waiting.length},{id:"review",label:"Needs review",count:needsReview.length},{id:"assigned",label:"Assigned",count:assigned.length}] as const).map(t=><Pressable key={t.id} accessibilityRole="button" accessibilityState={{selected:photoView===t.id}} disabled={work.busy} onPress={()=>{setPhotoView(t.id);R(false);M("review");}} style={{flex:1,minHeight:58,padding:6,borderRadius:5,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:c.border,backgroundColor:photoView===t.id?c.primary:c.card}}><Text style={{fontSize:20,fontWeight:"700",color:photoView===t.id?c.primaryForeground:c.foreground}}>{t.count}</Text><Text style={{fontSize:11,textAlign:"center",color:photoView===t.id?c.primaryForeground:c.foreground}}>{t.label}</Text></Pressable>)}</View>
  {!!analysisMessage&&!analysing&&<Line>{analysisMessage}</Line>}
  {photoView==="waiting"&&!waiting.length&&<Line muted>All photos in the queue have been processed.</Line>}
  {photoView==="review"&&!needsReview.length&&<Line muted>No photos require manual assignment.</Line>}
  {photoView==="assigned"&&!assigned.length&&<Line muted>Assigned photos will appear here after sorting.</Line>}
  {photoView==="review"&&needsReview.some(p=>p.analysisStatus==="failed")&&<Action kind="secondary" label="Retry failed analysis" disabled={work.busy} onPress={()=>{P(old=>old.map(p=>p.analysisStatus==="failed"&&p.assignment===undefined?{...p,analysisStatus:undefined,suggestion:undefined}:p));setPhotoView("waiting");setAnalysisMessage("");}}/>}
- {photoView==="review"&&needsReview.length>0&&<Action kind="quiet" label="Keep unmatched as room overview" disabled={work.busy} onPress={()=>Alert.alert("Keep unmatched photos in the room?","These will be saved as room-level evidence, not linked to an item.",[{text:"Cancel",style:"cancel"},{text:"Keep as overview",onPress:()=>{P(old=>old.map(p=>p.assignment===undefined&&p.analysisStatus?{...p,assignment:null,analysisStatus:"manual",suggestion:undefined}:p));setPhotoView("assigned");}}])}/>}
+ {!mixedRooms&&photoView==="review"&&needsReview.some(p=>!p.suggestedRoomIds?.length&&!p.destinationRoomId)&&<Action kind="quiet" label="Keep remaining photos as room overview" disabled={work.busy} onPress={()=>Alert.alert("Keep unmatched photos in the room?","These will be saved as room-level evidence, not linked to an item.",[{text:"Cancel",style:"cancel"},{text:"Keep as overview",onPress:()=>{P(old=>old.map(p=>p.assignment===undefined&&p.analysisStatus&&!p.suggestedRoomIds?.length&&!p.destinationRoomId?{...p,assignment:null,analysisStatus:"manual",suggestion:undefined}:p));setPhotoView("assigned");}}])}/>}
  </>}
  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>{visible.map(p=><Pressable key={p.id} disabled={work.busy} accessibilityRole="button" accessibilityLabel={guru?("Review "+(p.assignment===undefined?(p.analysisStatus?"unmatched":"waiting"):"assigned")+" photograph"):"Review photograph"} onPress={()=>{A(p.id);R(false);M("review");}} style={{borderWidth:2,borderColor:selected?.id===p.id?c.primary:"transparent",borderRadius:6}}><Image source={{uri:p.uri}} style={{width:76,height:76,borderRadius:4}}/></Pressable>)}</ScrollView>
- {mode==="review"&&selected&&<><Image source={{uri:selected.uri}} style={{height:260,width:"100%",borderRadius:6}} resizeMode="contain"/>{guru&&<><Line>{selected.assignment===undefined?(selected.analysisStatus?"Needs assignment":"Awaiting analysis"):selected.assignment===null?"Room overview":roomItems.find(i=>i.id===selected.assignment)?.name??"Item no longer available"}</Line>{!!selected.suggestion&&<Line muted>{selected.suggestion}</Line>}{selected.visualCandidates?.length?<><Line>Similar labelled inventory photos</Line>{selected.visualCandidates.map(candidate=><Action key={candidate.id??"overview"} kind="secondary" label={candidate.name+" · visual reference"} disabled={work.busy} onPress={()=>assign(selected.id,candidate.id)}/>)}</>:null}{selected.assignment!==undefined&&selected.analysisStatus==="manual"&&<Action kind="quiet" icon="sparkles-outline" label={selected.learned?"Photo taught to Guru":"Teach Guru this assignment"} disabled={work.busy||!!selected.learned} onPress={()=>teach(selected)}/>} {selected.candidates?.length? <><Line>Guru suggested destinations (check the evidence)</Line>{selected.candidates.map(candidate=><Action key={candidate.id} kind="secondary" label={candidate.name+" · "+candidate.label} disabled={work.busy} onPress={()=>assign(selected.id,candidate.id)}/>)}</>:null}{selected.assignment===undefined&&<Action kind="quiet" label="Compare with my confirmed photos" disabled={work.busy} onPress={()=>void similarTo(selected)}/>}<Action kind="quiet" label={showAllItems?"Hide full item list":"Show all room items"} onPress={()=>setShowAllItems(v=>!v)}/><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{[{id:null,name:"Room overview"},...(showAllItems||!selected.candidates?.length?roomItems:roomItems.filter(i=>i.id===selected.assignment))].map(i=><Pressable key={i.id??"overview"} disabled={work.busy} accessibilityRole="button" accessibilityState={{selected:selected.assignment===i.id}} onPress={()=>assign(selected.id,i.id)} style={{padding:10,borderRadius:5,borderWidth:1,borderColor:c.border,backgroundColor:selected.assignment===i.id?c.primary:c.card}}><Text style={{color:selected.assignment===i.id?c.primaryForeground:c.foreground}}>{i.name}</Text></Pressable>)}</View></>}{!propertyId&&!work.busy&&<Field label="Caption (optional)" value={selected.caption} onChange={v=>P(old=>old.map(p=>p.id===selected.id?{...p,caption:v.slice(0,300)}:p))}/>}<Action kind="danger" icon="trash-outline" label="Remove selected photograph" disabled={work.busy} onPress={()=>P(old=>old.filter(p=>p.id!==selected.id))}/></>}
+ {mode==="review"&&selected&&<><Image source={{uri:selected.uri}} style={{height:260,width:"100%",borderRadius:6}} resizeMode="contain"/>{guru&&<><Line>{selected.assignment===undefined?(selected.analysisStatus?"Needs assignment":"Awaiting analysis"):selected.assignment===null?(selectedRoom?.name??"Room")+" overview":selectedItems.find(i=>i.id===selected.assignment)?.name??"Item no longer available"}</Line>{!!selected.suggestion&&<Line muted>{selected.suggestion}</Line>}
+ {mixedRooms||selected.destinationRoomId||selected.suggestedRoomIds?.length?<><Line>{selectedRoom?"Room: "+selectedRoom.name:"Choose a room first"}</Line><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{reportRooms.map(r=><Pressable key={r.id} disabled={work.busy} accessibilityRole="button" accessibilityState={{selected:selectedRoom?.id===r.id}} onPress={()=>chooseDestinationRoom(selected.id,r.id)} style={{padding:9,borderRadius:5,borderWidth:1,borderColor:c.border,backgroundColor:selectedRoom?.id===r.id?c.primary:c.card}}><Text style={{color:selectedRoom?.id===r.id?c.primaryForeground:c.foreground}}>{r.name}{selected.suggestedRoomIds?.includes(r.id)?" · suggested":""}</Text></Pressable>)}</View></>:null}
+ {suggestedOverview&&selected&&<Action kind="secondary" label={"Keep as "+suggestedOverview.name+" overview"} disabled={work.busy} onPress={()=>P(old=>old.map(p=>p.id===selected.id?{...p,destinationRoomId:suggestedOverview.id,assignment:null,analysisStatus:"manual",suggestion:undefined,learned:false}:p))}/>}
+ {selectedRoom&&<>{selected.visualCandidates?.length?<><Line>Similar labelled inventory photos</Line>{selected.visualCandidates.map(candidate=><Action key={candidate.id??"overview"} kind="secondary" label={candidate.name+" · visual reference"} disabled={work.busy} onPress={()=>assign(selected.id,candidate.id)}/>)}</>:null}{selected.assignment!==undefined&&selected.analysisStatus==="manual"&&<Action kind="quiet" icon="sparkles-outline" label={selected.learned?"Photo taught to Guru":"Teach Guru this assignment"} disabled={work.busy||!!selected.learned} onPress={()=>teach(selected)}/>} {selected.candidates?.length? <><Line>Guru suggested destinations (check the evidence)</Line>{selected.candidates.map(candidate=><Action key={candidate.id} kind="secondary" label={candidate.name+" · "+candidate.label} disabled={work.busy} onPress={()=>assign(selected.id,candidate.id)}/>)}</>:null}{selected.assignment===undefined&&<Action kind="quiet" label="Compare with my confirmed photos" disabled={work.busy} onPress={()=>void similarTo(selected)}/>}<Action kind="quiet" label={showAllItems?"Hide full item list":"Show all room items"} onPress={()=>setShowAllItems(v=>!v)}/><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{[{id:null,name:"Room overview"},...(showAllItems||!selected.candidates?.length?selectedItems:selectedItems.filter(i=>i.id===selected.assignment))].map(i=><Pressable key={i.id??"overview"} disabled={work.busy} accessibilityRole="button" accessibilityState={{selected:selected.assignment===i.id}} onPress={()=>assign(selected.id,i.id)} style={{padding:10,borderRadius:5,borderWidth:1,borderColor:c.border,backgroundColor:selected.assignment===i.id?c.primary:c.card}}><Text style={{color:selected.assignment===i.id?c.primaryForeground:c.foreground}}>{i.name}</Text></Pressable>)}</View></>}</>}{!propertyId&&!work.busy&&<Field label="Caption (optional)" value={selected.caption} onChange={v=>P(old=>old.map(p=>p.id===selected.id?{...p,caption:v.slice(0,300)}:p))}/>}<Action kind="danger" icon="trash-outline" label="Remove selected photograph" disabled={work.busy} onPress={()=>P(old=>old.filter(p=>p.id!==selected.id))}/></>}
  {mode==="camera"&&<Action kind="secondary" label="Review photographs" disabled={work.busy} onPress={()=>{R(false);M("review");}}/>}
  {guru&&unresolved>0&&<Line muted>{waiting.length} awaiting analysis · {needsReview.length} require manual assignment before uploading.</Line>}
  {canSaveOnPhone&&<Action kind="secondary" icon="save-outline" label="Save on this phone first" disabled={work.busy||(guru&&unresolved>0)} onPress={confirmPhoneSave}/>}

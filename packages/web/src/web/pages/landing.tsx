@@ -1,3 +1,4 @@
+import { PUBLIC_UK_ONLY } from "../lib/public-market";
 import {InventoryFAQ} from "../components/inventory-faq";
 import { MarketingHomeSections } from "../components/marketing-sections";
 import { useLang } from "../lib/i18n";
@@ -40,10 +41,10 @@ const COPY = {
     docTitle: "In360View — Property inventories, inspections & reports",
     nav: { services: "What we do", why: "Why us", prices: "Price list", pricesPdf: "Price list PDF", book: "Book", mine: "My bookings", signIn: "Sign in" },
     badge: "Inventories · Inspections · Reports",
-    heroA: "Professional property inventories",
-    heroB: "you can rely on",
+    heroA: "Property inventories.",
+    heroB: "Every detail on record.",
     heroBody:
-      "In360View is based in the United Kingdom, Spain and Romania, providing professional property inventories and inspections in West London, Buckinghamshire, Berkshire, the Valencia area and Cluj County. Enquire online or contact us to arrange a local visit.",
+      "Professional check-ins, check-outs and mid-term inspections for UK rental properties. Clear, room-by-room reports with the photos to back them up.",
     heroCta: "Make an enquiry",
     servicesTitle: "What we do",
     servicesIntro: "A complete inventory and inspection service for the rental sector.",
@@ -103,9 +104,9 @@ const COPY = {
       "Professional PDF reports with digital review and signatures",
     ],
     footerBody:
-      "Professional property inventory and inspection services based in the UK, Spain and Romania.",
+      "Clear inspection reports and photographic evidence for UK rental properties.",
     contact: "Get in touch",
-    country: "United Kingdom · Spain · Romania (Cluj County)",
+    country: "United Kingdom",
     bookings: "Bookings",
     footerBook: "Make an enquiry",
     footerMine: "Check a booking",
@@ -275,7 +276,7 @@ export default function Landing() {
   const booking = useBookingDialog();
   const c = useCopy(COPY);
   const { lang, language } = useLang();
-  usePublicSeo(language==="ro"?"Inventariere și verificarea stării imobilelor":lang==="es"?"Inventarios e inspecciones en el Reino Unido, España y Rumanía":"Property inventories and inspections in the UK, Spain and Romania",c.heroBody,"/");
+  usePublicSeo(language==="ro"?"Inventariere și verificarea stării imobilelor":lang==="es"?"Inventarios e inspecciones en el Reino Unido, España y Rumanía":"UK Property Inventories & Inspections",c.heroBody,"/");
   const [location, setLocation] = useLocation();
   const [authOpen, setAuthOpen] = useState(location === "/sign-in");
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
@@ -512,7 +513,7 @@ export default function Landing() {
             </ul>
           </div>
         </div>
-        <div className="mx-auto mt-8 flex max-w-6xl flex-wrap gap-5 text-sm text-white/80"><Link href="/about">{language==="ro"?"Despre noi":lang==="es"?"Nosotros":"About us"}</Link><Link href="/contact">{language==="ro"?"Contact":lang==="es"?"Contacto":"Contact"}</Link><Link href="/inventory-clerks">{language==="ro"?"Inspectori imobiliari":lang==="es"?"Inspectores":"Inventory clerks"}</Link><Link href="/areas">{language==="ro"?"Zone deservite":lang==="es"?"Cobertura":"Coverage"}</Link><a href="/#faq">{language==="ro"?"Întrebări frecvente":lang==="es"?"Preguntas frecuentes":"FAQs"}</a></div>
+        <div className="mx-auto mt-8 flex max-w-6xl flex-wrap gap-5 text-sm text-white/80"><Link href="/about">{language==="ro"?"Despre noi":lang==="es"?"Nosotros":"About us"}</Link><Link href="/contact">{language==="ro"?"Contact":lang==="es"?"Contacto":"Contact"}</Link><Link href="/inventory-clerks">{language==="ro"?"Inspectori imobiliari":lang==="es"?"Inspectores":"Inventory clerks"}</Link>{!PUBLIC_UK_ONLY&&<Link href="/areas">{language==="ro"?"Zone deservite":lang==="es"?"Cobertura":"Coverage"}</Link>}<a href="/#faq">{language==="ro"?"Întrebări frecvente":lang==="es"?"Preguntas frecuentes":"FAQs"}</a></div>
         <p className="mx-auto mt-12 max-w-6xl border-t border-white/10 pt-6 text-[13px] text-white/45">
           © {new Date().getFullYear()} In360View. {c.rights}
         </p>

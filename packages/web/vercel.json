@@ -16,5 +16,17 @@
       "includeFiles": "public/wasm/**",
       "maxDuration": 120
     }
-  }
+  },
+  "redirects": [
+    {
+      "source": "/areas/:path*",
+      "destination": "/contact",
+      "permanent": false
+    },
+    {
+      "source": "/ro/:path*",
+      "destination": "/",
+      "permanent": false
+    }
+  ]
 }

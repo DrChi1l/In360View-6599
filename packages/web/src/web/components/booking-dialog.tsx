@@ -1,3 +1,4 @@
+import { PUBLIC_UK_ONLY } from "../lib/public-market";
 import { UkAddressSearch } from "./uk-address-search";
 import { decemberOfferActive } from "../../api/lib/december-offer";
 import { bookingServices, type QuoteSelection, type BookingQuote } from "../lib/public-pricing";
@@ -348,7 +349,7 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
     contactPhone: defaults?.phone ?? "",
   }));
   // Language and property country are independent. UK is the office's default.
-  const [country, setCountry] = useState<PropertyCountry>(quote?.country??"GB");
+  const [country, setCountry] = useState<PropertyCountry>(PUBLIC_UK_ONLY?"GB":quote?.country??"GB");
   const [streetOnly, setStreetOnly] = useState("");
   const [pickedStreetPostcode, setPickedStreetPostcode] = useState(false);
   const [esAddress, setEsAddress] = useState<SpanishAddressDraft>(EMPTY_SPANISH_ADDRESS);
@@ -516,7 +517,7 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
               required
             />
           </Field>
-          <fieldset className="m-0 grid min-w-0 gap-2.5 border-0 p-0">
+          {!PUBLIC_UK_ONLY&&<fieldset className="m-0 grid min-w-0 gap-2.5 border-0 p-0">
             <legend className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.08em] text-ink-500">
               {c.country}
             </legend>
@@ -539,7 +540,7 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
                 </button>
               ))}
             </div>
-          </fieldset>
+          </fieldset>}
           {country === "GB" ? (
             <div className="grid gap-3">
             <UkAddressSearch onPick={row => {
@@ -999,7 +1000,7 @@ export function useBookingDialog() {
     const url = new URL(window.location.href);
     if (url.hash === "#book" || url.searchParams.has("book")) {
       const svc=url.searchParams.get("quoteService"),beds=url.searchParams.get("quoteBeds");
-      if((svc==="check_in"||svc==="check_out"||svc==="mid_term"||svc==="inventory_only")&&beds!==null&&/^[0-6]$/.test(beds))setQuote({service:svc,bedrooms:Number(beds),country:url.searchParams.get("quoteCountry")==="ES"?"ES":"GB"});
+      if((svc==="check_in"||svc==="check_out"||svc==="mid_term"||svc==="inventory_only")&&beds!==null&&/^[0-6]$/.test(beds))setQuote({service:svc,bedrooms:Number(beds),country:!PUBLIC_UK_ONLY&&url.searchParams.get("quoteCountry")==="ES"?"ES":"GB"});
       url.searchParams.delete("quoteService"); url.searchParams.delete("quoteBeds"); url.searchParams.delete("quoteCountry");
       setOpen(true);
       url.hash = "";
@@ -1012,7 +1013,7 @@ export function useBookingDialog() {
     quote,
     decemberOffer,
     showDecemberOffer: useCallback(()=>{setQuote(undefined);setDecemberOffer(decemberOfferActive());setOpen(true);},[]),
-    showQuote: useCallback((q:QuoteSelection)=>{setDecemberOffer(false);setQuote({service:q.service,bedrooms:q.bedrooms,country:q.country??"GB"});setOpen(true);},[]),
+    showQuote: useCallback((q:QuoteSelection)=>{setDecemberOffer(false);setQuote({service:q.service,bedrooms:q.bedrooms,country:PUBLIC_UK_ONLY?"GB":q.country??"GB"});setOpen(true);},[]),
     show: useCallback(() => {setDecemberOffer(false);setQuote(undefined);setOpen(true);}, []),
     hide: useCallback(() => setOpen(false), []),
   };

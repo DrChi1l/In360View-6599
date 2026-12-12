@@ -1,3 +1,4 @@
+import { PUBLIC_UK_ONLY, publicUkPriceBand } from "../lib/public-market";
 import { useState } from "react";
 import { UK_RATES, AREA_LABELS, SPAIN_AREAS, SPAIN_RATES, SERVICE_ES, type Service } from "../lib/public-pricing";
 import { PublicQuote } from "../components/public-quote";
@@ -10,7 +11,8 @@ import { BookingDialog, useBookingDialog } from "../components/booking-dialog";
 import { PublicHeader } from "../components/public-header";
 import { useLang } from "../lib/i18n";
 const LABELS:Record<Service,string>={check_in:"Check-in inventory",inventory_only:"Inventory Only",check_out:"Check-out inventory",mid_term:"Mid-term inspection"};
-export default function Prices() {
+export default function Prices() { return PUBLIC_UK_ONLY?<UkPrices/>:<InternationalPrices/>; }
+function InternationalPrices() {
  const {lang,language}=useLang(),es=lang==="es",ro=language==="ro";
  const [country,C]=useState<"GB"|"ES">("GB");
  const booking=useBookingDialog();
@@ -28,4 +30,19 @@ export default function Prices() {
  <p className="mt-4 text-sm text-ink-700">{country==="GB"?(es?"Inspección periódica: 50 £. Paquetes desde 25 £, según la zona y el servicio contratado.":"Mid-term inspection: £50. Packages from £25, depending on location and booking."):(es?"Inspección periódica: 30 € por visita. Consulte los paquetes de servicios y las tarifas de planos.":"Mid-term inspection: €30 per visit. Packages and floorplans on enquiry.")} {ro?"Pentru șase sau mai multe dormitoare ori cerințe speciale, solicită o ofertă personalizată.":es?"Viviendas de seis o más dormitorios y servicios especiales: presupuesto personalizado.":"Six or more bedrooms and special requirements: quote on request."}</p>
  {country==="GB"&&<div className="mt-6 flex flex-wrap gap-3"><a href="/in360view-price-list.pdf" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand-800 px-5 py-3 text-sm font-semibold text-white"><Download className="size-4"/>{ro?"Deschide tarifele pentru Regatul Unit (PDF)":es?"Abrir PDF del Reino Unido (en inglés)":"Open UK price list PDF"}</a><a href="/in360view-price-list.pdf" download="In360View-UK-Price-List.pdf" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ink-200 px-5 py-3 text-sm font-semibold text-brand-800"><Download className="size-4"/>{ro?"Descarcă PDF":es?"Descargar PDF":"Download PDF"}</a></div>}
  <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-ink-100 p-6"><div><h2 className="font-semibold">{ro?"Dorești să programezi o vizită?":es?"¿Quiere organizar una inspección?":"Want to arrange an inspection?"}</h2><p className="text-sm text-ink-700">{ro?"Alege o dată, iar noi îți confirmăm vizita prin e-mail.":es?"Solicite una fecha y le confirmaremos la visita por correo electrónico.":"Tell us your preferred date and time. We’ll check availability and confirm by email."}</p></div><Button onClick={()=>booking.showQuote({area:"ealing",country,bedrooms:2,service:"check_in"})}><CalendarClock className="size-4"/>{ro?"Trimite o solicitare":es?"Consultar disponibilidad":"Make an enquiry"}</Button></div></main><footer className="border-t border-ink-100 py-8"><p className="mx-auto max-w-6xl px-5 text-sm text-ink-500">In360View · {ro?"Regatul Unit · Spania · România":es?"Reino Unido · España · Rumanía":"UK · Spain · Romania"} · <Link href="/terms" className="text-brand-800">{ro?"Condiții de programare":es?"Condiciones de reserva":"Booking terms"}</Link> · <Link href="/privacy" className="text-brand-800">{ro?"Confidențialitate":es?"Aviso de privacidad":"Privacy notice"}</Link></p></footer></div>;
+}
+
+
+function UkPrices(){
+ const booking=useBookingDialog();
+ const title="UK inventory and inspection prices";
+ const intro="Clear guide prices for UK rental properties. Tell us what you need and where the property is, and we’ll confirm the quote and availability before you book.";
+ usePublicSeo(title,intro,"/prices");
+ return <div className="min-h-screen bg-white"><BookingDialog open={booking.open} onClose={booking.hide} quote={booking.quote}/>{!booking.open&&<GuruChat onBook={booking.show}/>}<PublicHeader onBook={booking.show}/>
+ <main className="mx-auto max-w-5xl px-5 py-10 sm:py-14"><Link href="/" className="mb-6 inline-flex items-center gap-1.5 text-sm text-ink-600"><ArrowLeft className="size-4"/>Back to home</Link><h1 className="text-4xl font-bold text-ink-900">{title}</h1><p className="mt-3 max-w-2xl text-ink-700">{intro}</p>
+ <div className="mt-7"><PublicQuote onBook={booking.showQuote}/></div>
+ <section className="mt-8 overflow-hidden rounded-xl border border-ink-200"><h2 className="bg-brand-800 px-5 py-3 text-lg font-semibold text-white">At a glance</h2><table className="w-full text-sm"><thead><tr className="bg-brand-50"><th scope="col" className="p-3 text-left">Service</th><th scope="col" className="p-3 text-right">Up to 4 bedrooms</th><th scope="col" className="p-3 text-right">5 bedrooms</th></tr></thead><tbody>{(["check_in","inventory_only","check_out","mid_term"] as const).map(k=><tr key={k} className="border-t border-ink-100"><th scope="row" className="p-3 text-left font-normal">{LABELS[k]}</th><td className="p-3 text-right font-semibold">{publicUkPriceBand(k,4)}</td><td className="p-3 text-right font-semibold">{publicUkPriceBand(k,5)}</td></tr>)}</tbody></table></section>
+ <p className="mt-4 text-sm text-ink-700">For portfolios, six or more bedrooms, or special requirements, ask for a tailored quote.</p>
+ <div className="mt-6 flex flex-wrap gap-3"><a href="/in360view-price-list.pdf" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ink-200 px-5 text-sm font-semibold text-brand-800"><Download className="size-4"/>Open UK price guide (PDF)</a></div></main>
+ <footer className="border-t border-ink-100 py-8"><p className="mx-auto max-w-6xl px-5 text-sm text-ink-500">In360View · United Kingdom · <Link href="/terms" className="text-brand-800">Booking terms</Link> · <Link href="/privacy" className="text-brand-800">Privacy notice</Link></p></footer></div>;
 }

@@ -1,3 +1,4 @@
+import { PUBLIC_UK_ONLY } from "./public-market";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 /**
@@ -35,6 +36,7 @@ function store(lang: Language) {
 
 /** Runs once, before any redirect can drop the query string. */
 function initialLang(): Language {
+  if (PUBLIC_UK_ONLY) return "en";
   if (typeof window === "undefined") return "en";
   const url = new URL(window.location.href);
   const fromUrl = url.searchParams.get("lang");
@@ -62,6 +64,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLangState] = useState<Language>(initialLang);
   const lang: Lang = language === "es" ? "es" : "en";
   const setLang = useCallback((next: Language) => {
+    if (PUBLIC_UK_ONLY) return;
     store(next);
     setLangState(next);
   }, []);

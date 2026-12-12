@@ -8,8 +8,8 @@ const replies={
   thanks:"You're very welcome. I'm here if you need anything else.",
   unknown:"I’m not sure I have the right answer for that yet. Our team can help with anything beyond my current service guide.",
   answers:[
-   "We provide standalone inventories, check-in and check-out inventories and mid-term inspections in the United Kingdom and Spain. We are based in the UK. What would you like to arrange?",
-   "It depends on your property's size and location. Choose the country in our price calculator to see the rates in pounds or euros before requesting a booking.",
+   "We provide standalone inventories, check-in and check-out inventories and mid-term inspections for UK rental properties. What would you like to arrange?",
+   "It depends on your property's size and location. Use our UK price guide for an estimate, then send the property address for a confirmed quote.",
    "I can point you in the right direction. Choose your preferred inspection date and enter the property details. Our team will confirm the appointment by email.",
    "You can track your inspection through My bookings or the private link in your confirmation email. I can't see your personal booking details here.",
    "A check-out documents the condition of the property at the end of the tenancy, using the original check-in report for comparison where available."

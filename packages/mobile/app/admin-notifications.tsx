@@ -4,7 +4,7 @@ import {useRouter} from "expo-router";
 import {useQuery} from "@tanstack/react-query";
 import {Action,Line,NavRow,Panel,QueryState,Screen,Section} from "@/components/mobile-ui";
 import {orpc} from "@/lib/api";
-import {disableAdminNotifications,enableAdminNotifications,directApplePush,nativePushEnabled,pushEnabledOnThisDevice} from "@/lib/admin-notifications";
+import {disableAdminNotifications,enableAdminNotifications,directApplePush,directGooglePush,nativePushEnabled,pushEnabledOnThisDevice} from "@/lib/admin-notifications";
 import {useLanguage} from "@/lib/language";
 import {useWork} from "@/components/editor-ui";
 import {useSession} from "@/lib/session";
@@ -24,7 +24,7 @@ export default function AdminNotifications(){
    <Section title="Phone notifications"/>
    <Line muted>{t("Lock-screen alerts never show booking or sign-up details.")}</Line>
    {work.error&&<Line>{work.error}</Line>}
-   {((directApplePush?q.data?.iosApnsConfigured:q.data?.pushConfigured)&&nativePushEnabled)||enabled?<Action icon="notifications-outline" disabled={work.busy} label={enabled?"Turn off phone alerts":"Enable phone alerts"} onPress={()=>work.run(async()=>{
+   {((directApplePush?q.data?.iosApnsConfigured:directGooglePush?q.data?.androidFcmConfigured:q.data?.pushConfigured)&&nativePushEnabled)||enabled?<Action icon="notifications-outline" disabled={work.busy} label={enabled?"Turn off phone alerts":"Enable phone alerts"} onPress={()=>work.run(async()=>{
     if(enabled){try{await disableAdminNotifications();}finally{setEnabled(await pushEnabledOnThisDevice());}}
     else{await enableAdminNotifications();setEnabled(true);}
    })}/>:q.data&&<Line muted>{t("Phone alerts aren’t enabled yet. New activity will still appear here.")}</Line>}

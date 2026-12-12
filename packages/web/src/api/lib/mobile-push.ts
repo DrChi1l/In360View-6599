@@ -1,3 +1,4 @@
+import { googlePushCredentials, googlePushToken, sendGoogleEnquiryBatch } from "./google-push";
 import { applePushCredentials, applePushToken, sendAppleEnquiryBatch } from "./apple-push";
 import { sql } from "drizzle-orm";
 import { db } from "../database";
@@ -15,7 +16,7 @@ export async function sendAdminMobilePush() {
       select d.token from public.mobile_push_devices d
       join public.profiles p on p.id = d.user_id
       where p.disabled is not true and d.renewed_at > now() - interval '7 days'
-        and d.token not like 'apns:%'
+        and d.token not like 'apns:%' and d.token not like 'fcm:%'
         and (p.role = 'admin' or lower(p.email) in (select jsonb_array_elements_text(${JSON.stringify(operatorEmails)}::jsonb)))
       order by d.renewed_at desc limit 100`);
     const batch = devices.filter(d=>mobilePushToken.test(d.token)).map(d=>mobilePushMessage(d.token));
@@ -61,4 +62,31 @@ export async function sendAppleEnquiryPush() {
   }));
   if(errors)console.warn("Apple enquiry notifications not accepted",errors);
  } catch {console.warn("Apple enquiry push unavailable; the enquiry remains in the inbox");}
+}
+
+export function googlePushConfigured(){return Boolean(googlePushCredentials());}
+export async function sendGoogleEnquiryPush() {
+ const credentials=googlePushCredentials();
+ if(!credentials)return;
+ try {
+  const operators=(process.env.ADMIN_EMAILS??"").split(",").map(s=>s.trim().toLowerCase()).filter(Boolean);
+  const rows=await db.execute<{token:string;renewed_at:Date|string}>(sql`
+    select d.token,d.renewed_at from public.mobile_push_devices d
+    join public.profiles p on p.id=d.user_id
+    where d.platform='android' and d.token like 'fcm:%' and p.disabled is not true
+      and d.renewed_at > now() - interval '90 days'
+      and (p.role='admin' or lower(p.email) in (select jsonb_array_elements_text(${JSON.stringify(operators)}::jsonb)))
+    order by d.renewed_at desc limit 100`);
+  const eligible=new Map(rows.filter(row=>googlePushToken.test(row.token)).map(row=>[row.token,row.renewed_at]));
+  const replies=await sendGoogleEnquiryBatch([...eligible.keys()],credentials);
+  let errors=eligible.size-replies.length;
+  await Promise.all(replies.map(async result=>{
+   if(result.unregistered){
+    const renewed=eligible.get(result.token);
+    if(renewed)await db.execute(sql`delete from public.mobile_push_devices where token=${result.token}
+      and renewed_at <= ${new Date(renewed).toISOString()}::timestamptz`);
+   }else if(result.status!==200)errors++;
+  }));
+  if(errors)console.warn("Google enquiry notifications not accepted",errors);
+ } catch {console.warn("Google enquiry push unavailable; the enquiry remains in the inbox");}
 }

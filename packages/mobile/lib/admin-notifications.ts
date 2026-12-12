@@ -12,6 +12,7 @@ import {sessionUserId,useSession} from "./session";
 const setting="in360view.push.consent.v1", pending="in360view.push.revoke.v1";
 export const nativePushEnabled=Platform.OS!=="web"&&Constants.expoConfig?.extra?.nativePushEnabled===true;
 export const directApplePush=Platform.OS==="ios"&&Constants.expoConfig?.extra?.directApplePush===true;
+export const directGooglePush=Platform.OS==="android"&&Constants.expoConfig?.extra?.directGooglePush===true;
 type Consent={userId:string;proof:string};
 let queue:Promise<unknown>=Promise.resolve();
 let lastRenewed=0;
@@ -59,10 +60,10 @@ async function register(value:Consent){
  const platform=Platform.OS;
  if(platform!=="ios"&&platform!=="android")throw Error("Notifications are not configured for this build.");
  let token:string;
- if(directApplePush){
+ if(directApplePush||directGooglePush){
   const native=await Notifications.getDevicePushTokenAsync();
-  if(native.type!=="ios"||typeof native.data!=="string")throw Error("Could not register this iPhone for alerts.");
-  token="apns:"+native.data.toLowerCase();
+  if(native.type!==platform||typeof native.data!=="string")throw Error("Could not register this phone for alerts.");
+  token=directApplePush?"apns:"+native.data.toLowerCase():"fcm:"+native.data;
  }else{
   if(!projectId)throw Error("Notifications are not configured for this build.");
   token=(await Notifications.getExpoPushTokenAsync({projectId})).data;

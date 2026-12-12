@@ -1,4 +1,4 @@
-import { sendAdminMobilePush, sendAppleEnquiryPush } from "../lib/mobile-push";
+import { sendAdminMobilePush, sendAppleEnquiryPush, sendGoogleEnquiryPush } from "../lib/mobile-push";
 import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -220,7 +220,7 @@ export const bookings = {
     };
     const [saved] = await db.insert(schema.bookingRequests).values(row).returning();
 
-    const push = Promise.all([sendAdminMobilePush(), sendAppleEnquiryPush()]);
+    const push = Promise.all([sendAdminMobilePush(), sendAppleEnquiryPush(), sendGoogleEnquiryPush()]);
 
     // The property appears in the inspector app straight away. The booking is already saved, so a
     // problem here is logged and the office can still use "convert" on the Bookings screen.

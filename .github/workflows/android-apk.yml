@@ -49,14 +49,22 @@ jobs:
           sha256sum "$assets/guru_mobilenet_v3_small.tflite"
       - name: Configure Firebase for push-enabled Android builds
         env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
           GOOGLE_SERVICES_B64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
           ENABLE_PUSH: ${{ vars.IN360VIEW_ANDROID_PUSH }}
         run: |
           set -euo pipefail
           [[ "$ENABLE_PUSH" == "true" ]] || exit 0
-          test -n "$GOOGLE_SERVICES_B64"
+          if [[ -z "$GOOGLE_SERVICES_JSON" && -z "$GOOGLE_SERVICES_B64" ]]; then
+            echo "::error::Add the matching Firebase Android client JSON before enabling Android alerts."
+            exit 1
+          fi
           file="$RUNNER_TEMP/in360view-google-services.json"
-          printf '%s' "$GOOGLE_SERVICES_B64" | base64 -d > "$file"
+          if [[ -n "$GOOGLE_SERVICES_JSON" ]]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > "$file"
+          else
+            printf '%s' "$GOOGLE_SERVICES_B64" | base64 -d > "$file"
+          fi
           node -e 'const a=JSON.parse(require("fs").readFileSync(process.argv[1]));if(!a.client?.some(c=>c.client_info?.android_client_info?.package_name==="uk.co.in360view.app"))throw Error("Firebase config does not cover the In360View app ID")' "$file"
           printf 'IN360VIEW_ANDROID_GOOGLE_SERVICES_FILE=%s\n' "$file" >> "$GITHUB_ENV"
       - name: Generate native Android app

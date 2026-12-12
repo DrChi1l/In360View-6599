@@ -1,4 +1,3 @@
-import { PUBLIC_UK_ONLY } from "../lib/public-market";
 import {InventoryFAQ} from "../components/inventory-faq";
 import { MarketingHomeSections } from "../components/marketing-sections";
 import { useLang } from "../lib/i18n";
@@ -513,7 +512,7 @@ export default function Landing() {
             </ul>
           </div>
         </div>
-        <div className="mx-auto mt-8 flex max-w-6xl flex-wrap gap-5 text-sm text-white/80"><Link href="/about">{language==="ro"?"Despre noi":lang==="es"?"Nosotros":"About us"}</Link><Link href="/contact">{language==="ro"?"Contact":lang==="es"?"Contacto":"Contact"}</Link><Link href="/inventory-clerks">{language==="ro"?"Inspectori imobiliari":lang==="es"?"Inspectores":"Inventory clerks"}</Link>{!PUBLIC_UK_ONLY&&<Link href="/areas">{language==="ro"?"Zone deservite":lang==="es"?"Cobertura":"Coverage"}</Link>}<a href="/#faq">{language==="ro"?"Întrebări frecvente":lang==="es"?"Preguntas frecuentes":"FAQs"}</a></div>
+        <div className="mx-auto mt-8 flex max-w-6xl flex-wrap gap-5 text-sm text-white/80"><Link href="/about">{language==="ro"?"Despre noi":lang==="es"?"Nosotros":"About us"}</Link><Link href="/contact">{language==="ro"?"Contact":lang==="es"?"Contacto":"Contact"}</Link><Link href="/inventory-clerks">{language==="ro"?"Inspectori imobiliari":lang==="es"?"Inspectores":"Inventory clerks"}</Link><Link href="/areas">{language==="ro"?"Zone deservite":lang==="es"?"Cobertura":"Coverage"}</Link><a href="/#faq">{language==="ro"?"Întrebări frecvente":lang==="es"?"Preguntas frecuentes":"FAQs"}</a></div>
         <p className="mx-auto mt-12 max-w-6xl border-t border-white/10 pt-6 text-[13px] text-white/45">
           © {new Date().getFullYear()} In360View. {c.rights}
         </p>

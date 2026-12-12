@@ -19,7 +19,37 @@
   },
   "redirects": [
     {
-      "source": "/areas/:path*",
+      "source": "/areas/massamagrell",
+      "destination": "/contact",
+      "permanent": false
+    },
+    {
+      "source": "/areas/pucol",
+      "destination": "/contact",
+      "permanent": false
+    },
+    {
+      "source": "/areas/sagunto-puerto-de-sagunto",
+      "destination": "/contact",
+      "permanent": false
+    },
+    {
+      "source": "/areas/puerto-de-sagunto",
+      "destination": "/contact",
+      "permanent": false
+    },
+    {
+      "source": "/areas/sagunto",
+      "destination": "/contact",
+      "permanent": false
+    },
+    {
+      "source": "/areas/valencia",
+      "destination": "/contact",
+      "permanent": false
+    },
+    {
+      "source": "/areas/cluj",
       "destination": "/contact",
       "permanent": false
     },

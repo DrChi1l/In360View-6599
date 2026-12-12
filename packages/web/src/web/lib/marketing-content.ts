@@ -21,4 +21,11 @@ export function isSpanishCoverage(area?:string){return coverageRegion(area)==="v
 export function coveragePricingArea(area?:string):"ealing"|"bucks"|"berks"{const r=coverageRegion(area);return r==="high-wycombe"||r==="buckinghamshire"?"bucks":r==="slough"||r==="berkshire"?"berks":"ealing";}
 export function coverageSpainArea(area?:string):"sagunto"|"pucol"|"massamagrell"{return area==="pucol"||area==="massamagrell"?area:"sagunto";}
 for(const [name] of coverageTowns){const slug=coverageTownSlug(name);if(!locations[slug])locations[slug]={name,context:"Arrange an inventory or inspection in "+name+". Provide your full property address and preferred date to confirm availability.",esContext:"Solicite un inventario o una inspección en "+name+". Indique la dirección completa y la fecha preferida para confirmar la disponibilidad."};}
-export const publicPaths=["/","/prices","/sample-reports","/letting-agents","/landlords","/inventory-clerks","/technology","/about","/contact",...(PUBLIC_UK_ONLY?[]:["/areas",...Object.keys(locations).map(k=>"/areas/"+k)])];
+// Allow only the market’s known UK regions in the public UK launch.
+const ukCoverageRegions=new Set(["ealing","greenford","high-wycombe","slough","buckinghamshire","berkshire"]);
+export function isPublicCoverageArea(area:string):boolean{
+ const region=coverageRegion(area);
+ return Object.prototype.hasOwnProperty.call(locations,area)&&(!PUBLIC_UK_ONLY||!!region&&ukCoverageRegions.has(region));
+}
+export const publicCoverageTowns=coverageTowns.filter(([name])=>isPublicCoverageArea(coverageTownSlug(name)));
+export const publicPaths=["/","/prices","/sample-reports","/letting-agents","/landlords","/inventory-clerks","/technology","/areas","/about","/contact",...Object.keys(locations).filter(isPublicCoverageArea).map(k=>"/areas/"+k)];

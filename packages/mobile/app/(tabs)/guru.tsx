@@ -17,7 +17,7 @@ import {checklistRoomType} from "../../../web/src/api/lib/mid-term";
 
 type Mode="sort"|"write"|"review"|"compare"|"chat";
 const tools:{id:Mode;title:string;detail:string;icon:keyof typeof Ionicons.glyphMap}[]=[
- {id:"sort",title:"Smart Photo Sorting",detail:"Import and assign up to 80 room photos",icon:"images-outline"},
+ {id:"sort",title:"Smart Photo Sorting",detail:"Sort photos across a report or within one room",icon:"images-outline"},
  {id:"write",title:"Smart Report Writing",detail:"Generate notes from verified observations",icon:"create-outline"},
  {id:"review",title:"Report Review",detail:"Check missing assessments and evidence",icon:"clipboard-outline"},
  {id:"compare",title:"Compare Inspections",detail:"Compare recorded check-in and check-out ratings",icon:"swap-horizontal-outline"},
@@ -29,7 +29,7 @@ function reply(question:string){
  if(/meter|key handover|alarm|working order|safety test/.test(q))return "Record meters, keys and alarms in their dedicated report sections. A photograph can show a visible item or reading; it cannot prove an alarm test, electrical safety, a key working, or an appliance functioning. Record only checks actually performed and mark inaccessible items as such.";
  if(/professional clean|cleanliness|condition rating/.test(q))return "Condition records physical wear and damage; cleanliness records dirt, dust, residue and cleaning needs. Assess separately. Do not infer professional cleaning, smell or functionality from an image; retain evidence and note the limits of the inspection.";
  if(/room overview|wide angle|close up|close-up/.test(q))return "Use room overview photographs for the general layout and separate close-ups for the intended fixture or fitting. A picture containing several objects may require manual assignment. Confirm the intended subject before saving.";
- if(/photo|picture|camera|sort|upload/.test(q))return "Open Smart Photo Sorting, select an editable report and a room, then import or capture photos. Tap Sort with Guru, check each suggested assignment and confirm upload. Uncertain photos can be assigned manually or kept as room evidence.";
+ if(/photo|picture|camera|sort|upload/.test(q))return "Open Smart Photo Sorting, select an editable report, then choose mixed rooms or a single room. Confirm each suggested destination before uploading. Uncertain photos can be assigned manually or kept as room evidence.";
  if(/delet|swipe|remove item/.test(q))return "Open an unsigned report and select a room. Swipe an item left or tap its red bin, then confirm deletion. This also removes its attached photos.";
  if(/smart fill|writing|description|notes|wording/.test(q))return "Select Smart Report Writing, then a report, room and item. Use Guru Smart Fill after entering ratings and verified observations. Review the generated note and save it.";
  if(/compare|difference|damage|condition analysis/.test(q))return "Compare Inspections checks saved ratings against the linked previous report. Guru does not determine damage, liability, or cleanliness from photos. Verify every observation yourself.";
@@ -65,6 +65,7 @@ export default function Guru(){
      <QueryState loading={detail.isPending} error={detail.isError} retry={()=>void detail.refetch()}/>
      {d&&<><Panel><Line>{d.property.addressLine1}</Line><Line muted>{reportType(d.report.type)} · {d.report.reference??d.report.status}</Line></Panel>
       {(mode==="sort"||mode==="write")&&(!editable?<Line>This report is signed and read only. Choose another report.</Line>:<>
+       {mode==="sort"&&d.rooms.length>0&&<Action icon="images-outline" label="Sort photos from mixed rooms" onPress={()=>router.push({pathname:"/capture",params:{reportId:d.report.id,source:"review",guru:"1"}})}/>}
        {(!room||mode==="sort")&&<><Section title="Choose a room"/>{d.rooms.map(r=><NavRow key={r.id} title={r.name} detail={r.items.length+" items · "+r.photoCount+" photos"} icon="home-outline" onPress={()=>mode==="sort"?router.push({pathname:"/capture",params:{reportId:d.report.id,roomId:r.id,guru:"1"}}):setRoom(r.id)}/>)}{!d.rooms.length&&<Line muted>Add rooms to this report before using Guru.</Line>}</>}
        {mode==="write"&&room&&<><Action kind="secondary" label="Choose another room" onPress={()=>setRoom(null)}/><Section title={room.name}/>{room.roomType===checklistRoomType?<><Line>Mid-term checklist observations are entered in the section editor.</Line><Action label="Open checklist section" onPress={()=>router.push({pathname:"/inspection",params:{id:d.report.id,roomId:room.id}})}/></>:room.items.map(i=><NavRow key={i.id} title={i.name} detail="Open item and use Guru Smart Fill" icon="create-outline" onPress={()=>router.push({pathname:"/inspection",params:{id:d.report.id,roomId:room.id,itemId:i.id}})}/>)}</>}
       </>)}

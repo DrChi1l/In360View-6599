@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import {billingSandboxConfig,isBillingSandboxBuild} from "./native-billing-config";
 import { Platform } from "react-native";
 import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
@@ -7,8 +8,8 @@ import { createPkceCallback, mobileRedirect, base64Url } from "./mobile-auth-flo
 import { useSyncExternalStore } from "react";
 // Supabase publishable client credentials are public by design. Never embed service-role keys.
 // Keep these static in the native bundle: Xcode may not inherit Expo environment variables.
-const url="https://gnlfrpxzggvxwlycjigh.supabase.co";
-const key="sb_publishable_VFRhtxkfn8FA6aHFInhtCw_6AtSFkLm";
+const url=isBillingSandboxBuild?(billingSandboxConfig?.auth??""):"https://gnlfrpxzggvxwlycjigh.supabase.co";
+const key=isBillingSandboxBuild?(billingSandboxConfig?.key??""):"sb_publishable_VFRhtxkfn8FA6aHFInhtCw_6AtSFkLm";
 export const authConfigured=/^https:\/\/[a-z0-9.-]+(?::443)?$/i.test(url)&&Boolean(key)&&!key.startsWith("sb_secret_");
 type Session={token:string;expiresAt:number;userId:string};
 let current:Session|null=null;

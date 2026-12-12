@@ -22,6 +22,7 @@ import { reportAudit } from "./routes/report-audit";
 import { reports } from "./routes/reports";
 import { search } from "./routes/search";
 import { publicSigning, tenancySigning } from "./routes/tenancy-signing";
+import { nativeBilling } from "./routes/native-billing";
 import { signatures } from "./routes/signatures";
 import {
   appSendTenantLink,
@@ -51,6 +52,7 @@ export const router = {
   photos,
   signatures,
   tenancySigning,
+  nativeBilling,
   documents,
   invoices,
   search,

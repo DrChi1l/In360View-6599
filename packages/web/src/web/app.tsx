@@ -1,4 +1,4 @@
-import { PUBLIC_UK_ONLY } from "./lib/public-market";
+import { isPublicCoverageArea } from "./lib/marketing-content";
 import {lazy,Suspense} from "react";
 import {Loading} from "./components/empty-state";
 const Clients=lazy(()=>import("./pages/clients"));
@@ -138,8 +138,8 @@ function App() {
         <Route path="/tenancy-onboarding"><TenancyOnboardingDemo /></Route>
         {import.meta.env.VITE_MOVE_IN_PACKS_PREVIEW === "1" && <Route path="/preview/move-in-packs"><TenancyOnboardingDemo /></Route>}
 
-        {["letting-agents","landlords","inventory-clerks","technology","sample-reports","areas","about","contact"].map(page=><Route key={page} path={"/"+page}>PUBLIC_UK_ONLY&&page==="areas"?<Redirect to="/contact" replace/>:<MarketingPage key={page} page={page}/></Route>)}
-        <Route path="/areas/:area">{params=>PUBLIC_UK_ONLY?<Redirect to="/contact" replace/>:<MarketingPage key={params.area} page="areas" area={params.area}/>}</Route>
+        {["letting-agents","landlords","inventory-clerks","technology","sample-reports","areas","about","contact"].map(page=><Route key={page} path={"/"+page}><MarketingPage key={page} page={page}/></Route>)}
+        <Route path="/areas/:area">{params=>isPublicCoverageArea(params.area)?<MarketingPage key={params.area} page="areas" area={params.area}/>:<Redirect to="/contact" replace/>}</Route>
         <Route path="/prices">
           <Prices />
         </Route>

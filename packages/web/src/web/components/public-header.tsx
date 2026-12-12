@@ -1,4 +1,3 @@
-import { PUBLIC_UK_ONLY } from "../lib/public-market";
 import { useEffect,useRef,useState } from "react";
 import { Link,useLocation } from "wouter";
 import { ChevronDown,Menu,X,ArrowRight,ClipboardList,FileText,MapPin,Building2,House,UserRound,Search } from "lucide-react";
@@ -14,7 +13,7 @@ export function PublicHeader({onBook,onSignIn}:{onBook:()=>void;onSignIn?:()=>vo
  const groups=[{id:"services",label:ro?"Servicii":es?"Servicios":"Services",items:[
  {href:"/#services",label:ro?"Inventariere și inspecții":es?"Inventarios e inspecciones":"Inventories & inspections",icon:ClipboardList},
  {href:"/sample-reports",label:ro?"Exemple de rapoarte":es?"Ejemplos de informes":"Sample reports",icon:FileText},
- ...(!PUBLIC_UK_ONLY?[{href:"/areas",label:ro?"Zone deservite":es?"Zonas de cobertura":"Areas we cover",icon:MapPin}]:[]),
+ {href:"/areas",label:ro?"Zone deservite":es?"Zonas de cobertura":"Areas we cover",icon:MapPin},
  {href:"/#faq",label:ro?"Întrebări frecvente":es?"Preguntas frecuentes":"Inventory FAQs",icon:FileText}
  ]},{id:"solutions",label:ro?"Soluții":es?"Soluciones":"Solutions",items:[
  {href:"/letting-agents",label:ro?"Agenții imobiliare":es?"Agencias inmobiliarias":"Letting agents",icon:Building2},

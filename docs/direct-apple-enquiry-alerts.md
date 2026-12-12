@@ -1,0 +1,11 @@
+# Direct iPhone enquiry alerts
+This feature sends only a short “New inspection enquiry” alert when a new public website enquiry is saved. It does not confirm a booking. The admin inbox and email still work if push is off or delivery fails. Founding 50 alerts and Android are unchanged. No Expo service login is necessary for iPhone.
+
+## Before the TestFlight build
+1. In Apple Developer, verify Push Notifications is enabled for the existing explicit App ID `uk.co.in360view.app`; keep the same app, team and signing certs. The TestFlight distribution profile must carry the push capability. APNs provider credentials are separate from App Store Connect upload credentials.
+2. Use an existing matching production APNs signing key or create one scoped to this app and production where available. Set these server-only Vercel production secrets: `IN360VIEW_APNS_TEAM_ID`, `IN360VIEW_APNS_KEY_ID`, `IN360VIEW_APNS_PRIVATE_KEY` (contents of the APNs .p8, not the App Store Connect key). Never paste it into chat or commit it. No schema migration is required; the existing device table supports both token formats.
+3. Set GitHub Actions repository variable `IN360VIEW_IOS_PUSH=true` for the signed iPhone build and deploy the website/server so the secrets are active. Set no Android flags for this change. A failed APNs request does not interrupt the booking workflow.
+
+## Acceptance
+- On the iPhone update in place, sign into the intended admin account, open Account → Notifications → Enable phone alerts, and allow normal Lock Screen alerts in iOS settings. Use a fictional enquiry in an isolated test or an explicitly agreed production test. Expect one no-detail message on the locked phone and a tap into the private admin inbox. A provider HTTP 200 is not enough.
+- Confirm separate waitlist behaviour, sign-out/role removal, notifications denied, and a test registration older than seven but younger than 90 days. Apple registrations renew when the opted-in admin opens the app and expire after 90 days since last renewal. APNs invalidations remove only the enrolment the response still applies to. Devices signed out offline complete their server revocation when the app reconnects; messages never contain personal details.

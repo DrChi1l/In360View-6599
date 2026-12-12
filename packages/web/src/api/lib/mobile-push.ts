@@ -1,3 +1,4 @@
+import { applePushCredentials, applePushToken, sendAppleEnquiryBatch } from "./apple-push";
 import { sql } from "drizzle-orm";
 import { db } from "../database";
 import { mobilePushMessage, mobilePushToken } from "./mobile-push-message";
@@ -14,6 +15,7 @@ export async function sendAdminMobilePush() {
       select d.token from public.mobile_push_devices d
       join public.profiles p on p.id = d.user_id
       where p.disabled is not true and d.renewed_at > now() - interval '7 days'
+        and d.token not like 'apns:%'
         and (p.role = 'admin' or lower(p.email) in (select jsonb_array_elements_text(${JSON.stringify(operatorEmails)}::jsonb)))
       order by d.renewed_at desc limit 100`);
     const batch = devices.filter(d=>mobilePushToken.test(d.token)).map(d=>mobilePushMessage(d.token));
@@ -30,4 +32,33 @@ export async function sendAdminMobilePush() {
       if(body.data.some(t=>t.status==="error"&&t.details?.error!=="DeviceNotRegistered")) console.warn("Mobile push provider reported a delivery configuration error");
     }
   } catch { console.warn("Mobile push unavailable; the notification remains visible in the app"); }
+}
+
+// Native iPhone delivery is separate from the older Expo transport. Only new
+// public enquiries use it, not waitlist sign-ups or diary edits.
+export function applePushConfigured(){return Boolean(applePushCredentials());}
+export async function sendAppleEnquiryPush() {
+ const credentials=applePushCredentials();
+ if(!credentials)return;
+ try {
+  const operators=(process.env.ADMIN_EMAILS??"").split(",").map(s=>s.trim().toLowerCase()).filter(Boolean);
+  const rows=await db.execute<{token:string}>(sql`
+    select d.token from public.mobile_push_devices d
+    join public.profiles p on p.id=d.user_id
+    where d.platform='ios' and d.token like 'apns:%' and p.disabled is not true
+      and d.renewed_at > now() - interval '90 days'
+      and (p.role='admin' or lower(p.email) in (select jsonb_array_elements_text(${JSON.stringify(operators)}::jsonb)))
+    order by d.renewed_at desc limit 100`);
+  const tokens=rows.map(row=>row.token).filter(token=>applePushToken.test(token));
+  const replies=await sendAppleEnquiryBatch(tokens,credentials);
+  let errors=0;
+  await Promise.all(replies.map(async (reply,index)=>{
+   if(reply.status===410&&reply.reason==="Unregistered"&&reply.invalidatedAt){
+    // An old provider response must not remove a more recent enrolment.
+    await db.execute(sql`delete from public.mobile_push_devices where token=${tokens[index]}
+      and renewed_at <= ${new Date(reply.invalidatedAt).toISOString()}::timestamptz`);
+   } else if(reply.status!==200)errors++;
+  }));
+  if(errors)console.warn("Apple enquiry notifications not accepted",errors);
+ } catch {console.warn("Apple enquiry push unavailable; the enquiry remains in the inbox");}
 }

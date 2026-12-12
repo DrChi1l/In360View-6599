@@ -111,6 +111,7 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
     logoBytes: customLogo ?? await loadLogoBytes(),
     logoLightBytes: customLogo ?? await loadLogoLightBytes(),
     customLogo: Boolean(customLogo),
+    brandLogoBytes: customLogo && report.type === "check_in" ? await loadLogoBytes() : null,
   };
 }
 

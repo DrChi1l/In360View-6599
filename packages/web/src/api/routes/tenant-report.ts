@@ -1,11 +1,12 @@
 import {prepareReportGallery,persistReportGallery} from "../lib/report-gallery";
-import { buildReportPdf, IncompletePdfEvidence } from "../lib/pdf";
+import { buildReportPdf, IncompletePdfEvidence, type PdfEvidenceSummary } from "../lib/pdf";
 import { createHash } from "node:crypto";
-import { and } from "drizzle-orm";
+import { and, desc, gt, isNull } from "drizzle-orm";
+import {completeReviewPreview,parseReviewPreviewEntry,REVIEW_PREVIEW_MAX_AGE_MS,reviewPreviewFingerprint,reviewPreviewSingleFlight,usableReviewPreview} from "../lib/review-preview-cache";
 import { redraftTenantReview, serialiseSnapshot } from "../lib/tenant-store";
 import { tenantInvitation } from "../lib/tenant-invitation";
 import { tenantReviewRecord, type SubmittedTenantReview } from "../lib/tenant-review";
-import { getObjectBytes,putObject,presignGet } from "../lib/s3";
+import { getObjectBytes,headObjectSize,putObject,presignGet } from "../lib/s3";
 import { newId } from "../lib/ids";
 import { tenantReviewForStaff, recordTenantDecision } from "../lib/tenant-review";
 import type { Context } from "hono";
@@ -273,8 +274,7 @@ export async function appTenantLinkStatus(c: Context) {
   }
 }
 
-async function renderReview(report:ReportRow,review:SubmittedTenantReview,finalReview:boolean){
- const start=performance.now();
+async function prepareReviewPdf(report:ReportRow,review:SubmittedTenantReview,finalReview:boolean){
  const data=await collectReportData(report.id);
  const currentHash=createHash("sha256").update(serialiseSnapshot(await buildTenantSnapshot(report,data))).digest("hex");
  if(currentHash!==review.snapshotHash)throw new ORPCError("CONFLICT",{message:"The inspection no longer matches the tenant's reviewed snapshot. Redraft the review and request a new signature."});
@@ -282,14 +282,18 @@ async function renderReview(report:ReportRow,review:SubmittedTenantReview,finalR
  if(!review.signatureKey)throw new ORPCError("CONFLICT",{message:"Tenant signature image is unavailable."});
  data.signatures=data.signatures.filter(s=>s.signerRole!=="tenant");
  data.signatures.push({signerRole:"tenant",signerName:review.name,signerEmail:review.sentTo,statement:review.declaration,signedAt:new Date(review.submittedAt!),storageKey:review.signatureKey});
- const pdfData={...data,report:finalReview?{...data.report,status:"signed",lockedAt:data.report.lockedAt??new Date()}:data.report,tenantReview:review,finalReview};
+ return {...data,report:finalReview?{...data.report,status:"signed",lockedAt:data.report.lockedAt??new Date()}:data.report,tenantReview:review,finalReview};
+}
+async function renderReview(pdfData:Awaited<ReturnType<typeof prepareReviewPdf>>,start:number){
+ const {finalReview}=pdfData;
  const gallery=prepareReportGallery(pdfData);
  const collected=performance.now();
- console.info("REVIEW_PDF_RENDER_START",{finalReview,photos:data.photos.length,collectMs:Math.round(collected-start)});
+ console.info("REVIEW_PDF_RENDER_START",{finalReview,photos:pdfData.photos.length,collectMs:Math.round(collected-start)});
  try{
-   const bytes=await buildReportPdf({...pdfData,galleryUrl:gallery?.url},getObjectBytes,finalReview);
+   let summary:PdfEvidenceSummary|undefined;
+   const bytes=await buildReportPdf({...pdfData,galleryUrl:gallery?.url},getObjectBytes,finalReview,e=>{summary=e;});
    console.info("REVIEW_PDF_RENDERED",{finalReview,renderMs:Math.round(performance.now()-collected),bytes:bytes.byteLength});
-   return {bytes,gallery};
+   return {bytes,gallery,complete:!!summary&&completeReviewPreview(summary,pdfData.signatures.map(s=>s.signerRole))};
  }
  catch(cause){
    if(cause instanceof IncompletePdfEvidence){
@@ -299,6 +303,49 @@ async function renderReview(report:ReportRow,review:SubmittedTenantReview,finalR
    }
    throw new ORPCError("PRECONDITION_FAILED",{message:"The reviewed PDF could not be generated. Check the required signature images and evidence before finalising."});
  }
+}
+const previewInFlight=reviewPreviewSingleFlight<string>();
+const previewAuditType="tenant_review_pdf_cache";
+const previewAuditAction="ready";
+async function reviewedPreviewKey(report:ReportRow,review:SubmittedTenantReview,userId:string){
+ const start=performance.now();
+ const data=await prepareReviewPdf(report,review,false);
+ const prefix="properties/"+report.propertyId+"/reports/"+report.id+"/tenant-reviewed/";
+ // Every rendering input and the deployed template revision must match; do not
+ // serve an earlier review, edited inspection, rotated signature or revised template.
+ const rendererRevision=process.env.VERCEL_GIT_COMMIT_SHA??"review-preview-v1";
+ const fingerprint=reviewPreviewFingerprint(data,rendererRevision);
+ return previewInFlight(fingerprint,async()=>{
+   let record:{detail:string|null}|undefined;
+   try{
+     [record]=await db.select({detail:schema.auditLog.detail}).from(schema.auditLog).where(and(
+       eq(schema.auditLog.entityType,previewAuditType),eq(schema.auditLog.entityId,fingerprint),
+       eq(schema.auditLog.action,previewAuditAction),gt(schema.auditLog.createdAt,new Date(Date.now()-REVIEW_PREVIEW_MAX_AGE_MS)),
+     )).orderBy(desc(schema.auditLog.createdAt)).limit(1);
+   }catch{/* Preview generation still works if the cache lookup is unavailable. */}
+   const cached=await usableReviewPreview(parseReviewPreviewEntry(record?.detail??null,prefix),headObjectSize,async id=>{
+     const [active]=await db.select({id:schema.reportPhotoGalleries.id}).from(schema.reportPhotoGalleries).where(and(
+       eq(schema.reportPhotoGalleries.id,id),eq(schema.reportPhotoGalleries.reportId,report.id),isNull(schema.reportPhotoGalleries.revokedAt),
+     )).limit(1);
+     return !!active;
+   });
+   if(cached){
+     console.info("REVIEW_PDF_REUSED",{elapsedMs:Math.round(performance.now()-start)});
+     return cached;
+   }
+   const {bytes,gallery,complete}=await renderReview(data,start);
+   const key=prefix+newId("pdf")+".pdf";
+   await putObject(key,bytes,"application/pdf");
+   await persistReportGallery(gallery);
+   if(complete){
+     await db.insert(schema.auditLog).values({
+       id:newId("aud"),userId,entityType:previewAuditType,entityId:fingerprint,action:previewAuditAction,
+       detail:JSON.stringify({key,galleryId:gallery?.row.id??null}),
+     }).catch(()=>console.warn("REVIEW_PREVIEW_CACHE_WRITE_FAILED"));
+   }
+   console.info("REVIEW_PDF_PREVIEW_READY",{elapsedMs:Math.round(performance.now()-start)});
+   return key;
+ });
 }
 async function tenantAction<T>(stage:string,action:()=>Promise<T>):Promise<T>{
  try{return await action();}catch(cause){
@@ -376,11 +423,7 @@ export const tenantReport = {
     if(!review||review.status!=="submitted")throw new ORPCError("CONFLICT",{message:"The tenant has not submitted their signed response."});
     const links=async(key:string)=>({url:await presignGet(key,3600),downloadUrl:await presignGet(key,3600,true)});
     if(review.finalRecord)return links(review.finalRecord.key);
-    const {bytes,gallery}=await renderReview(report,review,false);
-    const key="properties/"+report.propertyId+"/reports/"+report.id+"/tenant-reviewed/"+newId("pdf")+".pdf";
-    await putObject(key,bytes,"application/pdf");
-    await persistReportGallery(gallery);
-    return links(key);
+    return links(await reviewedPreviewKey(report,review,context.user.id));
   }),
   finaliseReview: authed.input(z.object({reportId:z.string(),shareId:z.string()})).handler(async({input,context})=>{
     const report=await loadReport(input.reportId,context.user.id,context.user.role);
@@ -389,7 +432,8 @@ export const tenantReport = {
     if(review.finalRecord)return {ok:true};
     if(review.groups.some(g=>!g.history.length))throw new ORPCError("CONFLICT",{message:"Review every tenant observation before finalising."});
     if(!review.signatureKey)throw new ORPCError("CONFLICT",{message:"The tenant signature is missing."});
-    const {bytes,gallery}=await renderReview(report,review,true);
+    const started=performance.now();
+    const {bytes,gallery}=await renderReview(await prepareReviewPdf(report,review,true),started);
     const key="properties/"+report.propertyId+"/reports/"+report.id+"/tenant-final/"+newId("pdf")+".pdf";
     await putObject(key,bytes,"application/pdf");
     await db.transaction(async tx=>{

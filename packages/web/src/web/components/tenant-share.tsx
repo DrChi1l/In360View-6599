@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery,useMutation,useQueryClient } from "@tanstack/react-query";
 import { Button } from "./ui/button";
 import { Card,Input,Textarea } from "./ui/field";
+import { ReportExportLoader } from "./report-export-loader";
 import { ErrorNote } from "./empty-state";
 import { orpc } from "../lib/api";
 export function TenantShare({reportId,completed,email:initialEmail}:{reportId:string;completed:boolean;email?:string|null}){
@@ -15,12 +16,12 @@ export function TenantShare({reportId,completed,email:initialEmail}:{reportId:st
  const refresh=()=>{void cache.invalidateQueries({queryKey:orpc.tenantReport.key()});};
  const send=useMutation(orpc.tenantReport.publish.mutationOptions({onSuccess:refresh}));
  const decide=useMutation(orpc.tenantReport.decide.mutationOptions({onSuccess:refresh}));
- const pdf=useMutation(orpc.tenantReport.reviewedPdf.mutationOptions({onSuccess:r=>window.location.assign(r.url)}));
+ const pdf=useMutation(orpc.tenantReport.reviewedPdf.mutationOptions({onSuccess:result=>window.location.assign(review.data?.status==="submitted"&&review.data.finalisedAt?result.downloadUrl:result.url)}));
  const finalise=useMutation(orpc.tenantReport.finaliseReview.mutationOptions({onSuccess:()=>{refresh();void cache.invalidateQueries({queryKey:orpc.reports.key()});}}));
  const emailFinal=useMutation(orpc.tenantReport.emailFinal.mutationOptions());
  const redraft=useMutation(orpc.tenantReport.redraft.mutationOptions({onSuccess:()=>{refresh();setConfirmRedraft(false);}}));
  const r=review.data;
- return <Card className="space-y-3 p-4"><h2 className="font-semibold">Tenant review & approval</h2>
+ return <Card className="space-y-3 p-4">{(finalise.isPending||pdf.isPending)&&<ReportExportLoader label={finalise.isPending?"Finalising report…":r?.status==="submitted"&&r.finalisedAt?"Preparing PDF download…":"Preparing PDF preview…"}/>}<h2 className="font-semibold">Tenant review & approval</h2>
  <p className="text-xs text-ink-500">Share the completed inspection. The original record is preserved.</p>
  <p className="text-sm font-medium">{r?.status==="submitted"?"Signed response received":r?.status==="open"?"Awaiting tenant submission":"Not yet shared"}</p>
  {r?.status!=="submitted"&&<><Input aria-label="Tenant email" type="email" placeholder="Tenant email (optional)" value={email} onChange={e=>setEmail(e.target.value)}/><Button disabled={!completed||send.isPending||review.isLoading} onClick={()=>send.mutate({reportId,email:email.trim()||undefined,origin:window.location.origin})}>{send.isPending?"Preparing…":r?.status==="open"?"Renew / resend link":"Send to tenant"}</Button>
@@ -31,8 +32,8 @@ export function TenantShare({reportId,completed,email:initialEmail}:{reportId:st
  {g.history.map((d,i)=><p key={i} className="text-xs whitespace-pre-wrap"><strong>{d.decision==="accepted"?"Accepted":"Not accepted"}</strong> — {d.reviewer}, {new Date(d.at).toLocaleString("en-GB")}<br/>{d.comment}</p>)}
  {!r.finalisedAt&&<><Textarea aria-label="Review comment" placeholder="Your response / reason" value={notes[g.key]??""} maxLength={5000} onChange={e=>setNotes(n=>({...n,[g.key]:e.target.value}))}/>
  <div className="flex flex-wrap gap-2">{(["accepted","not_accepted"] as const).map(decision=><Button key={decision} size="sm" variant="outline" disabled={decide.isPending||(decision==="not_accepted"&&!notes[g.key]?.trim())} onClick={()=>decide.mutate({reportId,shareId:r.shareId,key:g.key,decision,comment:notes[g.key]??""})}>{decision==="accepted"?"Accept":"Do not accept"}</Button>)}</div></>}</div>)}
- <Button disabled={pdf.isPending} variant="outline" onClick={()=>pdf.mutate({reportId})}>{pdf.isPending?"Generating…":r.finalisedAt?"Download final report":"Preview reviewed report"}</Button>
- {!r.finalisedAt&&<Button disabled={finalise.isPending||!completed||!r.signatureUrl||r.groups.some(g=>!g.history.length)} onClick={()=>finalise.mutate({reportId,shareId:r.shareId})}>{finalise.isPending?"Finalising…":"Finalise reviewed report"}</Button>}
+ <Button disabled={pdf.isPending||finalise.isPending} variant="outline" onClick={()=>pdf.mutate({reportId})}>{pdf.isPending?"Generating…":r.finalisedAt?"Download final report":"Preview reviewed report"}</Button>
+ {!r.finalisedAt&&<Button disabled={finalise.isPending||pdf.isPending||!completed||!r.signatureUrl||r.groups.some(g=>!g.history.length)} onClick={()=>finalise.mutate({reportId,shareId:r.shareId})}>{finalise.isPending?"Finalising…":"Finalise reviewed report"}</Button>}
  {r.finalisedAt&&<div className="space-y-2 rounded-lg border border-ink-200 p-3"><p className="font-semibold text-sm">Send final report by email</p><Input type="email" aria-label="Final report recipient" placeholder="Enter recipient email" value={recipient} onChange={e=>{setRecipient(e.target.value);emailFinal.reset();}}/><Button disabled={emailFinal.isPending||!recipient.trim()} onClick={()=>emailFinal.mutate({reportId,to:recipient.trim()})}>{emailFinal.isPending?"Sending…":"Send final report"}</Button>{emailFinal.isSuccess&&<p className="text-sm text-ok">Email accepted for delivery.</p>}</div>}
  {confirmRedraft?<div className="space-y-2"><p className="text-xs">Start a new tenant review. The previous signed response remains on record, but the tenant must sign again. The original inspection stays locked if already finalised.</p><Button variant="outline" disabled={redraft.isPending} onClick={()=>redraft.mutate({reportId,shareId:r.shareId})}>Confirm redraft</Button><Button variant="ghost" onClick={()=>setConfirmRedraft(false)}>Cancel</Button></div>:<Button variant="ghost" onClick={()=>setConfirmRedraft(true)}>Redraft tenant review</Button>}
  <p className="text-xs text-ink-500">Both signatures and all feedback, including rejected observations, are included in the reviewed report.</p></>}

@@ -36,3 +36,25 @@ test("a complete 120-photo report still generates under the final safeguard",asy
   expect(read.size).toBe(120);
   expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThan(20);
 });
+
+test("large reviewed check-in reads across one-photo items with four workers and keeps both signatures",async()=>{
+  const items=Array.from({length:120},(_,i)=>({...base.rooms[0]!.items[0]!,id:"item-"+i,name:"Item "+i}));
+  const photos=items.map((item,i)=>({...base.photos[0]!,itemId:item.id,id:"photo-"+i,storageKey:"photo-"+i+".png"}));
+  const signatures=[...base.signatures,{...base.signatures[0]!,signerRole:"tenant" as const,signerName:"Test tenant",storageKey:"tenant-signature.png"}];
+  const data:PdfReportData={...base,photos,signatures,rooms:[{...base.rooms[0]!,items}],strictSignatures:true,finalReview:true};
+  let active=0,peak=0;
+  const read=new Set<string>();
+  const load=async(key:string)=>{
+    active++;peak=Math.max(peak,active);
+    await Bun.sleep(12);
+    read.add(key);active--;
+    return picture;
+  };
+  const rendered=await buildReportPdf(data,load,true);
+  expect(peak).toBe(4);
+  expect(photos.every(p=>read.has(p.storageKey))).toBe(true);
+  expect(read.has("tenant-signature.png")).toBe(true);
+  expect(read.has("sig.png")).toBe(true);
+  expect((await PDFDocument.load(rendered)).getPageCount()).toBeGreaterThan(30);
+  await expect(buildReportPdf(data,async key=>key==="tenant-signature.png"?null:picture,true)).rejects.toThrow("required signature image");
+});

@@ -1071,7 +1071,7 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
     d.text((ROLE_LABELS[sig.signerRole]??sig.signerRole)+" — "+sig.signerName,{size:11,font:d.bold,colour:BRAND_900,gapAfter:4});
     d.text([sig.signerEmail,"Signed "+ukDateTime(sig.signedAt)].filter(Boolean).join(" · "),{size:9,gapAfter:6});
     if(sig.statement) d.text(sig.statement,{size:9,gapAfter:6});
-    const bytes=await readObject(sig.storageKey);
+    const bytes=await readObject(sig.storageKey,AbortSignal.timeout(6500));
     const image=bytes?await embedPhoto(doc,bytes,"image/png"):null;
     if(!image) {
       if((data.finalReview||data.strictSignatures) && ["clerk","tenant"].includes(sig.signerRole))throw new Error("A required signature image is unavailable. Do not send an incomplete final report.");
@@ -1156,7 +1156,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   let recoveredFromThumbnail = 0;
   const renderStoredPhoto = async (photo: {storageKey:string;thumbKey?:string|null}, budget=photoBudget) => {
     const keys = [...new Set([photo.storageKey, photo.thumbKey].filter((key): key is string => Boolean(key)))];
-    const read = (key: string) => readObject(key,midTerm ? AbortSignal.timeout(6500) : undefined).catch(() => null);
+    const read = (key: string) => readObject(key,AbortSignal.timeout(6500)).catch(() => null);
     const unreadable = new Set<string>();
     for (const key of keys) {
       const bytes = await read(key);
@@ -1165,7 +1165,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
       if (image) { if (key !== photo.storageKey) recoveredFromThumbnail++; return image; }
     }
     // Retry a failed storage read once; don't repeatedly decode the same bad bytes.
-    if (midTerm && unreadable.size) {
+    if (unreadable.size) {
       await new Promise(resolve => setTimeout(resolve,100));
       for (const key of unreadable) {
         const bytes = await read(key);
@@ -1231,9 +1231,12 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   if (new Set(data.photos.map(p=>p.storageKey)).size > MAX_PHOTOS) {
     throw new Error("This report exceeds the 700-image PDF limit. Export cannot silently omit evidence.");
   }
+  // Inventory places photos beside individual items. Warm the cache across
+  // those small groups, so a one-photo item does not serialise the entire PDF.
+  // Only four originals are fetched/encoded at once; layout order is unchanged.
+  if (!midTerm) await mapPdfWork(data.photos, 4, loadImage);
   const renderGroup = async (rows: {photo:PdfPhoto; caption:string; sub?:string|null}[]) => {
-    // Keep the existing concurrency limits, photo bytes and evidence fallbacks.
-    const images = await mapPdfWork(rows, midTerm ? 4 : 1, async ({photo,caption,sub}) => ({
+    const images = await mapPdfWork(rows, 4, async ({photo,caption,sub}) => ({
       image:await loadImage(photo),caption,sub:sub??null,recordedAt:photo.createdAt,url:galleryImageLink(data.galleryUrl,photo.id),
     }));
     for (const row of images) if (!row.image) missing.add(row.caption);
@@ -1359,13 +1362,11 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
       d.ensure(70);
       d.text(g.label,{size:11,font:d.bold,colour:BRAND_900,gapAfter:5});
       for(const comment of g.comments)d.text("Tenant observation: "+comment,{size:10,gapAfter:4});
-      const images:GridImage[]=[];
-      for(const p of g.photos){
-        const bytes=p.storageKey?await readObject(p.storageKey):null;
-        const image=bytes?await displayImage(bytes):null;
+      const images=await mapPdfWork(g.photos,4,async p=>{
+        const image=p.storageKey?await renderStoredPhoto({storageKey:p.storageKey}):null;
         if(data.finalReview&&!image)throw new Error("A tenant photograph is unavailable. The final report has not been issued.");
-        images.push({image,caption:"Tenant evidence",sub:p.caption||null,url:galleryImageLink(data.galleryUrl,"tenant-"+p.assetId)});
-      }
+        return {image,caption:"Tenant evidence",sub:p.caption||null,url:galleryImageLink(data.galleryUrl,"tenant-"+p.assetId)};
+      });
       drawPhotoPairs(d,images);
       if(!g.history.length)d.text("Staff decision: awaiting review",{size:9,font:d.bold,gapAfter:8});
       for(const decision of g.history){

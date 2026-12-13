@@ -1,8 +1,8 @@
-name: Guru Pilot - Android Private APK
+name: Guru Pilot - Android Side-by-Side APK
 on:
   workflow_dispatch:
   push:
-    branches: [pilot/guru-phone-install-test]
+    branches: [pilot/guru-android-side-by-side]
     paths:
       - '.github/workflows/android-apk.yml'
 permissions:
@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   apk:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/guru-phone-install-test'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/guru-android-side-by-side'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -49,35 +49,11 @@ jobs:
           curl --fail --location --retry 3 --proto '=https' 'https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite' -o "$assets/guru_mobilenet_v3_small.tflite"
           node -e 'const b=require("fs").readFileSync(process.argv[1]);if(b.length<1000000||b.subarray(4,8).toString()!=="TFL3")throw Error("Invalid model file")' "$assets/guru_mobilenet_v3_small.tflite"
           sha256sum "$assets/guru_mobilenet_v3_small.tflite"
-      - name: Configure Firebase for push-enabled Android builds
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
-          GOOGLE_SERVICES_B64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
-          ENABLE_PUSH: ${{ vars.IN360VIEW_ANDROID_PUSH }}
-        run: |
-          set -euo pipefail
-          [[ "$ENABLE_PUSH" != "false" ]] || exit 0
-          if [[ "$ENABLE_PUSH" != "true" && -z "$GOOGLE_SERVICES_JSON" && -z "$GOOGLE_SERVICES_B64" ]]; then
-            exit 0
-          fi
-          if [[ -z "$GOOGLE_SERVICES_JSON" && -z "$GOOGLE_SERVICES_B64" ]]; then
-            echo "::error::Add the matching Firebase Android client JSON before enabling Android alerts."
-            exit 1
-          fi
-          file="$RUNNER_TEMP/in360view-google-services.json"
-          if [[ -n "$GOOGLE_SERVICES_JSON" ]]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > "$file"
-          else
-            printf '%s' "$GOOGLE_SERVICES_B64" | base64 -d > "$file"
-          fi
-          node -e 'const a=JSON.parse(require("fs").readFileSync(process.argv[1]));if(!a.client?.some(c=>c.client_info?.android_client_info?.package_name==="uk.co.in360view.app"))throw Error("Firebase config does not cover the In360View app ID")' "$file"
-          printf 'IN360VIEW_ANDROID_GOOGLE_SERVICES_FILE=%s\n' "$file" >> "$GITHUB_ENV"
-          echo "Firebase client configuration verified for the In360View package." >> "$GITHUB_STEP_SUMMARY"
       - name: Generate native Android app
         working-directory: packages/mobile
         run: |
           set -euo pipefail
-          node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("app.json","utf8"));a.expo.android.versionCode=100000+Number(process.env.GITHUB_RUN_NUMBER)*10+Number(process.env.GITHUB_RUN_ATTEMPT);if(process.env.IN360VIEW_ANDROID_GOOGLE_SERVICES_FILE&&a.expo.version==="1.0.48")a.expo.version="1.0.49";fs.writeFileSync("app.json",JSON.stringify(a,null,2)+"\n")'
+          node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("app.json","utf8"));a.expo.name="In360View Guru Pilot";a.expo.scheme="in360view-guru-pilot";a.expo.android.package="uk.co.in360view.app.gurupilot";a.expo.version="1.0.50";a.expo.android.versionCode=100000+Number(process.env.GITHUB_RUN_NUMBER)*10+Number(process.env.GITHUB_RUN_ATTEMPT);fs.writeFileSync("app.json",JSON.stringify(a,null,2)+"\n")'
           npx --no-install expo prebuild --platform android --clean --no-install
       - name: Compile release APK
         working-directory: packages/mobile/android
@@ -85,12 +61,7 @@ jobs:
           set -euo pipefail
           chmod +x gradlew
           ./gradlew :app:assembleRelease --no-daemon --stacktrace
-      - name: Verify package and sign installable preview
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: Verify distinct pilot app and sign APK
         run: |
           set -euo pipefail
           APK=$(find packages/mobile/android/app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)
@@ -105,19 +76,17 @@ jobs:
           KEY="$RUNNER_TEMP/in360view-android.jks"
           trap 'rm -f "$KEY"' EXIT
           umask 077
-          for v in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            [[ -n "${!v}" ]] || { echo "::error::Dedicated Android signing is required to preserve existing installations."; exit 1; }
-          done
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEY"
+          "$tools/aapt" dump badging "$APK" > "$RUNNER_TEMP/guru-pilot-badging.txt"
+          grep -q "^package: name='uk.co.in360view.app.gurupilot' " "$RUNNER_TEMP/guru-pilot-badging.txt" || { echo "::error::The APK would not install alongside the existing app."; exit 1; }
+          export ANDROID_KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
+          export ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
+          export ANDROID_KEY_ALIAS=in360view-guru-pilot
+          keytool -genkeypair -keystore "$KEY" -storetype PKCS12 -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD -alias "$ANDROID_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=In360View Guru Private Pilot"
           "$tools/apksigner" sign --ks "$KEY" --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out dist/In360View-Android.apk "$APK"
           "$tools/apksigner" verify --verbose dist/In360View-Android.apk
           "$tools/aapt" dump badging dist/In360View-Android.apk > "$RUNNER_TEMP/in360view-android-badging.txt"
           sed -n '1,5p' "$RUNNER_TEMP/in360view-android-badging.txt"
-          if [[ -n "${IN360VIEW_ANDROID_GOOGLE_SERVICES_FILE:-}" ]]; then
-            "$tools/aapt" dump permissions dist/In360View-Android.apk > "$RUNNER_TEMP/in360view-android-permissions.txt"
-            grep -q 'android.permission.POST_NOTIFICATIONS' "$RUNNER_TEMP/in360view-android-permissions.txt" || { echo "::error::Signed Android APK is missing its notification permission."; exit 1; }
-            echo "Signed Android APK with Firebase and notification permission." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          echo "Verified separate Android app ID; regular In360View installation remains untouched." >> "$GITHUB_STEP_SUMMARY"
           sha256sum dist/In360View-Android.apk > dist/SHA256SUMS.txt
           cat > "$RUNNER_TEMP/guru-recipient.pem" <<'PILOT_CERT'
           -----BEGIN CERTIFICATE-----

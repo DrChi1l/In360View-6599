@@ -52,7 +52,13 @@ export function addGuruObservation(existing:string,suggestion:string) {
 // Only expand explicit shorthand and format ordinary note fragments.
 // Protect structured/literal lines (serials, paths, URLs, quotes, IDs, readings).
 const literal = /https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|["“”„`<>\\]|(?:^|\b)(?:serial|model|ref|mpan|mprn|reading|meter)\s*(?:number|no\.?|id|#|:)|\b[A-Z]{2,}[-/]?\d+\b/i;
-const noteStarts = /^(a|an|the|no|not|light|minor|small|large|slight|visible|some|both|one|two|three|\d+\s+(?:mm|cm|m|marks?|chips?|scratches?|scuffs?|holes?|cracks?)|marks?|scuffs?|scratches?|chips?|cracks?|stains?|dust|residue|grease|paint|door|window|tap|floor|sealant|wall|ceiling|handle|left|right|faint|faded|oven)\b/i;
+const noteStarts = /^(there|a|an|the|no|not|light|minor|small|large|slight|visible|some|both|one|two|three|\d+\s+(?:mm|cm|m|marks?|chips?|scratches?|scuffs?|holes?|cracks?)|marks?|scuffs?|scratches?|chips?|cracks?|stains?|dust|residue|grease|paint|door|window|tap|floor|sealant|wall|ceiling|handle|left|right|faint|faded|oven)\b/i;
+
+const countableIssues = "marks|scuffs|scratches|chips|cracks|stains|holes|dents";
+const countedIssue = "(?:two|three|four|five|six|seven|eight|nine|ten|[2-9]\\d*|1[0-9]+)\\s+(?:"+countableIssues+")\\b";
+const singularIssue = "(?:a|one|1)\\s+(?:mark|scuff|scratch|chip|crack|stain|hole|dent)\\b";
+const pluralAgreement = new RegExp("^there is(?= "+countedIssue+")","i");
+const singularAgreement = new RegExp("^there are(?= "+singularIssue+")","i");
 
 export function rewriteGuruObservation(note:string) {
   return note.split(/(\r\n|\n|\r)/).map(line=>{
@@ -60,6 +66,7 @@ export function rewriteGuruObservation(note:string) {
     let text=line.trim()
       .replace(/(^|[ \t])w\/o(?=[ \t]|$)/gi,"$1without")
       .replace(/(^|[ \t])w\/(?=[ \t]|$)/gi,"$1with");
+    text=text.replace(pluralAgreement,"There are").replace(singularAgreement,"There is");
     text=text.replace(/^[a-z]/,letter=>letter.toUpperCase());
     // Do not punctuate dimension/serial-only fragments or disturb existing punctuation.
     if (/[a-z0-9]$/i.test(text) && /[a-z]{3}/i.test(text)) text+=".";

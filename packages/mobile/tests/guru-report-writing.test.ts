@@ -27,3 +27,16 @@ test("rewriting is idempotent and retains line separators",()=>{
  expect(edited).toBe("Minor scuffs.\r\n\r\nNo clear mark.");
  expect(rewriteGuruObservation(edited)).toBe(edited);
 });
+
+test("fixes explicit singular and plural mistakes without guessing or moving a finding",()=>{
+ expect(rewriteGuruObservation("there is two scuffs near the hinge")).toBe("There are two scuffs near the hinge.");
+ expect(rewriteGuruObservation("there are a scratch on the door")).toBe("There is a scratch on the door.");
+ expect(rewriteGuruObservation("there is no visible stain")).toBe("There is no visible stain.");
+ expect(rewriteGuruObservation("there is 1.5 cm of clearance")).toBe("There is 1.5 cm of clearance.");
+});
+test("issues-only notes require a selected observation and add no ratings",()=>{
+ expect(draftGuruObservation({name:"Front door & security",confirmed:[]})).toBe("");
+ const note=draftGuruObservation({name:"Front door & security",confirmed:["Scuff marks","Loose handle"]});
+ expect(note).toBe("Scuff marks; loose handle.");
+ expect(note).not.toContain("Condition:");
+});

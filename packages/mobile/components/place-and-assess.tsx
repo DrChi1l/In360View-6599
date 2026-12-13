@@ -1,3 +1,4 @@
+import {GuruReportWriting} from "@/components/guru-report-writing";
 import {useState} from "react";
 import {Image,KeyboardAvoidingView,Modal,Platform,Pressable,ScrollView,Text,View,useWindowDimensions} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
@@ -44,6 +45,7 @@ export function PhotoAssessmentSheet({name,initial,busy=false,canUndo,onSave,onS
     {chips("Condition",photoConditions,value.condition,condition=>V(old=>({...old,condition})))}
     {chips("Cleanliness",photoCleanliness,value.cleanliness,cleanliness=>V(old=>({...old,cleanliness})))}
     <View style={{gap:7}}><Text style={{color:c.foreground,fontSize:15,fontWeight:"700"}}>Comments (optional)</Text><FocusInput accessibilityLabel="Assessment comments" value={value.notes} onChangeText={notes=>V(old=>({...old,notes}))} editable={!busy} maxLength={4000} multiline placeholder="Add what you observed…" placeholderTextColor={c.mutedForeground} style={{padding:12,minHeight:87,textAlignVertical:"top",borderRadius:10,borderWidth:1,borderColor:c.border,color:c.foreground}}/></View>
+    <GuruReportWriting name={name} value={value.notes} onApply={notes=>V(old=>({...old,notes}))} disabled={busy} issuesOnly/>
     {error&&<Line>{error}</Line>}
    </ScrollView>
    <View style={{padding:16,borderTopWidth:1,borderColor:c.border,gap:4,backgroundColor:c.background}}>

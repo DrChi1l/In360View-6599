@@ -1,7 +1,7 @@
-name: Guru Pilot - iPhone Internal TestFlight
+name: Guru Pilot - iPhone Compile Diagnostic
 on:
   push:
-    branches: [pilot/guru-phone-install-test]
+    branches: [pilot/guru-ios-diagnostic]
     paths:
       - packages/mobile/app.json
       - .github/workflows/ios-testflight.yml
@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ios:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/guru-phone-install-test'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/guru-ios-diagnostic'
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -41,23 +41,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.3.14"
-      - name: Verify Apple credentials before compiling
-        if: github.event_name == 'push' || inputs.publish
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          set -euo pipefail
-          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY APPLE_TEAM_ID; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error::Missing GitHub Actions secret: $name"
-              exit 1
-            fi
-          done
-          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]{10}$ ]]
-          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
       - name: Verify public mobile sign-in configuration
         run: |
           node -e 'const u=process.env.EXPO_PUBLIC_SUPABASE_URL||"";const k=process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"";if(!/^https:\/\/[a-z0-9.-]+\/?$/i.test(u)||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(k))throw Error("Invalid public Supabase mobile configuration");console.log("Public mobile sign-in configuration validated")'
@@ -94,74 +77,23 @@ jobs:
           printf 'workspace=%s\nscheme=%s\n' "$workspace" "$scheme" >> "$GITHUB_OUTPUT"
           xcodebuild -list -workspace "$workspace"
       - name: Compile without signing for validation
-        if: github.event_name == 'workflow_dispatch' && !inputs.publish
+        if: github.event_name == 'push'
         working-directory: packages/mobile
         env:
           WORKSPACE: ${{ steps.native.outputs.workspace }}
           SCHEME: ${{ steps.native.outputs.scheme }}
         run: |
           set -euo pipefail
-          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
-      - name: Archive and upload directly to Apple
-        if: github.event_name == 'push' || inputs.publish
-        working-directory: packages/mobile
-        env:
-          WORKSPACE: ${{ steps.native.outputs.workspace }}
-          SCHEME: ${{ steps.native.outputs.scheme }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          set -euo pipefail
-          umask 077
-          KEY_PATH="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
-          trap 'rm -f "$KEY_PATH"' EXIT
-          printf '%s\n' "$ASC_PRIVATE_KEY" > "$KEY_PATH"
-          unset ASC_PRIVATE_KEY
-          openssl pkey -in "$KEY_PATH" -noout
-          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
-          ARCHIVE="$RUNNER_TEMP/In360View.xcarchive"
-          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic "${AUTH[@]}" archive
-          APP="$ARCHIVE/Products/Applications/In360View.app"
-          if [[ ! -f "$APP/main.jsbundle" ]]; then
-            echo "::error::Archive succeeded but the expected In360View app bundle was not found."
-            exit 1
-          fi
-          if [[ "$IN360VIEW_IOS_PUSH" == "true" ]]; then
-            echo "Checking the signed iPhone archive for the Apple Push entitlement."
-            ENTITLEMENTS="$RUNNER_TEMP/in360view-app-entitlements.plist"
-            if ! /usr/bin/codesign -d --entitlements :- "$APP" > "$ENTITLEMENTS"; then
-              echo "::error::Could not read the signed iPhone archive entitlements."
-              exit 1
-            fi
-            if ! APS_ENV=$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$ENTITLEMENTS"); then
-              echo "::error::The signed iPhone archive does not contain aps-environment. Check the Push Notifications capability and the provisioning profile for the existing In360View App ID."
-              exit 1
-            fi
-            case "$APS_ENV" in
-              development|production) echo "Signed archive contains the Apple Push entitlement." ;;
-              *) echo "::error::The signed iPhone archive contains an unsupported Apple Push entitlement."; exit 1 ;;
-            esac
-          fi
-          node -e 'const fs=require("fs");const bundle=fs.readFileSync(process.argv[1]);const required=[process.env.EXPO_PUBLIC_SUPABASE_URL,process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,"Swipe left on an item","Upload photos","photos per item","Choose photos","Guru photo sorting","Sort with Guru","Guru assistant","Open Guru assistant","Smart Photo Sorting","Smart Report Writing","Report Review","Compare Inspections","Ask Guru","Awaiting analysis","Needs review","Retry failed analysis","Guru suggested destinations","Compare with my confirmed photos","consumer unit","mattress protector","bathroom fixings","Photo match:","Guru checks the whole photo","Import Guru reference library","Visual reference match","Teach Guru this assignment"];for(const [i,v] of required.entries()){if(!v||!bundle.includes(Buffer.from(v)))throw Error(i<2?"Compiled bundle missing required sign-in configuration":"Compiled bundle missing feature marker: "+v);}console.log("Verified compiled sign-in configuration and photo/delete feature markers");' "$APP/main.jsbundle"
-          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
-          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
-          EXPECTED=$(node -p 'require("./app.json").expo.version')
-          if [[ "$VERSION" != "$EXPECTED" ]]; then
-            echo "::error::The archive app version does not match the release version."
-            exit 1
-          fi
-          printf 'Verified archive version %s (build %s)\n' "$VERSION" "$BUILD" >> "$GITHUB_STEP_SUMMARY"
-          OPTIONS="$RUNNER_TEMP/ExportOptions.plist"
-          /usr/libexec/PlistBuddy -c 'Add :method string app-store-connect' "$OPTIONS"
-          /usr/libexec/PlistBuddy -c 'Add :destination string upload' "$OPTIONS"
-          /usr/libexec/PlistBuddy -c 'Add :signingStyle string automatic' "$OPTIONS"
-          /usr/libexec/PlistBuddy -c "Add :teamID string $APPLE_TEAM_ID" "$OPTIONS"
-          /usr/libexec/PlistBuddy -c 'Add :manageAppVersionAndBuildNumber bool true' "$OPTIONS"
           xcodebuild -help > "$RUNNER_TEMP/guru-xcode-help.txt" 2>&1 || true
-          grep -q 'testFlightInternalTestingOnly' "$RUNNER_TEMP/guru-xcode-help.txt"
-          /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$OPTIONS"
-          node -e 'const b=require("fs").readFileSync(process.argv[1]);for(const s of ["Guru photo suggestions","Confirm for review","Rewrite observations"])if(!b.includes(Buffer.from(s)))throw Error("Pilot feature missing: "+s);' "$APP/main.jsbundle"
-          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OPTIONS" -exportPath "$RUNNER_TEMP/In360View-export" "${AUTH[@]}"
-          echo "Upload completed. Apple must process the build before it appears in TestFlight." >> "$GITHUB_STEP_SUMMARY"
+          if grep -q 'testFlightInternalTestingOnly' "$RUNNER_TEMP/guru-xcode-help.txt"; then
+            echo "Xcode advertised internal-only TestFlight export support." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Xcode did not advertise the internal-only export option."
+          fi
+          logfile="$RUNNER_TEMP/guru-ios-compile.txt"
+          if ! xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build >"$logfile" 2>&1; then
+            grep -Ei 'error:|fatal error:|BUILD FAILED' "$logfile" | tail -n 12 | cut -c1-340 | while IFS= read -r line; do printf '::error::%s\n' "$line"; done || true
+            tail -n 35 "$logfile"
+            exit 1
+          fi
+          echo "iOS compile passed without Apple signing or upload." >> "$GITHUB_STEP_SUMMARY"

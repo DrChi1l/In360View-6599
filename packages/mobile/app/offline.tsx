@@ -1,3 +1,5 @@
+import {GuruOfflineReview} from "@/components/guru-offline-review";
+import {guruOfflineReview} from "@/lib/guru-offline-review";
 import {GuruRoomNotes} from "@/components/guru-room-notes";
 import {applyGuruRoomNotes,type GuruRoomNotesPreview} from "@/lib/guru-room-notes";
 import {offlineStartProperties} from "@/lib/offline-start";
@@ -247,6 +249,8 @@ export default function Offline(){
  <PhotoStorageAdvice/>
  <ReportGalleryControl owner={vault.owner} reportId={draft.id} disabled={busy}/>
  {!session&&pendingCount>0&&<Line muted>To sync, reconnect and sign in to the same account, then reopen this draft and tap Sync photos.</Line>}<Action label={busy?"Saving…":"Retry saving notes"} disabled={busy||!changed} onPress={()=>void run(save)}/><Action label="Back to offline drafts" disabled={busy||changed} onPress={()=>{showDraft(null);setRoomId(null);setPhotoItem(null);resetCamera();}}/></Panel>
+ {!room&&draft.localNew&&!draft.synced&&!draft.syncStarted&&<GuruOfflineReview key={draft.id} review={guruOfflineReview({reportId:draft.id,rooms:draft.rooms,photos,savePending:changed,invalidPropertyChecks:invalidChecks})} disabled={busy}
+   onRoom={id=>{resetCamera();setPhotoItem(null);setRoomId(id);}}/>}
  {!room&&draft.localNew&&<Panel><Line>Inspection summary</Line>
  {chips("Tenant present",["yes","no"] as const,(draft.summary?.tenantPresent?"yes":"no"),v=>editSummary({tenantPresent:v==="yes"}))}
  {(["weather","summaryNotes","maintenanceIssues","tenantObservations"] as const).map(key=><FocusInput key={key} accessibilityLabel={({weather:"Weather",summaryNotes:"Summary",maintenanceIssues:"Maintenance issues",tenantObservations:"Tenant observations"})[key]} placeholder={({weather:"Weather",summaryNotes:"Summary",maintenanceIssues:"Maintenance issues",tenantObservations:"Tenant observations"})[key]} editable={!editingDisabled&&!draft.ready} multiline={key!=="weather"} maxLength={key==="weather"?120:6000} style={field} value={draft.summary?.[key]??""} onChangeText={text=>editSummary({[key]:text})}/>)}

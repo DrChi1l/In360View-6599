@@ -12,3 +12,10 @@ New offline drafts only. Enter several lines with item names in one box, optiona
 ## Release checks
 - Run the same fictional room manually and with Guru on iPhone and Android. Measure elapsed time from opening the room to approving it, corrections, misassigned notes/photos, and anything important omitted. Aim to cut retyping materially before claiming time saved. Check a restart in airplane mode, then sync and compare the final notes against the approved ones. Do not use tenant material.
 - Keep photo suggestions unreleased until a separate fresh-property set has 200+ clear photos and crosses the 85% threshold with wrong and skipped cases counted as misses. Sample hard negatives, especially similar-looking ceiling fixtures.
+
+## UK competitive priority
+Inventory Hive already publishes offline mobile workflows and paperless tenant feedback; InventoryBase lists established reporting, imports/comparisons, and optional transcription. Avoid a generic AI claim or a features checklist. The initial group is independent UK clerks who want to leave with less retyping, keep the evidence they captured, and share a report the receiving agent can trust.
+
+First measurable sequence: prepare a dummy job → do the inspection fully offline → review missing inputs before leaving → reconnect and synchronise once → verify all images in a large PDF → test the intended tenant's comment/photo/signature flow → deliver the final output to the authorised account. Re-run on both phone platforms and record completion time, callbacks to fix omissions, and whether any evidence or corrections were lost. Track inspection-to-ready time against the existing workflow before making sales claims. Keep app changes in this draft until the phone flow is verified.
+
+The advisory Before you leave panel now distinguishes rooms not marked complete, missing item ratings, missing room-linked evidence, and normal photos waiting to sync. It does not alter the finish gate, mutate photos or assessments, or certify anything. Do not assume every item needs a photo: a room overview or valid item photo is counted as evidence for that room.

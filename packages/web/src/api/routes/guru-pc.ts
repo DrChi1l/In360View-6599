@@ -1,3 +1,4 @@
+import {claimPcChat,finishPcChat,pcChatResult} from "./guru-pc-chat";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
@@ -30,6 +31,7 @@ export const guruPc={
     values (${owner}::uuid,${digest},now()+interval '1 hour')
     on conflict(owner_id) do update set code_digest=excluded.code_digest,paired_until=excluded.paired_until`);
    await tx.execute(sql`delete from public.guru_pc_fixture_pilot where owner_id=${owner}::uuid`);
+   if(process.env.IN360VIEW_GURU_PC_CHAT==="true")await tx.execute(sql`delete from public.guru_pc_chat_pilot where owner_id=${owner}::uuid`);
   });
   return {code};
  }),
@@ -38,6 +40,7 @@ export const guruPc={
   await db.transaction(async tx=>{
    await tx.execute(sql`delete from public.guru_pc_pairings where owner_id=${owner}::uuid`);
    await tx.execute(sql`delete from public.guru_pc_fixture_pilot where owner_id=${owner}::uuid`);
+   if(process.env.IN360VIEW_GURU_PC_CHAT==="true")await tx.execute(sql`delete from public.guru_pc_chat_pilot where owner_id=${owner}::uuid`);
   });
   return {ok:true};
  }),
@@ -129,7 +132,8 @@ export async function claimGuruPcFixture(c:Context){
   const [paired]=await db.execute<{ok:boolean}>(sql`select exists(select 1 from public.guru_pc_pairings
    where owner_id=${owner.id}::uuid and code_digest=${owner.digest} and paired_until>now()) as ok`);
   if(!paired?.ok)return c.json({error:"Not found"},404);
-  return c.json({job:null});
+  const chatJob=c.req.header("x-in360view-guru-chat")==="text-v1"?await claimPcChat(owner,lease):null;
+  return c.json({job:chatJob});
  }
  if(job.kind==="fixture")return c.json({job:{id:job.id,lease,fixture:guruPcFixture}});
  try {
@@ -146,7 +150,12 @@ export async function completeGuruPcFixture(c:Context){
  c.header("Cache-Control","private, no-store");
  const owner=await workerOwner(c);
  if(!owner)return c.json({error:"Not found"},404);
- const input=reply.safeParse(await c.req.json().catch(()=>null));
+ const raw=await c.req.json().catch(()=>null);
+ const chat=pcChatResult.safeParse(raw);
+ if(chat.success){
+  return await finishPcChat(owner,chat.data)?c.json({ok:true}):c.json({error:"Job is expired, cancelled or already finished"},409);
+ }
+ const input=reply.safeParse(raw);
  if(!input.success)return c.json({error:"Invalid result"},400);
  const r=input.data;
  const [row]=await db.execute<{id:string}>(sql`

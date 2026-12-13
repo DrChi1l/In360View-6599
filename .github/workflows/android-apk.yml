@@ -90,29 +90,29 @@ jobs:
           sha256sum dist/In360View-Android.apk > dist/SHA256SUMS.txt
           cat > "$RUNNER_TEMP/guru-recipient.pem" <<'PILOT_CERT'
           -----BEGIN CERTIFICATE-----
-          MIIEMTCCApmgAwIBAgIUMOcye29Ic6hxiQjXnpGEDJnoJQ4wDQYJKoZIhvcNAQEL
-          BQAwKDEmMCQGA1UEAwwdSW4zNjBWaWV3IEd1cnUgUGlsb3QgQXJ0aWZhY3QwHhcN
-          MjYxMjEzMTA0MjQ2WhcNMjYxMjIzMTA0MjQ2WjAoMSYwJAYDVQQDDB1JbjM2MFZp
-          ZXcgR3VydSBQaWxvdCBBcnRpZmFjdDCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCC
-          AYoCggGBALmYjbYdjzaz5yQOSDnBHoAsJb/f85HyjctVu8QjoO4Zg73KD03BF+gv
-          Bl+vRdvIupZZ2vrSJUhZ3ZIV2+Y4pRAF1UMPgb+4j+vznjHPxmWFUCYd+PllGDfw
-          HbINJ+FfLZm1CMuWvoPmCLmqPmZQ3L5AJgLIdRrEktsvdpJTZ66jHLSDvePtPw9y
-          WmBPkT5ASrL1Ad1O1xWkh1cyzWVWVR1QEGeknxI9xkwN8JiSOXzk+4jmqK5XlpHe
-          Lm7jXzlXBFIA9cP4hTSSDsflu/OjZcoh/eCj8Gp3mF/uDvxwS24xg0t8IIT1ct0v
-          oHwTAt9BGV58kzm+q7UDHS+Q53dHWDLGpcw+l/8/v0uTWObbuu/j8khHebv+dHzH
-          KzSWoD8hwdKkzzGzLIfunP4yVZL6Jb3moSKUDVXJz30cYywK/l84mEyetJblNkaT
-          J/0jm/8ha3p2tceajfm6c2u654yuppMGayQtygFXEeo3c5LQf3yYsML1bgzDUVES
-          iXmfO8BYnwIDAQABo1MwUTAdBgNVHQ4EFgQUJKsMMbMZza4NiW23ATHXca4/LwAw
-          HwYDVR0jBBgwFoAUJKsMMbMZza4NiW23ATHXca4/LwAwDwYDVR0TAQH/BAUwAwEB
-          /zANBgkqhkiG9w0BAQsFAAOCAYEArOP7xsaOicHZ9lf2wX51ZJW+TJ7Pw9s9KyZN
-          hRb5DR3OkvQZlygckzxOgIFOsuj9b7bA3r5lyRpPjQKQv6+fs/BRrd7T/X0JccsE
-          cUPNEQnpvVH1zQ7gJG+kmhw4zzOnQmo8JCCwC8g85SwN1XkewFc4rdFty1Ln6MGx
-          c195cpfyN1kqFeG66EoPyH6aIeBdEmvLRsJ0uJswZAS1lBqFr0JlNGDUxsm+blTf
-          GO3rb6GI1qp0x+n1Pwu7k0LMrAgrImqQL45tMvxxwOCzceuT7+IPyD0/C1qV/UpD
-          0hoesCX5uUpOOyMmN6Ak0wZucplmY5gz6mU0ajufYl2fFwR1JHvzrrwue1Jni5Xx
-          m33jtS9weSX45B2dHbpajn7YCTCzx9lbhZYRoUxcnWBYZH8dhdm+gTYKw6zH1c9F
-          Suh00xc9flVwqRyaYNzQ25xpCCdUSzNTaJoHeNb6daWIe29msVWiahiZSp2BnE2H
-          4nc+PjcNHawvd0HCPpw5C7VZSjSN
+          MIIEQTCCAqmgAwIBAgIUUP21tfv7J5Irs7TGZHpLUkGPiqEwDQYJKoZIhvcNAQEL
+          BQAwMDEuMCwGA1UEAwwlSW4zNjBWaWV3IEd1cnUgUGlsb3QgUHJpdmF0ZSBEb3du
+          bG9hZDAeFw0yNjEyMTMxMTM1NDFaFw0yNjEyMjMxMTM1NDFaMDAxLjAsBgNVBAMM
+          JUluMzYwVmlldyBHdXJ1IFBpbG90IFByaXZhdGUgRG93bmxvYWQwggGiMA0GCSqG
+          SIb3DQEBAQUAA4IBjwAwggGKAoIBgQCwKgvRJCJzQLcJG4OO884nEgIHb8BA/XvP
+          JKkbrP3FW7suAZqHNxL63aBKRa8uFoTI5qPUu+qLuX5H0FAj2JRco33Coh20gZqJ
+          xho80KcPYc0rLSQvYJ5QKJyc8siQwWx50/n/PdC0QK0kQ5D59rx+G5bqAcclV047
+          wsNuKaM6v11/PmtGVCoOuMl3cmTBXFHaG1OdqwLX1CmTWUY4fGKpqvCYlYF8j4O5
+          eWSPWfosByPOd8VYHgYOLbDNCNILoGeyvdyGBWlQjgeMLMsUrr8kiY8Ob+R9Wg97
+          mI33IZUdg363wSTLCdFHkdrF+TjbsyZ+8W6Apg0RtUVOAvTatKat/gg8qV5p5+gO
+          5AuGBUq7bYK9yQjbrcbggR8GSllFRqcFDdop77Lp32DAF1pb3EM05tcSy8UuDWu0
+          CnBTEtL59rhoX4VwunLeJN7EqTq7fUPICxT9JZyPCuo4sfSr8aKwC89PLm/VmKkA
+          G0uNvUAKxqdwEn36KNVt8WU92GSpJz8CAwEAAaNTMFEwHQYDVR0OBBYEFOL6ikaZ
+          GkVXCqmGL696WFBlU7DdMB8GA1UdIwQYMBaAFOL6ikaZGkVXCqmGL696WFBlU7Dd
+          MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggGBAATSwZ/jJndkSGrf
+          8wdokmF/O8o28GD8ZXY9yEz2ezgWdd6MUsXbH6xaAxZ9GJ+k0oGtnYPrfm3A3+bq
+          SYsWuDAsCsrweeyzBf7i0XmTAOhKHAnRAoQ+ZieYp6QW7sHHSfhurBYwWLj4YPcl
+          7VS8LPPEfrGpRPClWsUHhZqqaf3co0unwoRJYSfdHZQfS97gI0cmEnMpQ+ust0Jf
+          x9j+HdCX9VPizxoXOoy//aFiCXnbgBw1o0fkuGBgjee9MLgvN3eSCIn6hZJRDVQ8
+          5EL8T4MlScIpjzHV+W83uIVErrtYwgzBKFBmPTSEQhuzaD+qT+lJ6770goHfvgL9
+          3K4tYYW6Icfr+iRzi70gnSDSCtN7a6aewRbxnnOXfP76YTfPe62n84j0ALGbGqtQ
+          GfNWfXcnRvJcI/n2fMT9zvA+QQzQMSv8QajEku25BgLkPZ5ecpqMfPGa+ab5yR+T
+          RN4rABEp1E+AiIgoLfXIhYa33dEnLXs647zirQnJcyuDAEnSow==
           -----END CERTIFICATE-----
           PILOT_CERT
           tar -czf "$RUNNER_TEMP/guru-signed.tar.gz" -C dist In360View-Android.apk SHA256SUMS.txt

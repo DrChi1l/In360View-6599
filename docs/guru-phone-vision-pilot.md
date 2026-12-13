@@ -1,6 +1,8 @@
 # Guru: offline phone vision pilot
 
-This is an internal-only native build option. With `IN360VIEW_GURU_PHONE_VISION_PILOT=true` at Expo configuration and bundling, open a **new offline report → select a room → Guru photo suggestions**. Regular website and phone builds leave the pilot hidden, with no model downloads. This is not an update to Ask Guru chat on the website.
+This is an internal-only native build option. With `IN360VIEW_GURU_PHONE_VISION_PILOT=true` at Expo configuration and bundling, open a **new offline report → select a room → Guru photo suggestions**. Regular website and phone builds leave the pilot hidden, with no model downloads. Online signed-in inspection: select a room and use **Guru – sort photos**. On-device Vision does not upload; **Confirm for review** adds the original to the existing selection, and the regular upload button still requires confirmation. This is not an update to Ask Guru chat on the website.
+
+**Writing:** in an editable room or item, **Guru Smart Fill** drafts only from manually selected ratings and observations. **Rewrite observations** previews a conservative, local wording pass (shorthand, letter case, punctuation) before applying. It does not require the photo model download. For mid-term checklist rows online, rewrite edits the notes only and never changes the selected answer.
 
 1. Enable the encrypted Offline workspace and use a fictional property, a new offline report and practice photos. Add appropriate room items.
 2. Download the two pinned Qwen3-VL 2B Instruct files via Wi-Fi; approx 1.55 GB. The phone verifies the exact size and SHA-256 before installing each asset. Cancel or remove just the model without touching drafts or evidence. The system can reclaim cached models if storage is low.

@@ -9,11 +9,13 @@ type Props = {
   room: string;
   items: readonly GuruRoomItem[];
   disabled: boolean;
+  placement?: "offline"|"online";
   onConfirm: (asset:ImagePicker.ImagePickerAsset,itemId:string|null)=>Promise<void>;
 };
-export function GuruPhonePhotoPilot({room,items,disabled,onConfirm}:Props) {
+export function GuruPhonePhotoPilot({room,items,disabled,onConfirm,placement="offline"}:Props) {
   const [ready,setReady]=useState(guruPhoneModelReady), [progress,setProgress]=useState("");
   const [message,setMessage]=useState("");
+  const online=placement==="online";
   const [review,setReview]=useState<{photo:ImagePicker.ImagePickerAsset;suggestion:GuruPhotoSuggestion}|null>(null);
   const task=useRef<AbortController|null>(null), mounted=useRef(false), selecting=useRef(false);
   useEffect(()=>{
@@ -59,8 +61,8 @@ export function GuruPhonePhotoPilot({room,items,disabled,onConfirm}:Props) {
     if(mounted.current&&!signal.aborted)setReview({photo,suggestion});
   }
   return <Panel>
-    <Line>Guru photo suggestions · Offline pilot</Line>
-    <Line muted>One practice photo at a time. Guru only suggests a destination. It won’t move it, upload it or assess condition.</Line>
+    <Line>Guru photo suggestions · On-device pilot</Line>
+    <Line muted>One practice photo at a time. Guru only suggests a destination. {online?"Confirm to add it to your selection, then upload separately.":"Confirm to save it to this offline draft, then sync separately."}</Line>
     {!ready?<Action kind="secondary" label="Download offline model" disabled={disabled||!!progress} onPress={install}/>:<>
       <Action kind="secondary" icon="sparkles-outline" label="Choose a photo for Guru" disabled={disabled||!!progress||!guruCandidates(items).length} onPress={()=>void run("Opening Photos…",analyse)}/>
       <Action kind="quiet" label="Remove offline model" disabled={disabled||!!progress} onPress={()=>{if(!removeGuruPhoneModel())setMessage("Could not remove the model yet.");setReady(guruPhoneModelReady());setReview(null);}}/>
@@ -69,10 +71,10 @@ export function GuruPhonePhotoPilot({room,items,disabled,onConfirm}:Props) {
     {message&&<Line>{message}</Line>}
     {review&&<><Image accessibilityLabel="Photo selected for Guru" source={{uri:review.photo.uri}} style={{width:"100%",height:170}} resizeMode="contain"/>
       <Line>{review.suggestion?"Suggested: "+review.suggestion.label:"Not sure where this belongs. Choose a destination manually with the standard photo controls."}</Line>
-      {review.suggestion&&<Action label="Confirm and save on this phone" disabled={disabled||!!progress} onPress={()=>{
+      {review.suggestion&&<Action label={online?"Confirm for review":"Confirm and save on this phone"} disabled={disabled||!!progress} onPress={()=>{
         const value=review.suggestion;
         if(!value)return;
-        void run("Saving on this phone…",async()=>{await onConfirm(review.photo,value.itemId);if(mounted.current){setReview(null);setMessage("Photo saved in the encrypted draft. Not uploaded.");}});
+        void run("Saving on this phone…",async()=>{await onConfirm(review.photo,value.itemId);if(mounted.current){setReview(null);setMessage(online?"Added to your selection. Not uploaded.":"Photo saved in the encrypted draft. Not uploaded.");}});
       }}/>}
       <Action kind="quiet" label="Dismiss suggestion" disabled={!!progress} onPress={()=>setReview(null)}/>
     </>}

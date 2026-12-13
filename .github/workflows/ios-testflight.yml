@@ -72,7 +72,7 @@ jobs:
           bun install --frozen-lockfile
           node packages/mobile/node_modules/llama.rn/install/download-native-artifacts.js
           grep -q '"expo-image-picker"' bun.lock
-          bun test packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts packages/mobile/tests/keyboard-layout.test.ts packages/mobile/tests/offline-photos.test.ts packages/mobile/tests/camera-zoom.test.ts packages/mobile/tests/offline-autosave.test.ts packages/mobile/tests/offline-new-sync.test.ts packages/mobile/tests/guru-phone-routing.test.ts
+          bun test packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts packages/mobile/tests/keyboard-layout.test.ts packages/mobile/tests/offline-photos.test.ts packages/mobile/tests/camera-zoom.test.ts packages/mobile/tests/offline-autosave.test.ts packages/mobile/tests/offline-new-sync.test.ts packages/mobile/tests/guru-phone-routing.test.ts packages/mobile/tests/guru-report-writing.test.ts
       - name: Generate native iOS project
         working-directory: packages/mobile
         run: |

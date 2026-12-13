@@ -1,3 +1,5 @@
+import {GuruPhonePhotoPilot} from "@/components/guru-phone-photo-pilot";
+import {guruPhonePilotEnabled} from "@/lib/guru-phone-model";
 import {ReportGalleryControl} from "@/components/report-gallery-control";
 import {copyReportPhotoToGallery} from "@/lib/report-gallery";
 import {downloadDraft,enableVault,type DraftRow,type LocalDraft} from "@/lib/offline";
@@ -100,6 +102,14 @@ export default function Capture(){
  const refresh=()=>{if(propertyId)void cache.invalidateQueries({queryKey:["property",propertyId]});else if(reportId){void cache.invalidateQueries({queryKey:["inspection",reportId]});void cache.invalidateQueries({queryKey:["guru-room",reportId],refetchType:"none"});void cache.invalidateQueries({queryKey:["item-photo-count",reportId],refetchType:"none"});void cache.invalidateQueries({refetchType:"none",predicate:q=>["reports","dashboard","delivery"].includes(String(q.queryKey[0]))});}};
  const back=()=>{if(work.busy)return;if(pending.length)Alert.alert("Discard unsaved photographs?","Photographs already uploaded will remain in the report.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:()=>{refresh();router.back();}}]);else{refresh();router.back();}};
  const add=(photos:PendingPhoto[])=>{P(old=>[...old,...photos.slice(0,Math.max(0,cap-existing-uploaded-old.length))]);if(guru)setPhotoView("waiting");A(photos[0]?.id??null);};
+ const addGuruPhoneSuggestion=async(image:ImagePicker.ImagePickerAsset,itemId:string|null)=>{
+  if(!countReady||!targetRoom||remaining<1||work.busy||uploading)throw Error("Open an editable room with free photo slots.");
+  if(itemId!==null&&!roomItems.some(item=>item.id===itemId))throw Error("This item is no longer in the room.");
+  if(itemId!==null&&(roomQuery.data?.photos.filter(photo=>photo.itemId===itemId).length??0)+pending.filter(photo=>photo.assignment===itemId).length>=ITEM_PHOTO_LIMIT)
+   throw Error("This item has reached its photo limit. Choose another destination.");
+  const photo:PendingPhoto={uri:image.uri,id:Crypto.randomUUID(),caption:"",width:image.width,assignment:itemId,analysisStatus:"manual"};
+  add([photo]);setPhotoView("assigned");R(false);M("review");
+ };
  const pick=()=>void work.run(async()=>{if(!countReady||remaining<1)return;assertPhotoWriteSpace();const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:remaining>1,selectionLimit:remaining,quality:1});if(result.canceled)return;add(result.assets.slice(0,remaining).map(a=>({uri:a.uri,id:Crypto.randomUUID(),caption:"",width:a.width})));R(false);M("review");});
  const openedLibrary=useRef(false);
  useEffect(()=>{if(params.source==="library"&&countReady&&remaining>0&&!openedLibrary.current){openedLibrary.current=true;pick();}},[params.source,countReady,remaining]);
@@ -169,6 +179,7 @@ export default function Capture(){
  {guru&&<Panel><Line>Guru checks the whole photo and uses close-up details to check its suggestion. Review each placement before saving.</Line><Line muted>{refStatus.data?.references||refStatus.data?.learned?((refStatus.data.references+refStatus.data.learned)+" private visual references available"):"No visual library imported. Open Guru to import the report reference pack."}</Line>{roomQuery.isError&&<Action label="Retry loading room" onPress={()=>void roomQuery.refetch()}/>}</Panel>}
  {(itemId||guru)&&!countReady?<Panel><Line>{guru?(roomQuery.isError?"Unable to load room.":roomQuery.data?.report.lockedAt?"Report is signed and locked.":"Loading room items…"):countQuery.isError?"Unable to check existing photographs.":"Checking existing photographs…"}</Line>{countQuery.isError&&<Action label="Retry" onPress={()=>void countQuery.refetch()}/>}</Panel>:<>
  <Panel><Progress value={existing+uploaded+pending.length} total={cap}/><Line muted>{existing+uploaded} saved · {guru?assigned.length+" ready to upload":pending.length+" ready to upload"} · {remaining} slots remaining</Line></Panel>
+ {guru&&guruPhonePilotEnabled&&targetRoom&&mode!=="camera"&&<GuruPhonePhotoPilot key={reportId+":"+targetRoom.id} room={targetRoom.name} items={roomItems} disabled={work.busy||uploading||remaining===0} placement="online" onConfirm={addGuruPhoneSuggestion}/>}
  <View style={{flexDirection:"row",gap:8}}>
  <View style={{flex:1}}><Action kind={mode==="camera"?"primary":"secondary"} icon="camera-outline" label="Camera" disabled={work.busy||remaining===0} onPress={()=>{if(mode!=="camera"){R(false);M("camera");}}}/></View>
  <View style={{flex:1}}><Action kind="secondary" icon="images-outline" label="Choose photos" disabled={work.busy||remaining===0} onPress={pick}/></View>

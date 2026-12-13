@@ -1,7 +1,7 @@
-name: Guru Pilot - iPhone Internal TestFlight
+name: Guru Pilot - iPhone Recovery
 on:
   push:
-    branches: [pilot/guru-phone-install-test]
+    branches: [pilot/guru-ios-internal-recovery]
     paths:
       - packages/mobile/app.json
       - .github/workflows/ios-testflight.yml
@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ios:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/guru-phone-install-test'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/guru-ios-internal-recovery'
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -121,8 +121,21 @@ jobs:
           unset ASC_PRIVATE_KEY
           openssl pkey -in "$KEY_PATH" -noout
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          phase="signed archive"
+          failure_details() {
+            code=$?
+            echo "::error::Guru iPhone pilot stopped during $phase (exit $code)."
+            file="$RUNNER_TEMP/guru-xcode-$phase.log"
+            if [[ -f "$file" ]]; then
+              grep -Ei '(^|[[:space:]])error:|error [[:digit:]]|validation failed|no profiles|certificate|not supported|FAILED' "$file" | tail -10 | cut -c1-340 | while IFS= read -r line; do printf '::error::%s\n' "$line"; done || true
+              tail -22 "$file" || true
+            fi
+          }
+          trap failure_details ERR
           ARCHIVE="$RUNNER_TEMP/In360View.xcarchive"
-          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic "${AUTH[@]}" archive
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic "${AUTH[@]}" archive >"$RUNNER_TEMP/guru-xcode-$phase.log" 2>&1
+          echo "Signed archive completed."
+          phase="archive verification"
           APP="$ARCHIVE/Products/Applications/In360View.app"
           if [[ ! -f "$APP/main.jsbundle" ]]; then
             echo "::error::Archive succeeded but the expected In360View app bundle was not found."
@@ -159,9 +172,12 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Add :signingStyle string automatic' "$OPTIONS"
           /usr/libexec/PlistBuddy -c "Add :teamID string $APPLE_TEAM_ID" "$OPTIONS"
           /usr/libexec/PlistBuddy -c 'Add :manageAppVersionAndBuildNumber bool true' "$OPTIONS"
+          phase="internal-only export configuration"
           xcodebuild -help > "$RUNNER_TEMP/guru-xcode-help.txt" 2>&1 || true
           grep -q 'testFlightInternalTestingOnly' "$RUNNER_TEMP/guru-xcode-help.txt"
           /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$OPTIONS"
           node -e 'const b=require("fs").readFileSync(process.argv[1]);for(const s of ["Guru photo suggestions","Confirm for review","Rewrite observations"])if(!b.includes(Buffer.from(s)))throw Error("Pilot feature missing: "+s);' "$APP/main.jsbundle"
-          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OPTIONS" -exportPath "$RUNNER_TEMP/In360View-export" "${AUTH[@]}"
+          phase="internal TestFlight export and upload"
+          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OPTIONS" -exportPath "$RUNNER_TEMP/In360View-export" "${AUTH[@]}" >"$RUNNER_TEMP/guru-xcode-$phase.log" 2>&1
+          echo "Apple export and upload command succeeded."
           echo "Upload completed. Apple must process the build before it appears in TestFlight." >> "$GITHUB_STEP_SUMMARY"

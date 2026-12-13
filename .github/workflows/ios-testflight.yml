@@ -1,7 +1,7 @@
-name: In360View - iOS TestFlight
+name: Guru Room Quick Menu - Internal iPhone Preview
 on:
   push:
-    branches: [main]
+    branches: [pilot/guru-room-quick-menu]
     paths:
       - packages/mobile/app.json
       - .github/workflows/ios-testflight.yml
@@ -18,19 +18,20 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ios:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/guru-room-quick-menu'
     runs-on: macos-15
     timeout-minutes: 60
     env:
       CI: "1"
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
       EXPO_NO_TELEMETRY: "1"
+      IN360VIEW_GURU_PHONE_VISION_PILOT: "true"
       IN360VIEW_IOS_PUSH: ${{ vars.IN360VIEW_IOS_PUSH != 'false' && 'true' || 'false' }}
       # Public client configuration, identical to the live website. Never use a service-role key here.
       EXPO_PUBLIC_SUPABASE_URL: "https://gnlfrpxzggvxwlycjigh.supabase.co"
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_VFRhtxkfn8FA6aHFInhtCw_6AtSFkLm"
     steps:
-      - name: Check out trusted main branch
+      - name: Check out exact pilot revision
         uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -72,12 +73,14 @@ jobs:
           bun install --frozen-lockfile
           node packages/mobile/node_modules/llama.rn/install/download-native-artifacts.js
           grep -q '"expo-image-picker"' bun.lock
-          bun test packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts packages/mobile/tests/keyboard-layout.test.ts packages/mobile/tests/offline-photos.test.ts packages/mobile/tests/camera-zoom.test.ts packages/mobile/tests/offline-autosave.test.ts packages/mobile/tests/offline-new-sync.test.ts packages/mobile/tests/guru-phone-routing.test.ts packages/mobile/tests/guru-report-writing.test.ts
+          bun test packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts packages/mobile/tests/keyboard-layout.test.ts packages/mobile/tests/offline-photos.test.ts packages/mobile/tests/camera-zoom.test.ts packages/mobile/tests/offline-autosave.test.ts packages/mobile/tests/offline-new-sync.test.ts packages/mobile/tests/guru-phone-routing.test.ts packages/mobile/tests/guru-report-writing.test.ts packages/mobile/tests/photo-assessment.test.ts packages/mobile/tests/room-quick-actions.test.ts
       - name: Generate native iOS project
         working-directory: packages/mobile
         run: |
           set -euo pipefail
           node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("app.json","utf8"));a.expo.ios.buildNumber=String(1000+Number(process.env.GITHUB_RUN_NUMBER))+"."+process.env.GITHUB_RUN_ATTEMPT;fs.writeFileSync("app.json",JSON.stringify(a,null,2)+"\n")'
+          npx --no-install expo config --type public --json > "$RUNNER_TEMP/guru-ios-config.json"
+          node -e 'const j=require(process.argv[1]);if(j.extra?.guruPhoneVisionPilot!==true)throw Error("Guru pilot flag is not enabled for this build");' "$RUNNER_TEMP/guru-ios-config.json"
           npx --no-install expo prebuild --platform ios --clean --no-install
           cd ios
           pod install
@@ -120,8 +123,21 @@ jobs:
           unset ASC_PRIVATE_KEY
           openssl pkey -in "$KEY_PATH" -noout
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          phase="signed archive"
+          failure_details() {
+            code=$?
+            echo "::error::Guru iPhone pilot stopped during $phase (exit $code)."
+            file="$RUNNER_TEMP/guru-xcode-$phase.log"
+            if [[ -f "$file" ]]; then
+              grep -Ei '(^|[[:space:]])error:|error [[:digit:]]|validation failed|no profiles|certificate|not supported|FAILED' "$file" | tail -10 | cut -c1-340 | while IFS= read -r line; do printf '::error::%s\n' "$line"; done || true
+              tail -22 "$file" || true
+            fi
+          }
+          trap failure_details ERR
           ARCHIVE="$RUNNER_TEMP/In360View.xcarchive"
-          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic "${AUTH[@]}" archive
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic "${AUTH[@]}" archive >"$RUNNER_TEMP/guru-xcode-$phase.log" 2>&1
+          echo "Signed archive completed."
+          phase="archive verification"
           APP="$ARCHIVE/Products/Applications/In360View.app"
           if [[ ! -f "$APP/main.jsbundle" ]]; then
             echo "::error::Archive succeeded but the expected In360View app bundle was not found."
@@ -158,5 +174,13 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Add :signingStyle string automatic' "$OPTIONS"
           /usr/libexec/PlistBuddy -c "Add :teamID string $APPLE_TEAM_ID" "$OPTIONS"
           /usr/libexec/PlistBuddy -c 'Add :manageAppVersionAndBuildNumber bool true' "$OPTIONS"
-          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OPTIONS" -exportPath "$RUNNER_TEMP/In360View-export" "${AUTH[@]}"
+          phase="internal-only export configuration"
+          xcodebuild -help > "$RUNNER_TEMP/guru-xcode-help.txt" 2>&1 || true
+          grep -q 'testFlightInternalTestingOnly' "$RUNNER_TEMP/guru-xcode-help.txt"
+          /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$OPTIONS"
+          phase="Guru feature verification"
+          node -e 'const b=require("fs").readFileSync(process.argv[1]);for(const s of ["Place photo","Choose destination","Sort & assess room photos","Save & next photo","Draft comments from issues","Rewrite comments","Room options for ","Sort & assess photos","Save room name","guruPhoneVisionPilot"]){if(!["utf8","utf16le"].some(e=>b.includes(Buffer.from(s,e))))throw Error("Pilot feature missing: "+s)}console.log("Guru pilot features verified in iPhone bundle.");' "$APP/main.jsbundle"
+          phase="internal TestFlight export and upload"
+          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OPTIONS" -exportPath "$RUNNER_TEMP/In360View-export" "${AUTH[@]}" >"$RUNNER_TEMP/guru-xcode-$phase.log" 2>&1
+          echo "Apple export and upload command succeeded."
           echo "Upload completed. Apple must process the build before it appears in TestFlight." >> "$GITHUB_STEP_SUMMARY"

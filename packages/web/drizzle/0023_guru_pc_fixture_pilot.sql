@@ -10,3 +10,12 @@ create table public.guru_pc_fixture_pilot (
 );
 alter table public.guru_pc_fixture_pilot enable row level security;
 revoke all on public.guru_pc_fixture_pilot from public, anon, authenticated;
+
+-- Only a hash of the short-lived code is retained, never the code itself.
+create table public.guru_pc_pairings (
+  owner_id uuid primary key references public.profiles(id) on delete cascade,
+  code_digest text not null check (code_digest ~ '^[0-9a-f]{64}$'),
+  paired_until timestamptz not null
+);
+alter table public.guru_pc_pairings enable row level security;
+revoke all on public.guru_pc_pairings from public, anon, authenticated;

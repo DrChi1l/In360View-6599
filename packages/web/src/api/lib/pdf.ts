@@ -533,17 +533,19 @@ async function drawFadedCoverPhoto(d: Doc, image: PDFImage, height = 535, fadeHe
 
 async function drawInventoryCover(d: Doc, data: PdfReportData, cover: PDFImage | null, logo: PDFImage | null, brand: PDFImage | null) {
   const page=d.page;
-  if(cover) await drawFadedCoverPhoto(d,cover,570,170);
+  if(cover) await drawFadedCoverPhoto(d,cover,540,170);
   const serif=d.display??await d.doc.embedFont(StandardFonts.TimesRoman);
   const primary=brand??logo;
-  const logoBadge=(image: PDFImage, x: number, w: number) => {
-    const size=image.scaleToFit(w-24,30);
-    page.drawRectangle({x,y:A4.h-83,width:w,height:43,color:WHITE});
-    page.drawImage(image,{x:x+(w-size.width)/2,y:A4.h-61.5-size.height/2,...size});
-  };
-  if(primary) logoBadge(primary,M.left,146);
-  else page.drawText("In360View",{x:M.left,y:A4.h-63,size:17,font:d.bold,color:BRAND_900});
-  if(logo&&brand&&logo!==brand) logoBadge(logo,A4.w-M.right-126,126);
+  const ref=pdfText(d.bold,"REF "+(data.report.reference??data.report.id.slice(0,8).toUpperCase()));
+  const refSize=Math.min(9.5,156/Math.max(1,d.bold.widthOfTextAtSize(ref,1)));
+  const refWidth=d.bold.widthOfTextAtSize(ref,refSize)+20;
+  const refY=A4.h-64;
+  page.drawRectangle({x:M.left,y:refY,width:refWidth,height:25,color:BRAND_900});
+  page.drawText(ref,{x:M.left+10,y:refY+9,size:refSize,font:d.bold,color:WHITE});
+  if(primary){
+    const size=primary.scaleToFit(99,21);
+    page.drawImage(primary,{x:M.left,y:365,...size});
+  }else page.drawText("In360View",{x:M.left,y:369,size:14,font:d.bold,color:BRAND_900});
   const standalone=data.report.type==="inventory_only";
   const overline=standalone?"STANDALONE INVENTORY  /  PROPERTY CONDITION RECORD":"START OF TENANCY  /  PROPERTY CONDITION RECORD";
   page.drawText(overline,{x:M.left,y:311,size:8.8,font:d.bold,color:BRAND});
@@ -555,7 +557,6 @@ async function drawInventoryCover(d: Doc, data: PdfReportData, cover: PDFImage |
   const issued=r.lockedAt ?? (data.clerkCopy?new Date():null);
   const details=[
     ["INSPECTION DATE",coverDate(r.inspectionDate)],
-    ["REPORT REFERENCE",r.reference??r.id.slice(0,8).toUpperCase()],
     ["ISSUED DATE",issued?coverDate(issued):"Not yet issued"],
   ];
   page.drawLine({start:{x:M.left,y:174},end:{x:A4.w-M.right,y:174},thickness:0.65,color:RULE});
@@ -1227,7 +1228,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
 
   d.newPage();
   await drawCover(d, data, { cover, logo, brand });
-  if(data.galleryUrl&&data.property.frontPhotoKey){const link=galleryImageLink(data.galleryUrl,"cover")!;if(cover){const height=midTerm?485:inventoryLayout?570:535;drawLink(d,link,{x:0,y:A4.h-height,width:A4.w,height});}else {const y=inventoryLayout?96:A4.h-65;d.page.drawText("View cover photograph",{x:M.left,y,size:10,font:d.bold,color:BRAND});drawLink(d,link,{x:M.left,y:y-5,width:160,height:18});}}
+  if(data.galleryUrl&&data.property.frontPhotoKey){const link=galleryImageLink(data.galleryUrl,"cover")!;if(cover){const height=midTerm?485:inventoryLayout?540:535;drawLink(d,link,{x:0,y:A4.h-height,width:A4.w,height});}else {const y=inventoryLayout?96:A4.h-65;d.page.drawText("View cover photograph",{x:M.left,y,size:10,font:d.bold,color:BRAND});drawLink(d,link,{x:M.left,y:y-5,width:160,height:18});}}
   // Every report type has a dedicated cover; content starts on page two.
   d.newPage();
 

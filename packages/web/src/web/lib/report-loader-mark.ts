@@ -1,6 +1,6 @@
-// In360View's cyan, gold and rose orbits animate around a still wordmark.
+// Separate, tilted orbital planes around the still 360° mark.
 export const reportOrbits = [
-  { color: "#24b6d2", path: "M91 34C67 9 26 7 16 29C5 53 41 78 86 86" },
-  { color: "#e7a915", path: "M16 73C29 40 71 16 89 22C104 29 87 54 73 67" },
-  { color: "#e84582", path: "M20 50C5 66 25 85 53 82C75 80 91 66 93 49" },
+  { color: "#24b6d2", azimuth: -26, phase: 42, direction: 1, duration: 3600 },
+  { color: "#e7a915", azimuth: 37, phase: 66, direction: -1, duration: 4450 },
+  { color: "#e84582", azimuth: 102, phase: 48, direction: 1, duration: 5150 },
 ] as const;

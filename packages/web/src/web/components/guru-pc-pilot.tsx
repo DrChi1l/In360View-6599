@@ -1,4 +1,5 @@
 import {GURU_ROOMS} from "../../api/lib/guru-training";
+import {GuruPcBrowserChat} from "./guru-pc-browser-chat";
 import {useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {Card} from "./ui/field";
@@ -69,5 +70,6 @@ export function GuruPcPilot({owner}:{owner:string}){
    })}>Ask Ollama for an item suggestion</Button>
   </div>}
   {job&&<Button className="ml-2" disabled={busy} variant="outline" onClick={()=>void run(()=>client.guruPc.cancel({id:job.id}))}>{running?"Cancel test":"Clear result"}</Button>}
+  <GuruPcBrowserChat key={owner} owner={owner}/>
  </Card>;
 }

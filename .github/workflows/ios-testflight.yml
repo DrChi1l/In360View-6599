@@ -1,4 +1,4 @@
-name: Guru Room Quick Menu - Internal iPhone Preview
+name: Guru PDF Progress - Internal iPhone Preview
 on:
   push:
     branches: [pilot/guru-report-pdf-progress]
@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ios:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/guru-room-quick-menu'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/guru-report-pdf-progress'
     runs-on: macos-15
     timeout-minutes: 60
     env:

@@ -54,7 +54,10 @@ jobs:
           ENABLE_PUSH: ${{ vars.IN360VIEW_ANDROID_PUSH }}
         run: |
           set -euo pipefail
-          [[ "$ENABLE_PUSH" == "true" ]] || exit 0
+          [[ "$ENABLE_PUSH" != "false" ]] || exit 0
+          if [[ "$ENABLE_PUSH" != "true" && -z "$GOOGLE_SERVICES_JSON" && -z "$GOOGLE_SERVICES_B64" ]]; then
+            exit 0
+          fi
           if [[ -z "$GOOGLE_SERVICES_JSON" && -z "$GOOGLE_SERVICES_B64" ]]; then
             echo "::error::Add the matching Firebase Android client JSON before enabling Android alerts."
             exit 1

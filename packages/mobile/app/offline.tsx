@@ -1,7 +1,7 @@
 import {RoomQuickMenu} from "@/components/room-quick-menu";
 import {roomEvidenceCount,roomDeletionReason} from "@/lib/room-quick-actions";
-import {PhotoPlacementCard,PhotoAssessmentSheet} from "@/components/place-and-assess";
-import {assessmentPatch,readPhotoAssessment,type AssessmentSubject,type PhotoAssessment} from "@/lib/photo-assessment";
+import {PhotoPlacementCard,PhotoAssessmentFields} from "@/components/place-and-assess";
+import {assessmentPatch,blankPhotoAssessment,readPhotoAssessment,type AssessmentSubject,type PhotoAssessment} from "@/lib/photo-assessment";
 import {GuruReportWriting} from "@/components/guru-report-writing";
 import {GuruPhonePhotoPilot} from "@/components/guru-phone-photo-pilot";
 import {guruPhonePilotEnabled} from "@/lib/guru-phone-model";
@@ -21,7 +21,7 @@ import {PinchCamera} from "@/components/pinch-camera";
 import {ITEM_PHOTO_LIMIT,itemPhotoSlots} from "../../web/src/api/lib/evidence-photo-limits";
 import * as ImagePicker from "expo-image-picker";
 import { useQueryClient } from "@tanstack/react-query";
-import { clearSyncedPhotoCopies,countOfflinePhotos,listOfflinePhotos,offlinePhotoPreview,queueOfflinePhoto,removeOfflinePhoto,syncOfflinePhotos,type OfflinePhoto } from "@/lib/offline-photos";
+import { clearSyncedPhotoCopies,countOfflinePhotos,listOfflinePhotos,movePendingOfflinePhoto,offlinePhotoPreview,queueOfflinePhoto,removeOfflinePhoto,syncOfflinePhotos,type OfflinePhoto } from "@/lib/offline-photos";
 import { useRouter,useLocalSearchParams } from "expo-router";
 import { Screen,Panel,Line,Action,reportType } from "@/components/mobile-ui";
 import { useColors } from "@/hooks/use-colors";
@@ -39,7 +39,7 @@ export default function Offline(){
  const [photos,setPhotos]=useState<OfflinePhoto[]>([]),[counts,setCounts]=useState<Record<string,number>>({});
  const menuSort=useRef<{draftId:string;roomId:string}|null>(null);
  const [sortBatch,setSortBatch]=useState<ImagePicker.ImagePickerAsset[]>([]);
- const [offlineAssessment,setOfflineAssessment]=useState<{photoId:string;subject:AssessmentSubject}|null>(null);
+ const [offlineAssessment,setOfflineAssessment]=useState<{photoId:string;uri:string;subject:AssessmentSubject}|null>(null);
  const [assessmentError,setAssessmentError]=useState("");
  const [progress,setProgress]=useState<{done:number;total:number}|null>(null);
  const {reportId,openSaved,roomId:initialRoom,itemId:initialItem,prepareProperty,entry}=useLocalSearchParams<{reportId?:string;openSaved?:string;roomId?:string;itemId?:string;prepareProperty?:string;entry?:string}>();
@@ -185,15 +185,19 @@ export default function Offline(){
  }
  async function placeRoomBatchPhoto(itemId:string|null){
   const current=draftRef.current,original=sortBatch[0];
+  const existing=offlineAssessment;
   const r=current?.rooms.find(x=>x.id===room?.id);
-  if(!vault||active.current!==vault||!current?.localNew||current.ready||current.syncStarted||current.synced||!r||!original)return;
+  if(!vault||active.current!==vault||!current?.localNew||current.ready||current.syncStarted||current.synced||!r||(!original&&!existing))return;
   const subject=itemId===null?r:r.items.find(x=>x.id===itemId);
   if(!subject)throw Error("This item is no longer in the room.");
-  assertPhotoWriteSpace();
-  const photoId="offline-"+Crypto.randomUUID();
-  const gallery=await queueOfflinePhoto(vault,current,{roomId:r.id,itemId},original,"",photoId);
+  if(existing?.subject.id===itemId)return;
+  const photoId=existing?.photoId??"offline-"+Crypto.randomUUID();
+  const uri=existing?.uri??original.uri;
+  let gallery:string|undefined;
+  if(existing){await movePendingOfflinePhoto(vault,current,photoId,{roomId:r.id,itemId});}
+  else{assertPhotoWriteSpace();gallery=await queueOfflinePhoto(vault,current,{roomId:r.id,itemId},original,"",photoId);}
   if(mounted.current&&active.current===vault&&AppState.currentState==="active"){
-   setAssessmentError("");setOfflineAssessment({photoId,subject:{id:itemId,name:itemId===null?"Room overview":subject.name,base:readPhotoAssessment(subject)}});
+   setAssessmentError("");setOfflineAssessment({photoId,uri,subject:{id:itemId,name:itemId===null?"Room overview":subject.name,base:readPhotoAssessment(subject)}});
    if(gallery==="failed")setMessage("Saved to the offline draft. The optional camera roll copy could not be saved.");
   }
   await refresh(vault,current.id);
@@ -302,7 +306,7 @@ export default function Offline(){
    const gallery=await queueOfflinePhoto(vault,current,{roomId:currentRoom.id,itemId},image,"",photoId);
    const subject=itemId===null?currentRoom:currentRoom.items.find(i=>i.id===itemId);
    if(subject&&mounted.current&&active.current===vault&&AppState.currentState==="active"){
-    setAssessmentError("");setOfflineAssessment({photoId,subject:{id:itemId,name:itemId===null?"Room overview":subject.name,base:readPhotoAssessment(subject)}});
+    setAssessmentError("");setOfflineAssessment({photoId,uri:image.uri,subject:{id:itemId,name:itemId===null?"Room overview":subject.name,base:readPhotoAssessment(subject)}});
    }
    setPhotoItem(itemId);
    if(gallery==="failed")setMessage("Photo saved locally, but its optional camera roll copy failed.");
@@ -335,11 +339,12 @@ export default function Offline(){
  <Action icon="camera-outline" label={cameraOpen?"Close camera":"Take offline photos"} disabled={busy||(!cameraOpen&&itemRemaining===0)} onPress={()=>{if(cameraOpen)resetCamera();else showCamera(true);}}/>
  <Action icon="images-outline" label="Choose photos for offline storage" disabled={busy||changed||itemRemaining===0} onPress={()=>void run(addPhotos)}/>
  {guruPhonePilotEnabled&&draft.localNew&&room&&!cameraOpen&&<>
-   {!sortBatch.length?<Action kind="secondary" icon="images-outline" label="Sort & assess room photos" disabled={busy||changed} onPress={()=>void run(pickRoomBatch)}/>:
-    !offlineAssessment&&<PhotoPlacementCard key={sortBatch[0].uri} uri={sortBatch[0].uri} room={room.name} position={sortBatch.length+" remaining"} choices={[{id:null,name:"Room overview"},...room.items]} suggestions={[]} disabled={busy||changed} onPlace={id=>void run(()=>placeRoomBatchPhoto(id))} onRemove={()=>setSortBatch(old=>old.slice(1))}/>}
-   {offlineAssessment&&<PhotoAssessmentSheet key={offlineAssessment.photoId} name={offlineAssessment.subject.name} initial={offlineAssessment.subject.base} busy={busy} error={assessmentError||error} onSave={v=>void saveOfflineAssessment(v)} onSkip={finishOfflineAssessment} canUndo onUndo={()=>void run(undoOfflinePlacement)}/>}
+   {!sortBatch.length&&!offlineAssessment?<Action kind="secondary" icon="images-outline" label="Sort & assess room photos" disabled={busy||changed} onPress={()=>void run(pickRoomBatch)}/>:
+    <PhotoPlacementCard key={sortBatch[0]?.uri??offlineAssessment?.photoId} uri={offlineAssessment?.uri??sortBatch[0]?.uri??""} room={room.name} position={sortBatch.length?sortBatch.length+" remaining":"Guru suggestion"} choices={[{id:null,name:"Room overview"},...room.items]} suggestions={[]} placed={offlineAssessment?.subject} disabled={busy||changed} onPlace={id=>void run(()=>placeRoomBatchPhoto(id))} onRemove={offlineAssessment?undefined:()=>setSortBatch(old=>old.slice(1))} undo={!!offlineAssessment} onUndo={()=>void run(undoOfflinePlacement)}>
+     <PhotoAssessmentFields key={offlineAssessment?.subject.id??(offlineAssessment?"overview":"unplaced")} name={offlineAssessment?.subject.name??room.name} initial={offlineAssessment?.subject.base??blankPhotoAssessment} busy={busy} locationSelected={!!offlineAssessment} error={assessmentError||error} onSave={v=>void saveOfflineAssessment(v)} onSkip={finishOfflineAssessment}/>
+    </PhotoPlacementCard>}
  </>}
- {guruPhonePilotEnabled&&draft.localNew&&room&&!cameraOpen&&!sortBatch.length&&<GuruPhonePhotoPilot key={draft.id+":"+room.id} room={room.name} items={room.items} disabled={busy||changed} onConfirm={saveGuruPhonePhoto}/>}
+ {guruPhonePilotEnabled&&draft.localNew&&room&&!cameraOpen&&!sortBatch.length&&!offlineAssessment&&<GuruPhonePhotoPilot key={draft.id+":"+room.id} room={room.name} items={room.items} disabled={busy||changed} onConfirm={saveGuruPhonePhoto}/>}
  {cameraOpen&&(permission?.granted?<><PinchCamera cameraRef={camera} height={320} onReady={()=>setCameraReady(true)} onPinchChange={setPinching}/>
  <Line muted>Pinch with two fingers to zoom in or out.</Line>
  <Action label="Take and save photo" disabled={busy||changed||!cameraReady||itemRemaining===0} onPress={()=>void run(takePhoto)}/></>:<Action label="Allow camera access" disabled={busy} onPress={()=>void requestPermission()}/>)}

@@ -60,6 +60,19 @@ export async function queueOfflinePhoto(v:Vault,draft:LocalDraft,target:PhotoTar
   if(source.owned)try{new File(source.uri).delete();}catch{/* Never delete the original from the photo library. */}
  }
 }
+/** Move pending evidence instead of copying or recompressing it. */
+export async function movePendingOfflinePhoto(v:Vault,draft:LocalDraft,id:string,target:PhotoTarget){
+ if(draft.ready||draft.syncStarted||draft.synced||!allowedTarget(draft,target)||draft.uploadedPhotoIds?.includes(id))
+  throw Error("This photo cannot be moved. Reopen the editable draft.");
+ const prior=target.itemId?draft.photoCounts?.[target.itemId]??0:0;
+ const moved=await v.db.runAsync(`UPDATE offline_photos SET roomId=?, itemId=?
+  WHERE owner=? AND reportId=? AND id=? AND synced=0 AND storageKey IS NULL AND thumbKey IS NULL
+  AND (? IS NULL OR ((SELECT count(*) FROM offline_photos
+   WHERE owner=? AND reportId=? AND itemId=? AND id<>? AND id NOT IN (SELECT value FROM json_each(?)))+?)<?)`,
+  target.roomId,target.itemId,v.owner,draft.id,id,
+  target.itemId,v.owner,draft.id,target.itemId,id,JSON.stringify(draft.uploadedPhotoIds??[]),prior,ITEM_PHOTO_LIMIT);
+ if(moved.changes!==1)throw Error(`Photo not moved. Check the destination and the ${ITEM_PHOTO_LIMIT}-photo item limit.`);
+}
 export async function offlinePhotoPreview(v:Vault,reportId:string,id:string){
  const row=await v.db.getFirstAsync<{thumbnail:Uint8Array}>(
   "SELECT thumbnail FROM offline_photos WHERE owner=? AND reportId=? AND id=?",v.owner,reportId,id);

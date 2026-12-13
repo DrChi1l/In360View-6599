@@ -1,5 +1,5 @@
 import {expect,test} from "bun:test";
-import {draftGuruObservation,addGuruObservation,rewriteGuruObservation} from "../lib/guru-report-writing";
+import {draftGuruObservation,draftGuruReportComment,addGuruObservation,rewriteGuruObservation} from "../lib/guru-report-writing";
 
 test("draft uses verified room details and drops unrelated, duplicate or unknown choices",()=>{
  expect(draftGuruObservation({name:"Oven",condition:"fair",cleanliness:"generally_clean",confirmed:["Food residue","Food residue","Split sealant","Broken thermostat"]})).toBe("Condition: fair. Cleanliness: generally clean.\nFood residue.");
@@ -39,4 +39,11 @@ test("issues-only notes require a selected observation and add no ratings",()=>{
  const note=draftGuruObservation({name:"Front door & security",confirmed:["Scuff marks","Loose handle"]});
  expect(note).toBe("Scuff marks; loose handle.");
  expect(note).not.toContain("Condition:");
+});
+
+test("one-page Smart Fill matches concise inspection wording without inventing findings",()=>{
+ expect(draftGuruReportComment({name:"Front door & security",condition:"good",cleanliness:"generally_clean",confirmed:["Scuff marks","Scuff marks","Loose handle","Hinge repaired"]})).toBe("In good condition. Generally clean on inspection. Scuff marks. Loose handle.");
+ expect(draftGuruReportComment({name:"Front door & security",condition:"damaged",cleanliness:"na"})).toBe("Damage noted.");
+ expect(draftGuruReportComment({name:"Tap",condition:"na",cleanliness:"na"})).toBe("");
+ expect(draftGuruReportComment({name:"Tap",confirmed:["Limescale on tap"]})).toBe("Limescale on tap.");
 });

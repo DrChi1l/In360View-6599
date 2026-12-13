@@ -1,5 +1,5 @@
-import {PhotoPlacementCard,PhotoAssessmentSheet} from "@/components/place-and-assess";
-import {assessmentPatch,mergePhotoAssessment,readPhotoAssessment,type AssessmentChange,type AssessmentSubject,type PhotoAssessment} from "@/lib/photo-assessment";
+import {PhotoPlacementCard,PhotoAssessmentFields} from "@/components/place-and-assess";
+import {assessmentPatch,blankPhotoAssessment,mergePhotoAssessment,readPhotoAssessment,type AssessmentChange,type AssessmentSubject,type PhotoAssessment} from "@/lib/photo-assessment";
 import {GuruPhonePhotoPilot} from "@/components/guru-phone-photo-pilot";
 import {guruPhonePilotEnabled} from "@/lib/guru-phone-model";
 import {ReportGalleryControl} from "@/components/report-gallery-control";
@@ -41,7 +41,6 @@ export default function Capture(){
  const targetRoom=roomQuery.data?.rooms.find(r=>r.id===roomId);
  const roomItems=targetRoom?.items??[];
  const assessPilot=guru&&guruPhonePilotEnabled;
- const [assessment,setAssessment]=useState<{photoId:string;subject:AssessmentSubject;prior?:PendingPhoto}|null>(null);
  const [roomEdits,setRoomEdits]=useState<Map<string|null,AssessmentChange>>(()=>new Map());
  const [lastPlacement,setLastPlacement]=useState<PendingPhoto|null>(null);
  const refStatus=useQuery({queryKey:["guru-reference-library",scope],queryFn:()=>referenceStatus(scope!),enabled:!!scope&&guru&&guruVisionAvailable,staleTime:0});
@@ -105,6 +104,10 @@ export default function Capture(){
  const existing=initialCount.current??0;
  const remaining=Math.max(0,cap-existing-uploaded-pending.length);
  const selected=visible.find(p=>p.id===active)??visible[0];
+ const subjectId=selected?.assignment;
+ const assessmentSource=subjectId===null?targetRoom:roomItems.find(item=>item.id===subjectId);
+ const assessmentSubject:AssessmentSubject|undefined=subjectId!==undefined&&assessmentSource
+  ?{id:subjectId,name:subjectId===null?"Room overview":assessmentSource.name,base:roomEdits.get(subjectId)?.after??readPhotoAssessment(assessmentSource)}:undefined;
  const refresh=()=>{if(propertyId)void cache.invalidateQueries({queryKey:["property",propertyId]});else if(reportId){void cache.invalidateQueries({queryKey:["inspection",reportId]});void cache.invalidateQueries({queryKey:["guru-room",reportId],refetchType:"none"});void cache.invalidateQueries({queryKey:["item-photo-count",reportId],refetchType:"none"});void cache.invalidateQueries({refetchType:"none",predicate:q=>["reports","dashboard","delivery"].includes(String(q.queryKey[0]))});}};
  const back=()=>{if(work.busy)return;if(pending.length||roomEdits.size)Alert.alert("Discard unsaved work?","Photographs and assessments already saved online will remain in the report.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:()=>{refresh();router.back();}}]);else{refresh();router.back();}};
  const add=(photos:PendingPhoto[])=>{P(old=>[...old,...photos.slice(0,Math.max(0,cap-existing-uploaded-old.length))]);if(guru)setPhotoView("waiting");A(photos[0]?.id??null);};
@@ -114,28 +117,22 @@ export default function Capture(){
   if(itemId!==null&&(roomQuery.data?.photos.filter(photo=>photo.itemId===itemId).length??0)+pending.filter(photo=>photo.assignment===itemId).length>=ITEM_PHOTO_LIMIT)
    throw Error("This item has reached its photo limit. Choose another destination.");
   const photo:PendingPhoto={uri:image.uri,id:Crypto.randomUUID(),caption:"",width:image.width,assignment:itemId,analysisStatus:"manual"};
-  add([photo]);setPhotoView("assigned");R(false);M("review");if(assessPilot)showAssessment(photo.id,itemId,{...photo,assignment:undefined,analysisStatus:undefined});
- };
- const showAssessment=(photoId:string,target:string|null,prior?:PendingPhoto)=>{
-  const source=target===null?targetRoom:roomItems.find(i=>i.id===target);
-  if(!source)return;
-  setAssessment({photoId,subject:{id:target,name:target===null?"Room overview":source.name,base:roomEdits.get(target)?.after??readPhotoAssessment(source)},prior});
+  add([photo]);setPhotoView("assigned");R(false);M("review");if(assessPilot)setLastPlacement({...photo,assignment:undefined,analysisStatus:undefined});
  };
  const placePhoto=(photo:PendingPhoto,target:string|null)=>{
   if(work.busy||roomQuery.data?.report.lockedAt||!targetRoom)return;
   if(target!==null&&!roomItems.some(i=>i.id===target))return;
   if(target&&itemCount(target)+pending.filter(p=>p.id!==photo.id&&p.assignment===target).length>=ITEM_PHOTO_LIMIT){Alert.alert("Item photo limit","Choose another room item.");return;}
   assign(photo.id,target);A(photo.id);setPhotoView("assigned");setLastPlacement(photo);
-  showAssessment(photo.id,target,photo);
+
  };
  const nextPhoto=()=>{
-  const next=pending.find(p=>p.id!==assessment?.photoId&&p.assignment===undefined);
-  setAssessment(null);
+  const next=pending.find(p=>p.id!==selected?.id&&p.assignment===undefined);
   if(next){A(next.id);setPhotoView(next.analysisStatus?"review":"waiting");}
  };
  const saveAssessment=(after:PhotoAssessment)=>{
-  if(!assessment)return;
-  const {id,base}=assessment.subject;
+  if(!assessmentSubject||work.busy||roomQuery.data?.report.lockedAt)return;
+  const {id,base}=assessmentSubject;
   setRoomEdits(old=>{
    const previous=old.get(id);const before=previous?.before??base;
    const next=new Map(old);
@@ -147,7 +144,7 @@ export default function Capture(){
  };
  const undoPlacement=(prior:PendingPhoto)=>{
   P(old=>old.map(photo=>photo.id===prior.id?prior:photo));
-  setLastPlacement(null);setAssessment(null);A(prior.id);
+  setLastPlacement(null);A(prior.id);
   setPhotoView(prior.assignment!==undefined?"assigned":prior.analysisStatus?"review":"waiting");
  };
  const pick=()=>void work.run(async()=>{if(!countReady||remaining<1)return;assertPhotoWriteSpace();const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:remaining>1,selectionLimit:remaining,quality:1});if(result.canceled)return;add(result.assets.slice(0,remaining).map(a=>({uri:a.uri,id:Crypto.randomUUID(),caption:"",width:a.width})));R(false);M("review");});
@@ -259,10 +256,11 @@ export default function Capture(){
  {photoView==="review"&&needsReview.length>0&&<Action kind="quiet" label="Keep unmatched as room overview" disabled={work.busy} onPress={()=>Alert.alert("Keep unmatched photos in the room?","These will be saved as room-level evidence, not linked to an item.",[{text:"Cancel",style:"cancel"},{text:"Keep as overview",onPress:()=>{P(old=>old.map(p=>p.assignment===undefined&&p.analysisStatus?{...p,assignment:null,analysisStatus:"manual",suggestion:undefined}:p));setPhotoView("assigned");}}])}/>}
  </>}
  {(!assessPilot||visible.length>1)&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>{visible.map(p=><Pressable key={p.id} disabled={work.busy} accessibilityRole="button" accessibilityLabel={guru?("Review "+(p.assignment===undefined?(p.analysisStatus?"unmatched":"waiting"):"assigned")+" photograph"):"Review photograph"} onPress={()=>{A(p.id);R(false);M("review");}} style={{borderWidth:2,borderColor:selected?.id===p.id?c.primary:"transparent",borderRadius:6}}><Image source={{uri:p.uri}} style={{width:76,height:76,borderRadius:4}}/></Pressable>)}</ScrollView>}
- {mode==="review"&&selected&&assessPilot&&targetRoom&&<PhotoPlacementCard key={selected.id} uri={selected.uri} room={targetRoom.name} position={`Photo ${pending.findIndex(p=>p.id===selected.id)+1} of ${pending.length}`} choices={[{id:null,name:"Room overview"},...roomItems]} suggestions={selected.recommendation?[selected.recommendation]:[]} placed={selected.assignment===undefined?undefined:selected.assignment===null?{id:null,name:"Room overview"}:roomItems.find(i=>i.id===selected.assignment)} disabled={work.busy} undo={lastPlacement?.id===selected.id} onPlace={target=>placePhoto(selected,target)} onAssess={selected.assignment!==undefined?()=>showAssessment(selected.id,selected.assignment??null):undefined} onUndo={()=>{if(lastPlacement)undoPlacement(lastPlacement);}} onCompare={selected.assignment===undefined?()=>void similarTo(selected):undefined} onRemove={()=>{P(old=>old.filter(p=>p.id!==selected.id));setLastPlacement(null);}}/>}
+ {mode==="review"&&selected&&assessPilot&&targetRoom&&<PhotoPlacementCard key={selected.id} uri={selected.uri} room={targetRoom.name} position={`Photo ${pending.findIndex(p=>p.id===selected.id)+1} of ${pending.length}`} choices={[{id:null,name:"Room overview"},...roomItems]} suggestions={selected.recommendation?[selected.recommendation]:[]} placed={assessmentSubject} disabled={work.busy||!!roomQuery.data?.report.lockedAt} undo={lastPlacement?.id===selected.id} onPlace={target=>{if(target!==selected.assignment)placePhoto(selected,target);}} onUndo={()=>{if(lastPlacement)undoPlacement(lastPlacement);}} onCompare={selected.assignment===undefined?()=>void similarTo(selected):undefined} onRemove={()=>{P(old=>old.filter(p=>p.id!==selected.id));setLastPlacement(null);}}>
+  <PhotoAssessmentFields key={assessmentSubject?.id??(assessmentSubject?"overview":"unplaced")} name={assessmentSubject?.name??targetRoom.name} initial={assessmentSubject?.base??blankPhotoAssessment} locationSelected={!!assessmentSubject} busy={work.busy||!!roomQuery.data?.report.lockedAt} onSave={saveAssessment} onSkip={nextPhoto}/>
+ </PhotoPlacementCard>}
  {mode==="review"&&selected&&!assessPilot&&<><Image source={{uri:selected.uri}} style={{height:260,width:"100%",borderRadius:6}} resizeMode="contain"/>{guru&&<><Line>{selected.assignment===undefined?(selected.analysisStatus?"Needs assignment":"Awaiting analysis"):selected.assignment===null?"Room overview":roomItems.find(i=>i.id===selected.assignment)?.name??"Item no longer available"}</Line>{!!selected.suggestion&&<Line muted>{selected.suggestion}</Line>}{selected.visualCandidates?.length?<><Line>Similar labelled inventory photos</Line>{selected.visualCandidates.map(candidate=><Action key={candidate.id??"overview"} kind="secondary" label={candidate.name+" · visual reference"} disabled={work.busy} onPress={()=>assign(selected.id,candidate.id)}/>)}</>:null}{selected.assignment!==undefined&&selected.analysisStatus==="manual"&&<Action kind="quiet" icon="sparkles-outline" label={selected.learned?"Photo taught to Guru":"Teach Guru this assignment"} disabled={work.busy||!!selected.learned} onPress={()=>teach(selected)}/>} {selected.candidates?.length? <><Line>Guru suggested destinations (check the evidence)</Line>{selected.candidates.map(candidate=><Action key={candidate.id} kind="secondary" label={candidate.name+" · "+candidate.label} disabled={work.busy} onPress={()=>assign(selected.id,candidate.id)}/>)}</>:null}{selected.assignment===undefined&&<Action kind="quiet" label="Compare with my confirmed photos" disabled={work.busy} onPress={()=>void similarTo(selected)}/>}<Action kind="quiet" label={showAllItems?"Hide full item list":"Show all room items"} onPress={()=>setShowAllItems(v=>!v)}/><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{[{id:null,name:"Room overview"},...(showAllItems||!selected.candidates?.length?roomItems:roomItems.filter(i=>i.id===selected.assignment))].map(i=><Pressable key={i.id??"overview"} disabled={work.busy} accessibilityRole="button" accessibilityState={{selected:selected.assignment===i.id}} onPress={()=>assign(selected.id,i.id)} style={{padding:10,borderRadius:5,borderWidth:1,borderColor:c.border,backgroundColor:selected.assignment===i.id?c.primary:c.card}}><Text style={{color:selected.assignment===i.id?c.primaryForeground:c.foreground}}>{i.name}</Text></Pressable>)}</View></>}{!propertyId&&!work.busy&&<Field label="Caption (optional)" value={selected.caption} onChange={v=>P(old=>old.map(p=>p.id===selected.id?{...p,caption:v.slice(0,300)}:p))}/>}<Action kind="danger" icon="trash-outline" label="Remove selected photograph" disabled={work.busy} onPress={()=>P(old=>old.filter(p=>p.id!==selected.id))}/></>}
  {mode==="camera"&&<Action kind="secondary" label="Review photographs" disabled={work.busy} onPress={()=>{R(false);M("review");}}/>}
- {assessment&&<PhotoAssessmentSheet key={assessment.photoId+":"+assessment.subject.id} name={assessment.subject.name} initial={assessment.subject.base} onSave={saveAssessment} onSkip={nextPhoto} canUndo={!!assessment.prior} onUndo={()=>{if(assessment.prior)undoPlacement(assessment.prior);}}/>}
  {assessPilot&&roomEdits.size>0&&<Line muted>{roomEdits.size} assessment change{roomEdits.size===1?"":"s"} ready to save with this batch.</Line>}
  {guru&&unresolved>0&&<Line muted>{waiting.length} awaiting analysis · {needsReview.length} require manual assignment before uploading.</Line>}
  {canSaveOnPhone&&(!assessPilot||roomEdits.size===0)&&<Action kind="secondary" icon="save-outline" label="Save on this phone first" disabled={work.busy||(guru&&unresolved>0)} onPress={confirmPhoneSave}/>}

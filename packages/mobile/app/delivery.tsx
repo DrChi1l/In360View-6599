@@ -8,6 +8,7 @@ import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {File,Paths} from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import {client,orpc} from "@/lib/api";
+import {hasLocalReportPreview,openLocalReportPreview} from "@/lib/report-preview";
 import {ReportExportLoader} from "@/components/report-export-loader";
 import {ClientDirectory} from "@/components/client-directory";
 import {mayPublish,recipientEmails,type Recipient} from "@/lib/client-delivery";
@@ -56,7 +57,26 @@ export default function Delivery(){
   try{file.create();file.write(base64,{encoding:"base64"});await Sharing.shareAsync(file.uri,{mimeType:"application/pdf",UTI:"com.adobe.pdf",dialogTitle:"Save inspection audit trail"});}
   finally{try{if(file.exists)file.delete();}catch{}}
  });
- const preview=()=>void work.run(async()=>{const url=await preparePdf("Preparing PDF preview…",()=>pdfUrl());await Linking.openURL(url);B("PDF ready.");});
+ const preview=()=>void work.run(async()=>{
+  const file=hasLocalReportPreview?new File(Paths.cache,"In360View-preview-"+Date.now()+".pdf"):null;
+  try{
+   if(file){
+    const downloaded=await preparePdf("Preparing PDF preview…",async()=>File.downloadFileAsync(await pdfUrl(),file));
+    await openLocalReportPreview(downloaded.uri);
+   } else {
+    const url=await preparePdf("Preparing PDF preview…",()=>pdfUrl());
+    await Linking.openURL(url);
+   }
+   B("PDF ready.");
+  }catch(error){
+   const message=error instanceof Error?error.message:"Try Download / share PDF instead.";
+   const safeMessage=/https?:\/\//i.test(message)?"The PDF did not open. Try Download / share PDF instead.":message;
+   Alert.alert("PDF preview didn’t open",safeMessage);
+   throw Error(safeMessage);
+  }finally{
+   if(file)try{if(file.exists)file.delete();}catch{}
+  }
+ });
  const sharePdf=()=>void work.run(async()=>{
   if(!await Sharing.isAvailableAsync())throw Error("File sharing is unavailable. Use Preview PDF instead.");
   const file=new File(Paths.cache,"In360View-"+Date.now()+".pdf");

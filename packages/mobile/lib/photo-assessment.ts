@@ -1,6 +1,7 @@
 export const photoConditions=[["excellent","Excellent"],["good","Good"],["fair","Fair"],["poor","Poor"],["damaged","Damaged"],["na","N/A"]] as const;
 export const photoCleanliness=[["clean","Clean"],["generally_clean","Generally clean"],["fair","Fair"],["poor","Poor"],["very_poor","Very poor"],["na","N/A"]] as const;
 export type PhotoAssessment={condition:typeof photoConditions[number][0]|null;cleanliness:typeof photoCleanliness[number][0]|null;notes:string};
+export const blankPhotoAssessment:PhotoAssessment={condition:null,cleanliness:null,notes:""};
 export type PhotoAssessmentPatch=Partial<PhotoAssessment>;
 export type AssessmentChange={before:PhotoAssessment;after:PhotoAssessment};
 export type AssessmentSubject={id:string|null;name:string;base:PhotoAssessment};

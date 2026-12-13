@@ -32,6 +32,17 @@ export function draftGuruObservation({name,condition,cleanliness,confirmed=[]}:G
   return [rating,detail].filter(Boolean).join("\n");
 }
 
+/** Concise report sentences from the same confirmed facts; no image inference. */
+export function draftGuruReportComment({name,condition,cleanliness,confirmed=[]}:GuruWritingFacts) {
+  const grade=conditionLabels.get(condition??"");
+  const clean=cleanlinessLabels.get(cleanliness??"");
+  const allowed=new Set(guruWritingOptions(name));
+  const details=[...new Set(confirmed)].filter(value=>allowed.has(value));
+  const conditionSentence=grade==="damaged"?"Damage noted.":grade?`In ${grade} condition.`:"";
+  const cleanSentence=clean==="clean"?"Clean on inspection.":clean==="generally clean"?"Generally clean on inspection.":clean?`Cleanliness rated ${clean}.`:"";
+  return [conditionSentence,cleanSentence,...details.map(value=>value.replace(/[.!?]+$/,"")+".")].filter(Boolean).join(" ");
+}
+
 function comparable(text:string) {
   return text.trim().replace(/\s+/g," ").replace(/[.!?]$/,"").toLowerCase();
 }

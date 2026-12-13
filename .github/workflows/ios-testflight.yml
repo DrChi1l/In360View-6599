@@ -1,7 +1,7 @@
-name: Guru PDF Progress - Internal iPhone Preview
+name: In360View Spherical Orbits - Internal iPhone Preview
 on:
   push:
-    branches: [pilot/guru-report-pdf-progress]
+    branches: [pilot/guru-spherical-orbits]
     paths:
       - packages/mobile/app.json
       - .github/workflows/ios-testflight.yml
@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ios:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/guru-report-pdf-progress'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/guru-spherical-orbits'
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -179,7 +179,7 @@ jobs:
           grep -q 'testFlightInternalTestingOnly' "$RUNNER_TEMP/guru-xcode-help.txt"
           /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$OPTIONS"
           phase="Guru feature verification"
-          node -e 'const b=require("fs").readFileSync(process.argv[1]);for(const s of ["Place photo","Choose destination","Sort & assess room photos","Save & next photo","Draft comments from issues","Rewrite comments","Room options for ","Sort & assess photos","Save room name","Preparing PDF preview","Finalising report","guruPhoneVisionPilot"]){if(!["utf8","utf16le"].some(e=>b.includes(Buffer.from(s,e))))throw Error("Pilot feature missing: "+s)}console.log("Guru pilot features verified in iPhone bundle.");' "$APP/main.jsbundle"
+          node -e 'const b=require("fs").readFileSync(process.argv[1]);for(const s of ["Place photo","Choose destination","Sort & assess room photos","Save & next photo","Draft comments from issues","Rewrite comments","Room options for ","Sort & assess photos","Save room name","Preparing PDF preview","Finalising report","rotateZ","logo-wordmark-light","guruPhoneVisionPilot"]){if(!["utf8","utf16le"].some(e=>b.includes(Buffer.from(s,e))))throw Error("Pilot feature missing: "+s)}console.log("Guru pilot features verified in iPhone bundle.");' "$APP/main.jsbundle"
           phase="internal TestFlight export and upload"
           xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OPTIONS" -exportPath "$RUNNER_TEMP/In360View-export" "${AUTH[@]}" >"$RUNNER_TEMP/guru-xcode-$phase.log" 2>&1
           echo "Apple export and upload command succeeded."

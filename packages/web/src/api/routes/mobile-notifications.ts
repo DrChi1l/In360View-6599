@@ -1,3 +1,4 @@
+import { googlePushToken } from "../lib/google-push";
 import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import type { Context } from "hono";
@@ -5,7 +6,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
 import { applePushToken } from "../lib/apple-push";
-import { applePushConfigured, mobilePushConfigured } from "../lib/mobile-push";
+import { applePushConfigured, googlePushConfigured, mobilePushConfigured } from "../lib/mobile-push";
 import { mobilePushToken } from "../lib/mobile-push-message";
 import { adminOnly } from "../middleware/auth";
 
@@ -28,14 +29,15 @@ export const mobileNotifications = {
         select 'waitlist'::text, 'signup-' || position, verified_at, null::text, null::text, position
         from public.founding50_waitlist where verified_at >= now() - interval '30 days'
       ) events order by occurred_at desc,id desc limit 100`);
-    return {rows, pushConfigured:mobilePushConfigured(), iosApnsConfigured:applePushConfigured()};
+    return {rows, pushConfigured:mobilePushConfigured(), iosApnsConfigured:applePushConfigured(), androidFcmConfigured:googlePushConfigured()};
   }),
   register: adminOnly.input(z.object({
-    token:z.string().max(160), proof, platform:z.enum(["ios","android"]),
+    token:z.string().max(504), proof, platform:z.enum(["ios","android"]),
   })).handler(async ({input,context})=>{
     const apple=input.platform==="ios"&&applePushToken.test(input.token);
-    if (!apple&&!mobilePushToken.test(input.token)) throw new ORPCError("BAD_REQUEST");
-    if (!(apple?applePushConfigured():mobilePushConfigured())) throw new ORPCError("SERVICE_UNAVAILABLE");
+    const google=input.platform==="android"&&googlePushToken.test(input.token);
+    if (!apple&&!google&&!mobilePushToken.test(input.token)) throw new ORPCError("BAD_REQUEST");
+    if (!(apple?applePushConfigured():google?googlePushConfigured():mobilePushConfigured())) throw new ORPCError("SERVICE_UNAVAILABLE");
     const hash=digest(input.proof);
     await db.transaction(async tx=>{
       // Remove rotated tokens belonging to this installation before renewing it.
@@ -45,7 +47,7 @@ export const mobileNotifications = {
         on conflict (token) do update set user_id=excluded.user_id,revoke_hash=excluded.revoke_hash,
           platform=excluded.platform,renewed_at=now()`);
       await tx.execute(sql`delete from public.mobile_push_devices where renewed_at < now() - interval '90 days'
-        or (token not like 'apns:%' and renewed_at < now() - interval '7 days')`);
+        or (token not like 'apns:%' and token not like 'fcm:%' and renewed_at < now() - interval '7 days')`);
     });
     return {ok:true};
   }),

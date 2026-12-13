@@ -70,11 +70,12 @@ jobs:
           fi
           node -e 'const a=JSON.parse(require("fs").readFileSync(process.argv[1]));if(!a.client?.some(c=>c.client_info?.android_client_info?.package_name==="uk.co.in360view.app"))throw Error("Firebase config does not cover the In360View app ID")' "$file"
           printf 'IN360VIEW_ANDROID_GOOGLE_SERVICES_FILE=%s\n' "$file" >> "$GITHUB_ENV"
+          echo "Firebase client configuration verified for the In360View package." >> "$GITHUB_STEP_SUMMARY"
       - name: Generate native Android app
         working-directory: packages/mobile
         run: |
           set -euo pipefail
-          node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("app.json","utf8"));a.expo.android.versionCode=100000+Number(process.env.GITHUB_RUN_NUMBER)*10+Number(process.env.GITHUB_RUN_ATTEMPT);fs.writeFileSync("app.json",JSON.stringify(a,null,2)+"\n")'
+          node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("app.json","utf8"));a.expo.android.versionCode=100000+Number(process.env.GITHUB_RUN_NUMBER)*10+Number(process.env.GITHUB_RUN_ATTEMPT);if(process.env.IN360VIEW_ANDROID_GOOGLE_SERVICES_FILE&&a.expo.version==="1.0.48")a.expo.version="1.0.49";fs.writeFileSync("app.json",JSON.stringify(a,null,2)+"\n")'
           npx --no-install expo prebuild --platform android --clean --no-install
       - name: Compile release APK
         working-directory: packages/mobile/android
@@ -115,7 +116,13 @@ jobs:
           fi
           "$tools/apksigner" sign --ks "$KEY" --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out dist/In360View-Android.apk "$APK"
           "$tools/apksigner" verify --verbose dist/In360View-Android.apk
-          "$tools/aapt" dump badging dist/In360View-Android.apk | sed -n '1,5p'
+          "$tools/aapt" dump badging dist/In360View-Android.apk > "$RUNNER_TEMP/in360view-android-badging.txt"
+          sed -n '1,5p' "$RUNNER_TEMP/in360view-android-badging.txt"
+          if [[ -n "${IN360VIEW_ANDROID_GOOGLE_SERVICES_FILE:-}" ]]; then
+            "$tools/aapt" dump permissions dist/In360View-Android.apk > "$RUNNER_TEMP/in360view-android-permissions.txt"
+            grep -q 'android.permission.POST_NOTIFICATIONS' "$RUNNER_TEMP/in360view-android-permissions.txt" || { echo "::error::Signed Android APK is missing its notification permission."; exit 1; }
+            echo "Signed Android APK with Firebase and notification permission." >> "$GITHUB_STEP_SUMMARY"
+          fi
           sha256sum dist/In360View-Android.apk > dist/SHA256SUMS.txt
           echo "Installable APK: download the In360View-Android artifact and extract the APK." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

@@ -79,6 +79,8 @@ jobs:
         run: |
           set -euo pipefail
           node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("app.json","utf8"));a.expo.ios.buildNumber=String(1000+Number(process.env.GITHUB_RUN_NUMBER))+"."+process.env.GITHUB_RUN_ATTEMPT;fs.writeFileSync("app.json",JSON.stringify(a,null,2)+"\n")'
+          npx --no-install expo config --type public --json > "$RUNNER_TEMP/guru-ios-config.json"
+          node -e 'const j=require(process.argv[1]);if(j.extra?.guruPhoneVisionPilot!==true)throw Error("Guru pilot flag is not enabled for this build");' "$RUNNER_TEMP/guru-ios-config.json"
           npx --no-install expo prebuild --platform ios --clean --no-install
           cd ios
           pod install
@@ -176,7 +178,8 @@ jobs:
           xcodebuild -help > "$RUNNER_TEMP/guru-xcode-help.txt" 2>&1 || true
           grep -q 'testFlightInternalTestingOnly' "$RUNNER_TEMP/guru-xcode-help.txt"
           /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$OPTIONS"
-          node -e 'const b=require("fs").readFileSync(process.argv[1]);for(const s of ["Guru photo suggestions","Confirm for review","Rewrite observations"])if(!b.includes(Buffer.from(s)))throw Error("Pilot feature missing: "+s);' "$APP/main.jsbundle"
+          phase="Guru feature verification"
+          node -e 'const b=require("fs").readFileSync(process.argv[1]);for(const s of ["Guru photo suggestions","Confirm for review","Rewrite observations","guruPhoneVisionPilot"]){if(!["utf8","utf16le"].some(e=>b.includes(Buffer.from(s,e))))throw Error("Pilot feature missing: "+s)}console.log("Guru pilot features verified in iPhone bundle.");' "$APP/main.jsbundle"
           phase="internal TestFlight export and upload"
           xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OPTIONS" -exportPath "$RUNNER_TEMP/In360View-export" "${AUTH[@]}" >"$RUNNER_TEMP/guru-xcode-$phase.log" 2>&1
           echo "Apple export and upload command succeeded."

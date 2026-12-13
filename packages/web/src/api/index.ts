@@ -2,6 +2,7 @@ import { bodyLimit } from "hono/body-limit";
 import { confirmFounding50, founding50Admin, joinFounding50 } from "./routes/founding50";
 import type { RouterClient } from "@orpc/server";
 import { createApp } from "./__core/app";
+import { claimGuruPcFixture, completeGuruPcFixture, guruPc } from "./routes/guru-pc";
 import { guruTraining } from "./routes/guru-training";
 import { account } from "./routes/account";
 import { addresses } from "./routes/addresses";
@@ -40,6 +41,7 @@ export const router = {
   mobileNotifications,
   account,
   guruTraining,
+  guruPc,
   dashboard,
   bookings,
   myBookings,
@@ -63,6 +65,8 @@ export type AppRouter = typeof router;
 export type AppRouterClient = RouterClient<AppRouter>;
 
 const app = createApp(router);
+app.post("/api/guru-pc/claim",bodyLimit({maxSize:128}),claimGuruPcFixture);
+app.post("/api/guru-pc/complete",bodyLimit({maxSize:1024}),completeGuruPcFixture);
 app.post("/api/app/notification-device/revoke", bodyLimit({maxSize:512}), revokeMobileNotificationDevice);
 const waitlistLimit = bodyLimit({ maxSize: 4096 });
 app.post("/api/founding-50/join", waitlistLimit, joinFounding50);

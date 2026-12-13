@@ -1,3 +1,4 @@
+import {GuruPcPilot} from "../components/guru-pc-pilot";
 import {useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {AppShell} from "../components/app-shell";
@@ -46,6 +47,7 @@ export default function GuruTraining(){
  const pct=(v:number)=>d?.tested?Math.round(v/d.tested*100)+"%":"—";
  return <AppShell title="Guru Training Centre" subtitle="Private examples and held-out evaluation" back="/guru-management">
  <div className="space-y-4">
+ {me.data?.id&&<GuruPcPilot owner={me.data.id}/>}
  <Card className="p-4"><p className="text-xs font-semibold uppercase tracking-wider text-brand-800">Teach · Test · Improve</p><h2 className="mt-2 text-xl font-semibold">Build your private inventory knowledge library</h2><p className="mt-2 text-sm text-ink-700">Capture photos from your phone. Use only images you have permission to use for model development; remove faces, addresses, documents and other identifying details before uploading. No customer reports are imported automatically. These examples are not model-weight training.</p></Card>
  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[["Training photos",d?.trainCount??"—"],["Held-out photos",d?.testCount??"—"],["Baseline",pct(d?.baselineCorrect??0)],["With examples",pct(d?.assistedCorrect??0)]].map(([name,value])=><Card key={name} className="p-4"><p className="text-xs text-ink-500">{name}</p><p className="mt-1 text-2xl font-semibold text-brand-800">{value}</p></Card>)}</div>
  <Card className="p-4 space-y-3"><h2 className="font-semibold">Add an approved example</h2>

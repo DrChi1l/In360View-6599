@@ -4,6 +4,7 @@ import { Check, Eraser, FileDown, Lock, PenLine, ShieldCheck, Trash2 } from "luc
 import { AppShell } from "../components/app-shell";
 import { Button } from "../components/ui/button";
 import { Card, Field, Input, SectionTitle, Textarea } from "../components/ui/field";
+import { ReportExportLoader } from "../components/report-export-loader";
 import { ErrorNote, Loading } from "../components/empty-state";
 import { StatusPill, TypePill } from "../components/status-pill";
 import { useReport } from "../queries/reports";
@@ -220,6 +221,7 @@ export default function ReportSign({ id }: { id?: string }) {
       back={`/reports/${row.id}`}
       wide
     >
+      {(finalise.isPending||generatePdf.isPending)&&<ReportExportLoader label={finalise.isPending?"Finalising report…":"Preparing report PDF…"}/>}
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <div className="flex min-w-0 flex-col gap-4">
           <Card className="p-4">

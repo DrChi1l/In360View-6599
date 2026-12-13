@@ -39,7 +39,7 @@ export function TenantSignature({
       <canvas
         ref={canvas}
         aria-label="Draw your signature"
-        className="h-36 w-full touch-none rounded-xl border border-dashed border-brand-500 bg-white"
+        className="tenant-signature-paper h-36 w-full touch-none rounded-xl border border-dashed border-brand-500 bg-white"
         onPointerDown={(e) => {
           if (disabled) return;
           if(drawing.current)return;

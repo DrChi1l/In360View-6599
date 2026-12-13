@@ -118,8 +118,8 @@ export async function streamTenantReport(c: Context) {
 type ReportRow = typeof schema.reports.$inferSelect;
 
 /** The read-only copy of a report that a tenant is shown. Built on the server from the database. */
-export async function buildTenantSnapshot(report: ReportRow): Promise<TenantCreate> {
-  const data = await collectReportData(report.id);
+export async function buildTenantSnapshot(report: ReportRow, collected?:Awaited<ReturnType<typeof collectReportData>>): Promise<TenantCreate> {
+  const data = collected ?? await collectReportData(report.id);
   const photoRows = await db.select().from(schema.photos).where(eq(schema.photos.reportId, report.id));
   const meterRows = await db.select().from(schema.meterReadings).where(eq(schema.meterReadings.reportId, report.id));
   const keyRows = await db.select().from(schema.keySets).where(eq(schema.keySets.reportId, report.id));
@@ -272,16 +272,23 @@ export async function appTenantLinkStatus(c: Context) {
 }
 
 async function renderReview(report:ReportRow,review:SubmittedTenantReview,finalReview:boolean){
- const currentHash=createHash("sha256").update(serialiseSnapshot(await buildTenantSnapshot(report))).digest("hex");
- if(currentHash!==review.snapshotHash)throw new ORPCError("CONFLICT",{message:"The inspection no longer matches the tenant's reviewed snapshot. Redraft the review and request a new signature."});
+ const start=performance.now();
  const data=await collectReportData(report.id);
+ const currentHash=createHash("sha256").update(serialiseSnapshot(await buildTenantSnapshot(report,data))).digest("hex");
+ if(currentHash!==review.snapshotHash)throw new ORPCError("CONFLICT",{message:"The inspection no longer matches the tenant's reviewed snapshot. Redraft the review and request a new signature."});
  if(finalReview&&!data.signatures.some(s=>s.signerRole==="clerk"))throw new ORPCError("CONFLICT",{message:"Save the inventory clerk signature first."});
  if(!review.signatureKey)throw new ORPCError("CONFLICT",{message:"Tenant signature image is unavailable."});
  data.signatures=data.signatures.filter(s=>s.signerRole!=="tenant");
  data.signatures.push({signerRole:"tenant",signerName:review.name,signerEmail:review.sentTo,statement:review.declaration,signedAt:new Date(review.submittedAt!),storageKey:review.signatureKey});
  const pdfData={...data,report:finalReview?{...data.report,status:"signed",lockedAt:data.report.lockedAt??new Date()}:data.report,tenantReview:review,finalReview};
  const gallery=prepareReportGallery(pdfData);
- try{return {bytes:await buildReportPdf({...pdfData,galleryUrl:gallery?.url},getObjectBytes,finalReview),gallery};}
+ const collected=performance.now();
+ console.info("REVIEW_PDF_RENDER_START",{finalReview,photos:data.photos.length,collectMs:Math.round(collected-start)});
+ try{
+   const bytes=await buildReportPdf({...pdfData,galleryUrl:gallery?.url},getObjectBytes,finalReview);
+   console.info("REVIEW_PDF_RENDERED",{finalReview,renderMs:Math.round(performance.now()-collected),bytes:bytes.byteLength});
+   return {bytes,gallery};
+ }
  catch(cause){
    if(cause instanceof IncompletePdfEvidence){
      const shown=cause.references.slice(0,8).join(", ");
@@ -365,12 +372,13 @@ export const tenantReport = {
     const report=await loadReport(input.reportId,context.user.id,context.user.role);
     const review=await tenantReviewRecord(report.id);
     if(!review||review.status!=="submitted")throw new ORPCError("CONFLICT",{message:"The tenant has not submitted their signed response."});
-    if(review.finalRecord)return {url:await presignGet(review.finalRecord.key,3600,true)};
+    const links=async(key:string)=>({url:await presignGet(key,3600),downloadUrl:await presignGet(key,3600,true)});
+    if(review.finalRecord)return links(review.finalRecord.key);
     const {bytes,gallery}=await renderReview(report,review,false);
     const key="properties/"+report.propertyId+"/reports/"+report.id+"/tenant-reviewed/"+newId("pdf")+".pdf";
     await putObject(key,bytes,"application/pdf");
     await persistReportGallery(gallery);
-    return {url:await presignGet(key,3600,true)};
+    return links(key);
   }),
   finaliseReview: authed.input(z.object({reportId:z.string(),shareId:z.string()})).handler(async({input,context})=>{
     const report=await loadReport(input.reportId,context.user.id,context.user.role);

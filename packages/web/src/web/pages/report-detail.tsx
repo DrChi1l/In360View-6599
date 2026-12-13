@@ -48,6 +48,7 @@ import {
   useUpdateReport,
 } from "../queries/reports";
 import { useAddRoom, useRemoveRoom } from "../queries/inspection";
+import { ReportExportLoader } from "../components/report-export-loader";
 import { useEmailReport, useGeneratePdf, useReportPdf } from "../queries/documents";
 import { formatDate, formatDateInput, pluralise, shortAddress } from "../lib/format";
 import { ALARM_STATUSES, ALARM_TYPES, METER_TYPES, ROOM_TEMPLATES } from "../../api/lib/domain";
@@ -1003,6 +1004,7 @@ function Pdf({ reportId, contact, checklist, clerkCopy, canPublish, locked }: { 
 
   return (
     <Card className="p-4">
+      {generate.isPending&&<ReportExportLoader label="Preparing report PDF…"/>}
       <SectionTitle className="mb-3 text-[15px]">PDF report</SectionTitle>
       <details className="mb-3 rounded-lg border border-ink-100 p-3 text-xs"><summary className="cursor-pointer font-semibold">Private photo galleries</summary><p className="mt-2 text-ink-700">New PDFs link to room folders and full stored photographs. Anyone holding a PDF link can view that export’s evidence. Share securely. {galleryStatus.data?galleryStatus.data.active+" active gallery link(s).":""}</p>{!!galleryStatus.data?.active&&<Button className="mt-2" type="button" size="sm" variant="outline" disabled={revokeGallery.isPending} onClick={()=>{if(window.confirm("Revoke ALL gallery links for this report? Recipients of existing PDFs will lose gallery access; their downloaded files remain unchanged."))revokeGallery.mutate();}}>Revoke all gallery links</Button>}<ErrorNote error={revokeGallery.error}/></details>
       <div className="flex flex-col gap-2">

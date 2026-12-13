@@ -1,7 +1,7 @@
-name: In360View - iOS TestFlight
+name: Guru Pilot - iPhone Internal TestFlight
 on:
   push:
-    branches: [main]
+    branches: [pilot/guru-phone-install-test]
     paths:
       - packages/mobile/app.json
       - .github/workflows/ios-testflight.yml
@@ -18,19 +18,20 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ios:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/guru-phone-install-test'
     runs-on: macos-15
     timeout-minutes: 60
     env:
       CI: "1"
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
       EXPO_NO_TELEMETRY: "1"
+      IN360VIEW_GURU_PHONE_VISION_PILOT: "true"
       IN360VIEW_IOS_PUSH: ${{ vars.IN360VIEW_IOS_PUSH != 'false' && 'true' || 'false' }}
       # Public client configuration, identical to the live website. Never use a service-role key here.
       EXPO_PUBLIC_SUPABASE_URL: "https://gnlfrpxzggvxwlycjigh.supabase.co"
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_VFRhtxkfn8FA6aHFInhtCw_6AtSFkLm"
     steps:
-      - name: Check out trusted main branch
+      - name: Check out exact pilot revision
         uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -158,5 +159,9 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Add :signingStyle string automatic' "$OPTIONS"
           /usr/libexec/PlistBuddy -c "Add :teamID string $APPLE_TEAM_ID" "$OPTIONS"
           /usr/libexec/PlistBuddy -c 'Add :manageAppVersionAndBuildNumber bool true' "$OPTIONS"
+          xcodebuild -help > "$RUNNER_TEMP/guru-xcode-help.txt" 2>&1 || true
+          grep -q 'testFlightInternalTestingOnly' "$RUNNER_TEMP/guru-xcode-help.txt"
+          /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$OPTIONS"
+          node -e 'const b=require("fs").readFileSync(process.argv[1]);for(const s of ["Guru photo suggestions","Confirm for review","Rewrite observations"])if(!b.includes(Buffer.from(s)))throw Error("Pilot feature missing: "+s);' "$APP/main.jsbundle"
           xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OPTIONS" -exportPath "$RUNNER_TEMP/In360View-export" "${AUTH[@]}"
           echo "Upload completed. Apple must process the build before it appears in TestFlight." >> "$GITHUB_STEP_SUMMARY"

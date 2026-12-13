@@ -2,6 +2,9 @@
 .tenant-review-page {
   color-scheme: light dark;
 }
+.tenant-review-page :is(textarea,input)::placeholder {
+  color: #6b6880;
+}
 .tenant-review-page .tenant-signature-paper,
 .tenant-review-page .tenant-review-logo {
   color-scheme: only light;
@@ -10,22 +13,8 @@
 }
 @media (prefers-color-scheme: dark) {
   .tenant-review-page {
-    --color-canvas: #12121d;
-    --color-ink-900: #f5f4fb;
-    --color-ink-700: #dddbea;
-    --color-ink-500: #bbb8ce;
-    --color-ink-300: #aca8c2;
-    --color-ink-200: #77728e;
-    --color-ink-100: #474459;
-    --color-brand-800: #c5bbff;
-    --color-brand-700: #d3caff;
-    --color-brand-500: #aea0ff;
-    --color-brand-100: #30264b;
-    --color-brand-50: #292438;
-    --color-ok: #86dbbb;
-    --color-ok-soft: #162f29;
-    --color-danger: #ff9ab2;
-    --color-danger-soft: #421c2a;
+    color: #f5f4fb;
+    background: #12121d;
     --background: #262336;
     --foreground: #f5f4fb;
     --primary: #c5bbff;
@@ -35,13 +24,33 @@
     --accent-foreground: #fff;
     --ring: #aea0ff;
   }
+  .tenant-review-page .text-ink-900 { color: #f5f4fb; }
+  .tenant-review-page .text-ink-700 { color: #dddbea; }
+  .tenant-review-page .text-ink-500 { color: #bbb8ce; }
+  .tenant-review-page .text-brand-800 { color: #c5bbff; }
+  .tenant-review-page .text-brand-700 { color: #d3caff; }
+  .tenant-review-page .border-brand-800 { border-color: #aea0ff; }
+  .tenant-review-page .border-ink-200 { border-color: #77728e; }
+  .tenant-review-page .border-ink-100 { border-color: #474459; }
+  .tenant-review-page .bg-brand-100 { background-color: #30264b; }
+  .tenant-review-page .bg-brand-50\/60 { background-color: #292438; }
+  .tenant-review-page .text-ok { color: #86dbbb; }
+  .tenant-review-page .bg-ok-soft { background-color: #162f29; }
+  .tenant-review-page .border-ok { border-color: #86dbbb; }
+  .tenant-review-page .text-danger { color: #ff9ab2; }
+  .tenant-review-page .bg-danger-soft { background-color: #421c2a; }
+  .tenant-review-page .ring-ink-100 { --tw-ring-color: #474459; }
   .tenant-review-page .bg-white:not(.tenant-signature-paper):not(.tenant-review-logo) {
     background-color: #1e1d2b;
   }
   .tenant-review-page :is(textarea, input:not([type="checkbox"])).bg-white {
     background-color: #262336;
   }
+  .tenant-review-page :is(textarea,input)::placeholder {
+    color: #aca8c2;
+  }
   .tenant-review-page :is(textarea,input):disabled {
+    color: #bbb8ce;
     opacity: 1;
   }
   .tenant-review-page input[type="checkbox"] {

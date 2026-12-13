@@ -1,3 +1,10 @@
+import {RoomQuickMenu} from "@/components/room-quick-menu";
+import {roomEvidenceCount,roomDeletionReason} from "@/lib/room-quick-actions";
+import {PhotoPlacementCard,PhotoAssessmentSheet} from "@/components/place-and-assess";
+import {assessmentPatch,readPhotoAssessment,type AssessmentSubject,type PhotoAssessment} from "@/lib/photo-assessment";
+import {GuruReportWriting} from "@/components/guru-report-writing";
+import {GuruPhonePhotoPilot} from "@/components/guru-phone-photo-pilot";
+import {guruPhonePilotEnabled} from "@/lib/guru-phone-model";
 import {offlineStartProperties} from "@/lib/offline-start";
 import {syncNewInspection} from "@/lib/offline-new-sync";
 import * as Crypto from "expo-crypto";
@@ -30,6 +37,10 @@ export default function Offline(){
  const [preview,setPreview]=useState<{id:string;uri:string}|null>(null),[reviewPhotos,setReviewPhotos]=useState(false);
  const [photoItem,setPhotoItem]=useState<string|null>(null);
  const [photos,setPhotos]=useState<OfflinePhoto[]>([]),[counts,setCounts]=useState<Record<string,number>>({});
+ const menuSort=useRef<{draftId:string;roomId:string}|null>(null);
+ const [sortBatch,setSortBatch]=useState<ImagePicker.ImagePickerAsset[]>([]);
+ const [offlineAssessment,setOfflineAssessment]=useState<{photoId:string;subject:AssessmentSubject}|null>(null);
+ const [assessmentError,setAssessmentError]=useState("");
  const [progress,setProgress]=useState<{done:number;total:number}|null>(null);
  const {reportId,openSaved,roomId:initialRoom,itemId:initialItem,prepareProperty,entry}=useLocalSearchParams<{reportId?:string;openSaved?:string;roomId?:string;itemId?:string;prepareProperty?:string;entry?:string}>();
  const newReportEntry=entry==="new-report";
@@ -165,6 +176,89 @@ export default function Offline(){
  const itemRemaining=target.itemId?itemPhotoSlots(draft?.photoCounts?.[target.itemId]??0,targetPhotos.filter(p=>!draft?.uploadedPhotoIds?.includes(p.id)).length):null;
  const targetName=photoItem&&room?room.items.find(i=>i.id===photoItem)?.name:room?.name??"Report overview";
  function destination(item:string|null){resetCamera();setPhotoItem(item);setMessage("");}
+ useEffect(()=>{setSortBatch([]);setOfflineAssessment(null);setAssessmentError("");},[draft?.id,room?.id]);
+ async function pickRoomBatch(){
+  if(!vault||!draft?.localNew||!room||draft.ready||draft.synced||draft.syncStarted||sortBatch.length)return;
+  assertPhotoWriteSpace();
+  const picked=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:true,selectionLimit:25,quality:1});
+  if(!picked.canceled&&mounted.current&&active.current===vault)setSortBatch(picked.assets.slice(0,25));
+ }
+ async function placeRoomBatchPhoto(itemId:string|null){
+  const current=draftRef.current,original=sortBatch[0];
+  const r=current?.rooms.find(x=>x.id===room?.id);
+  if(!vault||active.current!==vault||!current?.localNew||current.ready||current.syncStarted||current.synced||!r||!original)return;
+  const subject=itemId===null?r:r.items.find(x=>x.id===itemId);
+  if(!subject)throw Error("This item is no longer in the room.");
+  assertPhotoWriteSpace();
+  const photoId="offline-"+Crypto.randomUUID();
+  const gallery=await queueOfflinePhoto(vault,current,{roomId:r.id,itemId},original,"",photoId);
+  if(mounted.current&&active.current===vault&&AppState.currentState==="active"){
+   setAssessmentError("");setOfflineAssessment({photoId,subject:{id:itemId,name:itemId===null?"Room overview":subject.name,base:readPhotoAssessment(subject)}});
+   if(gallery==="failed")setMessage("Saved to the offline draft. The optional camera roll copy could not be saved.");
+  }
+  await refresh(vault,current.id);
+ }
+ function finishOfflineAssessment(){
+  setOfflineAssessment(null);setAssessmentError("");setSortBatch(old=>old.slice(1));
+ }
+ async function saveOfflineAssessment(value:PhotoAssessment){
+  if(!offlineAssessment||inFlight.current||!vault||!draft?.localNew||draft.ready||draft.syncStarted||draft.synced||!room||active.current!==vault)return;
+  const {id,base}=offlineAssessment.subject;
+  const patch=assessmentPatch(base,value);
+  if(Object.keys(patch).length){
+   if(id!==null&&!room.items.some(i=>i.id===id)){setAssessmentError("This item is no longer in the room.");return;}
+   if(id===null)updateRoom(patch);else updateItem(id,patch);
+  }
+  // Wait for the current encrypted draft write before the next photo.
+  if(inFlight.current)return;
+  inFlight.current=true;setBusy(true);
+  try{await save();if(mounted.current&&active.current===vault)finishOfflineAssessment();}
+  catch{if(mounted.current)setAssessmentError("Could not save the assessment. Try again; your photo stays in the draft.");}
+  finally{
+   inFlight.current=false;
+   if(mounted.current){setBusy(false);if(AppState.currentState==="background"&&active.current===vault&&!autosave.current?.pending())closeVault();}
+  }
+ }
+ async function undoOfflinePlacement(){
+  if(!offlineAssessment||!draft||!vault||active.current!==vault||draft.ready||draft.synced||draft.syncStarted)return;
+  const current=offlineAssessment;
+  await removeOfflinePhoto(vault,draft.id,current.photoId);
+  if(mounted.current&&active.current===vault){setOfflineAssessment(null);setAssessmentError("");}
+  await refresh(vault,draft.id);
+ }
+ useEffect(()=>{
+  const request=menuSort.current;
+  if(!request||request.draftId!==draft?.id||request.roomId!==room?.id)return;
+  const timer=setTimeout(()=>{
+   if(menuSort.current!==request)return;
+   menuSort.current=null;void run(pickRoomBatch);
+  },350);
+  return()=>clearTimeout(timer);
+ },[draft?.id,room?.id]);
+ async function writeRoomFromMenu(targetId:string,patch:Partial<Pick<LocalRoom,"name"|"completed">>,remove=false){
+  const current=draftRef.current;
+  if(!vault||active.current!==vault||!current?.localNew||current.ready||current.syncStarted||current.synced||inFlight.current||!autosave.current||autosave.current.pending())
+   throw Error("Save any pending edits, then reopen the room options.");
+  const target=current.rooms.find(r=>r.id===targetId);
+  if(!target)throw Error("This room is no longer in the draft.");
+  inFlight.current=true;setBusy(true);
+  try{
+   if(remove){
+    const linked=await listOfflinePhotos(vault,current.id);
+    const reason=roomDeletionReason(current.rooms.length,roomEvidenceCount(target,linked),true);
+    if(reason)throw Error(reason);
+   }
+   const a=autosave.current;
+   if(active.current!==vault||draftRef.current!==current||!a)
+    throw Error("The active draft changed. Reopen the room list.");
+   const next={...current,ready:undefined,rooms:remove?current.rooms.filter(r=>r.id!==targetId):current.rooms.map(r=>r.id===targetId?{...r,...patch}:r)};
+   await saveDraft(vault,next);
+   if(mounted.current&&active.current===vault){showDraft(next);setChanged(false);setMessage(remove?"Room deleted from this offline draft.":patch.name?"Room name saved on this phone.":patch.completed?"Room marked complete on this phone.":"Room reopened on this phone.");}
+  }finally{
+   inFlight.current=false;
+   if(mounted.current){setBusy(false);if(AppState.currentState==="background"&&active.current===vault&&!autosave.current?.pending())closeVault();}
+  }
+ }
  async function takePhoto(){
   if(draft?.ready||draft?.syncStarted||draft?.synced)return;
   if(!cameraReady||!vault||!draft||itemRemaining===0)return;
@@ -189,6 +283,38 @@ export default function Offline(){
    if(saved)setMessage(saved+" photo"+(saved===1?"":"s")+" saved in the Offline workspace. Not uploaded."+(galleryFailures?" Some camera roll copies could not be saved.":""));
   }
  }
+ async function saveGuruPhonePhoto(image:ImagePicker.ImagePickerAsset,itemId:string|null){
+  if(inFlight.current||changed||!vault||!draft||!room||active.current!==vault)throw Error("Reopen this room before saving the photo.");
+  const current=draftRef.current;
+  const currentRoom=current?.rooms.find(r=>r.id===room.id);
+  if(!current||current.id!==draft.id||!currentRoom||current.ready||current.syncStarted||current.synced||
+    (itemId!==null&&!currentRoom.items.some(i=>i.id===itemId)))throw Error("This photo destination has changed. Choose it again.");
+  inFlight.current=true;setBusy(true);
+  try{
+   assertPhotoWriteSpace();
+   if(itemId){
+    const latest=await listOfflinePhotos(vault,current.id);
+    const queued=latest.filter(p=>p.itemId===itemId&&!current.uploadedPhotoIds?.includes(p.id)).length;
+    if(itemPhotoSlots(current.photoCounts?.[itemId]??0,queued)===0)throw Error("This item has reached its photo limit. Choose another destination.");
+   }
+   if(active.current!==vault||AppState.currentState!=="active"||(sessionUserId()&&sessionUserId()!==vault.owner))throw Error("Reopen the offline workspace to save this photo.");
+   const photoId="offline-"+Crypto.randomUUID();
+   const gallery=await queueOfflinePhoto(vault,current,{roomId:currentRoom.id,itemId},image,"",photoId);
+   const subject=itemId===null?currentRoom:currentRoom.items.find(i=>i.id===itemId);
+   if(subject&&mounted.current&&active.current===vault&&AppState.currentState==="active"){
+    setAssessmentError("");setOfflineAssessment({photoId,subject:{id:itemId,name:itemId===null?"Room overview":subject.name,base:readPhotoAssessment(subject)}});
+   }
+   setPhotoItem(itemId);
+   if(gallery==="failed")setMessage("Photo saved locally, but its optional camera roll copy failed.");
+   await refresh(vault,current.id).catch(()=>{if(mounted.current)setMessage("Photo saved locally. Reopen this draft to refresh the photo list.");});
+  }finally{
+   inFlight.current=false;
+   if(mounted.current){
+    setBusy(false);
+    if(AppState.currentState!=="active"&&active.current===vault&&!autosave.current?.pending())closeVault();
+   }
+  }
+ }
  async function sync(){
   if(!vault||!draft)return;resetCamera();
   try{
@@ -208,6 +334,12 @@ export default function Offline(){
  {itemRemaining!==null&&<Line muted>{itemRemaining} of {ITEM_PHOTO_LIMIT} item slots remaining.</Line>}
  <Action icon="camera-outline" label={cameraOpen?"Close camera":"Take offline photos"} disabled={busy||(!cameraOpen&&itemRemaining===0)} onPress={()=>{if(cameraOpen)resetCamera();else showCamera(true);}}/>
  <Action icon="images-outline" label="Choose photos for offline storage" disabled={busy||changed||itemRemaining===0} onPress={()=>void run(addPhotos)}/>
+ {guruPhonePilotEnabled&&draft.localNew&&room&&!cameraOpen&&<>
+   {!sortBatch.length?<Action kind="secondary" icon="images-outline" label="Sort & assess room photos" disabled={busy||changed} onPress={()=>void run(pickRoomBatch)}/>:
+    !offlineAssessment&&<PhotoPlacementCard key={sortBatch[0].uri} uri={sortBatch[0].uri} room={room.name} position={sortBatch.length+" remaining"} choices={[{id:null,name:"Room overview"},...room.items]} suggestions={[]} disabled={busy||changed} onPlace={id=>void run(()=>placeRoomBatchPhoto(id))} onRemove={()=>setSortBatch(old=>old.slice(1))}/>}
+   {offlineAssessment&&<PhotoAssessmentSheet key={offlineAssessment.photoId} name={offlineAssessment.subject.name} initial={offlineAssessment.subject.base} busy={busy} error={assessmentError||error} onSave={v=>void saveOfflineAssessment(v)} onSkip={finishOfflineAssessment} canUndo onUndo={()=>void run(undoOfflinePlacement)}/>}
+ </>}
+ {guruPhonePilotEnabled&&draft.localNew&&room&&!cameraOpen&&!sortBatch.length&&<GuruPhonePhotoPilot key={draft.id+":"+room.id} room={room.name} items={room.items} disabled={busy||changed} onConfirm={saveGuruPhonePhoto}/>}
  {cameraOpen&&(permission?.granted?<><PinchCamera cameraRef={camera} height={320} onReady={()=>setCameraReady(true)} onPinchChange={setPinching}/>
  <Line muted>Pinch with two fingers to zoom in or out.</Line>
  <Action label="Take and save photo" disabled={busy||changed||!cameraReady||itemRemaining===0} onPress={()=>void run(takePhoto)}/></>:<Action label="Allow camera access" disabled={busy} onPress={()=>void requestPermission()}/>)}
@@ -259,11 +391,19 @@ export default function Offline(){
  <FocusInput accessibilityLabel="New room name" placeholder="New room name" editable={!editingDisabled&&!draft.ready} maxLength={120} style={field} value={newRoom} onChangeText={setNewRoom}/>
  <Action label="Add room" disabled={editingDisabled||!!draft.ready||!newRoom.trim()} onPress={addRoom}/></Panel>}
  {!room&&photoActions}
- {!room&&draft.rooms.map(r=><Panel key={r.id}><Line>{r.name}</Line><Line muted>{r.items.length} items · {r.completed?"Completed":"In progress"}</Line><Action label="Open room" disabled={busy} onPress={()=>{resetCamera();setPhotoItem(null);setRoomId(r.id);}}/></Panel>)}
- {room&&<><Panel><Line>{room.name}</Line><Action kind="quiet" label="Select room overview photos" disabled={busy} onPress={()=>destination(null)}/>{chips("Room condition",conditions,room.condition,v=>updateRoom({condition:v}))}{chips("Room cleanliness",cleanliness,room.cleanliness,v=>updateRoom({cleanliness:v}))}<FocusInput accessibilityLabel="Room notes" editable={!editingDisabled&&!draft?.ready} multiline maxLength={4000} style={field} placeholder="Room notes" placeholderTextColor={c.mutedForeground} value={room.notes} onChangeText={notes=>updateRoom({notes})}/><Action label={room.completed?"Mark incomplete":"Mark room complete"} disabled={editingDisabled||!!draft.ready} onPress={()=>updateRoom({completed:!room.completed})}/></Panel>
+ {!room&&draft.rooms.map(r=><Panel key={r.id}><View style={{flexDirection:"row",alignItems:"center",gap:6}}><View style={{flex:1,gap:4}}><Line>{r.name}</Line><Line muted>{r.items.length} items · {r.completed?"Completed":"In progress"}</Line></View>
+ {guruPhonePilotEnabled&&draft.localNew&&!draft.ready&&!draft.syncStarted&&!draft.synced&&<RoomQuickMenu name={r.name} completed={r.completed} disabled={busy||changed}
+  onRename={name=>writeRoomFromMenu(r.id,{name})}
+  onToggle={()=>writeRoomFromMenu(r.id,{completed:!r.completed})}
+  onSort={()=>{menuSort.current={draftId:draft.id,roomId:r.id};resetCamera();setPhotoItem(null);setRoomId(r.id);}}
+  deleteWarning={roomDeletionReason(draft.rooms.length,roomEvidenceCount(r,photos),true)}
+  deleteSummary={`Removes this room and its ${r.items.length} items from this offline draft. Rooms with saved photos cannot be deleted from this menu.`}
+  onDelete={()=>writeRoomFromMenu(r.id,{},true)}/>}</View>
+ <Action label="Open room" disabled={busy} onPress={()=>{resetCamera();setPhotoItem(null);setRoomId(r.id);}}/></Panel>)}
+ {room&&<><Panel><Line>{room.name}</Line><Action kind="quiet" label="Select room overview photos" disabled={busy} onPress={()=>destination(null)}/>{chips("Room condition",conditions,room.condition,v=>updateRoom({condition:v}))}{chips("Room cleanliness",cleanliness,room.cleanliness,v=>updateRoom({cleanliness:v}))}<FocusInput accessibilityLabel="Room notes" editable={!editingDisabled&&!draft?.ready} multiline maxLength={4000} style={field} placeholder="Room notes" placeholderTextColor={c.mutedForeground} value={room.notes} onChangeText={notes=>updateRoom({notes})}/>{guruPhonePilotEnabled&&<GuruReportWriting key={"writing:"+room.id} name={room.name} condition={room.condition} cleanliness={room.cleanliness} value={room.notes} onApply={notes=>updateRoom({notes})} disabled={editingDisabled||!!draft.ready}/>}<Action label={room.completed?"Mark incomplete":"Mark room complete"} disabled={editingDisabled||!!draft.ready} onPress={()=>updateRoom({completed:!room.completed})}/></Panel>
  {photoActions}
  {draft.localNew&&<Panel><FocusInput accessibilityLabel="New item name" placeholder="New item name" editable={!editingDisabled&&!draft.ready} maxLength={160} style={field} value={newItem} onChangeText={setNewItem}/><Action label="Add item" disabled={editingDisabled||!!draft.ready||!newItem.trim()} onPress={addItem}/></Panel>}
- {room.items.map(i=><Panel key={i.id}><Line>{i.name}</Line>{draft.localNew&&<><Line muted>Quantity</Line><FocusInput accessibilityLabel={i.name+" quantity"} keyboardType="number-pad" editable={!editingDisabled&&!draft.ready} maxLength={2} style={field} value={String(i.quantity??1)} onChangeText={v=>{if(/^\d{0,2}$/.test(v))updateItem(i.id,{quantity:Number(v)});}}/>{draft.type==="check_out"&&chips("Change since previous inspection",["unchanged","changed","damaged","missing","cleaning_required"] as const,i.changeStatus??null,v=>updateItem(i.id,{changeStatus:v}))}</>}<Action kind="quiet" label={photoItem===i.id?"Selected photo item":"Select this item for photos"} disabled={busy} onPress={()=>destination(i.id)}/>{chips("Condition",conditions,i.condition,v=>updateItem(i.id,{condition:v}))}{chips("Cleanliness",cleanliness,i.cleanliness,v=>updateItem(i.id,{cleanliness:v}))}<FocusInput accessibilityLabel={i.name+" description"} editable={!editingDisabled&&!draft?.ready} multiline maxLength={4000} style={field} placeholder="Description" placeholderTextColor={c.mutedForeground} value={i.description} onChangeText={description=>updateItem(i.id,{description})}/><FocusInput accessibilityLabel={i.name+" observations"} editable={!editingDisabled&&!draft?.ready} multiline maxLength={4000} style={field} placeholder="Observations" placeholderTextColor={c.mutedForeground} value={i.notes} onChangeText={notes=>updateItem(i.id,{notes})}/></Panel>)}
+ {room.items.map(i=><Panel key={i.id}><Line>{i.name}</Line>{draft.localNew&&<><Line muted>Quantity</Line><FocusInput accessibilityLabel={i.name+" quantity"} keyboardType="number-pad" editable={!editingDisabled&&!draft.ready} maxLength={2} style={field} value={String(i.quantity??1)} onChangeText={v=>{if(/^\d{0,2}$/.test(v))updateItem(i.id,{quantity:Number(v)});}}/>{draft.type==="check_out"&&chips("Change since previous inspection",["unchanged","changed","damaged","missing","cleaning_required"] as const,i.changeStatus??null,v=>updateItem(i.id,{changeStatus:v}))}</>}<Action kind="quiet" label={photoItem===i.id?"Selected photo item":"Select this item for photos"} disabled={busy} onPress={()=>destination(i.id)}/>{chips("Condition",conditions,i.condition,v=>updateItem(i.id,{condition:v}))}{chips("Cleanliness",cleanliness,i.cleanliness,v=>updateItem(i.id,{cleanliness:v}))}<FocusInput accessibilityLabel={i.name+" description"} editable={!editingDisabled&&!draft?.ready} multiline maxLength={4000} style={field} placeholder="Description" placeholderTextColor={c.mutedForeground} value={i.description} onChangeText={description=>updateItem(i.id,{description})}/><FocusInput accessibilityLabel={i.name+" observations"} editable={!editingDisabled&&!draft?.ready} multiline maxLength={4000} style={field} placeholder="Observations" placeholderTextColor={c.mutedForeground} value={i.notes} onChangeText={notes=>updateItem(i.id,{notes})}/>{guruPhonePilotEnabled&&<GuruReportWriting name={i.name} condition={i.condition} cleanliness={i.cleanliness} value={i.notes} onApply={notes=>updateItem(i.id,{notes})} disabled={editingDisabled||!!draft.ready}/>}</Panel>)}
  <Action label="Retry saving notes" disabled={busy||!changed} onPress={()=>void run(save)}/><Action label="Back to rooms" disabled={busy||changed} onPress={()=>{resetCamera();setPhotoItem(null);setRoomId(null);}}/></>}
  </>}
  </>}

@@ -119,11 +119,13 @@ type ReportRow = typeof schema.reports.$inferSelect;
 
 /** The read-only copy of a report that a tenant is shown. Built on the server from the database. */
 export async function buildTenantSnapshot(report: ReportRow, collected?:Awaited<ReturnType<typeof collectReportData>>): Promise<TenantCreate> {
-  const data = collected ?? await collectReportData(report.id);
-  const photoRows = await db.select().from(schema.photos).where(eq(schema.photos.reportId, report.id));
-  const meterRows = await db.select().from(schema.meterReadings).where(eq(schema.meterReadings.reportId, report.id));
-  const keyRows = await db.select().from(schema.keySets).where(eq(schema.keySets.reportId, report.id));
-  const alarmRows = await db.select().from(schema.alarmChecks).where(eq(schema.alarmChecks.reportId, report.id));
+  const [data,photoRows,meterRows,keyRows,alarmRows] = await Promise.all([
+    collected ?? collectReportData(report.id),
+    db.select().from(schema.photos).where(eq(schema.photos.reportId, report.id)),
+    db.select().from(schema.meterReadings).where(eq(schema.meterReadings.reportId, report.id)),
+    db.select().from(schema.keySets).where(eq(schema.keySets.reportId, report.id)),
+    db.select().from(schema.alarmChecks).where(eq(schema.alarmChecks.reportId, report.id)),
+  ]);
   const link = (id: string) => photoOpenUrl(id) ?? `https://in360view.co.uk/api/photos/${id}/open`;
   const urls = (roomId?: string, itemId?: string) =>
     photoRows

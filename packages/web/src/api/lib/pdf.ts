@@ -1137,7 +1137,7 @@ async function encodeLargeInventoryPhoto(
     let side=maxSide;
     for(let pass=0;pass<=9;pass++){
       const output=await sharp(data,{raw}).resize(side,side,{fit:"inside",withoutEnlargement:true})
-        .jpeg({quality,mozjpeg:true}).toBuffer();
+        .jpeg({quality,optimiseCoding:true}).toBuffer();
       if(output.byteLength<=maxBytes)return output;
       if(side===220&&quality===38)break;
       side=Math.max(220,Math.floor(side*.78));
@@ -1170,7 +1170,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   // Allocate an approximately 6 MB image budget, leaving headroom for text, branding and signatures.
   const evidenceCount=data.photos.length+(data.tenantReview?.groups.reduce((n,g)=>n+g.photos.length,0)??0)+1;
   const photoBudget=Math.min(110_000,Math.floor(5_500_000/Math.max(1,evidenceCount)));
-  const accelerated = !midTerm && evidenceCount>120;
+  const accelerated = !midTerm && evidenceCount-1>120;
   const inventoryEncoder=accelerated ? await (sharpModule ??= import("sharp").then(module => module.default).catch(() => null)) : null;
   if(accelerated)console.info("INVENTORY_PDF_IMAGE_PIPELINE",{photos:evidenceCount-1,encoder:inventoryEncoder?"native":"portable"});
   let processed=0,portableFallbacks=0;
@@ -1273,8 +1273,8 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   }
   // Inventory places photos beside individual items. Warm the cache across
   // those small groups, so a one-photo item does not serialise the entire PDF.
-  // Only four originals are fetched/encoded at once; layout order is unchanged.
-  if (!midTerm) await mapPdfWork(data.photos, 4, loadImage);
+  // Bound storage and decode work; layout order is unchanged.
+  if (!midTerm) await mapPdfWork(data.photos, inventoryEncoder ? 6 : 4, loadImage);
   const renderGroup = async (rows: {photo:PdfPhoto; caption:string; sub?:string|null}[]) => {
     const images = await mapPdfWork(rows, 4, async ({photo,caption,sub}) => ({
       image:await loadImage(photo),caption,sub:sub??null,recordedAt:photo.createdAt,url:galleryImageLink(data.galleryUrl,photo.id),

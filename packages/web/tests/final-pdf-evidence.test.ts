@@ -84,7 +84,7 @@ test("261 phone-resolution photos export with both signatures and required evide
   const pdf=await buildReportPdf(data,async key=>{
     keys.add(key);
     if(!key.startsWith("phone/"))return picture;
-    await Bun.sleep(65);
+    await Bun.sleep(100);
     return phone;
   },true);
   const ms=Math.round(performance.now()-t);

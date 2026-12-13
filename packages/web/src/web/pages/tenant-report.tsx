@@ -1,3 +1,4 @@
+import "./tenant-review-theme.css";
 import {prepareImage} from "../lib/images";
 import {isHeifPhoto} from "../lib/heif-format";
 import { useEffect, useState, useRef } from "react";
@@ -30,10 +31,10 @@ export default function TenantReport({ token }: { token: string }) {
     };
   }, []);
   return (
-    <div className="min-h-screen bg-canvas text-ink-900">
+    <div className="tenant-review-page min-h-screen bg-canvas text-ink-900">
       <header className="border-b border-ink-100 bg-white px-5 py-5">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
-          <Logo size={28} withTagline />
+          <div className="tenant-review-logo rounded-lg px-2 py-1"><Logo size={28} /></div>
           <span className="text-right text-xs text-ink-500">
             Private tenant review
             <br />
@@ -96,6 +97,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
   const [uploadError,setUploadError]=useState<unknown>(null);
   const locked = review.status === "submitted";
   const disabled = locked || Boolean(busy);
+  const needsComment = draft.approval==="with_observations"&&!draft.comments.length&&!draft.photos.length;
   const report = review.report;
 
 
@@ -277,7 +279,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
           {report.property.address}
         </h1>
         <p className="mt-2 text-ink-500">
-          {report.property.postcode} · Inspected{" "}
+          {report.property.postcode && report.property.postcode + " · "}Inspected{" "}
           {new Date(`${report.inspectionDate}T12:00:00`).toLocaleDateString("en-GB")} by{" "}
           {report.inspectorName}
         </p>
@@ -321,7 +323,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
       )}
 
       <Images urls={report.photoUrls ?? []} label="Property" />
-      <Card className="space-y-2 p-4"><h2 className="font-semibold">General property observations</h2><Textarea aria-label="General property observations" maxLength={5000} value={currentComment(null)} disabled={disabled} onChange={e=>comment(null,e.target.value)} placeholder="Add a property-wide observation"/>{photoArea(null,null,"property")}</Card>
+      <Card className="space-y-2 p-4"><h2 id="property-observations" className="scroll-mt-6 font-semibold">General property observations</h2><Textarea aria-label="General property observations" maxLength={5000} value={currentComment(null)} disabled={disabled} onChange={e=>comment(null,e.target.value)} placeholder="Add a property-wide observation"/>{photoArea(null,null,"property")}</Card>
 
       <nav aria-label="Rooms" className="flex flex-wrap gap-2">
         {report.rooms.map((r, n) => (
@@ -441,7 +443,8 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
             <h3 className="mb-4 font-semibold">Declaration & signature</h3>
             <p className="mb-5 text-sm leading-relaxed text-ink-700">{locked ? review.tenant.declaration : TENANT_DECLARATION}</p>
             <p className="mb-3 text-sm font-medium">{draft.comments.length || draft.photos.length || draft.approval==="with_observations" ? "Signing with observations" : "Approval without additional observations"}</p>
-            {!locked&&!draft.comments.length&&!draft.photos.length&&<label className="block mb-3 text-sm"><input type="checkbox" checked={draft.approval==="with_observations"} onChange={e=>update({...draft,approval:e.target.checked?"with_observations":"approved"})}/> I have reservations about the report</label>}
+            {!locked&&!draft.comments.length&&!draft.photos.length&&<label className="mb-3 flex items-start gap-3 text-sm leading-relaxed"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-brand-800" disabled={disabled} checked={draft.approval==="with_observations"} onChange={e=>update({...draft,approval:e.target.checked?"with_observations":"approved"})}/> I’d like to add a comment or flag something I disagree with.</label>}
+            {!locked&&needsComment&&<p className="mb-3 text-sm text-ink-700"><a href="#property-observations" className="font-semibold text-brand-800 underline">Add a comment</a> or a photo above so the inspector knows what to review.</p>}
             <label htmlFor="tenant-name" className="mb-2 block text-sm font-medium">
               Your full name
             </label>
@@ -459,7 +462,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
                   src={review.tenant.signature.url}
                   referrerPolicy="no-referrer"
                   alt={`Signature of ${draft.name}`}
-                  className="mt-4 h-32 max-w-full object-contain"
+                  className="tenant-signature-paper mt-4 h-32 max-w-full rounded-lg p-2 object-contain"
                 />
               )
             ) : (
@@ -476,7 +479,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
                       src={review.tenant.signature.url}
                       alt="Saved signature"
                       referrerPolicy="no-referrer"
-                      className="mb-3 h-20 object-contain"
+                      className="tenant-signature-paper mb-3 h-20 max-w-full rounded-lg p-2 object-contain"
                     />
                   </>
                 )}
@@ -524,7 +527,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
                 <Button
                   disabled={
                     disabled ||
-                    !accepted ||
+                    !accepted || needsComment ||
                     !draft.name.trim() ||
                     (!signature && (!draft.signatureAssetId || signatureCleared))
                   }

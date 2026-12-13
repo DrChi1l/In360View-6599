@@ -1067,6 +1067,7 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
   sectionHeading(d,standalone?"Clerk’s sign-off":usesInventoryLayout(data)?"Sign-off & declarations":"Declaration & signatures",{space:100});
   d.text(standalone?"The clerk signs the observations recorded on the day. Once finalised, any correction is recorded separately.":usesInventoryLayout(data)?"Each person signs their own declaration. Once finalised, the report is locked and any correction is recorded separately.":SIGNATURE_GUIDE,{size:9.5,gapAfter:10});
   if(!data.signatures.length&&!usesInventoryLayout(data)) d.text("No signatures recorded.",{size:10,font:d.bold,gapAfter:10});
+  let missingSignatures=0;
   for(const sig of data.signatures) {
     d.ensure(100);
     d.text((ROLE_LABELS[sig.signerRole]??sig.signerRole)+" — "+sig.signerName,{size:11,font:d.bold,colour:BRAND_900,gapAfter:4});
@@ -1075,6 +1076,7 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
     const bytes=await readObject(sig.storageKey,AbortSignal.timeout(6500));
     const image=bytes?await embedPhoto(doc,bytes,"image/png"):null;
     if(!image) {
+      missingSignatures++;
       if((data.finalReview||data.strictSignatures) && ["clerk","tenant"].includes(sig.signerRole))throw new Error("A required signature image is unavailable. Do not send an incomplete final report.");
       d.text("Signature image unavailable in this export. The signing record above is retained; verify the original signature before relying on it.",{size:9,font:d.bold,colour:DANGER,gapAfter:12});
     } else {
@@ -1091,6 +1093,7 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
   if(pending.length) d.text("No signature recorded for: "+pending.join(", ")+".",{size:9,colour:INK_SOFT,gapAfter:7});
   if(data.tenantReview) d.text(data.finalReview?"Final review completed. Both required signatures are recorded.":"Tenant response locked on submission. Staff review is "+(data.tenantReview.groups.some(g=>!g.history.length)?"in progress.":"complete; awaiting final issue."),{size:9,font:d.bold,colour:BRAND_900,gapAfter:8});
   else d.text(data.report.lockedAt?"Finalised and locked "+ukDateTime(data.report.lockedAt):"Not finalised; the report is not locked.",{size:9,font:d.bold,colour:BRAND_900,gapAfter:8});
+  return missingSignatures;
 }
 
 /* ------------------------------------------------------------------ build */
@@ -1148,7 +1151,9 @@ async function encodeLargeInventoryPhoto(
   return null;
 }
 
-export async function buildReportPdf(data: PdfReportData, readObject: typeof getObjectBytes = getObjectBytes, requireCompleteEvidence = false): Promise<Uint8Array> {
+export type PdfEvidenceSummary={missingPhotos:number;thumbnailFallbacks:number;missingSignatures:number};
+
+export async function buildReportPdf(data: PdfReportData, readObject: typeof getObjectBytes = getObjectBytes, requireCompleteEvidence = false, onEvidence?: (summary:PdfEvidenceSummary)=>void): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`${REPORT_TYPE_LABELS[data.report.type as ReportType] ?? "Report"} — ${data.property.addressLine1}`);
   doc.setAuthor("In360View");
@@ -1224,7 +1229,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     ? { storageKey: data.property.frontPhotoKey, thumbKey: data.property.frontPhotoThumbKey }
     : midTerm ? null : pickCoverPhoto(data.photos, roomNameById);
   const cover = coverChoice ? await renderStoredPhoto(coverChoice,midTerm?250_000:photoBudget) : null;
-  if (requireCompleteEvidence && coverChoice && !cover) missing.add("cover");
+  if (coverChoice && !cover) missing.add("cover");
 
   d.newPage();
   await drawCover(d, data, { cover, logo, brand });
@@ -1393,6 +1398,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   if (midTerm && (missing.size || recoveredFromThumbnail)) console.info("PDF_EVIDENCE_FETCH",{unavailable:missing.size,thumbnailFallbacks:recoveredFromThumbnail});
   if (requireCompleteEvidence && missing.size) throw new IncompletePdfEvidence([...missing]);
 
+  let missingTenantPhotos=0;
   if(data.tenantReview){
     const review=data.tenantReview;
     sectionHeading(d,inventoryLayout?"Tenant review":"Tenant feedback & review",{space:100});
@@ -1405,7 +1411,10 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
       for(const comment of g.comments)d.text("Tenant observation: "+comment,{size:10,gapAfter:4});
       const images=await mapPdfWork(g.photos,4,async p=>{
         const image=p.storageKey?await renderStoredPhoto({storageKey:p.storageKey}):null;
-        if(data.finalReview&&!image)throw new Error("A tenant photograph is unavailable. The final report has not been issued.");
+        if(!image){
+          missingTenantPhotos++;
+          if(data.finalReview)throw new Error("A tenant photograph is unavailable. The final report has not been issued.");
+        }
         return {image,caption:"Tenant evidence",sub:p.caption||null,url:galleryImageLink(data.galleryUrl,"tenant-"+p.assetId)};
       });
       drawPhotoPairs(d,images);
@@ -1418,7 +1427,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     d.text("Reviewed snapshot reference (SHA-256): "+review.snapshotHash,{size:8,colour:INK_SOFT,gapAfter:10});
     d.newPage();
   }
-  if (!midTerm || data.signatures.length || data.tenantReview) await drawSignatures(d, data, doc, readObject);
+  const missingSignatures=(!midTerm || data.signatures.length || data.tenantReview)?await drawSignatures(d, data, doc, readObject):0;
 
   d.newPage();
   if(inventoryLayout){
@@ -1454,5 +1463,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   } else {
     drawFrames(d, data, brand??logo);
   }
-  return doc.save();
+  const bytes=await doc.save();
+  onEvidence?.({missingPhotos:missing.size+missingTenantPhotos,thumbnailFallbacks:recoveredFromThumbnail,missingSignatures});
+  return bytes;
 }

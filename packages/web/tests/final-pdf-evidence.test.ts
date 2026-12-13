@@ -95,3 +95,15 @@ test("261 phone-resolution photos export with both signatures and required evide
   expect(pdf.byteLength).toBeLessThan(8_000_000);
   console.info("FICTIONAL_PHONE_PHOTO_BENCHMARK",{photos:photos.length,sourceBytesEach:phone.length,pages:doc.getPageCount(),ms});
 },120_000);
+
+test("review preview identifies missing evidence, thumbnail fallback and unavailable signature",async()=>{
+ const data={...base,photos:[{...base.photos[0]!,thumbKey:"thumb.png"}]};
+ let evidence:import("../src/api/lib/pdf").PdfEvidenceSummary|undefined;
+ await buildReportPdf(data,async key=>key==="thumb.png"?picture:null,false,e=>{evidence=e;});
+ expect(evidence?.thumbnailFallbacks).toBeGreaterThan(0);
+ expect(evidence?.missingSignatures).toBe(1);
+ await buildReportPdf(data,async()=>null,false,e=>{evidence=e;});
+ expect(evidence?.missingPhotos).toBeGreaterThan(0);
+ await buildReportPdf(data,async()=>picture,false,e=>{evidence=e;});
+ expect(evidence).toEqual({missingPhotos:0,thumbnailFallbacks:0,missingSignatures:0});
+});

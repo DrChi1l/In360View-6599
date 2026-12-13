@@ -11,6 +11,7 @@ const action = "inline-flex min-h-12 items-center justify-center gap-2 rounded-x
 const standard=29, founding=19;
 const openingDate="Monday 1 February 2027";
 const faq=[
+ ["What is Founding 50?","It’s the first UK beta group for In360View. The first 50 people to confirm a unique email get one free month of software access, Academy access at no extra cost, and the option to subscribe at £19 per month for their first year."],
  ["When does access open?",`In360View officially opens for access on ${openingDate}. Join the waitlist now; invitations will be sent in groups starting at opening.`],
  ["Who gets a Founding 50 place?","The first 50 people to confirm a unique email address on the UK waitlist. We’ll invite them in small groups. After those 50 places are filled, everyone else can still join the standard waitlist."],
  ["When does the free month start?","It starts when you activate your invited access, not when you join the waitlist. Founding 50 participants get a discounted rate of £19 per month for their first year. The planned standard rate after your first year is £29 per month."],
@@ -25,7 +26,7 @@ async function post(path:string,body:unknown) {
  return data as {ok:true;founding?:boolean};
 }
 export default function Founding50(){
- usePublicSeo("Founding 50: UK beta waitlist","In360View opens for access on 1 February 2027. Join the UK Founding 50 waitlist for one free month, free Academy access and a £19 first-year monthly rate.", "/founding-50");
+ usePublicSeo("Property inventory software for UK clerks | Founding 50","Make check-in, check-out and mid-term reports with In360View. Join the UK beta waitlist for a free first month and practical Academy training.", "/founding-50");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[sent,setSent]=useState(false),[token,setToken]=useState(""),[confirmed,setConfirmed]=useState<"founding"|"standard"|null>(null);
  const section=useRef<HTMLElement>(null);
  useEffect(()=>{
@@ -54,15 +55,48 @@ export default function Founding50(){
   </div></header>
   <main>
    <section className="relative isolate overflow-hidden bg-brand-900 text-white">
-    <img src="/images/christmas-day.webp" alt="" className="absolute inset-0 -z-20 size-full object-cover object-center" fetchPriority="high"/>
+    <img src="/images/hero-street.jpg" alt="" className="absolute inset-0 -z-20 size-full object-cover object-center" fetchPriority="high"/>
     <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(11,3,51,.92),rgba(18,6,92,.68)_70%,rgba(11,3,51,.56))]"/>
     <div className="mx-auto max-w-6xl px-5 py-16 sm:py-24">
-     <span className="inline-flex rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white">ACCESS OPENS 1 FEBRUARY 2027</span>
-     <h1 className="mt-5 text-5xl font-extrabold leading-[1.06] sm:text-7xl">Founding 50</h1>
-     <p className="mt-5 max-w-2xl text-2xl font-semibold sm:text-3xl">Build your inventory business without a franchise fee.</p>
-     <p className="mt-4 max-w-xl text-sm leading-relaxed text-white/90 sm:text-base">In360View officially opens for access on <strong>{openingDate}</strong>. Join the waitlist today for smart inventory tools, practical Academy training and the chance to be one of the first 50.</p>
-     <a className="mt-7 inline-flex min-h-12 items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-brand-800 hover:bg-brand-50" href="#waitlist">Join the waitlist <ArrowRight size={17}/></a>
-     <p className="mt-3 text-xs text-white/85">No card. No payment. Confirm your email to join.</p>
+     <span className="inline-flex rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white">FOUNDING 50 · UK BETA OPENS 1 FEBRUARY 2027</span>
+     <h1 className="mt-5 max-w-4xl text-[2.6rem] font-extrabold leading-[1.08] sm:text-6xl">Property inventory software for independent UK clerks</h1>
+     <p className="mt-5 max-w-2xl text-lg font-medium leading-relaxed text-white sm:text-2xl">Record condition, cleanliness, notes and photos room by room. Turn them into a clear PDF for a check-in, check-out or mid-term inspection.</p>
+     <p className="mt-4 max-w-xl text-sm leading-relaxed text-white/90 sm:text-base">Founding 50 is the first UK beta group. Try the software for a month and learn on a practice inspection before deciding whether to switch.</p>
+     <div className="mt-7 flex flex-wrap gap-3">
+      <a className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-brand-800 hover:bg-brand-50" href="#waitlist">Join the Founding 50 waitlist <ArrowRight size={17}/></a>
+      <Link className="inline-flex min-h-12 items-center rounded-xl border border-white/60 px-5 py-3 text-sm font-semibold text-white hover:bg-white/10" href="/sample-reports">See sample reports</Link>
+     </div>
+     <p className="mt-3 text-xs text-white/85">No card. No payment. Confirm your email to save your place.</p>
+    </div>
+   </section>
+   <section className="mx-auto max-w-6xl px-5 py-12 sm:py-16" aria-labelledby="what-is-in360view">
+    <p className="text-xs font-bold uppercase tracking-[.13em] text-brand-700">What is In360View?</p>
+    <h2 id="what-is-in360view" className="mt-2 text-3xl font-bold text-ink-900 sm:text-4xl">From the front door to the finished report</h2>
+    <p className="mt-3 max-w-3xl text-sm leading-relaxed text-ink-700 sm:text-base">In360View is a workspace for property inventories and inspections. Use the app on site and the web workspace to manage jobs and reports. It’s built first for independent clerks, with access for agents and landlords depending on their account role.</p>
+    <div className="mt-7 grid gap-4 md:grid-cols-3">
+     {[
+      {Icon:ClipboardList,title:"1. Set up the job",text:"Keep the booking, property and inspection in the same workspace."},
+      {Icon:Camera,title:"2. Record what you see",text:"Give each room and item its own notes, condition, cleanliness and photos. Work offline on supported report flows, then sync when you’re back online."},
+      {Icon:FileCheck2,title:"3. Review, sign and send",text:"Build a PDF from your inspection. For check-ins and check-outs, tenants can review, add comments or photos and sign through a private link."},
+     ].map(({Icon,title,text})=><article key={title} className="rounded-2xl border border-ink-100 bg-canvas p-5"><span className="grid size-11 place-items-center rounded-xl bg-brand-100 text-brand-800"><Icon size={21} aria-hidden="true"/></span><h3 className="mt-4 font-semibold text-ink-900">{title}</h3><p className="mt-2 text-sm leading-relaxed text-ink-700">{text}</p></article>)}
+    </div>
+    <p className="mt-4 text-xs leading-relaxed text-ink-700">Supported workflows depend on your role and device. Guru photo suggestions are still being tested; you stay in control of what goes into the report.</p>
+   </section>
+   <section className="border-y border-ink-100 bg-canvas" aria-labelledby="why-in360view">
+    <div className="mx-auto max-w-6xl px-5 py-12 sm:py-16">
+     <p className="text-xs font-bold uppercase tracking-[.13em] text-brand-700">Why try In360View?</p>
+     <h2 id="why-in360view" className="mt-2 text-3xl font-bold text-ink-900 sm:text-4xl">For clerks who run their own business</h2>
+     <div className="mt-6 grid gap-4 md:grid-cols-[1fr_1fr]">
+      <article className="rounded-2xl border border-ink-100 bg-white p-6">
+       <BookOpen size={23} className="text-brand-800" aria-hidden="true"/><h3 className="mt-3 text-lg font-bold text-ink-900">Start with a practice job, not a franchise fee</h3>
+       <p className="mt-2 text-sm leading-relaxed text-ink-700">Keep your own clients and run the inspection under your own business. Founding 50 includes the In360View Academy, where you can practise a fictional job from booking to finished report before using it with a client.</p>
+      </article>
+      <article className="rounded-2xl border border-ink-100 bg-white p-6">
+       <h3 className="text-lg font-bold text-ink-900">Already using Inventory Hive or InventoryBase?</h3>
+       <p className="mt-2 text-sm leading-relaxed text-ink-700">Both <a className="font-medium text-brand-800 underline" href="https://www.inventoryhive.co.uk/faqs">Inventory Hive</a> and <a className="font-medium text-brand-800 underline" href="https://inventorybase.co.uk/features/">InventoryBase</a> are established options with offline tools and reporting. If your team relies on specific integrations or branch workflows, check those requirements before switching.</p>
+       <p className="mt-3 text-sm leading-relaxed text-ink-700">If you work independently, try the same practice inspection in In360View. Compare how long it takes you and what the finished report looks like. Tell us what would make it easier; that feedback is the point of the beta.</p>
+      </article>
+     </div>
     </div>
    </section>
    <section className="mx-auto max-w-6xl px-5 py-12 sm:py-16" aria-labelledby="offer">
@@ -84,15 +118,6 @@ export default function Founding50(){
      </div>
     </div>
     <p className="mt-4 text-xs leading-relaxed text-ink-700">Proposed UK launch pricing. We’ll confirm the total price including any applicable VAT and the terms before you decide to subscribe. The waitlist does not start a subscription.</p>
-   </section>
-   <section className="border-y border-ink-100 bg-canvas">
-    <div className="mx-auto max-w-6xl px-5 py-12 sm:py-16"><h2 className="text-3xl font-bold text-ink-900">What’s available and what’s next</h2>
-     <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-700">Tools for bookings, properties, evidence and reports are already built into In360View. Access depends on your role and device; the Academy opens with Founding 50.</p>
-     <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {[[ClipboardList,"Bookings & properties","Keep the job details and property record together."],[Camera,"Inspection evidence","Record condition, cleanliness and room-by-room photographs."],[FileCheck2,"Reports & delivery","Prepare check-in, check-out and mid-term reports based on your account role."],[BookOpen,"In360View Academy","Practise a fictional inspection, compare evidence and check a report before it goes out."]].map(([Icon,title,description])=>{const I=Icon as typeof BookOpen;return <div className="rounded-2xl border border-ink-100 bg-white p-5" key={String(title)}><span className="grid size-11 place-items-center rounded-xl bg-brand-100 text-brand-800"><I size={21}/></span><h3 className="mt-4 font-semibold text-ink-900">{String(title)}</h3><p className="mt-2 text-sm leading-relaxed text-ink-700">{String(description)}</p></div>;})}
-     </div>
-     <div className="mt-5 rounded-2xl border border-brand-100 bg-brand-50 p-5"><h3 className="font-semibold text-brand-800">In development</h3><p className="mt-2 text-sm leading-relaxed text-ink-700">More offline inspection tools and better Guru photo suggestions. These are planned improvements, not features promised for opening day.</p></div>
-    </div>
    </section>
    <section id="waitlist" ref={section} className="mx-auto grid max-w-6xl scroll-mt-6 gap-7 px-5 py-12 lg:grid-cols-[.8fr_1.2fr] lg:gap-14 sm:py-16">
     <div><span className="grid size-12 place-items-center rounded-xl bg-brand-100 text-brand-800"><Mail size={22}/></span>

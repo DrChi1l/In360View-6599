@@ -2,7 +2,7 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 const home="https://www.in360view.co.uk";
 const ollama="http://127.0.0.1:11434";
-const model="guru-sort-v2:latest";
+const model="guru-sort-v2:latest",chatModel="guru:latest";
 const fixture="socket-01";
 const stagedRooms=["General","Entrance / hallway","Living room","Kitchen","Bedroom","Bathroom","WC","Utility","Garden / exterior","Other"];
 const labels=["Room overview","Walls","Ceiling","Flooring","Skirting","Door","Door frame","Door handle","Door lock","Door hinge","Window","Window sill","Window frame","Window handle","Curtains / blinds","Light fitting","Socket","Switch","Radiator","Worktop","Kitchen units","Cupboard handle","Drawer","Sink","Tap","Tiles / grout","Sealant","Oven","Hob","Extractor","Fridge","Freezer","Washing machine","Dishwasher","Microwave","Boiler","Bath","Shower","Shower screen","Toilet","Mirror","Towel rail","Basin","Bed","Mattress","Wardrobe","Sofa","Table","Chair","Smoke alarm","CO alarm","Meter","Keys","External area","Other / uncertain"];
@@ -15,7 +15,7 @@ const payload={model,stream:false,think:false,options:{temperature:0,num_ctx:819
 function workerHttp(secret,transport){
  return async function post(route,body){
   const res=await transport(home+"/api/guru-pc/"+route,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
-   headers:{"Authorization":"Bearer "+secret,"Content-Type":"application/json","X-In360View-Guru-Worker":"staged-v1"},body:JSON.stringify(body)});
+   headers:{"Authorization":"Bearer "+secret,"Content-Type":"application/json","X-In360View-Guru-Worker":"staged-v1","X-In360View-Guru-Chat":"text-v1"},body:JSON.stringify(body)});
   if(res.status===401||res.status===403||res.status===404)throw new Error("Pilot not enabled or worker access not accepted.");
   if(route==="complete"&&res.status===409)return null;
   if(!res.ok)throw new Error("In360View bridge returned HTTP "+res.status+".");
@@ -23,11 +23,42 @@ function workerHttp(secret,transport){
  };
 }
 
+const guide=[
+ "You are Guru, the In360View app help assistant for UK inventory clerks.",
+ "Answer briefly using the facts below. If the facts are insufficient, say so and suggest using guided help. Never claim you accessed an account, report, camera, photo, document or calendar. Do not provide legal, safety, condition or liability assessments.",
+ "Supported facts: Sign in while online before working offline. To start a new offline inspection, open New inspection, tap Offline at the top, and confirm. A property may first need to be prepared online. In a new offline draft, notes and photos stay on the phone until the clerk finishes locally and chooses Create online report & sync. Signing, PDFs and delivery need internet.",
+ "For the app's room photo sorter, choose an editable report and room, then review and confirm the suggestions before uploading. The online Ask Guru test itself does not place images. Smart Fill builds text from clerk-verified ratings and observations, not from an automatic assessment. In report review, check missing evidence and incomplete assessments. No compliance certification is provided.",
+].join(" ");
+async function answerPcQuestion(secret,send,job,transport){
+ if(typeof job.question!=="string"||!job.question.trim()||job.question.length>500)throw Error("Unexpected job; invalid chat question.");
+ let result={mode:"chat",id:job.id,lease:job.lease,ok:false};
+ try{
+  const res=await transport(ollama+"/api/chat",{method:"POST",redirect:"error",signal:AbortSignal.timeout(120000),
+   headers:{"Content-Type":"application/json"},body:JSON.stringify({
+    model:chatModel,stream:false,think:false,options:{temperature:0.2,num_predict:400,num_ctx:4096},
+    messages:[{role:"system",content:guide},{role:"user",content:job.question}],
+   })});
+  if(res.ok){
+   const data=await res.json(),content=data?.message?.content;
+   if(typeof content==="string"){
+    const answer=content.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,"").trim().slice(0,1200);
+    if(answer)result={...result,ok:true,answer};
+   }
+  }
+ }catch{}
+ const done=await send("complete",result);
+ return done===null?"cancelled":result.ok?"complete":"failed";
+}
+
 export async function runGuruPcOnce(secret,transport=fetch){
  if(!secretFormat.test(secret))throw Error("A 64-character setup key is required.");
  const send=workerHttp(secret,transport);
  const {job}=await send("claim",{});
  if(!job)return "idle";
+ if(job.fixture==="chat-01"){
+  if(!uuid.test(job.id)||!uuid.test(job.lease))throw Error("Unexpected job; invalid chat request.");
+  return answerPcQuestion(secret,send,job,transport);
+ }
  const staged=job.fixture==="staged-01";
  if((job.fixture!==fixture&&!staged)||!uuid.test(job.id)||!uuid.test(job.lease))throw Error("Unexpected job; stopped without sending an image.");
  if(staged&&(!stagedRooms.includes(job.room)||typeof job.image!=="string"||job.image.length>500_000||!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(job.image)))throw Error("Unexpected job; invalid staged photo.");
@@ -50,8 +81,8 @@ async function main(){
  delete process.env.IN360VIEW_GURU_PC_SECRET;
  if(!secretFormat.test(secret))throw Error("In360View worker key is not set.");
  const tags=await fetch(ollama+"/api/tags",{signal:AbortSignal.timeout(8000),redirect:"error"}).then(r=>r.json()).catch(()=>null);
- if(!tags?.models?.some(m=>(m.model===model||m.name===model)&&!m.remote_host&&m.size>1_000_000_000))
-  throw Error("Start Ollama and check that the local guru-sort-v2 model is installed. Nothing was sent.");
+ if(!tags?.models?.some(m=>([model,chatModel].includes(m.model)||[model,chatModel].includes(m.name))&&!m.remote_host&&m.size>1_000_000_000))
+  throw Error("Start Ollama and check that local Guru or Guru Sort is installed. Nothing was sent.");
  const deadline=Date.now()+60*60*1000;
  console.log("Guru PC worker waiting for the built-in test. Ctrl+C stops it. It closes after an hour.");
  while(Date.now()<deadline){

@@ -2,6 +2,7 @@ import { bodyLimit } from "hono/body-limit";
 import { confirmFounding50, founding50Admin, joinFounding50 } from "./routes/founding50";
 import type { RouterClient } from "@orpc/server";
 import { createApp } from "./__core/app";
+import { guruPcChat } from "./routes/guru-pc-chat";
 import { claimGuruPcFixture, completeGuruPcFixture, guruPc } from "./routes/guru-pc";
 import { guruTraining } from "./routes/guru-training";
 import { account } from "./routes/account";
@@ -42,6 +43,7 @@ export const router = {
   account,
   guruTraining,
   guruPc,
+  guruPcChat,
   dashboard,
   bookings,
   myBookings,

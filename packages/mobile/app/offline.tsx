@@ -1,3 +1,5 @@
+import {RoomQuickMenu} from "@/components/room-quick-menu";
+import {roomEvidenceCount,roomDeletionReason} from "@/lib/room-quick-actions";
 import {PhotoPlacementCard,PhotoAssessmentSheet} from "@/components/place-and-assess";
 import {assessmentPatch,readPhotoAssessment,type AssessmentSubject,type PhotoAssessment} from "@/lib/photo-assessment";
 import {GuruReportWriting} from "@/components/guru-report-writing";
@@ -35,6 +37,7 @@ export default function Offline(){
  const [preview,setPreview]=useState<{id:string;uri:string}|null>(null),[reviewPhotos,setReviewPhotos]=useState(false);
  const [photoItem,setPhotoItem]=useState<string|null>(null);
  const [photos,setPhotos]=useState<OfflinePhoto[]>([]),[counts,setCounts]=useState<Record<string,number>>({});
+ const menuSort=useRef<{draftId:string;roomId:string}|null>(null);
  const [sortBatch,setSortBatch]=useState<ImagePicker.ImagePickerAsset[]>([]);
  const [offlineAssessment,setOfflineAssessment]=useState<{photoId:string;subject:AssessmentSubject}|null>(null);
  const [assessmentError,setAssessmentError]=useState("");
@@ -223,6 +226,39 @@ export default function Offline(){
   if(mounted.current&&active.current===vault){setOfflineAssessment(null);setAssessmentError("");}
   await refresh(vault,draft.id);
  }
+ useEffect(()=>{
+  const request=menuSort.current;
+  if(!request||request.draftId!==draft?.id||request.roomId!==room?.id)return;
+  const timer=setTimeout(()=>{
+   if(menuSort.current!==request)return;
+   menuSort.current=null;void run(pickRoomBatch);
+  },350);
+  return()=>clearTimeout(timer);
+ },[draft?.id,room?.id]);
+ async function writeRoomFromMenu(targetId:string,patch:Partial<Pick<LocalRoom,"name"|"completed">>,remove=false){
+  const current=draftRef.current;
+  if(!vault||active.current!==vault||!current?.localNew||current.ready||current.syncStarted||current.synced||inFlight.current||!autosave.current||autosave.current.pending())
+   throw Error("Save any pending edits, then reopen the room options.");
+  const target=current.rooms.find(r=>r.id===targetId);
+  if(!target)throw Error("This room is no longer in the draft.");
+  inFlight.current=true;setBusy(true);
+  try{
+   if(remove){
+    const linked=await listOfflinePhotos(vault,current.id);
+    const reason=roomDeletionReason(current.rooms.length,roomEvidenceCount(target,linked),true);
+    if(reason)throw Error(reason);
+   }
+   const a=autosave.current;
+   if(active.current!==vault||draftRef.current!==current||!a)
+    throw Error("The active draft changed. Reopen the room list.");
+   const next={...current,ready:undefined,rooms:remove?current.rooms.filter(r=>r.id!==targetId):current.rooms.map(r=>r.id===targetId?{...r,...patch}:r)};
+   await saveDraft(vault,next);
+   if(mounted.current&&active.current===vault){showDraft(next);setChanged(false);setMessage(remove?"Room deleted from this offline draft.":patch.name?"Room name saved on this phone.":patch.completed?"Room marked complete on this phone.":"Room reopened on this phone.");}
+  }finally{
+   inFlight.current=false;
+   if(mounted.current){setBusy(false);if(AppState.currentState==="background"&&active.current===vault&&!autosave.current?.pending())closeVault();}
+  }
+ }
  async function takePhoto(){
   if(draft?.ready||draft?.syncStarted||draft?.synced)return;
   if(!cameraReady||!vault||!draft||itemRemaining===0)return;
@@ -355,7 +391,15 @@ export default function Offline(){
  <FocusInput accessibilityLabel="New room name" placeholder="New room name" editable={!editingDisabled&&!draft.ready} maxLength={120} style={field} value={newRoom} onChangeText={setNewRoom}/>
  <Action label="Add room" disabled={editingDisabled||!!draft.ready||!newRoom.trim()} onPress={addRoom}/></Panel>}
  {!room&&photoActions}
- {!room&&draft.rooms.map(r=><Panel key={r.id}><Line>{r.name}</Line><Line muted>{r.items.length} items · {r.completed?"Completed":"In progress"}</Line><Action label="Open room" disabled={busy} onPress={()=>{resetCamera();setPhotoItem(null);setRoomId(r.id);}}/></Panel>)}
+ {!room&&draft.rooms.map(r=><Panel key={r.id}><View style={{flexDirection:"row",alignItems:"center",gap:6}}><View style={{flex:1,gap:4}}><Line>{r.name}</Line><Line muted>{r.items.length} items · {r.completed?"Completed":"In progress"}</Line></View>
+ {guruPhonePilotEnabled&&draft.localNew&&!draft.ready&&!draft.syncStarted&&!draft.synced&&<RoomQuickMenu name={r.name} completed={r.completed} disabled={busy||changed}
+  onRename={name=>writeRoomFromMenu(r.id,{name})}
+  onToggle={()=>writeRoomFromMenu(r.id,{completed:!r.completed})}
+  onSort={()=>{menuSort.current={draftId:draft.id,roomId:r.id};resetCamera();setPhotoItem(null);setRoomId(r.id);}}
+  deleteWarning={roomDeletionReason(draft.rooms.length,roomEvidenceCount(r,photos),true)}
+  deleteSummary={`Removes this room and its ${r.items.length} items from this offline draft. Rooms with saved photos cannot be deleted from this menu.`}
+  onDelete={()=>writeRoomFromMenu(r.id,{},true)}/>}</View>
+ <Action label="Open room" disabled={busy} onPress={()=>{resetCamera();setPhotoItem(null);setRoomId(r.id);}}/></Panel>)}
  {room&&<><Panel><Line>{room.name}</Line><Action kind="quiet" label="Select room overview photos" disabled={busy} onPress={()=>destination(null)}/>{chips("Room condition",conditions,room.condition,v=>updateRoom({condition:v}))}{chips("Room cleanliness",cleanliness,room.cleanliness,v=>updateRoom({cleanliness:v}))}<FocusInput accessibilityLabel="Room notes" editable={!editingDisabled&&!draft?.ready} multiline maxLength={4000} style={field} placeholder="Room notes" placeholderTextColor={c.mutedForeground} value={room.notes} onChangeText={notes=>updateRoom({notes})}/>{guruPhonePilotEnabled&&<GuruReportWriting key={"writing:"+room.id} name={room.name} condition={room.condition} cleanliness={room.cleanliness} value={room.notes} onApply={notes=>updateRoom({notes})} disabled={editingDisabled||!!draft.ready}/>}<Action label={room.completed?"Mark incomplete":"Mark room complete"} disabled={editingDisabled||!!draft.ready} onPress={()=>updateRoom({completed:!room.completed})}/></Panel>
  {photoActions}
  {draft.localNew&&<Panel><FocusInput accessibilityLabel="New item name" placeholder="New item name" editable={!editingDisabled&&!draft.ready} maxLength={160} style={field} value={newItem} onChangeText={setNewItem}/><Action label="Add item" disabled={editingDisabled||!!draft.ready||!newItem.trim()} onPress={addItem}/></Panel>}

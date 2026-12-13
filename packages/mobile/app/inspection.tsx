@@ -1,3 +1,5 @@
+import {RoomQuickMenu} from "@/components/room-quick-menu";
+import {roomEvidenceCount,roomDeletionReason} from "@/lib/room-quick-actions";
 import {GuruReportWriting} from "@/components/guru-report-writing";
 import {guruPhonePilotEnabled} from "@/lib/guru-phone-model";
 import {useNetworkState} from "expo-network";
@@ -79,6 +81,30 @@ export default function Inspection(){
  const saved=(roomPatch:Partial<Room>,itemPatches:Array<{id:string}&Partial<Item>>=[])=>{if(!room)return;const patches=new Map(itemPatches.map(p=>[p.id,p]));cache.setQueryData<Detail>(["inspection",id],old=>old?{...old,pdfUrl:null,rooms:old.rooms.map(r=>r.id!==room.id?r:{...r,...roomPatch,items:r.items.map(i=>({...i,...patches.get(i.id)}))})}:old);invalidateOther();};
  const deleteItem=(target:Item,after?:()=>void)=>{if(!room||locked||work.busy)return;Keyboard.dismiss();Alert.alert("Delete "+target.name+"?","This removes the item and its attached photographs from the report.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>void work.run(async()=>{await client.inspection.removeItem({id:target.id});cache.setQueryData<Detail>(["inspection",id],old=>old?{...old,pdfUrl:null,photos:old.photos.filter(p=>p.itemId!==target.id),rooms:old.rooms.map(r=>r.id===room.id?{...r,photoCount:old.photos.filter(p=>p.roomId===r.id&&p.itemId!==target.id).length,items:r.items.filter(it=>it.id!==target.id)}:r)}:old);if(itemId===target.id)J(null);after?.();invalidateOther();})}]);};
  const deleteSection=()=>{if(!room||locked||work.busy)return;if(total<=1){Alert.alert("Keep at least one section","An inspection needs at least one section.");return;}Keyboard.dismiss();const target=room;Alert.alert("Remove "+target.name+"?","All points, photographs and unsaved edits in this section will be removed. This cannot be undone.",[{text:"Cancel",style:"cancel"},{text:"Remove section",style:"destructive",onPress:()=>void work.run(async()=>{await client.inspection.removeRoom({id:target.id});cache.setQueryData<Detail>(["inspection",id],old=>old?{...old,pdfUrl:null,rooms:old.rooms.filter(r=>r.id!==target.id),photos:old.photos.filter(p=>p.roomId!==target.id&&!target.items.some(i=>i.id===p.itemId))}:old);setChecklistDirty(false);S(null);J(null);invalidateOther();})}]);};
+ async function changeRoomFromMenu(target:Room,changes:{name?:string;completed?:boolean}){
+  if(locked||offline||!id)throw Error("Connect to edit an unsigned inspection.");
+  if(changes.name&&target.roomType===checklistRoomType)throw Error("Template section names are fixed.");
+  await client.inspection.updateRoom({id:target.id,...changes});
+  cache.setQueryData<Detail>(["inspection",id],old=>old?{...old,pdfUrl:null,rooms:old.rooms.map(r=>r.id===target.id?{...r,...changes}:r)}:old);
+  invalidateOther();
+ }
+ async function removeRoomFromMenu(target:Room,confirmedCount:number){
+  if(locked||offline||!id)throw Error("Connect to edit an unsigned inspection.");
+  const [account,latest]=await Promise.all([client.account.me(),client.reports.get({id})]);
+  if(!account)throw Error("Sign in again before deleting the room.");
+  await assertNoPendingOfflineReport(account.id,id);
+  const current=latest.rooms.find(r=>r.id===target.id);
+  if(!current||latest.report.lockedAt)throw Error("This room is no longer editable.");
+  const latestCount=roomEvidenceCount(current,latest.photos);
+  const reason=roomDeletionReason(latest.rooms.length,latestCount);
+  if(reason)throw Error(reason);
+  if(latestCount!==confirmedCount||current.name!==target.name||current.items.length!==target.items.length)
+   throw Error("This room changed. Refresh the inspection and review it before deleting.");
+  await client.inspection.removeRoom({id:target.id});
+  const removed=new Set(current.items.map(i=>i.id));
+  cache.setQueryData<Detail>(["inspection",id],old=>old?{...old,pdfUrl:null,rooms:old.rooms.filter(r=>r.id!==target.id),photos:old.photos.filter(p=>p.roomId!==target.id&&!(p.itemId&&removed.has(p.itemId)))}:old);
+  invalidateOther();
+ }
  const removal=useQuery({queryKey:["report-removal",id],queryFn:()=>client.reports.removalStatus({id}),enabled:!!d&&!room});
  const removeReport=()=>{
   if(!d||work.busy)return;
@@ -120,7 +146,18 @@ export default function Inspection(){
  {d.report.type==="mid_term"&&!locked&&<MidTermCover d={d} refresh={refresh}/>}
  {!locked&&<Panel><Action icon="sparkles-outline" label="Open Guru assistant" onPress={()=>router.push({pathname:"/(tabs)/guru",params:{reportId:id}})}/><Line muted>Choose a room for photo sorting or review this report.</Line></Panel>}
  <Section title={isChecklist?"01   Inspection checklist":"01   Rooms & contents"} action={!locked&&!isChecklist?<Action kind="quiet" icon="add" label={adding?"Cancel":"Add"} onPress={()=>A(!adding)}/>:undefined}/>
- {d.rooms.map(r=><NavRow key={r.id} title={r.name} detail={r.items.length+" items · "+r.photoCount+" photos"} icon={r.completed?"checkmark-circle-outline":"home-outline"} onPress={()=>openRoom(r.id)}/>)}
+ {d.rooms.map(r=>{
+   const count=roomEvidenceCount(r,d.photos);
+   const row=<NavRow title={r.name} detail={r.items.length+" items · "+r.photoCount+" photos"} icon={r.completed?"checkmark-circle-outline":"home-outline"} onPress={()=>openRoom(r.id)}/>;
+   if(!guruPhonePilotEnabled||locked)return <View key={r.id}>{row}</View>;
+   return <View key={r.id} style={{flexDirection:"row",alignItems:"center",gap:4}}><View style={{flex:1}}>{row}</View><RoomQuickMenu name={r.name} completed={r.completed} disabled={offline||work.busy}
+    onRename={r.roomType===checklistRoomType?undefined:name=>changeRoomFromMenu(r,{name})}
+    onToggle={()=>changeRoomFromMenu(r,{completed:!r.completed})}
+    onSort={()=>router.push({pathname:"/capture",params:{reportId:id,roomId:r.id,guru:"1",source:"review"}})}
+    deleteWarning={roomDeletionReason(d.rooms.length,count)}
+    deleteSummary={`Removes this room, its ${r.items.length} items and ${count} attached photos from this draft report.`}
+    onDelete={()=>removeRoomFromMenu(r,count)}/></View>;
+ })}
  {adding&&!locked&&!isChecklist&&<Panel><Field label="Room name" value={newRoom} onChange={R}/><Action kind="primary" label="Add room" disabled={work.busy||!newRoom.trim()} onPress={()=>work.run(async()=>{await client.inspection.addRoom({reportId:id,name:newRoom.trim(),roomType:"custom",withTemplateItems:true});R("");A(false);await refresh();})}/></Panel>}
  <Section title="02   Property checks"/>
  {d.report.type==="mid_term"&&<NavRow title="Report cover & branding" detail="Front photograph, prepared by and logo" icon="image-outline" onPress={()=>router.push({pathname:"/report-details",params:{id}})}/>}

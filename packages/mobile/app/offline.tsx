@@ -1,3 +1,5 @@
+import {PhotoPlacementCard,PhotoAssessmentSheet} from "@/components/place-and-assess";
+import {assessmentPatch,readPhotoAssessment,type AssessmentSubject,type PhotoAssessment} from "@/lib/photo-assessment";
 import {GuruReportWriting} from "@/components/guru-report-writing";
 import {GuruPhonePhotoPilot} from "@/components/guru-phone-photo-pilot";
 import {guruPhonePilotEnabled} from "@/lib/guru-phone-model";
@@ -33,6 +35,9 @@ export default function Offline(){
  const [preview,setPreview]=useState<{id:string;uri:string}|null>(null),[reviewPhotos,setReviewPhotos]=useState(false);
  const [photoItem,setPhotoItem]=useState<string|null>(null);
  const [photos,setPhotos]=useState<OfflinePhoto[]>([]),[counts,setCounts]=useState<Record<string,number>>({});
+ const [sortBatch,setSortBatch]=useState<ImagePicker.ImagePickerAsset[]>([]);
+ const [offlineAssessment,setOfflineAssessment]=useState<{photoId:string;subject:AssessmentSubject}|null>(null);
+ const [assessmentError,setAssessmentError]=useState("");
  const [progress,setProgress]=useState<{done:number;total:number}|null>(null);
  const {reportId,openSaved,roomId:initialRoom,itemId:initialItem,prepareProperty,entry}=useLocalSearchParams<{reportId?:string;openSaved?:string;roomId?:string;itemId?:string;prepareProperty?:string;entry?:string}>();
  const newReportEntry=entry==="new-report";
@@ -168,6 +173,56 @@ export default function Offline(){
  const itemRemaining=target.itemId?itemPhotoSlots(draft?.photoCounts?.[target.itemId]??0,targetPhotos.filter(p=>!draft?.uploadedPhotoIds?.includes(p.id)).length):null;
  const targetName=photoItem&&room?room.items.find(i=>i.id===photoItem)?.name:room?.name??"Report overview";
  function destination(item:string|null){resetCamera();setPhotoItem(item);setMessage("");}
+ useEffect(()=>{setSortBatch([]);setOfflineAssessment(null);setAssessmentError("");},[draft?.id,room?.id]);
+ async function pickRoomBatch(){
+  if(!vault||!draft?.localNew||!room||draft.ready||draft.synced||draft.syncStarted||sortBatch.length)return;
+  assertPhotoWriteSpace();
+  const picked=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:true,selectionLimit:25,quality:1});
+  if(!picked.canceled&&mounted.current&&active.current===vault)setSortBatch(picked.assets.slice(0,25));
+ }
+ async function placeRoomBatchPhoto(itemId:string|null){
+  const current=draftRef.current,original=sortBatch[0];
+  const r=current?.rooms.find(x=>x.id===room?.id);
+  if(!vault||active.current!==vault||!current?.localNew||current.ready||current.syncStarted||current.synced||!r||!original)return;
+  const subject=itemId===null?r:r.items.find(x=>x.id===itemId);
+  if(!subject)throw Error("This item is no longer in the room.");
+  assertPhotoWriteSpace();
+  const photoId="offline-"+Crypto.randomUUID();
+  const gallery=await queueOfflinePhoto(vault,current,{roomId:r.id,itemId},original,"",photoId);
+  if(mounted.current&&active.current===vault&&AppState.currentState==="active"){
+   setAssessmentError("");setOfflineAssessment({photoId,subject:{id:itemId,name:itemId===null?"Room overview":subject.name,base:readPhotoAssessment(subject)}});
+   if(gallery==="failed")setMessage("Saved to the offline draft. The optional camera roll copy could not be saved.");
+  }
+  await refresh(vault,current.id);
+ }
+ function finishOfflineAssessment(){
+  setOfflineAssessment(null);setAssessmentError("");setSortBatch(old=>old.slice(1));
+ }
+ async function saveOfflineAssessment(value:PhotoAssessment){
+  if(!offlineAssessment||inFlight.current||!vault||!draft?.localNew||draft.ready||draft.syncStarted||draft.synced||!room||active.current!==vault)return;
+  const {id,base}=offlineAssessment.subject;
+  const patch=assessmentPatch(base,value);
+  if(Object.keys(patch).length){
+   if(id!==null&&!room.items.some(i=>i.id===id)){setAssessmentError("This item is no longer in the room.");return;}
+   if(id===null)updateRoom(patch);else updateItem(id,patch);
+  }
+  // Wait for the current encrypted draft write before the next photo.
+  if(inFlight.current)return;
+  inFlight.current=true;setBusy(true);
+  try{await save();if(mounted.current&&active.current===vault)finishOfflineAssessment();}
+  catch{if(mounted.current)setAssessmentError("Could not save the assessment. Try again; your photo stays in the draft.");}
+  finally{
+   inFlight.current=false;
+   if(mounted.current){setBusy(false);if(AppState.currentState==="background"&&active.current===vault&&!autosave.current?.pending())closeVault();}
+  }
+ }
+ async function undoOfflinePlacement(){
+  if(!offlineAssessment||!draft||!vault||active.current!==vault||draft.ready||draft.synced||draft.syncStarted)return;
+  const current=offlineAssessment;
+  await removeOfflinePhoto(vault,draft.id,current.photoId);
+  if(mounted.current&&active.current===vault){setOfflineAssessment(null);setAssessmentError("");}
+  await refresh(vault,draft.id);
+ }
  async function takePhoto(){
   if(draft?.ready||draft?.syncStarted||draft?.synced)return;
   if(!cameraReady||!vault||!draft||itemRemaining===0)return;
@@ -207,7 +262,12 @@ export default function Offline(){
     if(itemPhotoSlots(current.photoCounts?.[itemId]??0,queued)===0)throw Error("This item has reached its photo limit. Choose another destination.");
    }
    if(active.current!==vault||AppState.currentState!=="active"||(sessionUserId()&&sessionUserId()!==vault.owner))throw Error("Reopen the offline workspace to save this photo.");
-   const gallery=await queueOfflinePhoto(vault,current,{roomId:currentRoom.id,itemId},image,"");
+   const photoId="offline-"+Crypto.randomUUID();
+   const gallery=await queueOfflinePhoto(vault,current,{roomId:currentRoom.id,itemId},image,"",photoId);
+   const subject=itemId===null?currentRoom:currentRoom.items.find(i=>i.id===itemId);
+   if(subject&&mounted.current&&active.current===vault&&AppState.currentState==="active"){
+    setAssessmentError("");setOfflineAssessment({photoId,subject:{id:itemId,name:itemId===null?"Room overview":subject.name,base:readPhotoAssessment(subject)}});
+   }
    setPhotoItem(itemId);
    if(gallery==="failed")setMessage("Photo saved locally, but its optional camera roll copy failed.");
    await refresh(vault,current.id).catch(()=>{if(mounted.current)setMessage("Photo saved locally. Reopen this draft to refresh the photo list.");});
@@ -238,7 +298,12 @@ export default function Offline(){
  {itemRemaining!==null&&<Line muted>{itemRemaining} of {ITEM_PHOTO_LIMIT} item slots remaining.</Line>}
  <Action icon="camera-outline" label={cameraOpen?"Close camera":"Take offline photos"} disabled={busy||(!cameraOpen&&itemRemaining===0)} onPress={()=>{if(cameraOpen)resetCamera();else showCamera(true);}}/>
  <Action icon="images-outline" label="Choose photos for offline storage" disabled={busy||changed||itemRemaining===0} onPress={()=>void run(addPhotos)}/>
- {guruPhonePilotEnabled&&draft.localNew&&room&&!cameraOpen&&<GuruPhonePhotoPilot key={draft.id+":"+room.id} room={room.name} items={room.items} disabled={busy||changed} onConfirm={saveGuruPhonePhoto}/>}
+ {guruPhonePilotEnabled&&draft.localNew&&room&&!cameraOpen&&<>
+   {!sortBatch.length?<Action kind="secondary" icon="images-outline" label="Sort & assess room photos" disabled={busy||changed} onPress={()=>void run(pickRoomBatch)}/>:
+    !offlineAssessment&&<PhotoPlacementCard key={sortBatch[0].uri} uri={sortBatch[0].uri} room={room.name} position={sortBatch.length+" remaining"} choices={[{id:null,name:"Room overview"},...room.items]} suggestions={[]} disabled={busy||changed} onPlace={id=>void run(()=>placeRoomBatchPhoto(id))} onRemove={()=>setSortBatch(old=>old.slice(1))}/>}
+   {offlineAssessment&&<PhotoAssessmentSheet key={offlineAssessment.photoId} name={offlineAssessment.subject.name} initial={offlineAssessment.subject.base} busy={busy} error={assessmentError||error} onSave={v=>void saveOfflineAssessment(v)} onSkip={finishOfflineAssessment} canUndo onUndo={()=>void run(undoOfflinePlacement)}/>}
+ </>}
+ {guruPhonePilotEnabled&&draft.localNew&&room&&!cameraOpen&&!sortBatch.length&&<GuruPhonePhotoPilot key={draft.id+":"+room.id} room={room.name} items={room.items} disabled={busy||changed} onConfirm={saveGuruPhonePhoto}/>}
  {cameraOpen&&(permission?.granted?<><PinchCamera cameraRef={camera} height={320} onReady={()=>setCameraReady(true)} onPinchChange={setPinching}/>
  <Line muted>Pinch with two fingers to zoom in or out.</Line>
  <Action label="Take and save photo" disabled={busy||changed||!cameraReady||itemRemaining===0} onPress={()=>void run(takePhoto)}/></>:<Action label="Allow camera access" disabled={busy} onPress={()=>void requestPermission()}/>)}

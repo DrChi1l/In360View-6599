@@ -1,12 +1,28 @@
+import {GURU_ROOMS} from "../../api/lib/guru-training";
 import {useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {Card} from "./ui/field";
 import {Button} from "./ui/button";
 import {client} from "../lib/api";
 
+async function prepareStagedFile(file:File){
+ if(file.size>12_000_000||!/\.(jpe?g|png|webp)$/i.test(file.name))throw Error("Use a staged JPEG, PNG or WebP under 12 MB.");
+ const url=URL.createObjectURL(file);
+ try{
+  const image=new Image();image.src=url;await image.decode();
+  const r=Math.min(1,900/Math.max(image.width,image.height));
+  const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(image.width*r));canvas.height=Math.max(1,Math.round(image.height*r));
+  const ctx=canvas.getContext("2d");if(!ctx)throw Error("Could not prepare this photo.");
+  ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  const jpeg=canvas.toDataURL("image/jpeg",0.78).split(",")[1];
+  if(!jpeg||jpeg.length>500_000)throw Error("Try a smaller staged photo.");
+  return jpeg;
+ }finally{URL.revokeObjectURL(url);}
+}
 export function GuruPcPilot({owner}:{owner:string}){
  const enabled=useQuery({queryKey:["guru-pc-available",owner],queryFn:()=>client.guruPc.available(),staleTime:30_000});
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[code,setCode]=useState(""),[notice,setNotice]=useState("");
+ const [room,setRoom]=useState<typeof GURU_ROOMS[number]>("Kitchen"),[sample,setSample]=useState(""),[consent,setConsent]=useState(false);
  const active=useQuery({
   queryKey:["guru-pc-pilot",owner],queryFn:()=>client.guruPc.current(),enabled:enabled.data?.enabled===true,
   refetchInterval:q=>{
@@ -38,6 +54,20 @@ export function GuruPcPilot({owner}:{owner:string}){
   {job?.state==="complete"&&<p>Suggestion: <strong>{job.suggestion}</strong>. This is a connection test, not an accuracy score.</p>}
   {error&&<p role="alert">{error}</p>}
   <Button disabled={busy||running||!active.data?.paired} onClick={()=>void run(()=>client.guruPc.start())}>Run built-in photo test</Button>
+  {enabled.data.staged&&<div className="space-y-2 border-t pt-3">
+   <p className="font-medium">Optional staged photo</p>
+   <p className="text-sm">Choose a practice photo you took for this test. No tenant photos, people, addresses or documents. The image goes only to your paired Windows worker via a short-lived encrypted queue, not to an inspection report.</p>
+   <label className="block">Room <select value={room} onChange={e=>setRoom(e.target.value as typeof room)} disabled={busy||running}>{GURU_ROOMS.map(r=><option key={r}>{r}</option>)}</select></label>
+   <input type="file" aria-label="Choose staged photo" accept="image/jpeg,image/png,image/webp" disabled={busy||running} onChange={e=>{
+    const f=e.target.files?.[0];e.target.value="";setSample("");setConsent(false);
+    if(f)void run(async()=>{setSample(await prepareStagedFile(f));});
+   }}/>
+   {sample&&<img src={"data:image/jpeg;base64,"+sample} className="max-h-40 object-contain" alt="Selected staged preview"/>}
+   <label className="block text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} disabled={busy||running}/> This is a staged practice photo with no identifying content.</label>
+   <Button disabled={busy||running||!sample||!consent||!active.data?.paired} onClick={()=>void run(async()=>{
+    await client.guruPc.stage({room,image:sample,stagedOnly:true});setSample("");setConsent(false);
+   })}>Ask Ollama for an item suggestion</Button>
+  </div>}
   {job&&<Button className="ml-2" disabled={busy} variant="outline" onClick={()=>void run(()=>client.guruPc.cancel({id:job.id}))}>{running?"Cancel test":"Clear result"}</Button>}
  </Card>;
 }

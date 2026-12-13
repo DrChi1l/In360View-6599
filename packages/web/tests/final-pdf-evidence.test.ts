@@ -58,3 +58,40 @@ test("large reviewed check-in reads across one-photo items with four workers and
   expect((await PDFDocument.load(rendered)).getPageCount()).toBeGreaterThan(30);
   await expect(buildReportPdf(data,async key=>key==="tenant-signature.png"?null:picture,true)).rejects.toThrow("required signature image");
 });
+
+test("261 phone-resolution photos export with both signatures and required evidence",async()=>{
+  const {default:sharp}=await import("sharp");
+  const width=1600,height=1200;
+  const pixels=Buffer.alloc(width*height*3);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const i=(y*width+x)*3;
+    const texture=(x*x+y*y+x*y)%71;
+    pixels[i]=(Math.floor(x/18)*7+texture)%256;
+    pixels[i+1]=(Math.floor(y/17)*9+texture)%256;
+    pixels[i+2]=(Math.floor((x+y)/19)*3+texture)%256;
+  }
+  const phone=await sharp(pixels,{raw:{width,height,channels:3}}).jpeg({quality:82}).toBuffer();
+  const items=Array.from({length:261},(_,i)=>({...base.rooms[0]!.items[0]!,id:"room-item-"+i,name:"Inspection item "+i}));
+  const photos=items.map((item,i)=>({...base.photos[0]!,itemId:item.id,id:"photo-"+i,storageKey:"phone/"+i+".jpg"}));
+  const data:PdfReportData={...base,
+    report:{...base.report,status:"signed",lockedAt:at},
+    photos,rooms:[{...base.rooms[0]!,items}],
+    signatures:[...base.signatures,{...base.signatures[0]!,signerRole:"tenant",signerName:"Test tenant",storageKey:"tenant.png"}],
+    finalReview:true,strictSignatures:true,
+  };
+  const keys=new Set<string>();
+  const t=performance.now();
+  const pdf=await buildReportPdf(data,async key=>{
+    keys.add(key);
+    if(!key.startsWith("phone/"))return picture;
+    await Bun.sleep(65);
+    return phone;
+  },true);
+  const ms=Math.round(performance.now()-t);
+  const doc=await PDFDocument.load(pdf);
+  expect(photos.every(p=>keys.has(p.storageKey))).toBe(true);
+  expect(keys.has("sig.png")&&keys.has("tenant.png")).toBe(true);
+  expect(doc.getPageCount()).toBeGreaterThan(80);
+  expect(pdf.byteLength).toBeLessThan(8_000_000);
+  console.info("FICTIONAL_PHONE_PHOTO_BENCHMARK",{photos:photos.length,sourceBytesEach:phone.length,pages:doc.getPageCount(),ms});
+},120_000);

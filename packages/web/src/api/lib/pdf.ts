@@ -1119,6 +1119,34 @@ async function encodeMidTermPhoto(bytes: Uint8Array, maxSide: number, quality: n
   return cleanTenantImage(Buffer.from(bytes),"photo",{maxSide,quality,maxBytes});
 }
 
+/**
+ * Inventory photos arrive at phone resolution. On large reports, decode and
+ * orient each original once, then encode bounded JPEG derivatives in libvips.
+ * Match the portable path's size/quality ladder and retain it as a fallback.
+ */
+async function encodeLargeInventoryPhoto(
+  sharp: NonNullable<Awaited<NonNullable<typeof sharpModule>>>,
+  bytes: Uint8Array, maxSide: number, quality: number, maxBytes: number,
+) {
+  try {
+    const {data,info}=await sharp(bytes,{limitInputPixels:40_000_000,failOn:"warning"})
+      .autoOrient().resize(maxSide,maxSide,{fit:"inside",withoutEnlargement:true})
+      .flatten({background:"#ffffff"}).toColourspace("srgb").raw()
+      .toBuffer({resolveWithObject:true});
+    const raw={width:info.width,height:info.height,channels:info.channels};
+    let side=maxSide;
+    for(let pass=0;pass<=9;pass++){
+      const output=await sharp(data,{raw}).resize(side,side,{fit:"inside",withoutEnlargement:true})
+        .jpeg({quality,mozjpeg:true}).toBuffer();
+      if(output.byteLength<=maxBytes)return output;
+      if(side===220&&quality===38)break;
+      side=Math.max(220,Math.floor(side*.78));
+      quality=Math.max(38,quality-7);
+    }
+  }catch{/* Keep the established portable decoder for unsupported or unusual images. */}
+  return null;
+}
+
 export async function buildReportPdf(data: PdfReportData, readObject: typeof getObjectBytes = getObjectBytes, requireCompleteEvidence = false): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`${REPORT_TYPE_LABELS[data.report.type as ReportType] ?? "Report"} — ${data.property.addressLine1}`);
@@ -1142,15 +1170,27 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   // Allocate an approximately 6 MB image budget, leaving headroom for text, branding and signatures.
   const evidenceCount=data.photos.length+(data.tenantReview?.groups.reduce((n,g)=>n+g.photos.length,0)??0)+1;
   const photoBudget=Math.min(110_000,Math.floor(5_500_000/Math.max(1,evidenceCount)));
+  const accelerated = !midTerm && evidenceCount>120;
+  const inventoryEncoder=accelerated ? await (sharpModule ??= import("sharp").then(module => module.default).catch(() => null)) : null;
+  if(accelerated)console.info("INVENTORY_PDF_IMAGE_PIPELINE",{photos:evidenceCount-1,encoder:inventoryEncoder?"native":"portable"});
+  let processed=0,portableFallbacks=0;
   const displayImage=async(bytes:Uint8Array,budget=photoBudget)=>{
     const maxSide=budget===250_000?1800:1100,quality=budget===250_000?83:72;
     try {
-      const jpeg = midTerm ? await encodeMidTermPhoto(bytes,maxSide,quality,budget)
-        : await cleanTenantImage(Buffer.from(bytes),"photo",{maxSide,quality,maxBytes:budget});
+      let jpeg:Uint8Array;
+      if (midTerm) jpeg=await encodeMidTermPhoto(bytes,maxSide,quality,budget);
+      else {
+        const native=inventoryEncoder?await encodeLargeInventoryPhoto(inventoryEncoder,bytes,maxSide,quality,budget):null;
+        if (accelerated&&!native) portableFallbacks++;
+        jpeg=native??await cleanTenantImage(Buffer.from(bytes),"photo",{maxSide,quality,maxBytes:budget});
+      }
       // pdf-lib 1.17 reads the backing buffer from byte zero, even for a sliced Buffer.
       const exactJpeg = jpeg.byteOffset===0 && jpeg.byteLength===jpeg.buffer.byteLength ? jpeg : Uint8Array.from(jpeg);
       return await doc.embedJpg(exactJpeg);
     } catch { return null; }
+    finally {
+      if(accelerated&&++processed%64===0)console.info("INVENTORY_PDF_IMAGE_PROGRESS",{processed,portableFallbacks});
+    }
   };
   const missing = new Set<string>();
   let recoveredFromThumbnail = 0;

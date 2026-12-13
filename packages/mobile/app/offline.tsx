@@ -1,3 +1,5 @@
+import {GuruPhonePhotoPilot} from "@/components/guru-phone-photo-pilot";
+import {guruPhonePilotEnabled} from "@/lib/guru-phone-model";
 import {offlineStartProperties} from "@/lib/offline-start";
 import {syncNewInspection} from "@/lib/offline-new-sync";
 import * as Crypto from "expo-crypto";
@@ -189,6 +191,33 @@ export default function Offline(){
    if(saved)setMessage(saved+" photo"+(saved===1?"":"s")+" saved in the Offline workspace. Not uploaded."+(galleryFailures?" Some camera roll copies could not be saved.":""));
   }
  }
+ async function saveGuruPhonePhoto(image:ImagePicker.ImagePickerAsset,itemId:string|null){
+  if(inFlight.current||changed||!vault||!draft||!room||active.current!==vault)throw Error("Reopen this room before saving the photo.");
+  const current=draftRef.current;
+  const currentRoom=current?.rooms.find(r=>r.id===room.id);
+  if(!current||current.id!==draft.id||!currentRoom||current.ready||current.syncStarted||current.synced||
+    (itemId!==null&&!currentRoom.items.some(i=>i.id===itemId)))throw Error("This photo destination has changed. Choose it again.");
+  inFlight.current=true;setBusy(true);
+  try{
+   assertPhotoWriteSpace();
+   if(itemId){
+    const latest=await listOfflinePhotos(vault,current.id);
+    const queued=latest.filter(p=>p.itemId===itemId&&!current.uploadedPhotoIds?.includes(p.id)).length;
+    if(itemPhotoSlots(current.photoCounts?.[itemId]??0,queued)===0)throw Error("This item has reached its photo limit. Choose another destination.");
+   }
+   if(active.current!==vault||AppState.currentState!=="active"||(sessionUserId()&&sessionUserId()!==vault.owner))throw Error("Reopen the offline workspace to save this photo.");
+   const gallery=await queueOfflinePhoto(vault,current,{roomId:currentRoom.id,itemId},image,"");
+   setPhotoItem(itemId);
+   if(gallery==="failed")setMessage("Photo saved locally, but its optional camera roll copy failed.");
+   await refresh(vault,current.id).catch(()=>{if(mounted.current)setMessage("Photo saved locally. Reopen this draft to refresh the photo list.");});
+  }finally{
+   inFlight.current=false;
+   if(mounted.current){
+    setBusy(false);
+    if(AppState.currentState!=="active"&&active.current===vault&&!autosave.current?.pending())closeVault();
+   }
+  }
+ }
  async function sync(){
   if(!vault||!draft)return;resetCamera();
   try{
@@ -208,6 +237,7 @@ export default function Offline(){
  {itemRemaining!==null&&<Line muted>{itemRemaining} of {ITEM_PHOTO_LIMIT} item slots remaining.</Line>}
  <Action icon="camera-outline" label={cameraOpen?"Close camera":"Take offline photos"} disabled={busy||(!cameraOpen&&itemRemaining===0)} onPress={()=>{if(cameraOpen)resetCamera();else showCamera(true);}}/>
  <Action icon="images-outline" label="Choose photos for offline storage" disabled={busy||changed||itemRemaining===0} onPress={()=>void run(addPhotos)}/>
+ {guruPhonePilotEnabled&&draft.localNew&&room&&!cameraOpen&&<GuruPhonePhotoPilot key={draft.id+":"+room.id} room={room.name} items={room.items} disabled={busy||changed} onConfirm={saveGuruPhonePhoto}/>}
  {cameraOpen&&(permission?.granted?<><PinchCamera cameraRef={camera} height={320} onReady={()=>setCameraReady(true)} onPinchChange={setPinching}/>
  <Line muted>Pinch with two fingers to zoom in or out.</Line>
  <Action label="Take and save photo" disabled={busy||changed||!cameraReady||itemRemaining===0} onPress={()=>void run(takePhoto)}/></>:<Action label="Allow camera access" disabled={busy} onPress={()=>void requestPermission()}/>)}

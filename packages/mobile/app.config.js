@@ -6,7 +6,7 @@ module.exports = ({config}) => {
  const enabled = ios || Boolean(googleFile);
  return {
   ...config,
-  extra:{...config.extra,nativePushEnabled:enabled,directApplePush:ios,directGooglePush:Boolean(googleFile)},
+  extra:{...config.extra,nativePushEnabled:enabled,directApplePush:ios,directGooglePush:Boolean(googleFile),guruPhoneVisionPilot:process.env.IN360VIEW_GURU_PHONE_VISION_PILOT==="true"},
   android:{...config.android,...(googleFile?{googleServicesFile:googleFile}:{})},
   plugins:[...(config.plugins??[]),...(enabled?[["expo-notifications",{
    defaultChannel:"admin-updates",mode:ios?"production":"development",

@@ -1,3 +1,7 @@
+import {GuruOfflineReview} from "@/components/guru-offline-review";
+import {guruOfflineReview} from "@/lib/guru-offline-review";
+import {GuruRoomNotes} from "@/components/guru-room-notes";
+import {applyGuruRoomNotes,type GuruRoomNotesPreview} from "@/lib/guru-room-notes";
 import {offlineStartProperties} from "@/lib/offline-start";
 import {syncNewInspection} from "@/lib/offline-new-sync";
 import * as Crypto from "expo-crypto";
@@ -105,6 +109,15 @@ export default function Offline(){
   const d=draftRef.current,a=autosave.current;
   if(!d||!a||inFlight.current||d.syncStarted||d.synced)return;
   const next=apply(d);showDraft(next);setChanged(true);setMessage("");watchSave(a.queue(next));
+ }
+ function addGuruNotes(roomKey:string,preview:GuruRoomNotesPreview){
+  const current=draftRef.current;
+  if(!current?.localNew||current.ready||current.syncStarted||current.synced||roomId!==roomKey||!autosave.current||inFlight.current)return false;
+  const target=current.rooms.find(r=>r.id===roomKey);
+  const items=target?applyGuruRoomNotes(target.items,preview):null;
+  if(!items)return false;
+  updateDraft(d=>({...d,rooms:d.rooms.map(r=>r.id===roomKey?{...r,items}:r)}));
+  return true;
  }
  function updateRoom(p:Partial<LocalRoom>){updateDraft(d=>({...d,ready:undefined,rooms:d.rooms.map(r=>r.id===roomId?{...r,...p}:r)}));}
  function updateItem(id:string,p:Partial<LocalItem>){updateDraft(d=>({...d,ready:undefined,rooms:d.rooms.map(r=>r.id===roomId?{...r,items:r.items.map(i=>i.id===id?{...i,...p}:i)}:r)}));}
@@ -236,6 +249,8 @@ export default function Offline(){
  <PhotoStorageAdvice/>
  <ReportGalleryControl owner={vault.owner} reportId={draft.id} disabled={busy}/>
  {!session&&pendingCount>0&&<Line muted>To sync, reconnect and sign in to the same account, then reopen this draft and tap Sync photos.</Line>}<Action label={busy?"Saving…":"Retry saving notes"} disabled={busy||!changed} onPress={()=>void run(save)}/><Action label="Back to offline drafts" disabled={busy||changed} onPress={()=>{showDraft(null);setRoomId(null);setPhotoItem(null);resetCamera();}}/></Panel>
+ {!room&&draft.localNew&&!draft.synced&&!draft.syncStarted&&<GuruOfflineReview key={draft.id} review={guruOfflineReview({reportId:draft.id,rooms:draft.rooms,photos,savePending:changed,invalidPropertyChecks:invalidChecks})} disabled={busy}
+   onRoom={id=>{resetCamera();setPhotoItem(null);setRoomId(id);}}/>}
  {!room&&draft.localNew&&<Panel><Line>Inspection summary</Line>
  {chips("Tenant present",["yes","no"] as const,(draft.summary?.tenantPresent?"yes":"no"),v=>editSummary({tenantPresent:v==="yes"}))}
  {(["weather","summaryNotes","maintenanceIssues","tenantObservations"] as const).map(key=><FocusInput key={key} accessibilityLabel={({weather:"Weather",summaryNotes:"Summary",maintenanceIssues:"Maintenance issues",tenantObservations:"Tenant observations"})[key]} placeholder={({weather:"Weather",summaryNotes:"Summary",maintenanceIssues:"Maintenance issues",tenantObservations:"Tenant observations"})[key]} editable={!editingDisabled&&!draft.ready} multiline={key!=="weather"} maxLength={key==="weather"?120:6000} style={field} value={draft.summary?.[key]??""} onChangeText={text=>editSummary({[key]:text})}/>)}
@@ -263,6 +278,7 @@ export default function Offline(){
  {room&&<><Panel><Line>{room.name}</Line><Action kind="quiet" label="Select room overview photos" disabled={busy} onPress={()=>destination(null)}/>{chips("Room condition",conditions,room.condition,v=>updateRoom({condition:v}))}{chips("Room cleanliness",cleanliness,room.cleanliness,v=>updateRoom({cleanliness:v}))}<FocusInput accessibilityLabel="Room notes" editable={!editingDisabled&&!draft?.ready} multiline maxLength={4000} style={field} placeholder="Room notes" placeholderTextColor={c.mutedForeground} value={room.notes} onChangeText={notes=>updateRoom({notes})}/><Action label={room.completed?"Mark incomplete":"Mark room complete"} disabled={editingDisabled||!!draft.ready} onPress={()=>updateRoom({completed:!room.completed})}/></Panel>
  {photoActions}
  {draft.localNew&&<Panel><FocusInput accessibilityLabel="New item name" placeholder="New item name" editable={!editingDisabled&&!draft.ready} maxLength={160} style={field} value={newItem} onChangeText={setNewItem}/><Action label="Add item" disabled={editingDisabled||!!draft.ready||!newItem.trim()} onPress={addItem}/></Panel>}
+ {draft.localNew&&<GuruRoomNotes key={draft.id+":"+room.id} items={room.items} disabled={editingDisabled||!!draft.ready} onApply={preview=>addGuruNotes(room.id,preview)}/>}
  {room.items.map(i=><Panel key={i.id}><Line>{i.name}</Line>{draft.localNew&&<><Line muted>Quantity</Line><FocusInput accessibilityLabel={i.name+" quantity"} keyboardType="number-pad" editable={!editingDisabled&&!draft.ready} maxLength={2} style={field} value={String(i.quantity??1)} onChangeText={v=>{if(/^\d{0,2}$/.test(v))updateItem(i.id,{quantity:Number(v)});}}/>{draft.type==="check_out"&&chips("Change since previous inspection",["unchanged","changed","damaged","missing","cleaning_required"] as const,i.changeStatus??null,v=>updateItem(i.id,{changeStatus:v}))}</>}<Action kind="quiet" label={photoItem===i.id?"Selected photo item":"Select this item for photos"} disabled={busy} onPress={()=>destination(i.id)}/>{chips("Condition",conditions,i.condition,v=>updateItem(i.id,{condition:v}))}{chips("Cleanliness",cleanliness,i.cleanliness,v=>updateItem(i.id,{cleanliness:v}))}<FocusInput accessibilityLabel={i.name+" description"} editable={!editingDisabled&&!draft?.ready} multiline maxLength={4000} style={field} placeholder="Description" placeholderTextColor={c.mutedForeground} value={i.description} onChangeText={description=>updateItem(i.id,{description})}/><FocusInput accessibilityLabel={i.name+" observations"} editable={!editingDisabled&&!draft?.ready} multiline maxLength={4000} style={field} placeholder="Observations" placeholderTextColor={c.mutedForeground} value={i.notes} onChangeText={notes=>updateItem(i.id,{notes})}/></Panel>)}
  <Action label="Retry saving notes" disabled={busy||!changed} onPress={()=>void run(save)}/><Action label="Back to rooms" disabled={busy||changed} onPress={()=>{resetCamera();setPhotoItem(null);setRoomId(null);}}/></>}
  </>}

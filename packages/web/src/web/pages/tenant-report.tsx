@@ -1,7 +1,7 @@
 import "./tenant-review-theme.css";
 import {prepareImage} from "../lib/images";
 import {isHeifPhoto} from "../lib/heif-format";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { CheckCircle2, Camera, MessageSquare, Lock, Save, Send } from "lucide-react";
 import { Logo } from "../components/logo";
 import { Button } from "../components/ui/button";
@@ -99,6 +99,13 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
   const disabled = locked || Boolean(busy);
   const needsComment = draft.approval==="with_observations"&&!draft.comments.length&&!draft.photos.length;
   const report = review.report;
+  const hasUtilities = report.meters.length > 0 || report.keys.length > 0 || (report.alarms ?? []).length > 0;
+  const sections = useMemo(() => [
+    { id: "inspection-overview", name: "Overview" },
+    ...report.rooms.map((room, index) => ({ id: `room-${index}`, name: room.name })),
+    ...(hasUtilities ? [{ id: "report-utilities", name: "Meters, keys & alarms" }] : []),
+    { id: "review-and-sign", name: "Review & sign" },
+  ], [report.rooms, hasUtilities]);
 
 
   useEffect(() => {
@@ -261,7 +268,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8" data-tenant-review-form>
       <section>
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <span className="rounded-md bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-800">
@@ -313,6 +320,8 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
         </Card>
       )}
 
+      {report.rooms.length > 0 && <TenantSections sections={sections} />}
+      <section id="inspection-overview" tabIndex={-1} className="tenant-section-target space-y-4">
       {report.summary && (
         <Card className="p-5">
           <h2 className="mb-2 font-semibold">Inspection summary</h2>
@@ -323,21 +332,12 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
       )}
 
       <Images urls={report.photoUrls ?? []} label="Property" />
-      <Card className="space-y-2 p-4"><h2 id="property-observations" className="scroll-mt-6 font-semibold">General property observations</h2><Textarea aria-label="General property observations" maxLength={5000} value={currentComment(null)} disabled={disabled} onChange={e=>comment(null,e.target.value)} placeholder="Add a property-wide observation"/>{photoArea(null,null,"property")}</Card>
+      <Card className="space-y-2 p-4"><h2 id="property-observations" className="tenant-section-target font-semibold">General property observations</h2><Textarea aria-label="General property observations" maxLength={5000} value={currentComment(null)} disabled={disabled} onChange={e=>comment(null,e.target.value)} placeholder="Add a property-wide observation"/>{photoArea(null,null,"property")}</Card>
 
-      <nav aria-label="Rooms" className="flex flex-wrap gap-2">
-        {report.rooms.map((r, n) => (
-          <a
-            key={r.id}
-            href={`#room-${n}`}
-            className="rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm hover:border-brand-500"
-          >
-            {r.name}
-          </a>
-        ))}
-      </nav>
+      </section>
+
       {report.rooms.map((room, n) => (
-        <section key={room.id} id={`room-${n}`} className="scroll-mt-6">
+        <section key={room.id} id={`room-${n}`} tabIndex={-1} className="tenant-section-target">
           <h2 className="mb-4 border-b-2 border-brand-800 pb-3 text-xl font-semibold">
             {room.name}
           </h2>
@@ -397,7 +397,8 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
         </section>
       ))}
 
-      {(report.meters.length > 0 || report.keys.length > 0 || (report.alarms ?? []).length > 0) && (
+      {hasUtilities && (
+        <section id="report-utilities" tabIndex={-1} className="tenant-section-target">
         <Card className="p-5">
           <h2 className="mb-4 font-semibold">Meters, keys & alarms</h2>
           <div className="space-y-4 text-sm">
@@ -433,9 +434,10 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
             ))}
           </div>
         </Card>
+        </section>
       )}
 
-      <section className="border-t-2 border-brand-800 pt-6">
+      <section id="review-and-sign" tabIndex={-1} className="tenant-section-target border-t-2 border-brand-800 pt-6">
         <h2 className="text-xl font-semibold">Review & sign</h2>
         <p className="mt-2 text-sm text-ink-500">{draft.comments.length} observations · {draft.photos.length}/20 supporting photographs. Your uploads are shown against the relevant rooms or items above.</p>
         <div className="mt-5 space-y-6">
@@ -542,6 +544,82 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
         </div>
       </section>
     </div>
+  );
+}
+
+type TenantSection = { id: string; name: string };
+
+function TenantSections({ sections }: { sections: TenantSection[] }) {
+  const bar = useRef<HTMLElement>(null);
+  const rail = useRef<HTMLDivElement>(null);
+  const [activeId, setActiveId] = useState(sections[0]?.id);
+
+  useEffect(() => {
+    const nav = bar.current;
+    const form = nav?.closest<HTMLElement>("[data-tenant-review-form]");
+    if (!nav || !form) return;
+    const targets = sections
+      .map(({ id }) => document.getElementById(id))
+      .filter((target): target is HTMLElement => target !== null && form.contains(target));
+    let frame: number | undefined;
+    const update = () => {
+      frame = undefined;
+      const cutoff = nav.getBoundingClientRect().bottom + 28;
+      let current = targets[0]?.id;
+      for (const target of targets) {
+        if (target.getBoundingClientRect().top > cutoff) break;
+        current = target.id;
+      }
+      const last = targets.at(-1);
+      // Near the bottom, a short sign-off section might not reach the bar at all.
+      if (last && window.scrollY > 0 && document.documentElement.scrollHeight - window.scrollY - window.innerHeight <= 2
+        && last.getBoundingClientRect().top < window.innerHeight) current = last.id;
+      setActiveId(current);
+    };
+    const schedule = () => {
+      if (frame === undefined) frame = requestAnimationFrame(update);
+    };
+    const measure = () => {
+      form.style.setProperty("--tenant-section-offset", `${Math.ceil(nav.getBoundingClientRect().height + 16)}px`);
+      schedule();
+    };
+    const size = new ResizeObserver(measure);
+    size.observe(form);
+    size.observe(nav);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    measure();
+    return () => {
+      size.disconnect();
+      form.style.removeProperty("--tenant-section-offset");
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
+  }, [sections]);
+
+  useEffect(() => {
+    const row = rail.current;
+    const active = row?.querySelector("[aria-current='location']");
+    if (!row || !active) return;
+    const chip = active.getBoundingClientRect();
+    const view = row.getBoundingClientRect();
+    if (chip.left < view.left || chip.right > view.right) {
+      // Scroll just the room rail, never the report itself.
+      row.scrollLeft += chip.left - view.left - (view.width - chip.width) / 2;
+    }
+  }, [activeId, sections]);
+
+  return (
+    <nav aria-label="Report sections" ref={bar} className="tenant-sections">
+      <div className="tenant-sections-rail" ref={rail}>
+        {sections.map(({ id, name }) => (
+          <a key={id} href={`#${id}`} aria-current={activeId === id ? "location" : undefined}>
+            {name}
+          </a>
+        ))}
+      </div>
+    </nav>
   );
 }
 

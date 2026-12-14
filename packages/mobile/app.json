@@ -30,14 +30,9 @@
         ]
       }
     },
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "name": "In360View",
     "slug": "in360view",
-    "version": "1.0.48",
+    "version": "1.0.50",
     "scheme": "in360view",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
@@ -48,6 +43,19 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/launch-orbit-light.png",
+          "imageWidth": 136,
+          "resizeMode": "contain",
+          "backgroundColor": "#F7F8FA",
+          "dark": {
+            "image": "./assets/launch-orbit-dark.png",
+            "backgroundColor": "#121212"
+          }
+        }
+      ],
       [
         "expo-sqlite",
         {

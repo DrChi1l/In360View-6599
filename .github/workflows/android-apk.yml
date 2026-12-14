@@ -1,8 +1,7 @@
-name: In360View - Android APK
+name: In360View Brand Launch - Private Android APK
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
+    branches: [pilot/orbit-app-launch]
     paths:
       - '.github/workflows/android-apk.yml'
       - 'packages/mobile/**'
@@ -14,12 +13,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   apk:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/orbit-app-launch'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       CI: "1"
       EXPO_NO_TELEMETRY: "1"
+      IN360VIEW_GURU_PHONE_VISION_PILOT: "true"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           bun install --frozen-lockfile
           node packages/mobile/node_modules/llama.rn/install/download-native-artifacts.js
-          bun test packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts packages/mobile/tests/keyboard-layout.test.ts packages/mobile/tests/offline-photos.test.ts packages/mobile/tests/guru-phone-routing.test.ts packages/mobile/tests/guru-report-writing.test.ts
+          bun test packages/mobile/tests/brand-orbit-motion.test.ts packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts packages/mobile/tests/keyboard-layout.test.ts packages/mobile/tests/offline-photos.test.ts packages/mobile/tests/guru-phone-routing.test.ts packages/mobile/tests/guru-report-writing.test.ts
       - name: Prepare bundled Android recognition model
         run: |
           set -euo pipefail
@@ -100,7 +100,7 @@ jobs:
           unzip -Z1 "$APK" > "$RUNNER_TEMP/apk-entries.txt"
           grep -Fxq 'assets/guru_mobilenet_v3_small.tflite' "$RUNNER_TEMP/apk-entries.txt"
           unzip -p "$APK" assets/index.android.bundle > "$RUNNER_TEMP/in360view.android.bundle"
-          node -e 'const b=require("fs").readFileSync(process.argv[1]);for(const s of ["Smart Photo Sorting","Guru suggested destinations","Import Guru reference library","Teach Guru this assignment","Upload photos"])if(!b.includes(Buffer.from(s)))throw Error("Missing required feature: "+s)' "$RUNNER_TEMP/in360view.android.bundle"
+          node -e 'const b=require("fs").readFileSync(process.argv[1]);for(const s of ["Smart Photo Sorting","Guru suggested destinations","Import Guru reference library","Teach Guru this assignment","Upload photos","Opening In360View","strokeDashoffset"])if(!["utf8","utf16le"].some(e=>b.includes(Buffer.from(s,e))))throw Error("Missing required feature: "+s)' "$RUNNER_TEMP/in360view.android.bundle"
           KEY="$RUNNER_TEMP/in360view-android.jks"
           trap 'rm -f "$KEY"' EXIT
           umask 077
@@ -109,14 +109,11 @@ jobs:
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEY"
             echo "Signing with dedicated Android keystore." >> "$GITHUB_STEP_SUMMARY"
           else
-            export ANDROID_KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
-            export ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
-            export ANDROID_KEY_ALIAS=in360view-preview
-            keytool -genkeypair -keystore "$KEY" -storetype PKCS12 -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD -alias "$ANDROID_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=In360View Preview"
-            echo "Preview signing: temporary key. Future APKs may require uninstall/reinstall. Do not use for production." >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::A stable Android signing key is needed for an in-place update."
+            exit 1
           fi
           "$tools/apksigner" sign --ks "$KEY" --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out dist/In360View-Android.apk "$APK"
-          "$tools/apksigner" verify --verbose dist/In360View-Android.apk
+          "$tools/apksigner" verify --verbose --print-certs dist/In360View-Android.apk
           "$tools/aapt" dump badging dist/In360View-Android.apk > "$RUNNER_TEMP/in360view-android-badging.txt"
           sed -n '1,5p' "$RUNNER_TEMP/in360view-android-badging.txt"
           if [[ -n "${IN360VIEW_ANDROID_GOOGLE_SERVICES_FILE:-}" ]]; then

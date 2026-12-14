@@ -1,0 +1,139 @@
+/* Device bodies define the geometry, not the height of their demo content.
+   Selection changes the stacking order and hit-testing only. */
+.iv-device-stage {
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  align-items: start;
+  justify-items: center;
+  padding: 12px 0 22px;
+  background: radial-gradient(ellipse at 55% 65%, #e5e8f3 0%, transparent 73%);
+}
+.iv-device-stage > [data-device-preview] { grid-area: 1 / 1; position: relative; min-width: 0; }
+.iv-device-stage[data-active-device="web"] .iv-laptop,
+.iv-device-stage[data-active-device="phone"] .iv-phone { z-index: 2; }
+.iv-device-stage[data-active-device="web"] .iv-phone,
+.iv-device-stage[data-active-device="phone"] .iv-laptop { z-index: 1; visibility: hidden; }
+.iv-laptop {
+  width: 100%;
+  filter: drop-shadow(0 10px 11px #0003);
+}
+.iv-laptop-lid {
+  position: relative;
+  width: 92%;
+  margin: 0 auto;
+  aspect-ratio: 16 / 10.2;
+  border-radius: 2.4% 2.4% 0 0 / 3.7% 3.7% 0 0;
+  border: 1px solid #5d6576;
+  background: linear-gradient(141deg, #373e49, #101318 24%, #0b1017 84%, #28303d);
+  box-shadow: inset 0 0 0 1px #f4f7ff29;
+}
+.iv-laptop-camera {
+  position: absolute;
+  top: 1.45%;
+  left: 50%;
+  translate: -50% 0;
+  width: .63%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 43% 39%, #7490a3, #2e394a 38%, #121722 70%);
+}
+.iv-laptop-screen {
+  position: absolute;
+  inset: 4.1% 1.75% 2.6%;
+  border-radius: 4px 4px 1px 1px;
+  background: #f6f7fa;
+}
+.iv-laptop-base { display: block; width: 100%; aspect-ratio: 960 / 34; }
+.iv-phone {
+  width: min(68%, 212px);
+  aspect-ratio: 75.6 / 155;
+  border-radius: 16% / 7.8%;
+  border: 1px solid #677182;
+  background: linear-gradient(119deg, #c2c8d4, #505b6c 19%, #222b39 46%, #8995a8 74%, #2d3541);
+  box-shadow: 0 11px 19px #0003, inset 0 0 0 1px #eff4ff4d;
+}
+.iv-phone-glass {
+  position: absolute;
+  inset: 1.15% 2.25%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: clamp(2px, .32vw, 4px) solid #0d1017;
+  border-radius: 14% / 6.85%;
+  background: #fff;
+}
+.iv-phone-status {
+  position: relative;
+  display: flex;
+  flex: 0 0 6%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8%;
+  color: #151b27;
+  font-size: 8px;
+  font-weight: 750;
+  line-height: 1;
+}
+.iv-phone-status svg { width: 16%; }
+.iv-phone-island {
+  position: absolute;
+  inset: 24% 33% 22%;
+  border-radius: 999px;
+  background: #0a0d12;
+}
+.iv-phone-island i {
+  position: absolute;
+  top: 30%;
+  right: 11%;
+  height: 38%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #546285, #181e32 48%, #0a0d12 75%);
+}
+.iv-phone-home {
+  flex: 0 0 3px;
+  width: 31%;
+  margin: 3px auto 4px;
+  border-radius: 5px;
+  background: #151b27;
+}
+.iv-phone-power,.iv-phone-volume {
+  position: absolute;
+  width: 2%;
+  border-radius: 2px;
+  background: #4e596b;
+}
+.iv-phone-power { right: -1.4%; top: 26%; height: 10%; }
+.iv-phone-volume { left: -1.4%; top: 21%; height: 7.5%; box-shadow: 0 27px #4e596b; }
+.iv-device-scroll { overflow: auto; scrollbar-width: thin; scrollbar-color: #b4bdd0 transparent; }
+.iv-device-select { position: absolute; inset: 0; border-radius: inherit; }
+.iv-device-select:focus-visible,.iv-device-scroll:focus-visible { outline: 2px solid #251171; outline-offset: 2px; }
+
+@media (max-width: 639px) {
+  .iv-device-stage[data-active-device="web"] > .iv-phone,
+  .iv-device-stage[data-active-device="phone"] > .iv-laptop {
+    position: absolute;
+    top: 12px;
+    grid-area: auto;
+    inset-inline: 0;
+    margin-inline: auto;
+  }
+  .iv-laptop-navigation nav { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .iv-laptop-navigation nav button {
+    justify-content: center;
+    min-height: 29px;
+    padding: 2px;
+    gap: 3px;
+    font-size: 9px;
+  }
+  .iv-laptop-navigation nav svg { width: 10px; }
+}
+@media (min-width: 640px) {
+  .iv-device-stage { align-items: end; justify-items: start; padding: 19px 0 26px; }
+  .iv-laptop { width: 85%; }
+  .iv-phone { width: 21%; max-width: 185px; justify-self: end; margin-bottom: 2.2%; }
+  .iv-device-stage[data-active-device="web"] .iv-phone,
+  .iv-device-stage[data-active-device="phone"] .iv-laptop { visibility: visible; }
+}

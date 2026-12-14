@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import "./software-device-frames.css";
 import {
   ArrowRight, Box, Building2, CalendarDays, Camera, Check, ChevronRight,
   CircleCheck, ClipboardList, FileText, House, Laptop, Plus,
@@ -51,11 +52,11 @@ function WebDashboard() {
   const go=(next:WebScreen)=>{setSelected(undefined);setPage(next);};
   const report=recent.find(row=>row.ref===selected);
   return <div className="mx-auto grid w-full overflow-hidden rounded-[.45rem] bg-[#f6f7fa] text-slate-900 md:grid-cols-[6.85rem_minmax(0,1fr)] lg:grid-cols-[8rem_minmax(0,1fr)]">
-    <div className="border-b border-slate-200 bg-white px-2.5 py-2 md:border-b-0 md:border-r md:py-4">
+    <div className="iv-laptop-navigation border-b border-slate-200 bg-white px-2.5 py-2 md:border-b-0 md:border-r md:py-4">
       <div className="px-1"><Logo size={18}/></div>
       <p className="mb-3 mt-4 hidden px-1.5 md:block text-[8px] font-semibold uppercase tracking-[.16em] text-slate-500">Workspace</p>
       <nav aria-label="Web demo" className="mt-1 flex flex-wrap gap-1 md:block">
-        {sideNav.map(({name,Icon})=><button type="button" aria-current={page===name?"page":undefined} onClick={()=>go(name)} key={name} className={`mt-0.5 flex min-h-8 items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-[10px] font-medium md:w-full ${page===name?"bg-brand-800 text-white":"text-slate-700 hover:bg-slate-100"}`}><Icon size={12} className="shrink-0"/>{name}</button>)}
+        {sideNav.map(({name,Icon})=><button type="button" aria-label={name} aria-current={page===name?"page":undefined} onClick={()=>go(name)} key={name} className={`mt-0.5 flex min-h-8 items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-[10px] font-medium md:w-full ${page===name?"bg-brand-800 text-white":"text-slate-700 hover:bg-slate-100"}`}><Icon size={12} className="shrink-0"/><span>{name==="Inspection diary"?<><span className="hidden sm:inline">Inspection </span>diary</>:name}</span></button>)}
       </nav>
       <span className="mt-6 hidden items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-1 text-[10px] font-semibold text-emerald-800 md:inline-flex"><Check size={11}/>Synced</span>
     </div>
@@ -91,11 +92,14 @@ function WebDashboard() {
 }
 
 function PhoneScreen({screen,setScreen}:{screen:MobileScreen;setScreen:(next:MobileScreen)=>void}) {
+  const scroller=useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(scroller.current)scroller.current.scrollTop=0;},[screen]);
   const roomItems = [{title:"Walls",count:5,assessed:true},{title:"Ceiling",count:3,assessed:true},{title:"Floor covering",count:4,assessed:false},{title:"Doors & frames",count:2,assessed:false}];
-  return <div className="mx-auto flex min-h-[28rem] w-full flex-col overflow-hidden rounded-[1.3rem] bg-[#f6f7fa] text-slate-900">
-    <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3">
-      <Logo size={20}/><span className="text-[9px] font-bold uppercase tracking-wider text-slate-600">Workspace</span>
+  return <div className="mx-auto flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#f6f7fa] text-slate-900">
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-slate-200 bg-white px-2.5 py-2">
+      <Logo size={18}/><span className="text-[8px] font-bold uppercase tracking-wider text-slate-600">Workspace</span>
     </div>
+    <div className="iv-device-scroll min-h-0 flex-1" ref={scroller}>
     {screen==="dashboard" ? <div className="flex-1 p-3">
       <p className="text-lg font-bold leading-tight">Dashboard</p>
       <p className="mt-1 text-[11px] text-slate-600">Your inspections at a glance</p>
@@ -132,10 +136,11 @@ function PhoneScreen({screen,setScreen}:{screen:MobileScreen;setScreen:(next:Mob
       <p className="mb-2 text-lg font-bold leading-tight">{screen==="guru"?"Guru assistant":screen==="reports"?"Reports":"Properties"}</p>
       {screen==="guru" ? <div className="rounded-lg border border-slate-200 bg-white p-3"><p className="text-xs font-bold">Sort room photos</p><p className="mt-2 text-xs leading-relaxed text-slate-600">Review photos already assigned to the kitchen and see what’s left to assess.</p><button type="button" onClick={()=>setScreen("room")} className="mt-2 flex min-h-9 items-center gap-1 text-xs font-semibold text-brand-800">Open kitchen <ChevronRight size={12}/></button></div> : <RecentCards phone showMultiple={false} onOpen={()=>setScreen("room")}/>}
     </div>}
-    <nav aria-label="Phone app demo" className="grid grid-cols-4 border-t border-slate-200 bg-white px-2 py-1">
+    </div>
+    <nav aria-label="Phone app demo" className="grid shrink-0 grid-cols-4 border-t border-slate-200 bg-white px-1 py-1">
       {([{name:"Home",value:"dashboard",Icon:House},{name:"Properties",value:"properties",Icon:Building2},{name:"Reports",value:"reports",Icon:ClipboardList},{name:"Guru",value:"guru",Icon:Sparkles}] as const).map(({name,value,Icon})=>{
         const active=value===(screen==="room"?"reports":screen);
-        return <button type="button" key={name} aria-current={active?"page":undefined} onClick={()=>setScreen(value)} className={`grid min-h-9 place-content-center justify-items-center gap-0.5 text-[9px] ${active?"font-bold text-brand-800":"text-slate-600 hover:text-brand-800"}`}><Icon size={14}/>{name}</button>;
+        return <button type="button" key={name} aria-current={active?"page":undefined} onClick={()=>setScreen(value)} className={`grid min-h-9 place-content-center justify-items-center gap-0.5 text-[8px] tracking-[-.025em] ${active?"font-bold text-brand-800":"text-slate-600 hover:text-brand-800"}`}><Icon size={14}/>{name}</button>;
       })}
     </nav>
   </div>;
@@ -145,9 +150,9 @@ export function SoftwareShowcase() {
   const [device,setDevice]=useState<"web"|"phone">("web");
   const [screen,setScreen]=useState<MobileScreen>("dashboard");
   const web=device==="web";
-  return <section id="software" aria-labelledby="software-showcase-title" className="mx-auto max-w-6xl scroll-mt-24 px-4 pt-11 sm:px-5 sm:pt-16">
+  return <section id="software" aria-labelledby="software-showcase-title" className="mx-auto max-w-7xl scroll-mt-24 px-4 pt-11 sm:px-5 sm:pt-16">
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <div className="grid min-w-0 items-center gap-6 bg-gradient-to-b from-[#fbfbfe] to-[#eaedf7] px-4 py-7 sm:px-7 sm:py-9 lg:grid-cols-[minmax(13.5rem,1fr)_minmax(0,2.5fr)] lg:gap-8 lg:px-9">
+      <div className="grid min-w-0 items-center gap-6 bg-[#f4f5fa] px-4 py-7 sm:px-7 sm:py-10 lg:grid-cols-[minmax(13rem,1fr)_minmax(0,3fr)] lg:gap-8 lg:px-9">
         <div>
           <p className="text-xs font-bold uppercase tracking-[.18em] text-brand-800">In360View software</p>
           <h2 id="software-showcase-title" className="mt-2 text-3xl font-bold leading-tight tracking-tight text-brand-900 sm:text-[2.4rem]">From first photo to final report.</h2>
@@ -155,30 +160,42 @@ export function SoftwareShowcase() {
           <div role="group" aria-label="Choose a device to try" className="mt-4 flex flex-wrap gap-2">
             {([["web","Web workspace",Laptop],["phone","Phone app",Smartphone]] as const).map(([value,label,Icon])=><button type="button" key={value} aria-pressed={device===value} onClick={()=>setDevice(value)} className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800 ${device===value?"border-brand-800 bg-brand-800 text-white":"border-slate-300 bg-white text-brand-900 hover:border-brand-800"}`}><Icon size={15} aria-hidden="true"/>{label}</button>)}
           </div>
-          <p className="mt-3 text-xs font-medium leading-relaxed text-slate-600">{web?"Try Properties, the diary or Reports on the laptop.":"Try Start an inspection or browse the phone’s tabs."}</p>
+          <p className="mt-3 text-xs font-medium leading-relaxed text-slate-600">Choose a device, then click through the demo.</p>
         </div>
-        <div className="relative grid min-w-0 items-center sm:min-h-[35rem]">
-          <div aria-label="Interactive laptop preview" data-device-preview="laptop" className={`relative col-start-1 row-start-1 min-w-0 self-center sm:mr-[17%] ${web?"z-20":"hidden sm:block sm:z-0 sm:opacity-55"}`}>
-            <div inert={!web} aria-hidden={!web} className="mx-[2.5%] rounded-t-[.95rem] border border-slate-600 bg-[#181b26] px-1.5 pb-1.5 pt-2.5 shadow-xl sm:px-2 sm:pb-2">
-              <div className="mx-auto mb-1.5 h-1 w-1 rounded-full bg-slate-500"/>
-              <WebDashboard/>
+        <div className="iv-device-stage" data-active-device={device}>
+          <div aria-label="Interactive laptop preview" data-device-preview="laptop" className="iv-laptop">
+            <div className="iv-laptop-lid">
+              <span aria-hidden="true" className="iv-laptop-camera"/>
+              <div inert={!web} aria-hidden={!web} tabIndex={web?0:undefined} role="region" aria-label="Laptop demo screen" className="iv-laptop-screen iv-device-scroll">
+                <WebDashboard/>
+              </div>
             </div>
-            <div aria-hidden="true" className="relative h-2.5 rounded-b-[50%] rounded-t-sm bg-gradient-to-b from-[#969eaf] to-[#414a5f] shadow-md sm:h-3.5">
-              <span className="absolute left-[40%] top-0 h-1 w-1/5 rounded-b-md bg-slate-700/75"/>
-            </div>
-            {!web&&<button type="button" onClick={()=>setDevice("web")} aria-label="Bring laptop preview forward" className="absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800"/>}
+            <svg aria-hidden="true" className="iv-laptop-base" viewBox="0 0 960 34" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="iv-laptop-deck" x2="0" y2="1"><stop stopColor="#d5dae3"/><stop offset="1" stopColor="#737e90"/></linearGradient>
+                <linearGradient id="iv-laptop-edge" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#7d8997"/><stop offset="1" stopColor="#323b4a"/></linearGradient>
+              </defs>
+              <path d="M39 0h882l37 12H2Z" fill="url(#iv-laptop-deck)"/>
+              <path d="M2 12h956v5c-13 10-52 15-97 16H99C54 32 15 27 2 17Z" fill="url(#iv-laptop-edge)"/>
+              <path d="M411 12h138c-3 4-7 6-15 6H426c-8 0-12-2-15-6Z" fill="#303946"/>
+              <path d="M4 12h952" stroke="#e2e6ee" strokeOpacity=".65"/>
+            </svg>
+            {!web&&<button type="button" onClick={()=>setDevice("web")} aria-label="Bring laptop preview forward" className="iv-device-select"/>}
           </div>
-          <div aria-label="Interactive phone preview" data-device-preview="phone" className={`relative col-start-1 row-start-1 mx-auto w-full max-w-[16rem] min-w-0 rounded-[1.85rem] border border-slate-600 bg-[#181b26] p-1.5 shadow-xl sm:mr-0 sm:justify-self-end ${web?"hidden sm:absolute sm:bottom-5 sm:right-0 sm:z-0 sm:block sm:w-[16rem] sm:origin-bottom-right sm:scale-[.8] sm:opacity-55":"z-20 sm:mr-[4%]"}`}>
-            <div inert={web} aria-hidden={web}>
-              <div className="flex h-5 items-center justify-center rounded-t-[1.5rem] bg-[#f6f7fa]">
-                <span className="h-2 w-12 rounded-full bg-[#181b26]"/>
+          <div aria-label="Interactive phone preview" data-device-preview="phone" className="iv-phone">
+            <span aria-hidden="true" className="iv-phone-volume"/><span aria-hidden="true" className="iv-phone-power"/>
+            <div className="iv-phone-glass" inert={web} aria-hidden={web}>
+              <div aria-hidden="true" className="iv-phone-status">
+                <span>9:41</span>
+                <span className="iv-phone-island"><i/></span>
+                <svg viewBox="0 0 36 12" width="26" height="9" fill="currentColor">
+                  <path d="M1 8h2v3H1zm4-2h2v5H5zm4-2h2v7H9zm4-3h2v10h-2zM19 4h13v6H19zm14 2h2v2h-2z"/>
+                </svg>
               </div>
-              <div className="-mt-1 overflow-hidden rounded-b-[1.5rem] bg-[#f6f7fa]">
-                <PhoneScreen screen={screen} setScreen={setScreen}/>
-                <div className="mx-auto mb-1.5 mt-1 h-0.5 w-14 rounded-full bg-slate-700"/>
-              </div>
+              <PhoneScreen screen={screen} setScreen={setScreen}/>
+              <span aria-hidden="true" className="iv-phone-home"/>
             </div>
-            {web&&<button type="button" onClick={()=>setDevice("phone")} aria-label="Bring phone preview forward" className="absolute inset-0 rounded-[1.85rem] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800"/>}
+            {web&&<button type="button" onClick={()=>setDevice("phone")} aria-label="Bring phone preview forward" className="iv-device-select"/>}
           </div>
         </div>
       </div>

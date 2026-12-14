@@ -1,8 +1,9 @@
+import { useState } from "react";
 import { ArrowRight, Check, ClipboardCheck, Users } from "lucide-react";
 import { Link } from "wouter";
 import { Logo } from "../components/logo";
 import { usePublicSeo } from "../lib/public-seo";
-import { softwarePricing } from "../lib/software-pricing";
+import { softwarePrice, softwarePricing } from "../lib/software-pricing";
 
 const primary = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 text-sm font-bold text-white hover:bg-brand-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800";
 const secondary = "inline-flex min-h-12 items-center justify-center rounded-xl border border-ink-200 bg-white px-5 text-sm font-semibold text-brand-800 hover:border-brand-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800";
@@ -44,6 +45,10 @@ function Benefits({ items }: { items: readonly string[] }) {
 }
 
 export default function SoftwarePricing() {
+  const [billing, setBilling] = useState<"monthly" | "yearly">("monthly");
+  const yearly = billing === "yearly";
+  const period = yearly ? "year" : "month";
+  const amount = (monthly: number) => softwarePrice(monthly, billing);
   usePublicSeo(
     "Inventory software pricing for UK clerks | In360View",
     "Explore the planned In360View monthly subscription for independent inventory clerks and the Founding 50 early-access offer. No per-report fees or commission.",
@@ -62,11 +67,21 @@ export default function SoftwarePricing() {
         <h1 id="software-pricing-title" className="mt-3 text-[clamp(2.2rem,6vw,3.8rem)] font-extrabold leading-[1.08] tracking-tight">One monthly price. Your work stays yours.</h1>
         <p className="mt-5 max-w-2xl text-base leading-relaxed text-ink-700 sm:text-lg">Run inspections under your own brand, keep your clients and keep what you earn. No per-report fees and no commission on jobs you carry out.</p>
       </section>
-      <section aria-label="Software plans" className="mt-9 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-7 flex flex-wrap items-center gap-3">
+        <fieldset className="inline-flex rounded-xl border border-ink-200 bg-white p-1">
+          <legend className="sr-only">Billing period</legend>
+          {(["monthly", "yearly"] as const).map(option => <label key={option} className="cursor-pointer">
+            <input className="peer sr-only" type="radio" name="billing-period" value={option} checked={billing === option} onChange={() => setBilling(option)}/>
+            <span className="inline-flex min-h-11 items-center rounded-lg px-4 text-sm font-semibold capitalize text-brand-800 peer-checked:bg-brand-800 peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-800">{option}</span>
+          </label>)}
+        </fieldset>
+        <p className="text-sm text-ink-700">Pay for the year upfront and save the equivalent of two monthly payments.</p>
+      </div>
+      <section aria-label="Software plans" className="mt-5 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         <article className="flex flex-col rounded-2xl border-2 border-brand-800 bg-white p-5 sm:p-7">
           <span className="w-fit rounded-full bg-brand-800 px-3 py-1.5 text-xs font-bold text-white">First 50 confirmed signups</span>
           <h2 className="mt-5 text-2xl font-bold">Founding 50</h2>
-          <p className="mt-3 text-4xl font-extrabold text-brand-900">£{softwarePricing.foundingMonthly}<span className="text-sm font-semibold"> / month</span></p>
+          <p className="mt-3 text-4xl font-extrabold text-brand-900">£{amount(softwarePricing.foundingMonthly)}<span className="text-sm font-semibold"> / {period}</span></p>
           <p className="mt-2 text-sm font-semibold text-brand-800">First month free, then the founding rate for your first year if you subscribe.</p>
           <Benefits items={[`Up to ${softwarePricing.includedProperties} active properties included`, "In360View Academy included at no extra cost", "No card to join and no automatic renewal from the free month"]}/>
           <div className="mt-auto pt-7"><a className={primary} href={softwarePricing.waitlistHref}>Join the Founding 50 waitlist <ArrowRight size={16} aria-hidden="true"/></a></div>
@@ -74,25 +89,31 @@ export default function SoftwarePricing() {
         <article className="flex flex-col rounded-2xl border border-ink-200 bg-white p-5 sm:p-7">
           <span className="grid size-9 place-items-center rounded-lg bg-brand-50 text-brand-800"><ClipboardCheck size={19} aria-hidden="true"/></span>
           <h2 className="mt-4 text-2xl font-bold">Solo</h2>
-          <p className="mt-3 text-4xl font-extrabold text-brand-900">£{softwarePricing.soloMonthly}<span className="text-sm font-semibold"> / month</span></p>
+          <p className="mt-3 text-4xl font-extrabold text-brand-900">£{amount(softwarePricing.soloMonthly)}<span className="text-sm font-semibold"> / {period}</span></p>
           <p className="mt-2 text-sm text-ink-700">Planned standard launch price for independent inventory clerks.</p>
           <p className="mt-5 text-sm font-semibold text-ink-900">One clerk account on web and supported mobile apps.</p>
           <p className="mt-2 text-sm text-ink-700">Up to {softwarePricing.includedProperties} active properties included.</p>
           <div className="mt-auto pt-7"><a className={secondary} href={softwarePricing.waitlistHref}>Join the software waitlist</a></div>
         </article>
-        <article className="rounded-2xl border border-ink-200 bg-white p-5 sm:p-7 md:col-span-2 lg:col-span-1">
+        <article className="flex flex-col rounded-2xl border border-ink-200 bg-white p-5 sm:p-7 md:col-span-2 lg:col-span-1">
           <span className="grid size-9 place-items-center rounded-lg bg-brand-50 text-brand-800"><Users size={19} aria-hidden="true"/></span>
           <h2 className="mt-4 text-2xl font-bold">Team</h2>
-          <p className="mt-3 text-lg font-bold text-brand-800">{softwarePricing.teamStatus}</p>
-          <p className="mt-2 text-sm leading-relaxed text-ink-700">Planned for inventory businesses that need multiple clerks in one workspace. Not available to buy yet.</p>
+          <p className="mt-3 text-4xl font-extrabold text-brand-900">£{amount(softwarePricing.teamMonthly)}<span className="text-sm font-semibold"> / {period}</span></p>
+          <p className="mt-2 text-sm font-semibold text-brand-800">Planned Team pilot</p>
+          <Benefits items={[
+            `One shared workspace for up to ${softwarePricing.teamMembers} people, including the owner`,
+            `Up to ${softwarePricing.teamIncludedProperties} active properties across the workspace`,
+            "Invite colleagues and assign inspections without sharing a login",
+          ]}/>
+          <div className="mt-auto pt-7"><a className={secondary} href="mailto:in360view@outlook.com?subject=In360View%20Team%20pilot">Ask about the Team pilot</a></div>
         </article>
       </section>
-      <p className="mt-5 max-w-3xl text-sm leading-relaxed text-ink-700">Joining the waitlist doesn’t start a subscription. We’ll confirm the total price, including any applicable VAT, and the terms before you decide whether to pay.</p>
+      <p className="mt-5 max-w-3xl text-sm leading-relaxed text-ink-700">These are planned prices. Joining the waitlist doesn’t start a subscription. We’ll confirm the total price, including any applicable VAT, and the terms before you decide whether to pay.</p>
       <section id="property-allowance" className="mt-9 scroll-mt-6 rounded-2xl border border-ink-200 bg-white p-5 sm:p-7" aria-labelledby="property-allowance-title">
         <h2 id="property-allowance-title" className="text-2xl font-bold">Room for more properties</h2>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-700">Solo and Founding 50 include up to {softwarePricing.includedProperties} active properties. Each extra block of {softwarePricing.extraPropertyBlock} is planned at £{softwarePricing.extraBlockMonthly} more per month. Multiple reports for the same property still use just one slot.</p>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-700">Solo and Founding 50 include up to {softwarePricing.includedProperties} active properties. Each extra block of {softwarePricing.extraPropertyBlock} for these two plans is planned at £{amount(softwarePricing.extraBlockMonthly)} more per {period}. Multiple reports for the same property still use just one slot.</p>
         <table className="mt-5 w-full max-w-xl border-collapse text-left text-sm">
-          <caption className="sr-only">Planned monthly subscription prices by active property allowance</caption>
+          <caption className="sr-only">Planned {billing} subscription prices by active property allowance</caption>
           <thead className="border-b border-ink-200 bg-brand-50 text-brand-900">
             <tr><th scope="col" className="p-2 sm:p-3">Active properties</th><th scope="col" className="p-2 sm:p-3">Solo</th><th scope="col" className="p-2 sm:p-3">Founding 50*</th></tr>
           </thead>
@@ -101,17 +122,17 @@ export default function SoftwarePricing() {
             const extra = blocks * softwarePricing.extraBlockMonthly;
             return <tr key={count} className="border-b border-ink-100">
               <th scope="row" className="p-2 font-semibold sm:p-3">Up to {count}</th>
-              <td className="p-2 sm:p-3">£{softwarePricing.soloMonthly + extra}</td>
-              <td className="p-2 sm:p-3">£{softwarePricing.foundingMonthly + extra}</td>
+              <td className="p-2 sm:p-3">£{amount(softwarePricing.soloMonthly + extra)}</td>
+              <td className="p-2 sm:p-3">£{amount(softwarePricing.foundingMonthly + extra)}</td>
             </tr>;
           })}</tbody>
         </table>
-        <p className="mt-3 max-w-2xl text-xs leading-relaxed text-ink-700">Prices shown per month. *Founding 50 prices apply to the first paid year if you choose to subscribe after your free month. Need more than {softwarePricing.includedProperties + softwarePricing.publishedExtraBlocks * softwarePricing.extraPropertyBlock}? <Link href="/contact" className="font-semibold text-brand-800 underline underline-offset-4">Talk to us</Link>.</p>
+        <p className="mt-3 max-w-2xl text-xs leading-relaxed text-ink-700">Prices shown per {period}. *Founding 50 prices apply to the first paid year if you choose to subscribe after your free month. Need more than {softwarePricing.includedProperties + softwarePricing.publishedExtraBlocks * softwarePricing.extraPropertyBlock}? <Link href="/contact" className="font-semibold text-brand-800 underline underline-offset-4">Talk to us</Link>.</p>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-700">The planned allowance applies to active properties only. Archiving a property would free a slot without deleting its past reports. Property limits and paid upgrades are not live yet.</p>
       </section>
       <section className="mt-12" aria-labelledby="workflow-benefits-title">
         <h2 id="workflow-benefits-title" className="text-2xl font-bold">What’s included in the software</h2>
-        <p className="mt-2 text-sm text-ink-700">The core reporting tools for Solo and Founding 50, from the first photo to the finished PDF.</p>
+        <p className="mt-2 text-sm text-ink-700">The core reporting tools for Solo and Founding 50, from the first photo to the finished PDF. These are also planned for Team.</p>
         <div className="mt-5 grid gap-5 md:grid-cols-3">
           {workflowBenefits.map(({ title, items }) => <article key={title} className="rounded-2xl border border-ink-200 bg-white p-5 sm:p-6">
             <h3 className="text-lg font-bold">{title}</h3>

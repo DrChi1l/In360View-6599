@@ -6,6 +6,13 @@ export const softwarePricing = {
   extraPropertyBlock: 25,
   extraBlockMonthly: 5,
   publishedExtraBlocks: 2,
-  teamStatus: "Coming later",
+  teamMonthly: 49,
+  teamMembers: 3,
+  teamIncludedProperties: 100,
+  yearlyMonthsCharged: 10,
   waitlistHref: "/founding-50#waitlist",
 } as const;
+
+export function softwarePrice(monthly: number, billing: "monthly" | "yearly") {
+  return billing === "yearly" ? monthly * softwarePricing.yearlyMonthsCharged : monthly;
+}

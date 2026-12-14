@@ -1,3 +1,5 @@
+import {useStartupScreen} from "@/lib/startup-screen";
+import type {LaunchDestination,LaunchScreenState} from "@/lib/startup-readiness";
 import {useLanguage} from "@/lib/language";
 import type { ReactNode } from "react";
 import { ActivityIndicator,Image,Pressable,RefreshControl,StyleSheet,Text,View } from "react-native";
@@ -10,12 +12,13 @@ const workspaceLogo=require("../../web/public/images/logo-wordmark.png");
 const workspaceLogoDark=require("../../web/public/images/logo-wordmark-light.png");
 import {KeyboardScroll} from "@/components/keyboard-scroll";
 export const brand="#12065C";
-export function Screen({title,subtitle,children,header,refreshing,onRefresh,topAction,compact=false,scrollEnabled=true}:{title:string;subtitle?:string;children:ReactNode;header?:ReactNode;refreshing?:boolean;onRefresh?:()=>void;topAction?:ReactNode;compact?:boolean;scrollEnabled?:boolean}){
+export function Screen({title,subtitle,children,header,refreshing,onRefresh,topAction,compact=false,scrollEnabled=true,startup}:{title:string;subtitle?:string;children:ReactNode;header?:ReactNode;refreshing?:boolean;onRefresh?:()=>void;topAction?:ReactNode;compact?:boolean;scrollEnabled?:boolean;startup?:{screen:LaunchDestination;state?:LaunchScreenState}}){
  const c=useColors();const {t}=useLanguage();const dark=useColorScheme()==="dark";
- return <SafeAreaView edges={compact?["top","left","right","bottom"]:["top","left","right"]} style={{flex:1,backgroundColor:c.card}}>
+ const launch=useStartupScreen(startup?.screen,startup?.state);
+ return <SafeAreaView onLayout={launch?.onLayout} edges={compact?["top","left","right","bottom"]:["top","left","right"]} style={{flex:1,backgroundColor:c.card}}>
  <StatusBar style={dark?"light":"dark"}/>
  <View style={{height:40,backgroundColor:c.card,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:c.border,paddingHorizontal:14,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
-  <Image accessibilityLabel="In360View" source={dark?workspaceLogoDark:workspaceLogo} style={{width:134,height:28}} resizeMode="contain"/>
+  <Image accessibilityLabel="In360View" onLoadEnd={launch?.onLogoLoadEnd} source={dark?workspaceLogoDark:workspaceLogo} style={{width:134,height:28}} resizeMode="contain"/>
   <Text style={{fontSize:11,fontWeight:"600",color:c.mutedForeground,letterSpacing:.4}}>{t("WORKSPACE")}</Text>
  </View>
  <KeyboardScroll style={{flex:1,backgroundColor:c.background}} scrollEnabled={scrollEnabled} keyboardShouldPersistTaps="handled" refreshControl={onRefresh?<RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.primary}/>:undefined} contentContainerStyle={{paddingBottom:40,flexGrow:1}} showsVerticalScrollIndicator={false}>

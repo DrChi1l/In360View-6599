@@ -529,16 +529,16 @@ function systemLanguage():Language {
  } catch {return "en";}
 }
 const valid=(v:unknown):v is Preference=>v==="system"||v==="en"||v==="ro"||v==="es";
-const Context=createContext<{language:Language;preference:Preference;setPreference:(p:Preference)=>void;t:(s:string)=>string}>({language:"en",preference:"system",setPreference:()=>{},t:s=>s});
+const Context=createContext<{language:Language;ready:boolean;preference:Preference;setPreference:(p:Preference)=>void;t:(s:string)=>string}>({language:"en",ready:false,preference:"system",setPreference:()=>{},t:s=>s});
 async function load(){return Platform.OS==="web"?globalThis.localStorage?.getItem(KEY):SecureStore.getItemAsync(KEY);}
 async function save(p:Preference){if(Platform.OS==="web")globalThis.localStorage?.setItem(KEY,p);else await SecureStore.setItemAsync(KEY,p);}
 export function LanguageProvider({children}:{children:ReactNode}){
- const [preference,P]=useState<Preference>("system"),[system,S]=useState(systemLanguage);const changed=useRef(false),writes=useRef(Promise.resolve());
- useEffect(()=>{let alive=true;void load().then(v=>{if(alive&&!changed.current&&valid(v))P(v);}).catch(()=>{});const sub=AppState.addEventListener("change",s=>{if(s==="active")S(systemLanguage());});return()=>{alive=false;sub.remove();};},[]);
+ const [preference,P]=useState<Preference>("system"),[system,S]=useState(systemLanguage),[ready,setReady]=useState(false);const changed=useRef(false),writes=useRef(Promise.resolve());
+ useEffect(()=>{let alive=true;void load().then(v=>{if(alive&&!changed.current&&valid(v))P(v);}).catch(()=>{}).finally(()=>{if(alive)setReady(true);});const sub=AppState.addEventListener("change",s=>{if(s==="active")S(systemLanguage());});return()=>{alive=false;sub.remove();};},[]);
  const setPreference=useCallback((p:Preference)=>{changed.current=true;P(p);if(p==="system")S(systemLanguage());writes.current=writes.current.then(()=>save(p)).catch(()=>{});},[]);
  const language=preference==="system"?system:preference;
  const t=useCallback((s:string)=>language==="en"?s:copy[s]?.[language==="ro"?0:1]??s,[language]);
- return <Context.Provider value={{language,preference,setPreference,t}}>{children}</Context.Provider>;
+ return <Context.Provider value={{language,ready,preference,setPreference,t}}>{children}</Context.Provider>;
 }
 export const useLanguage=()=>useContext(Context);
 

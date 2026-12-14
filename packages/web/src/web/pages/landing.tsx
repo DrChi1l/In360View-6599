@@ -1,3 +1,4 @@
+import { SoftwareShowcase } from "../components/software-showcase";
 import {InventoryFAQ} from "../components/inventory-faq";
 import { MarketingHomeSections } from "../components/marketing-sections";
 import { useLang } from "../lib/i18n";
@@ -284,7 +285,7 @@ export default function Landing() {
     setAuthMode(mode);
     setAuthOpen(true);
   }
-  useEffect(()=>{if(["#services","#faq","#coming-next"].includes(window.location.hash))requestAnimationFrame(()=>document.getElementById(window.location.hash.slice(1))?.scrollIntoView({block:"start"}));},[]);
+  useEffect(()=>{if(["#services","#faq","#coming-next","#software"].includes(window.location.hash))requestAnimationFrame(()=>document.getElementById(window.location.hash.slice(1))?.scrollIntoView({block:"start"}));},[]);
 
   useEffect(() => {
     if (location === "/sign-in") {
@@ -357,6 +358,8 @@ export default function Landing() {
           <DecemberGift spanish={lang==="es"} onBook={booking.showDecemberOffer}/>
         </div>
       </section>
+
+      {language === "en" && location === "/" && <SoftwareShowcase />}
 
       {language === "en" && location === "/" && (
         <section id="coming-next" className="mx-auto max-w-6xl scroll-mt-24 px-5 pt-7 sm:pt-10" aria-labelledby="coming-next-title">

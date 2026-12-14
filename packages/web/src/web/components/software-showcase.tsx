@@ -114,7 +114,7 @@ function PhoneScreen({screen,setScreen}:{screen:MobileScreen;setScreen:(next:Mob
         <p className="mt-0.5 text-lg font-bold leading-tight text-slate-900">Kitchen</p>
       </div>
       <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-        <img src="/images/software-kitchen.webp" alt="" loading="lazy" width={640} height={360} className="h-[4.25rem] w-full object-cover"/>
+        <img src="/images/software-kitchen.webp" alt="" loading="lazy" width={550} height={365} className="h-[4.25rem] w-full object-cover"/>
         <p className="flex items-center gap-1.5 px-2 py-1.5 text-[10px] font-semibold text-brand-800"><Camera size={12}/> Room overview</p>
       </div>
       <div className="flex items-center justify-between gap-2">
@@ -168,7 +168,7 @@ export function SoftwareShowcase() {
             </div>
             {!web&&<button type="button" onClick={()=>setDevice("web")} aria-label="Bring laptop preview forward" className="absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800"/>}
           </div>
-          <div aria-label="Interactive phone preview" data-device-preview="phone" className={`relative col-start-1 row-start-1 mx-auto w-full max-w-[16rem] min-w-0 rounded-[1.85rem] border border-slate-600 bg-[#181b26] p-1.5 shadow-xl sm:mr-0 sm:justify-self-end ${web?"hidden sm:z-0 sm:block sm:w-[29%] sm:self-end sm:opacity-55":"z-20 sm:mr-[4%]"}`}>
+          <div aria-label="Interactive phone preview" data-device-preview="phone" className={`relative col-start-1 row-start-1 mx-auto w-full max-w-[16rem] min-w-0 rounded-[1.85rem] border border-slate-600 bg-[#181b26] p-1.5 shadow-xl sm:mr-0 sm:justify-self-end ${web?"hidden sm:absolute sm:bottom-5 sm:right-0 sm:z-0 sm:block sm:w-[16rem] sm:origin-bottom-right sm:scale-[.8] sm:opacity-55":"z-20 sm:mr-[4%]"}`}>
             <div inert={web} aria-hidden={web}>
               <div className="flex h-5 items-center justify-center rounded-t-[1.5rem] bg-[#f6f7fa]">
                 <span className="h-2 w-12 rounded-full bg-[#181b26]"/>

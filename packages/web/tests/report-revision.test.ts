@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { planReportRevision, canRedraftReport } from "../src/api/lib/report-revision";
 import { finaliseProblem, deliveryProblem } from "../src/api/lib/delivery-policy";
-import { validPhotoObjectKey } from "../src/api/lib/domain";
 
 const oldTime = new Date("2026-12-01T12:00:00Z");
 const now = new Date("2026-12-14T05:30:00Z");
@@ -41,7 +40,7 @@ describe("report redrafting",()=>{
     expect(deliveryProblem(draft.report,[],"final",null)).toContain("Complete");
     expect(finaliseProblem({...draft.report,status:"completed"},[])).toContain("must sign");
   });
-  test("relinks every evidence group and makes independent copies of originals and thumbnails",()=>{
+  test("relinks every evidence group and reuses original and thumbnail storage keys",()=>{
     const [p] = sample.photos;
     const draft=planReportRevision({...sample,photos:[
       p!, {...p!,id:"meter-photo",itemId:null,roomId:null,meterId:"meter"},
@@ -55,16 +54,23 @@ describe("report redrafting",()=>{
     expect(draft.photos[2]?.keyId).toEqual(draft.keys[0]?.id);
     expect(draft.photos[3]?.alarmId).toEqual(draft.alarms[0]?.id);
     expect(draft.photos[4]?.clientId).toEqual("mid-term-cover");
-    expect(draft.copies).toHaveLength(10);
-    expect(new Set(draft.copies.map(copy=>copy.to)).size).toBe(10);
-    for(const copy of draft.copies) {
-      expect(copy.to).not.toEqual(copy.from);
-      expect(validPhotoObjectKey(copy.to,"owner","property","revision")).toBe(true);
+    expect(draft.photoKeys).toEqual([p!.storageKey,p!.thumbKey]);
+    expect(draft.photos).toHaveLength(5);
+    for(const photo of draft.photos) {
+      expect(photo.id).not.toBe(p!.id);
+      expect(photo.storageKey).toBe(p!.storageKey);
+      expect(photo.thumbKey).toBe(p!.thumbKey);
     }
+    draft.photos[0]!.caption = "Revised caption";
+    expect(p!.caption).toBe("Edge detail");
+    const again=planReportRevision({...draft,report:{...draft.report,status:"completed"}},"second-revision",now);
+    expect(again.photoKeys).toEqual(draft.photoKeys);
   });
   test("does not drop evidence or silently reassign missing items",()=>{
     expect(()=>planReportRevision({...sample,items:[]},"revision",now)).toThrow("missing report entry");
     expect(()=>planReportRevision({...sample,photos:[{...sample.photos[0]!,propertyId:"unrelated"}]},"revision",now)).toThrow("does not belong");
+    expect(()=>planReportRevision({...sample,photos:[{...sample.photos[0]!,storageKey:"other/properties/property/reports/source/ph_a.jpg"}]},"revision",now)).toThrow("does not belong");
+    expect(()=>planReportRevision({...sample,photos:[{...sample.photos[0]!,storageKey:"owner/properties/unrelated/reports/source/ph_a.jpg"}]},"revision",now)).toThrow("does not belong");
     expect(canRedraftReport({status:"draft",lockedAt:null},false,false)).toBe(false);
     expect(canRedraftReport({status:"draft",lockedAt:null},true,false)).toBe(true);
     expect(canRedraftReport({status:"draft",lockedAt:null},false,true)).toBe(true);

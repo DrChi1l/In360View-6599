@@ -1,3 +1,4 @@
+import { deleteDetachedPhotoObjects } from "../lib/report-photo-retention";
 import { ORPCError } from "@orpc/server";
 import { and, eq, isNull, sql, or } from "drizzle-orm";
 import {assertPropertyAccess} from "./properties";
@@ -7,7 +8,7 @@ import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { newId } from "../lib/ids";
-import { deleteObject, presignGet, presignPut, putObject } from "../lib/s3";
+import { presignGet, presignPut, putObject } from "../lib/s3";
 import {cleanTenantImage} from "../lib/tenant-image";
 import { authed } from "../middleware/auth";
 import { assertEditable, loadReport } from "./reports";
@@ -249,10 +250,9 @@ export const photos = {
     const [photo] = await db.select().from(schema.photos).where(eq(schema.photos.id, input.id));
     if (!photo) throw new ORPCError("NOT_FOUND");
     await authorisePhoto(photo,context.user,true);
-    await db.delete(schema.photos).where(eq(schema.photos.id, input.id));
+    const [removed] = await db.delete(schema.photos).where(eq(schema.photos.id, input.id)).returning();
     if (photo.reportId) await db.update(schema.reports).set({ updatedAt: new Date() }).where(eq(schema.reports.id, photo.reportId));
-    await deleteObject(photo.storageKey);
-    if (photo.thumbKey) await deleteObject(photo.thumbKey);
+    if (removed) await deleteDetachedPhotoObjects([removed.storageKey, removed.thumbKey]);
     return { ok: true };
   }),
 };

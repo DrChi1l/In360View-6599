@@ -202,10 +202,10 @@ export default function ReportDetail({ id }: { id?: string }) {
                 </Button>
               )}
               {query.data.canRedraft && (confirmRedraft ? <div className="space-y-2 rounded-lg border border-ink-200 p-3">
-                <p className="text-xs">Create a separate editable copy with no signatures. The original stays on record. Nothing will be sent.</p>
+                <p className="text-xs">Create a separate editable copy with no signatures. Existing photo files are reused. The original stays on record. Nothing will be sent.</p>
                 <div className="flex flex-wrap gap-2">
                   <Button disabled={redraft.isPending || !!dirty.length} onClick={() => redraft.mutate({id:report.id})}>
-                    {redraft.isPending ? "Copying report and photos…" : "Create unsigned draft"}
+                    {redraft.isPending ? "Preparing unsigned draft…" : "Create unsigned draft"}
                   </Button>
                   <Button variant="ghost" disabled={redraft.isPending} onClick={() => setConfirmRedraft(false)}>Cancel</Button>
                 </div>

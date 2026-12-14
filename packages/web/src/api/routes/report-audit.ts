@@ -11,7 +11,7 @@ const reportLinkId=(id:string)=>"report-booking:"+id;
 const bookingLinkId=(id:string)=>"booking-report:"+id;
 const linkType="booking_report_link";
 
-const reportLabels={created:"Inspection record created",completed:"Report marked complete",signed:"Signature recorded",locked:"Report finalised and locked",emailed:"Final-report email accepted for sending",emailed_clerk_copy:"Unsigned-by-tenant copy accepted for sending",published:"Final report published to a client account",publication_revoked:"Client access revoked"} as const;
+const reportLabels={created:"Inspection record created",redrafted_reusing_photos:"Unsigned re-draft created using existing photos",unsigned_redraft_created:"Unsigned re-draft created",completed:"Report marked complete",signed:"Signature recorded",locked:"Report finalised and locked",emailed:"Final-report email accepted for sending",emailed_clerk_copy:"Unsigned-by-tenant copy accepted for sending",published:"Final report published to a client account",publication_revoked:"Client access revoked"} as const;
 const bookingLabels={confirmed:"Booking confirmed",rescheduled:"Appointment rescheduled",done:"Visit marked complete",declined:"Booking declined",new:"Booking reopened as enquiry"} as const;
 
 export const reportAudit={
@@ -33,7 +33,7 @@ export const reportAudit={
     db.select({bookingId:a.detail}).from(a).where(and(eq(a.id,reportLinkId(report.id)),eq(a.entityType,linkType),eq(a.userId,context.user.id),eq(a.action,"linked"))).limit(1),
   ]);
   const events:AuditEvent[]=entries.map(e=>({at:e.at,label:reportLabels[e.action as keyof typeof reportLabels],detail:
-    ["signed","locked","emailed","emailed_clerk_copy"].includes(e.action) ? e.detail?.slice(0,1400) : undefined}));
+    ["signed","locked","emailed","emailed_clerk_copy","redrafted_reusing_photos","unsigned_redraft_created"].includes(e.action) ? e.detail?.slice(0,1400) : undefined}));
   if(!entries.some(e=>e.action==="created"))events.push({at:report.createdAt,label:"Inspection record created on server"});
   if(report.completedAt&&!entries.some(e=>e.action==="completed"))events.push({at:report.completedAt,label:"Report marked complete"});
   if(report.lockedAt&&!entries.some(e=>e.action==="locked"))events.push({at:report.lockedAt,label:"Report finalised and locked"});

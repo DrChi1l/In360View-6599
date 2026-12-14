@@ -1,4 +1,5 @@
 import { canRedraftReport, planReportRevision, reportRevisionType } from "../lib/report-revision";
+import { deleteDetachedPhotoObjects, reportPhotoPins } from "../lib/report-photo-retention";
 import { mapPdfWork } from "../lib/pdf-work-queue";
 import { activeReport, archiveRow, isReportArchived, reportArchiveId, reportArchiveType, restoredReport } from "../lib/report-archive";
 import { reportTenantContacts } from "../lib/property-tenancy-matching";
@@ -16,7 +17,7 @@ import { midTermSections, checklistRoomType } from "../lib/mid-term";
 import { suggestedRooms, templateFor } from "../lib/domain";
 import { newId, newReference } from "../lib/ids";
 import { cleanTenantImage } from "../lib/tenant-image";
-import { copyReportObject, deleteObject, discardRevisionObjects, presignGet, putObject } from "../lib/s3";
+import { assertStoredReportPhoto, deleteObject, presignGet, putObject } from "../lib/s3";
 import { authed } from "../middleware/auth";
 import { assertPropertyAccess } from "./properties";
 
@@ -62,15 +63,10 @@ async function syncRows(
 
   const removed = existing.filter((r) => !keep.has(r.id)).map((r) => r.id);
   if (removed.length) {
-    const gone = await db
-      .select()
-      .from(schema.photos)
-      .where(and(eq(schema.photos.reportId, reportId), inArray(schema.photos[photoColumn], removed)));
-    await db.delete(schema.photos).where(inArray(schema.photos.id, gone.map((p) => p.id).concat("none")));
-    for (const p of gone) {
-      await deleteObject(p.storageKey);
-      if (p.thumbKey) await deleteObject(p.thumbKey);
-    }
+    const gone = await db.delete(schema.photos)
+      .where(and(eq(schema.photos.reportId, reportId), inArray(schema.photos[photoColumn], removed)))
+      .returning({key:schema.photos.storageKey,thumb:schema.photos.thumbKey});
+    await deleteDetachedPhotoObjects(gone.flatMap(p => [p.key,p.thumb]));
     await db.delete(table).where(and(eq(table.reportId, reportId), inArray(table.id, removed)));
   }
   for (const { id, values } of prepared) {
@@ -597,7 +593,7 @@ export const reports = {
       return row;
     }),
 
-  /** Separate report identity, fresh signature lifecycle, and independent evidence objects. */
+  /** Separate report identity, fresh signature lifecycle, and references to the same photos. */
   redraft: authed.input(z.object({ id:z.string() })).handler(async ({input,context}) => {
     const ownerId = context.user.id;
     const source = await loadReport(input.id,ownerId,context.user.role);
@@ -633,48 +629,51 @@ export const reports = {
     try { plan = planReportRevision(data,id); }
     catch { throw new ORPCError("CONFLICT",{message:"A photograph is linked to a missing report entry. The original is unchanged."}); }
 
-    const attempted: string[] = [];
-    const deadline = AbortSignal.timeout(72_000);
+    const deadline = AbortSignal.timeout(50_000);
     try {
-      await mapPdfWork(plan.copies,12, async ({from,to}) => {
+      await mapPdfWork(plan.photoKeys,16,async key => {
         deadline.throwIfAborted();
-        attempted.push(to);
-        await copyReportObject(from,to,AbortSignal.any([deadline,AbortSignal.timeout(12_000)]));
+        await assertStoredReportPhoto(key,AbortSignal.any([deadline,AbortSignal.timeout(8_000)]));
       });
     } catch (error) {
-      await discardRevisionObjects(attempted);
-      console.warn("REPORT_REVISION_COPY_FAILED",{kind:error instanceof Error?error.name:"Unknown",objectCount:attempted.length});
-      throw new ORPCError("PRECONDITION_FAILED",{message:"The revised draft could not copy all photos. Check the original photos and available storage, then try again. The original report is unchanged."});
+      console.warn("REPORT_REVISION_EVIDENCE_UNAVAILABLE",{kind:error instanceof Error?error.name:"Unknown"});
+      throw new ORPCError("PRECONDITION_FAILED",{message:"The revised draft could not verify all existing photos. Check the original photos, then try again. The original report is unchanged."});
     }
-    try {
-      const result = await db.transaction(async tx => {
-        const [current] = await tx.select().from(schema.reports).where(and(eq(schema.reports.id,source.id),eq(schema.reports.userId,ownerId))).for("update");
-        if (!current) throw new ORPCError("NOT_FOUND");
-        const already = await activeRevision(tx,source.id,ownerId);
-        if (already) return already;
-        if (+current.updatedAt !== +data.report.updatedAt) throw new ORPCError("CONFLICT",{message:"The original changed while the draft was being copied. Refresh and try again."});
-        await tx.insert(schema.reports).values(plan.report);
-        if (plan.rooms.length) await tx.insert(schema.rooms).values(plan.rooms);
-        if (plan.items.length) await tx.insert(schema.items).values(plan.items);
-        if (plan.meters.length) await tx.insert(schema.meterReadings).values(plan.meters);
-        if (plan.keys.length) await tx.insert(schema.keySets).values(plan.keys);
-        if (plan.alarms.length) await tx.insert(schema.alarmChecks).values(plan.alarms);
-        if (plan.photos.length) await tx.insert(schema.photos).values(plan.photos);
-        await tx.insert(schema.auditLog).values({
-          id:newId("aud"),userId:ownerId,entityType:reportRevisionType,entityId:id,action:"created",detail:source.id,
-        });
-        return {id,reference:plan.report.reference};
+    return db.transaction(async tx => {
+      const [current] = await tx.select().from(schema.reports).where(and(eq(schema.reports.id,source.id),eq(schema.reports.userId,ownerId))).for("update");
+      if (!current) throw new ORPCError("NOT_FOUND");
+      const already = await activeRevision(tx,source.id,ownerId);
+      if (already) return already;
+      // A reference must still exist when pinned. Existing delete calls remove DB
+      // rows before checking pins, so cleanup either sees the pin or wins before
+      // this read and the re-draft aborts. No storage calls inside this lock.
+      const photos = await tx.select().from(schema.photos).where(eq(schema.photos.reportId,source.id))
+        .orderBy(asc(schema.photos.sortOrder),asc(schema.photos.id)).for("share");
+      if (+current.updatedAt !== +data.report.updatedAt || JSON.stringify(photos) !== JSON.stringify(data.photos)) {
+        throw new ORPCError("CONFLICT",{message:"The original changed while preparing the draft. Refresh and try again."});
+      }
+      const pins = reportPhotoPins(plan.photoKeys);
+      if (pins.length) await tx.insert(schema.auditLog).values(pins).onConflictDoNothing({target:schema.auditLog.id});
+      await tx.insert(schema.reports).values(plan.report);
+      if (plan.rooms.length) await tx.insert(schema.rooms).values(plan.rooms);
+      if (plan.items.length) await tx.insert(schema.items).values(plan.items);
+      if (plan.meters.length) await tx.insert(schema.meterReadings).values(plan.meters);
+      if (plan.keys.length) await tx.insert(schema.keySets).values(plan.keys);
+      if (plan.alarms.length) await tx.insert(schema.alarmChecks).values(plan.alarms);
+      if (plan.photos.length) await tx.insert(schema.photos).values(plan.photos);
+      await tx.insert(schema.auditLog).values({
+        id:newId("aud"),userId:ownerId,entityType:reportRevisionType,entityId:id,action:"created",detail:source.id,
       });
-      if (result.id !== id) await discardRevisionObjects(attempted);
-      return result;
-    } catch (error) {
-      // An interrupted database connection may still have committed. Do not erase
-      // evidence unless a fresh read confirms this revision was never saved.
-      const saved = await db.select({id:schema.reports.id}).from(schema.reports).where(eq(schema.reports.id,id)).limit(1).catch(()=>null);
-      if (saved?.length) return {id,reference:plan.report.reference};
-      if (saved) await discardRevisionObjects(attempted);
-      throw error;
-    }
+      await tx.insert(schema.auditLog).values({
+        id:newId("aud"),userId:ownerId,entityType:"report",entityId:id,action:"redrafted_reusing_photos",
+        detail:`From ${source.reference ?? source.id}. ${plan.photos.length} photo entries reused without copying files. Signatures were not carried over.`,
+      });
+      await tx.insert(schema.auditLog).values({
+        id:newId("aud"),userId:ownerId,entityType:"report",entityId:source.id,action:"unsigned_redraft_created",
+        detail:`New draft ${plan.report.reference}. Existing photos reused; the original and its signatures were not changed.`,
+      });
+      return {id,reference:plan.report.reference};
+    });
   }),
 
   /** Marks the report completed — still editable until it is signed and locked. */
@@ -766,10 +765,7 @@ export const reports = {
       return { mode: "deleted" as const, keys: photos.flatMap(p => [p.key, p.thumbKey]).filter((k): k is string => !!k && validPhotoObjectKey(k, report.userId, report.propertyId, report.id)) };
     });
     // Never remove objects before the transaction commits. Storage cleanup is best-effort.
-    const keys = [...new Set(result.keys)];
-    for (let i = 0; i < keys.length; i += 10) {
-      await Promise.allSettled(keys.slice(i, i + 10).map(key => deleteObject(key)));
-    }
+    await deleteDetachedPhotoObjects(result.keys);
     return { ok: true, mode: result.mode };
   }),
 

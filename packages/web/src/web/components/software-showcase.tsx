@@ -28,12 +28,13 @@ type WebScreen = typeof sideNav[number]["name"];
 type MobileScreen = "dashboard" | "room" | "properties" | "reports" | "guru";
 
 
-function RecentCards({onOpen}:{onOpen?: (ref:string)=>void} = {}) {
+function RecentCards({onOpen,phone=false,showMultiple=true}:{onOpen?: (ref:string)=>void;phone?:boolean;showMultiple?:boolean} = {}) {
   const tones = { Draft: "bg-amber-50 text-amber-900", Completed: "bg-blue-50 text-blue-900", Signed: "bg-emerald-50 text-emerald-900" };
   return <div className="grid gap-2.5">
-    {recent.slice(0,2).map(row => {
-      const Wrapper = onOpen ? "button" : "div";
-      return <Wrapper key={row.ref} onClick={onOpen ? ()=>onOpen(row.ref) : undefined} className="min-w-0 rounded-lg border border-slate-200 bg-white p-2.5 text-left sm:p-3">
+    {recent.slice(0,showMultiple?2:1).map(row => {
+      const open = onOpen && (!phone || row.ref===recent[0].ref) ? onOpen : undefined;
+      const Wrapper = open ? "button" : "div";
+      return <Wrapper key={row.ref} onClick={open ? ()=>open(row.ref) : undefined} className="min-w-0 rounded-lg border border-slate-200 bg-white p-2.5 text-left sm:p-3">
         <span className="flex flex-wrap items-start justify-between gap-1.5">
           <span className="min-w-0 text-xs font-bold leading-relaxed text-slate-900">{row.property}</span>
           <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${tones[row.status]}`}>{row.status}</span>
@@ -106,7 +107,7 @@ function PhoneScreen({screen,setScreen}:{screen:MobileScreen;setScreen:(next:Mob
           <Icon width={14} height={14} className="text-brand-800"/><p className="mt-1 text-base font-bold leading-none">{value}</p><p className="mt-1 text-[10px] text-slate-600">{label}</p>
         </div>)}
       </div>
-      <p className="mb-2 mt-3 text-xs font-bold">Recent reports</p><RecentCards onOpen={()=>setScreen("reports")}/>
+      <p className="mb-2 mt-3 text-xs font-bold">Recent reports</p><RecentCards phone onOpen={()=>setScreen("reports")}/>
     </div> : screen==="room" ? <div className="flex-1 space-y-2.5 p-3">
       <div>
         <p className="text-xs font-semibold text-slate-600">Example Court, Flat 2</p>
@@ -129,7 +130,7 @@ function PhoneScreen({screen,setScreen}:{screen:MobileScreen;setScreen:(next:Mob
       </div>
     </div> : <div className="flex-1 p-3">
       <p className="mb-2 text-lg font-bold leading-tight">{screen==="guru"?"Guru assistant":screen==="reports"?"Reports":"Properties"}</p>
-      {screen==="guru" ? <div className="rounded-lg border border-slate-200 bg-white p-3"><p className="text-xs font-bold">Sort room photos</p><p className="mt-2 text-xs leading-relaxed text-slate-600">Review photos already assigned to the kitchen and see what’s left to assess.</p><button type="button" onClick={()=>setScreen("room")} className="mt-2 flex min-h-9 items-center gap-1 text-xs font-semibold text-brand-800">Open kitchen <ChevronRight size={12}/></button></div> : <RecentCards onOpen={()=>setScreen("room")}/>}
+      {screen==="guru" ? <div className="rounded-lg border border-slate-200 bg-white p-3"><p className="text-xs font-bold">Sort room photos</p><p className="mt-2 text-xs leading-relaxed text-slate-600">Review photos already assigned to the kitchen and see what’s left to assess.</p><button type="button" onClick={()=>setScreen("room")} className="mt-2 flex min-h-9 items-center gap-1 text-xs font-semibold text-brand-800">Open kitchen <ChevronRight size={12}/></button></div> : <RecentCards phone showMultiple={false} onOpen={()=>setScreen("room")}/>}
     </div>}
     <nav aria-label="Phone app demo" className="grid grid-cols-4 border-t border-slate-200 bg-white px-2 py-1">
       {([{name:"Home",value:"dashboard",Icon:House},{name:"Properties",value:"properties",Icon:Building2},{name:"Reports",value:"reports",Icon:ClipboardList},{name:"Guru",value:"guru",Icon:Sparkles}] as const).map(({name,value,Icon})=>{

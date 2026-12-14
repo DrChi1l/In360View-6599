@@ -1,3 +1,5 @@
+import { canRedraftReport, planReportRevision, reportRevisionType } from "../lib/report-revision";
+import { mapPdfWork } from "../lib/pdf-work-queue";
 import { activeReport, archiveRow, isReportArchived, reportArchiveId, reportArchiveType, restoredReport } from "../lib/report-archive";
 import { reportTenantContacts } from "../lib/property-tenancy-matching";
 import { tenantReviewRecord } from "../lib/tenant-review";
@@ -14,7 +16,7 @@ import { midTermSections, checklistRoomType } from "../lib/mid-term";
 import { suggestedRooms, templateFor } from "../lib/domain";
 import { newId, newReference } from "../lib/ids";
 import { cleanTenantImage } from "../lib/tenant-image";
-import { deleteObject, presignGet, putObject } from "../lib/s3";
+import { copyReportObject, deleteObject, discardRevisionObjects, presignGet, putObject } from "../lib/s3";
 import { authed } from "../middleware/auth";
 import { assertPropertyAccess } from "./properties";
 
@@ -157,6 +159,16 @@ function midTermAccess(user: { id: string; role?: string | null; email: string }
     return or(owns, sql`lower(trim(${schema.properties.landlordEmail})) = ${user.email.trim().toLowerCase()}`);
   }
   return owns;
+}
+
+async function activeRevision(reader: Pick<typeof db,"select">, sourceId:string, ownerId:string) {
+  const [existing] = await reader.select({id:schema.reports.id,reference:schema.reports.reference}).from(schema.auditLog)
+    .innerJoin(schema.reports,eq(schema.reports.id,schema.auditLog.entityId)).where(and(
+      eq(schema.auditLog.entityType,reportRevisionType),eq(schema.auditLog.action,"created"),
+      eq(schema.auditLog.detail,sourceId),eq(schema.auditLog.userId,ownerId),
+      eq(schema.reports.userId,ownerId),eq(schema.reports.status,"draft"),activeReport,
+    )).orderBy(desc(schema.reports.createdAt)).limit(1);
+  return existing;
 }
 
 export const reports = {
@@ -309,13 +321,22 @@ export const reports = {
       };}),
     );
 
-    const review=await tenantReviewRecord(report.id);
+    const [review,[revision]] = await Promise.all([
+      tenantReviewRecord(report.id),
+      db.select({id:schema.reports.id,reference:schema.reports.reference}).from(schema.auditLog)
+        .innerJoin(schema.reports,eq(schema.reports.id,schema.auditLog.detail)).where(and(
+          eq(schema.auditLog.entityType,reportRevisionType),eq(schema.auditLog.action,"created"),eq(schema.auditLog.entityId,report.id),
+          eq(schema.auditLog.userId,report.userId),eq(schema.reports.userId,report.userId),
+        )).limit(1),
+    ]);
     const signedRows=signatureRows.filter(s=>!review||s.signerRole!=="tenant");
     if(review?.status==="submitted"&&review.signatureKey)signedRows.push({id:"tenant-review:"+review.shareId,reportId:report.id,signerRole:"tenant",signerName:review.name,signerEmail:review.sentTo,statement:review.declaration,signedAt:new Date(review.submittedAt!),storageKey:review.signatureKey,ipAddress:null});
     const resolvedLogo = await resolveReportLogo(report);
     const logoKey = customReportLogoKey(resolvedLogo);
     return {
       report,
+      revisionOf: revision ?? null,
+      canRedraft: report.userId === context.user.id && canRedraftReport(report,signatureRows.length>0,!!review),
       property: { ...property, ...reportTenantContacts(report, property) },
       rooms: roomRows.map((room) => ({
         ...room,
@@ -575,6 +596,86 @@ export const reports = {
         .returning();
       return row;
     }),
+
+  /** Separate report identity, fresh signature lifecycle, and independent evidence objects. */
+  redraft: authed.input(z.object({ id:z.string() })).handler(async ({input,context}) => {
+    const ownerId = context.user.id;
+    const source = await loadReport(input.id,ownerId,context.user.role);
+    if (source.userId !== ownerId || (source.type !== "mid_term" && midTermOnlyRole(context.user.role))) throw new ORPCError("FORBIDDEN");
+    if (source.type !== "mid_term") await assertPropertyAccess(source.propertyId,ownerId,context.user.role);
+    else {
+      const [property] = await db.select({id:schema.properties.id}).from(schema.properties).where(and(
+        eq(schema.properties.id,source.propertyId),midTermAccess(context.user),eq(schema.properties.archived,false),
+      ));
+      if (!property) throw new ORPCError("FORBIDDEN");
+    }
+    const existing = await activeRevision(db,source.id,ownerId);
+    if (existing) return existing;
+    const data = await db.transaction(async tx => {
+      const table = schema.reports;
+      const [report] = await tx.select().from(table).where(and(eq(table.id,source.id),eq(table.userId,ownerId)));
+      if (!report) throw new ORPCError("NOT_FOUND");
+      const [[signature],[link],rooms,items,meters,keys,alarms,photos] = await Promise.all([
+        tx.select({id:schema.signatures.id}).from(schema.signatures).where(eq(schema.signatures.reportId,source.id)).limit(1),
+        tx.select({id:schema.tenantReports.id}).from(schema.tenantReports).where(eq(schema.tenantReports.sourceReportId,source.id)).limit(1),
+        tx.select().from(schema.rooms).where(eq(schema.rooms.reportId,source.id)).orderBy(asc(schema.rooms.sortOrder),asc(schema.rooms.id)),
+        tx.select().from(schema.items).where(eq(schema.items.reportId,source.id)).orderBy(asc(schema.items.sortOrder),asc(schema.items.id)),
+        tx.select().from(schema.meterReadings).where(eq(schema.meterReadings.reportId,source.id)).orderBy(asc(schema.meterReadings.createdAt),asc(schema.meterReadings.id)),
+        tx.select().from(schema.keySets).where(eq(schema.keySets.reportId,source.id)).orderBy(asc(schema.keySets.createdAt),asc(schema.keySets.id)),
+        tx.select().from(schema.alarmChecks).where(eq(schema.alarmChecks.reportId,source.id)).orderBy(asc(schema.alarmChecks.createdAt),asc(schema.alarmChecks.id)),
+        tx.select().from(schema.photos).where(eq(schema.photos.reportId,source.id)).orderBy(asc(schema.photos.sortOrder),asc(schema.photos.id)),
+      ]);
+      if (!canRedraftReport(report,!!signature,!!link)) throw new ORPCError("CONFLICT",{message:"This report is already an editable draft."});
+      return {report,rooms,items,meters,keys,alarms,photos};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
+    const id = newId("rep");
+    let plan: ReturnType<typeof planReportRevision>;
+    try { plan = planReportRevision(data,id); }
+    catch { throw new ORPCError("CONFLICT",{message:"A photograph is linked to a missing report entry. The original is unchanged."}); }
+
+    const attempted: string[] = [];
+    const deadline = AbortSignal.timeout(72_000);
+    try {
+      await mapPdfWork(plan.copies,12, async ({from,to}) => {
+        deadline.throwIfAborted();
+        attempted.push(to);
+        await copyReportObject(from,to,AbortSignal.any([deadline,AbortSignal.timeout(12_000)]));
+      });
+    } catch (error) {
+      await discardRevisionObjects(attempted);
+      console.warn("REPORT_REVISION_COPY_FAILED",{kind:error instanceof Error?error.name:"Unknown",objectCount:attempted.length});
+      throw new ORPCError("PRECONDITION_FAILED",{message:"The revised draft could not copy all photos. Check the original photos and available storage, then try again. The original report is unchanged."});
+    }
+    try {
+      const result = await db.transaction(async tx => {
+        const [current] = await tx.select().from(schema.reports).where(and(eq(schema.reports.id,source.id),eq(schema.reports.userId,ownerId))).for("update");
+        if (!current) throw new ORPCError("NOT_FOUND");
+        const already = await activeRevision(tx,source.id,ownerId);
+        if (already) return already;
+        if (+current.updatedAt !== +data.report.updatedAt) throw new ORPCError("CONFLICT",{message:"The original changed while the draft was being copied. Refresh and try again."});
+        await tx.insert(schema.reports).values(plan.report);
+        if (plan.rooms.length) await tx.insert(schema.rooms).values(plan.rooms);
+        if (plan.items.length) await tx.insert(schema.items).values(plan.items);
+        if (plan.meters.length) await tx.insert(schema.meterReadings).values(plan.meters);
+        if (plan.keys.length) await tx.insert(schema.keySets).values(plan.keys);
+        if (plan.alarms.length) await tx.insert(schema.alarmChecks).values(plan.alarms);
+        if (plan.photos.length) await tx.insert(schema.photos).values(plan.photos);
+        await tx.insert(schema.auditLog).values({
+          id:newId("aud"),userId:ownerId,entityType:reportRevisionType,entityId:id,action:"created",detail:source.id,
+        });
+        return {id,reference:plan.report.reference};
+      });
+      if (result.id !== id) await discardRevisionObjects(attempted);
+      return result;
+    } catch (error) {
+      // An interrupted database connection may still have committed. Do not erase
+      // evidence unless a fresh read confirms this revision was never saved.
+      const saved = await db.select({id:schema.reports.id}).from(schema.reports).where(eq(schema.reports.id,id)).limit(1).catch(()=>null);
+      if (saved?.length) return {id,reference:plan.report.reference};
+      if (saved) await discardRevisionObjects(attempted);
+      throw error;
+    }
+  }),
 
   /** Marks the report completed — still editable until it is signed and locked. */
   complete: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {

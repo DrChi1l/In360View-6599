@@ -63,6 +63,11 @@ export default function ReportDetail({ id }: { id?: string }) {
   const remove = useDeleteReport();
   const [dirty, setDirty] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmRedraft, setConfirmRedraft] = useState(false);
+  const redraft = useMutation(orpc.reports.redraft.mutationOptions({ onSuccess: ({id}) => {
+    setConfirmRedraft(false);
+    navigate(`/reports/${id}`);
+  } }));
 
   if (query.isLoading) {
     return (
@@ -117,6 +122,10 @@ export default function ReportDetail({ id }: { id?: string }) {
                 {photoTotal}
               </span>
             </div>
+            {query.data.revisionOf && <p className="mt-3 text-xs text-ink-700">Revision of{" "}
+              <Link className="font-medium underline" href={`/reports/${query.data.revisionOf.id}`}>
+                {query.data.revisionOf.reference ?? "the previous inspection"}
+              </Link>. Its signatures do not carry over.</p>}
             {locked && (
               <p className="mt-3 flex items-start gap-2 rounded-[10px] bg-ok-soft px-3 py-2 text-[13px] text-ok">
                 <Lock className="mt-0.5 size-4 shrink-0" />
@@ -181,7 +190,7 @@ export default function ReportDetail({ id }: { id?: string }) {
                   Mark inspection complete
                 </Button>
               )}
-              {!locked && report.status === "completed" && (
+              {!locked && report.status === "completed" && !signatures.length && (
                 <Button
                   variant="outline"
                   className="justify-start border-ink-200"
@@ -192,6 +201,19 @@ export default function ReportDetail({ id }: { id?: string }) {
                   Reopen as draft
                 </Button>
               )}
+              {query.data.canRedraft && (confirmRedraft ? <div className="space-y-2 rounded-lg border border-ink-200 p-3">
+                <p className="text-xs">Create a separate editable copy with no signatures. The original stays on record. Nothing will be sent.</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button disabled={redraft.isPending || !!dirty.length} onClick={() => redraft.mutate({id:report.id})}>
+                    {redraft.isPending ? "Copying report and photos…" : "Create unsigned draft"}
+                  </Button>
+                  <Button variant="ghost" disabled={redraft.isPending} onClick={() => setConfirmRedraft(false)}>Cancel</Button>
+                </div>
+                <ErrorNote error={redraft.error} />
+              </div> : <Button variant="outline" className="justify-start border-ink-200" disabled={!!dirty.length}
+                onClick={() => {redraft.reset();setConfirmRedraft(true);}}>
+                <RotateCcw className="size-4" /> Re-draft report
+              </Button>)}
               {!dirty.length && <Link href={`/reports/${report.id}/sign`}>
                 <Button variant="outline" className="w-full justify-start border-ink-200">
                   <PenLine className="size-4" />

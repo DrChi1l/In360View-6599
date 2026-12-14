@@ -157,7 +157,7 @@ export function SoftwareShowcase() {
           </div>
           <p className="mt-3 text-xs font-medium leading-relaxed text-slate-600">{web?"Try Properties, the diary or Reports on the laptop.":"Try Start an inspection or browse the phone’s tabs."}</p>
         </div>
-        <div className="relative grid min-w-0 items-center sm:min-h-[32rem]">
+        <div className="relative grid min-w-0 items-center sm:min-h-[35rem]">
           <div aria-label="Interactive laptop preview" data-device-preview="laptop" className={`relative col-start-1 row-start-1 min-w-0 self-center sm:mr-[17%] ${web?"z-20":"hidden sm:block sm:z-0 sm:opacity-55"}`}>
             <div inert={!web} aria-hidden={!web} className="mx-[2.5%] rounded-t-[.95rem] border border-slate-600 bg-[#181b26] px-1.5 pb-1.5 pt-2.5 shadow-xl sm:px-2 sm:pb-2">
               <div className="mx-auto mb-1.5 h-1 w-1 rounded-full bg-slate-500"/>

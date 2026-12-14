@@ -52,10 +52,10 @@ export default function Delivery(){
  const publish=()=>{if(!selected||!locked||!canPublish)return;Alert.alert("Publish final PDF?","Make the final report available in "+(selected.companyName||selected.name)+"’s account?",[{text:"Cancel",style:"cancel"},{text:"Publish",onPress:()=>void work.run(async()=>{B("");await client.documents.publish({reportId:id,clientId:selected.id});B("Report published to "+(selected.companyName||selected.name)+".");await refreshDistribution();})}]);};
  const revoke=(clientId:string)=>Alert.alert("Revoke publication?","Remove portal access to this report. Previously downloaded or emailed copies cannot be recalled.",[{text:"Cancel",style:"cancel"},{text:"Revoke",style:"destructive",onPress:()=>void work.run(async()=>{await client.documents.revokePublication({reportId:id,clientId});B("Publication revoked.");await refreshDistribution();})}]);
  const send=(mode:"final"|"clerk_copy")=>{const to=recipientEmails(recipient);if(!to){Alert.alert("Recipient required","Enter one to five valid email addresses.");return;}Alert.alert(mode==="clerk_copy"?"Send clerk-signed copy?":"Send report?",mode==="clerk_copy"?"The tenant has not signed. The copy will explicitly state that no tenant agreement is recorded. Send to "+to.join(", ")+"?":"Send PDF to "+to.join(", ")+"?",[{text:"Cancel",style:"cancel"},{text:"Send",onPress:()=>void work.run(async()=>{B("");const r=await client.documents.email({reportId:id,to,message,subject:subject.trim()||undefined,mode});B("Email accepted by the server for delivery"+(r.providerId?". Reference: "+r.providerId:".") );await q.refetch();await refreshDistribution();})}]);};
- const redraft=()=>Alert.alert("Re-draft report?","Create a separate editable copy with no signatures. The original stays on record. Nothing will be sent.",[
+ const redraft=()=>Alert.alert("Re-draft report?","Create a separate editable copy with no signatures. Existing photo files are reused. The original stays on record. Nothing will be sent.",[
   {text:"Cancel",style:"cancel"},
   {text:"Create unsigned draft",onPress:()=>void work.run(async()=>{
-   B("Copying report and photos…");let revision;
+   B("Preparing unsigned draft…");let revision;
    try{revision=await client.reports.redraft({id});}
    catch(error){B("");Alert.alert("Re-draft didn’t finish",error instanceof Error?error.message:"The original remains unchanged. Try again.");throw error;}
    void cache.invalidateQueries({refetchType:"none"});

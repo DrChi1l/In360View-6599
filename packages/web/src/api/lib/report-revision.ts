@@ -41,25 +41,29 @@ export function planReportRevision(source: Rows, id: string, now = new Date()) {
   const items = copyRows(source.items,"itm").map(row => ({ ...row, roomId: useId(roomIds,row.roomId)!, updatedAt: now }));
   const meters = copyRows(source.meters,"mtr"), keys = copyRows(source.keys,"key"), alarms = copyRows(source.alarms,"alm");
   const itemIds = mapped(source.items,items), meterIds = mapped(source.meters,meters), keyIds = mapped(source.keys,keys), alarmIds = mapped(source.alarms,alarms);
-  const copies: {from:string;to:string}[] = [];
-  const prefix = `${old.userId}/properties/${old.propertyId}/reports/${id}/`;
+  const photoKeys = new Set<string>();
+  const ownerPrefix = old.userId + "/";
+  const propertiesPrefix = ownerPrefix + "properties/";
+  const propertyPrefix = propertiesPrefix + old.propertyId + "/reports/";
   const photos = source.photos.map(photo => {
-    const stem = prefix + newId("ph");
     const cover = photo.clientId === "mid-term-cover";
     if (photo.propertyId !== old.propertyId || photo.reportId !== old.id) throw Error("Evidence does not belong to this report.");
-    const destination = (from: string, tag: string) => {
-      const ext = (from.match(/\.(jpg|jpeg|png|webp)$/i)?.[1] ?? "jpg").toLowerCase().replace("jpeg","jpg");
-      const to = stem + tag + "." + ext;
-      copies.push({from,to});
-      return to;
+    const remember = (key: string) => {
+      // Older server-owned keys can use a legacy layout, but must still belong
+      // to the same account. Current-format keys must also match the property.
+      if (!key.startsWith(ownerPrefix) || (key.startsWith(propertiesPrefix) && !key.startsWith(propertyPrefix))
+        || key.split("/").some(part => !part || part === "." || part === "..") || /[\\?#]/.test(key)) {
+        throw Error("Evidence does not belong to this report.");
+      }
+      photoKeys.add(key);
     };
+    remember(photo.storageKey);
+    if (photo.thumbKey) remember(photo.thumbKey);
     return {
       ...photo, id: newId("pho"), reportId:id, createdAt:now, clientId:cover?"mid-term-cover":null,
       roomId:useId(roomIds,photo.roomId), itemId:useId(itemIds,photo.itemId),
       meterId:useId(meterIds,photo.meterId), keyId:useId(keyIds,photo.keyId), alarmId:useId(alarmIds,photo.alarmId),
-      storageKey:destination(photo.storageKey,""),
-      thumbKey:photo.thumbKey?destination(photo.thumbKey,"_thumb"):null,
     };
   });
-  return {report,rooms,items,meters,keys,alarms,photos,copies};
+  return {report,rooms,items,meters,keys,alarms,photos,photoKeys:[...photoKeys].sort()};
 }

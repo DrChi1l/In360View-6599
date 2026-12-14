@@ -47,7 +47,7 @@
         "expo-splash-screen",
         {
           "image": "./assets/launch-orbit-light.png",
-          "imageWidth": 136,
+          "imageWidth": 112,
           "resizeMode": "contain",
           "backgroundColor": "#F7F8FA",
           "dark": {

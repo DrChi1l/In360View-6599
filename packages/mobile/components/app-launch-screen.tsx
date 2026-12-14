@@ -37,9 +37,9 @@ export function AppLaunchScreen({ready,onFinish}:{ready:boolean;onFinish:()=>voi
   },reduced===true?0:Math.max(0,450-(Date.now()-started)));
   return ()=>{clearTimeout(timer);animation?.stop();};
  },[onFinish,opacity,ready,reduced,started,timeout]);
- return <Animated.View onLayout={onLayout} testID="in360view-launch-orbits" accessibilityViewIsModal accessible accessibilityRole="progressbar"
+ return <Animated.View onLayout={onLayout} testID="in360view-launch-orbits-refined" accessibilityViewIsModal accessible accessibilityRole="progressbar"
   accessibilityLabel="Opening In360View" style={[styles.cover,{backgroundColor:theme.background,opacity}]}>
-  <BrandOrbitMark size={136} foreground={dark?"#F5F4FF":"#12065C"}/>
+  <BrandOrbitMark variant="report" size={112} foreground={dark?"#F5F4FF":"#12065C"}/>
  </Animated.View>;
 }
 const styles=StyleSheet.create({cover:{...StyleSheet.absoluteFillObject,zIndex:1000,alignItems:"center",justifyContent:"center"}});

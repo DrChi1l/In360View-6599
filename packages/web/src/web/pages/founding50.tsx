@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, BookOpen, Camera, CheckCircle2, ClipboardList, Clock3, FileCheck2, Mail, Smartphone } from "lucide-react";
+import { ArrowRight, CheckCircle2, Mail, Smartphone } from "lucide-react";
 import { Link } from "wouter";
 import { Logo } from "../components/logo";
 import { softwarePrice, softwarePricing } from "../lib/software-pricing";
@@ -12,14 +12,13 @@ const action = "inline-flex min-h-12 items-center justify-center gap-2 rounded-x
 const { soloMonthly: standard, foundingMonthly: founding } = softwarePricing;
 const openingDate="Monday 1 February 2027";
 const faq=[
- ["What is Founding 50?","It’s the first UK beta group for In360View. The first 50 people to confirm a unique email get one free month of software access, Academy access at no extra cost, and a discounted subscription for their first paid year."],
- ["When does access open?",`In360View officially opens for access on ${openingDate}. Join the waitlist now; invitations will be sent in groups starting at opening.`],
- ["Who gets a Founding 50 place?","The first 50 people to confirm a unique email address on the UK waitlist. We’ll invite them in small groups. After those 50 places are filled, everyone else can still join the standard waitlist."],
- ["When does the free month start?",`It starts when you activate your invited access, not when you join the waitlist. Founding 50 participants can choose £${founding} per month or £${softwarePrice(founding, "yearly")} paid yearly for their first paid year. The planned standard Solo price at launch is £${standard} per month.`],
- [ "How many properties are included?", `The planned Founding 50 and Solo subscriptions include up to ${softwarePricing.includedProperties} active properties. Larger portfolios can add capacity in blocks of ${softwarePricing.extraPropertyBlock} for £${softwarePricing.extraBlockMonthly} more per month per block. The limit is not enforced yet.` ],
- ["Am I signing up to pay now?","No. There’s no card or charge to join, and nothing renews automatically from the waitlist or free month. We’ll share the subscription terms before you decide whether to pay."],
- ["How much does the Academy cost?","Academy access is free for Founding 50. For later members it’s an optional, separate £250 introductory course fee, separate from the monthly software subscription."],
- ["Can landlords join?","Yes. The Academy has a shorter mid-term inspection route. Clerks are the main audience for check-in and checkout training. Role access and which devices are supported will be confirmed with your invitation."],
+ ["How do Founding 50 places work?",`The first 50 people to confirm a unique email on the UK waitlist qualify. Invitations go out in groups from ${openingDate}. Everyone else can join the standard waitlist.`],
+ ["When does my free month start?","When you activate your invitation. There’s no card to join and no automatic charge at the end of the trial."],
+ ["Can I try it before using it with a client?","Yes. The included Academy takes you through a fictional practice inspection, from booking to finished report."],
+ ["What does Solo cost?",`The planned Solo price is £${standard}/month or £${softwarePrice(standard, "yearly")}/year for up to ${softwarePricing.includedProperties} active properties. We’ll confirm any applicable VAT and terms before you pay.`],
+ ["What about larger portfolios?",`Solo and Founding 50 can add ${softwarePricing.extraPropertyBlock} active properties for £${softwarePricing.extraBlockMonthly} more per month or £${softwarePrice(softwarePricing.extraBlockMonthly, "yearly")} more per year. The limits aren’t active yet.`],
+ ["Can landlords and agents join?","Yes. Available report types depend on your role. The Academy includes a shorter mid-term inspection route for landlords."],
+ ["Is the Academy available outside Founding 50?","Yes. The planned introductory fee is £250 one-off, separate from the software subscription."],
 ];
 async function post(path:string,body:unknown) {
  const response=await fetch("/api/founding-50/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -56,76 +55,35 @@ export default function Founding50(){
    <Link href="/" aria-label="In360View home"><Logo size={26} withTagline/></Link><a className="rounded-lg border border-brand-100 bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-800 sm:text-sm" href="#waitlist">UK beta waitlist</a>
   </div></header>
   <main>
-   <section className="relative isolate overflow-hidden bg-brand-900 text-white">
-    <img src="/images/hero-street.jpg" alt="" className="absolute inset-0 -z-20 size-full object-cover object-center" fetchPriority="high"/>
-    <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(11,3,51,.92),rgba(18,6,92,.68)_70%,rgba(11,3,51,.56))]"/>
-    <div className="mx-auto max-w-6xl px-5 py-16 sm:py-24">
-     <span className="inline-flex rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white">FOUNDING 50 · UK BETA OPENS 1 FEBRUARY 2027</span>
-     <h1 className="mt-5 max-w-4xl text-[2.6rem] font-extrabold leading-[1.08] sm:text-6xl">Property inventory software for independent UK clerks</h1>
-     <p className="mt-5 max-w-2xl text-lg font-medium leading-relaxed text-white sm:text-2xl">Record condition, cleanliness, notes and photos room by room. Turn them into a clear PDF for a check-in, check-out or mid-term inspection.</p>
-     <p className="mt-4 max-w-xl text-sm leading-relaxed text-white/90 sm:text-base">Founding 50 is the first UK beta group. Try the software for a month and learn on a practice inspection before deciding whether to switch.</p>
-     <div className="mt-7 flex flex-wrap gap-3">
-      <a className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-brand-800 hover:bg-brand-50" href="#waitlist">Join the Founding 50 waitlist <ArrowRight size={17}/></a>
-      <Link className="inline-flex min-h-12 items-center rounded-xl border border-white/60 px-5 py-3 text-sm font-semibold text-white hover:bg-white/10" href="/sample-reports">See sample reports</Link>
+   <section className="border-b border-slate-200 bg-[#f6f7fa]">
+    <div className="mx-auto grid max-w-6xl items-center gap-7 px-5 py-9 sm:px-8 sm:py-14 lg:grid-cols-[1.25fr_1fr] lg:gap-14 lg:py-16">
+     <div>
+      <p className="text-xs font-bold uppercase tracking-[.15em] text-brand-800">Founding 50 · UK early access</p>
+      <h1 className="mt-3 max-w-[15ch] text-[2.35rem] font-extrabold leading-[1.08] tracking-tight text-brand-900 sm:text-5xl lg:text-[3.5rem]">Inventory software for UK clerks.</h1>
+      <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-700 sm:text-lg">Create check-in, check-out and mid-term reports on your phone. Review and send branded PDFs from the web.</p>
+      <p className="mt-3 text-sm font-semibold text-brand-900">Keep your clients, your brand and what you earn.</p>
+      <div className="mt-5 flex flex-wrap gap-2.5">
+       <a className={action} href="#waitlist">Join the waitlist <ArrowRight size={16} aria-hidden="true"/></a>
+       <Link className="inline-flex min-h-12 items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-brand-900 hover:bg-brand-50" href="/sample-reports">See sample reports</Link>
+      </div>
      </div>
-     <p className="mt-3 text-xs text-white/85">No card. No payment. Confirm your email to save your place.</p>
-    </div>
-   </section>
-   <section className="mx-auto max-w-6xl px-5 py-12 sm:py-16" aria-labelledby="what-is-in360view">
-    <p className="text-xs font-bold uppercase tracking-[.13em] text-brand-700">What is In360View?</p>
-    <h2 id="what-is-in360view" className="mt-2 text-3xl font-bold text-ink-900 sm:text-4xl">From the front door to the finished report</h2>
-    <p className="mt-3 max-w-3xl text-sm leading-relaxed text-ink-700 sm:text-base">In360View is a workspace for property inventories and inspections. Use the app on site and the web workspace to manage jobs and reports. It’s built first for independent clerks, with access for agents and landlords depending on their account role.</p>
-    <div className="mt-7 grid gap-4 md:grid-cols-3">
-     {[
-      {Icon:ClipboardList,title:"1. Set up the job",text:"Keep the booking, property and inspection in the same workspace."},
-      {Icon:Camera,title:"2. Record what you see",text:"Give each room and item its own notes, condition, cleanliness and photos. Work offline on supported report flows, then sync when you’re back online."},
-      {Icon:FileCheck2,title:"3. Review, sign and send",text:"Build a PDF from your inspection. For check-ins and check-outs, tenants can review, add comments or photos and sign through a private link."},
-     ].map(({Icon,title,text})=><article key={title} className="rounded-2xl border border-ink-100 bg-canvas p-5"><span className="grid size-11 place-items-center rounded-xl bg-brand-100 text-brand-800"><Icon size={21} aria-hidden="true"/></span><h3 className="mt-4 font-semibold text-ink-900">{title}</h3><p className="mt-2 text-sm leading-relaxed text-ink-700">{text}</p></article>)}
-    </div>
-    <p className="mt-4 text-xs leading-relaxed text-ink-700">Supported workflows depend on your role and device. Guru photo suggestions are still being tested; you stay in control of what goes into the report.</p>
-   </section>
-   <section className="border-y border-ink-100 bg-canvas" aria-labelledby="why-in360view">
-    <div className="mx-auto max-w-6xl px-5 py-12 sm:py-16">
-     <p className="text-xs font-bold uppercase tracking-[.13em] text-brand-700">Why try In360View?</p>
-     <h2 id="why-in360view" className="mt-2 text-3xl font-bold text-ink-900 sm:text-4xl">For clerks who run their own business</h2>
-     <div className="mt-6 grid gap-4 md:grid-cols-[1fr_1fr]">
-      <article className="rounded-2xl border border-ink-100 bg-white p-6">
-       <BookOpen size={23} className="text-brand-800" aria-hidden="true"/><h3 className="mt-3 text-lg font-bold text-ink-900">Start with a practice job, not a franchise fee</h3>
-       <p className="mt-2 text-sm leading-relaxed text-ink-700">Keep your own clients and run the inspection under your own business. Founding 50 includes the In360View Academy, where you can practise a fictional job from booking to finished report before using it with a client.</p>
-      </article>
-      <article className="rounded-2xl border border-ink-100 bg-white p-6">
-       <h3 className="text-lg font-bold text-ink-900">Already using Inventory Hive or InventoryBase?</h3>
-       <p className="mt-2 text-sm leading-relaxed text-ink-700">Both <a className="font-medium text-brand-800 underline" href="https://www.inventoryhive.co.uk/faqs">Inventory Hive</a> and <a className="font-medium text-brand-800 underline" href="https://inventorybase.co.uk/features/">InventoryBase</a> are established options with offline tools and reporting. If your team relies on specific integrations or branch workflows, check those requirements before switching.</p>
-       <p className="mt-3 text-sm leading-relaxed text-ink-700">If you work independently, try the same practice inspection in In360View. Compare how long it takes you and what the finished report looks like. Tell us what would make it easier; that feedback is the point of the beta.</p>
-      </article>
-     </div>
-    </div>
-   </section>
-   <section className="mx-auto max-w-6xl px-5 py-12 sm:py-16" aria-labelledby="offer">
-    <p className="text-xs font-bold uppercase tracking-[.13em] text-brand-700">The offer</p><h2 id="offer" className="mt-2 text-3xl font-bold text-ink-900 sm:text-4xl">A head start for the first 50</h2>
-    <div className="mt-7 grid gap-4 md:grid-cols-2">
-     <div className="rounded-2xl border-2 border-brand-800 bg-brand-50 p-6 sm:p-8">
-      <span className="rounded-full bg-brand-800 px-3 py-1.5 text-xs font-semibold text-white">First 50 confirmed signups</span>
-      <h3 className="mt-5 text-xl font-bold text-brand-800">Founding 50</h3><p className="mt-2 text-4xl font-extrabold text-brand-900">£{founding}<span className="text-base font-semibold"> / month</span></p>
-      <p className="mt-2 text-sm font-semibold text-brand-800">Discounted rate for your first year.</p>
-      <ul className="mt-5 grid gap-2.5 text-sm text-ink-700">
-       {["First month of software access free","In360View Academy included at no extra cost"].map(l=><li key={l} className="flex gap-2"><CheckCircle2 size={17} className="shrink-0 text-brand-800"/>{l}</li>)}
+     <aside aria-labelledby="founding-offer" className="rounded-2xl bg-[#16132b] p-5 text-white sm:p-7">
+      <p className="text-xs font-semibold tracking-wide text-[#cbd0f5]">First 50 confirmed UK signups</p>
+      <h2 id="founding-offer" className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">First month free.</h2>
+      <p className="mt-2 text-sm leading-relaxed text-slate-200">Then £{founding}/month or £{softwarePrice(founding, "yearly")} upfront for your first paid year, if you choose to subscribe.</p>
+      <ul className="mt-4 space-y-2 border-t border-white/15 pt-4 text-sm text-slate-100">
+       <li className="flex items-start gap-2"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[#9ce2d0]" aria-hidden="true"/>Academy training included</li>
+       <li className="flex items-start gap-2"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[#9ce2d0]" aria-hidden="true"/>No card or automatic charge after the trial</li>
       </ul>
-     </div>
-     <div className="rounded-2xl border border-ink-200 bg-white p-6 sm:p-8">
-      <span className="rounded-full bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-800">After the first 50</span>
-      <h3 className="mt-5 text-xl font-bold text-brand-800">Standard membership</h3><p className="mt-2 text-4xl font-extrabold text-brand-900">£{standard}<span className="text-base font-semibold"> / month</span></p>
-      <p className="mt-4 text-sm text-ink-700">Planned launch price for the Solo subscription. Or £{softwarePrice(standard, "yearly")} paid yearly. Includes up to {softwarePricing.includedProperties} active properties. <a href="/software-pricing#property-allowance" className="font-semibold text-brand-800 underline underline-offset-4">See pricing for larger portfolios</a>.</p>
-      <p className="mt-3 text-sm text-ink-700"><strong className="text-ink-900">Academy: £250</strong> introductory price. Optional, one-off and separate from the subscription.</p>
-     </div>
+      <p className="mt-4 text-xs text-slate-300">Invitations start 1 February 2027.</p>
+     </aside>
     </div>
-    <p className="mt-4 text-xs leading-relaxed text-ink-700">Proposed UK launch pricing. We’ll confirm the total price including any applicable VAT and the terms before you decide to subscribe. The waitlist does not start a subscription.</p>
    </section>
-   <section id="waitlist" ref={section} className="mx-auto grid max-w-6xl scroll-mt-6 gap-7 px-5 py-12 lg:grid-cols-[.8fr_1.2fr] lg:gap-14 sm:py-16">
-    <div><span className="grid size-12 place-items-center rounded-xl bg-brand-100 text-brand-800"><Mail size={22}/></span>
-     <h2 className="mt-4 text-3xl font-bold text-ink-900 sm:text-4xl">Join the waitlist</h2>
-     <p className="mt-3 text-sm leading-relaxed text-ink-700">Confirm your email to save your place in signup order. Software access opens on {openingDate}, with invitations going out in groups.</p>
-     <div className="mt-4 flex gap-2 text-sm text-ink-700"><Clock3 size={18} className="shrink-0 text-brand-800"/>Joining is free and doesn’t commit you to paying.</div>
+   <section id="waitlist" ref={section} className="mx-auto grid max-w-6xl scroll-mt-6 gap-6 px-5 py-9 lg:grid-cols-[.8fr_1.2fr] lg:gap-14 sm:px-8 sm:py-12">
+    <div>
+     <h2 className="text-3xl font-bold tracking-tight text-ink-900">Join the waitlist</h2>
+     <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-700">Confirm your email to save your place. We’ll invite people in signup order.</p>
+     <a href="/#software" className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-brand-800 underline underline-offset-4">See how the software works <ArrowRight size={15} aria-hidden="true"/></a>
     </div>
     <div className="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm sm:p-7">
      {confirmed ? <div role="status" className="grid gap-3"><CheckCircle2 className="text-brand-800"/><h3 className="text-xl font-bold">{confirmed==="founding"?"Your Founding 50 place is saved":"You’re on the standard waitlist"}</h3><p className="text-sm text-ink-700">Your email is confirmed. We’ll be in touch when your group is ready.</p></div>
@@ -145,7 +103,7 @@ export default function Founding50(){
     </div>
    </section>
    <section aria-labelledby="faq" className="border-y border-ink-100 bg-brand-50"><div className="mx-auto max-w-4xl px-5 py-12">
-    <h2 id="faq" className="text-3xl font-bold text-ink-900">A few useful details</h2>
+    <h2 id="faq" className="text-3xl font-bold text-ink-900">Common questions</h2>
     <div className="mt-6 grid gap-2">{faq.map(([q,a])=><details key={q} className="rounded-xl border border-ink-100 bg-white p-4"><summary className="cursor-pointer text-sm font-semibold text-brand-800">{q}</summary><p className="mt-3 text-sm leading-relaxed text-ink-700">{a}</p></details>)}</div>
    </div></section>
   </main>

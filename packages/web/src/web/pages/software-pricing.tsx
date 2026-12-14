@@ -7,12 +7,35 @@ import { softwarePricing } from "../lib/software-pricing";
 const primary = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 text-sm font-bold text-white hover:bg-brand-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800";
 const secondary = "inline-flex min-h-12 items-center justify-center rounded-xl border border-ink-200 bg-white px-5 text-sm font-semibold text-brand-800 hover:border-brand-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800";
 
-const solo = [
-  "One clerk account on web and supported mobile apps",
-  "Check-in, check-out, mid-term and inventory-only reports",
-  "Room-by-room notes and photos, with offline capture on supported workflows",
-  "Branded PDFs and tenant review and signatures for check-ins and check-outs",
-];
+const workflowBenefits = [
+  {
+    "title": "On site",
+    "items": [
+      "Create inventory-only, check-in, check-out and mid-term inspection reports.",
+      "Record condition, cleanliness, notes and photo evidence room by room.",
+      "Log keys, meter readings and alarm checks alongside the inspection.",
+      "Work offline in supported mobile workflows and sync when you’re back online."
+    ]
+  },
+  {
+    "title": "Back at your desk",
+    "items": [
+      "Keep reports organised by property and tenancy.",
+      "Compare a check-out with the earlier check-in when a linked report is available.",
+      "Preview and download PDFs carrying your business logo.",
+      "Download a separate audit trail without changing the report PDF."
+    ]
+  },
+  {
+    "title": "With tenants and clients",
+    "items": [
+      "Invite tenants to review check-ins and check-outs via a private link.",
+      "Collect tenant comments, extra photos and signatures online.",
+      "Review tenant observations before finalising the report.",
+      "Share the finished PDF with the people who need it."
+    ]
+  }
+] as const;
 
 function Benefits({ items }: { items: readonly string[] }) {
   return <ul className="mt-5 space-y-3 text-sm leading-relaxed text-ink-700">
@@ -53,7 +76,7 @@ export default function SoftwarePricing() {
           <h2 className="mt-4 text-2xl font-bold">Solo</h2>
           <p className="mt-3 text-4xl font-extrabold text-brand-900">£{softwarePricing.soloMonthly}<span className="text-sm font-semibold"> / month</span></p>
           <p className="mt-2 text-sm text-ink-700">Planned standard launch price for independent inventory clerks.</p>
-          <Benefits items={solo}/>
+          <p className="mt-5 text-sm font-semibold text-ink-900">One clerk account on web and supported mobile apps.</p>
           <div className="mt-auto pt-7"><a className={secondary} href={softwarePricing.waitlistHref}>Join the software waitlist</a></div>
         </article>
         <article className="rounded-2xl border border-ink-200 bg-white p-5 sm:p-7 md:col-span-2 lg:col-span-1">
@@ -64,6 +87,16 @@ export default function SoftwarePricing() {
         </article>
       </section>
       <p className="mt-5 max-w-3xl text-sm leading-relaxed text-ink-700">Joining the waitlist doesn’t start a subscription. We’ll confirm the total price, including any applicable VAT, and the terms before you decide whether to pay.</p>
+      <section className="mt-12" aria-labelledby="workflow-benefits-title">
+        <h2 id="workflow-benefits-title" className="text-2xl font-bold">What’s included in the software</h2>
+        <p className="mt-2 text-sm text-ink-700">The core reporting tools for Solo and Founding 50, from the first photo to the finished PDF.</p>
+        <div className="mt-5 grid gap-5 md:grid-cols-3">
+          {workflowBenefits.map(({ title, items }) => <article key={title} className="rounded-2xl border border-ink-200 bg-white p-5 sm:p-6">
+            <h3 className="text-lg font-bold">{title}</h3>
+            <Benefits items={items}/>
+          </article>)}
+        </div>
+      </section>
       <aside className="mt-9 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-ink-200 bg-white p-5 sm:p-6" aria-labelledby="sample-reports-title">
         <div><h2 id="sample-reports-title" className="text-lg font-bold">See what your clients would receive</h2><p className="mt-1 text-sm text-ink-700">Browse fictional example reports before you decide.</p></div>
         <Link className={secondary} href="/sample-reports">See sample reports</Link>

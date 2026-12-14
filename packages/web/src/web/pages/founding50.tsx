@@ -2,21 +2,22 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, BookOpen, Camera, CheckCircle2, ClipboardList, Clock3, FileCheck2, Mail, Smartphone } from "lucide-react";
 import { Link } from "wouter";
 import { Logo } from "../components/logo";
+import { softwarePricing } from "../lib/software-pricing";
 import { usePublicSeo } from "../lib/public-seo";
 
 const roles = [["clerk","Working inventory clerk"],["aspiring","Starting out as a clerk"],["landlord","Landlord"],["agent","Letting agent"],["other","Other"]];
 const devices = [["ios","iPhone"],["android","Android"],["both","Both"],["web","Web only"]];
 const field = "mt-2 min-h-12 w-full rounded-xl border border-ink-200 bg-white px-3.5 py-2 text-base text-ink-900 focus-visible:outline-2 focus-visible:outline-brand-500";
 const action = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 py-3 text-sm font-bold text-white hover:bg-brand-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800 disabled:opacity-60";
-const standard=29, founding=19;
+const { soloMonthly: standard, foundingMonthly: founding } = softwarePricing;
 const openingDate="Monday 1 February 2027";
 const faq=[
  ["What is Founding 50?","It’s the first UK beta group for In360View. The first 50 people to confirm a unique email get one free month of software access, Academy access at no extra cost, and the option to subscribe at £19 per month for their first year."],
  ["When does access open?",`In360View officially opens for access on ${openingDate}. Join the waitlist now; invitations will be sent in groups starting at opening.`],
  ["Who gets a Founding 50 place?","The first 50 people to confirm a unique email address on the UK waitlist. We’ll invite them in small groups. After those 50 places are filled, everyone else can still join the standard waitlist."],
- ["When does the free month start?","It starts when you activate your invited access, not when you join the waitlist. Founding 50 participants get a discounted rate of £19 per month for their first year. The planned standard rate after your first year is £29 per month."],
+ ["When does the free month start?",`It starts when you activate your invited access, not when you join the waitlist. Founding 50 participants can subscribe at £${founding} per month for their first year. The planned standard Solo price at launch is £${standard} per month.`],
  ["Am I signing up to pay now?","No. There’s no card or charge to join, and nothing renews automatically from the waitlist or free month. We’ll share the subscription terms before you decide whether to pay."],
- ["How much does the Academy cost?","Academy access is free for Founding 50. For later members it’s an optional, separate £250 introductory course fee, not included in the £29 monthly software subscription."],
+ ["How much does the Academy cost?","Academy access is free for Founding 50. For later members it’s an optional, separate £250 introductory course fee, separate from the monthly software subscription."],
  ["Can landlords join?","Yes. The Academy has a shorter mid-term inspection route. Clerks are the main audience for check-in and checkout training. Role access and which devices are supported will be confirmed with your invitation."],
 ];
 async function post(path:string,body:unknown) {
@@ -113,7 +114,7 @@ export default function Founding50(){
      <div className="rounded-2xl border border-ink-200 bg-white p-6 sm:p-8">
       <span className="rounded-full bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-800">After the first 50</span>
       <h3 className="mt-5 text-xl font-bold text-brand-800">Standard membership</h3><p className="mt-2 text-4xl font-extrabold text-brand-900">£{standard}<span className="text-base font-semibold"> / month</span></p>
-      <p className="mt-4 text-sm text-ink-700">In360View software at the standard monthly rate.</p>
+      <p className="mt-4 text-sm text-ink-700">Planned launch price for the Solo subscription. <Link href="/software-pricing" className="font-semibold text-brand-800 underline underline-offset-4">See software pricing</Link>.</p>
       <p className="mt-3 text-sm text-ink-700"><strong className="text-ink-900">Academy: £250</strong> introductory price. Optional, one-off and separate from the subscription.</p>
      </div>
     </div>

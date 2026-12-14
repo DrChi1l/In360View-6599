@@ -1,0 +1,80 @@
+import { ArrowRight, Check, ClipboardCheck, Users } from "lucide-react";
+import { Link } from "wouter";
+import { Logo } from "../components/logo";
+import { usePublicSeo } from "../lib/public-seo";
+import { softwarePricing } from "../lib/software-pricing";
+
+const primary = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 text-sm font-bold text-white hover:bg-brand-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800";
+const secondary = "inline-flex min-h-12 items-center justify-center rounded-xl border border-ink-200 bg-white px-5 text-sm font-semibold text-brand-800 hover:border-brand-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800";
+
+const solo = [
+  "One clerk account on web and supported mobile apps",
+  "Check-in, check-out, mid-term and inventory-only reports",
+  "Room-by-room notes and photos, with offline capture on supported workflows",
+  "Branded PDFs and tenant review and signatures for check-ins and check-outs",
+];
+
+function Benefits({ items }: { items: readonly string[] }) {
+  return <ul className="mt-5 space-y-3 text-sm leading-relaxed text-ink-700">
+    {items.map(item => <li key={item} className="flex items-start gap-2.5"><Check size={17} className="mt-0.5 shrink-0 text-brand-800" aria-hidden="true"/><span>{item}</span></li>)}
+  </ul>;
+}
+
+export default function SoftwarePricing() {
+  usePublicSeo(
+    "Inventory software pricing for UK clerks | In360View",
+    "Explore the planned In360View monthly subscription for independent inventory clerks and the Founding 50 early-access offer. No per-report fees or commission.",
+    "/software-pricing",
+  );
+  return <div className="min-h-screen bg-canvas text-ink-900">
+    <header className="border-b border-ink-100 bg-white">
+      <div className="mx-auto flex min-h-[74px] max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3">
+        <Link href="/" aria-label="In360View home"><Logo size={25}/></Link>
+        <Link href="/prices" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-800 underline decoration-brand-200 underline-offset-4">Inspection prices</Link>
+      </div>
+    </header>
+    <main className="mx-auto max-w-6xl px-5 py-12 sm:py-16">
+      <section aria-labelledby="software-pricing-title" className="max-w-3xl">
+        <p className="text-xs font-bold uppercase tracking-[.17em] text-brand-800">Software pricing · UK</p>
+        <h1 id="software-pricing-title" className="mt-3 text-[clamp(2.2rem,6vw,3.8rem)] font-extrabold leading-[1.08] tracking-tight">One monthly price. Your work stays yours.</h1>
+        <p className="mt-5 max-w-2xl text-base leading-relaxed text-ink-700 sm:text-lg">Run inspections under your own brand, keep your clients and keep what you earn. No per-report fees and no commission on jobs you carry out.</p>
+      </section>
+      <section aria-label="Software plans" className="mt-9 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <article className="flex flex-col rounded-2xl border-2 border-brand-800 bg-white p-5 sm:p-7">
+          <span className="w-fit rounded-full bg-brand-800 px-3 py-1.5 text-xs font-bold text-white">First 50 confirmed signups</span>
+          <h2 className="mt-5 text-2xl font-bold">Founding 50</h2>
+          <p className="mt-3 text-4xl font-extrabold text-brand-900">£{softwarePricing.foundingMonthly}<span className="text-sm font-semibold"> / month</span></p>
+          <p className="mt-2 text-sm font-semibold text-brand-800">First month free, then the founding rate for your first year if you subscribe.</p>
+          <Benefits items={["In360View Academy included at no extra cost", "No card to join and no automatic renewal from the free month"]}/>
+          <div className="mt-auto pt-7"><a className={primary} href={softwarePricing.waitlistHref}>Join the Founding 50 waitlist <ArrowRight size={16} aria-hidden="true"/></a></div>
+        </article>
+        <article className="flex flex-col rounded-2xl border border-ink-200 bg-white p-5 sm:p-7">
+          <span className="grid size-9 place-items-center rounded-lg bg-brand-50 text-brand-800"><ClipboardCheck size={19} aria-hidden="true"/></span>
+          <h2 className="mt-4 text-2xl font-bold">Solo</h2>
+          <p className="mt-3 text-4xl font-extrabold text-brand-900">£{softwarePricing.soloMonthly}<span className="text-sm font-semibold"> / month</span></p>
+          <p className="mt-2 text-sm text-ink-700">Planned standard launch price for independent inventory clerks.</p>
+          <Benefits items={solo}/>
+          <div className="mt-auto pt-7"><a className={secondary} href={softwarePricing.waitlistHref}>Join the software waitlist</a></div>
+        </article>
+        <article className="rounded-2xl border border-ink-200 bg-white p-5 sm:p-7 md:col-span-2 lg:col-span-1">
+          <span className="grid size-9 place-items-center rounded-lg bg-brand-50 text-brand-800"><Users size={19} aria-hidden="true"/></span>
+          <h2 className="mt-4 text-2xl font-bold">Team</h2>
+          <p className="mt-3 text-lg font-bold text-brand-800">{softwarePricing.teamStatus}</p>
+          <p className="mt-2 text-sm leading-relaxed text-ink-700">Planned for inventory businesses that need multiple clerks in one workspace. Not available to buy yet.</p>
+        </article>
+      </section>
+      <p className="mt-5 max-w-3xl text-sm leading-relaxed text-ink-700">Joining the waitlist doesn’t start a subscription. We’ll confirm the total price, including any applicable VAT, and the terms before you decide whether to pay.</p>
+      <aside className="mt-9 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-ink-200 bg-white p-5 sm:p-6" aria-labelledby="sample-reports-title">
+        <div><h2 id="sample-reports-title" className="text-lg font-bold">See what your clients would receive</h2><p className="mt-1 text-sm text-ink-700">Browse fictional example reports before you decide.</p></div>
+        <Link className={secondary} href="/sample-reports">See sample reports</Link>
+      </aside>
+    </main>
+    <footer className="border-t border-ink-100 bg-white">
+      <div className="mx-auto flex max-w-6xl flex-wrap gap-x-5 gap-y-2 px-5 py-7 text-sm text-ink-700">
+        <Link href="/" className="underline underline-offset-4">In360View</Link>
+        <Link href="/prices" className="underline underline-offset-4">Book an inspection service</Link>
+        <Link href="/privacy" className="underline underline-offset-4">Privacy notice</Link>
+      </div>
+    </footer>
+  </div>;
+}

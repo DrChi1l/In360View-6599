@@ -12,6 +12,7 @@ import { authClient } from "./lib/auth";
 
 const Landing=lazy(()=>import("./pages/landing"));
 const Prices=lazy(()=>import("./pages/prices"));
+const SoftwarePricing=lazy(()=>import("./pages/software-pricing"));
 const Terms=lazy(()=>import("./pages/terms"));
 const Founding50=lazy(()=>import("./pages/founding50"));
 const Founding50Admin=lazy(()=>import("./pages/founding50-admin"));
@@ -140,6 +141,7 @@ function App() {
 
         {["letting-agents","landlords","inventory-clerks","technology","sample-reports","areas","about","contact"].map(page=><Route key={page} path={"/"+page}><MarketingPage key={page} page={page}/></Route>)}
         <Route path="/areas/:area">{params=>isPublicCoverageArea(params.area)?<MarketingPage key={params.area} page="areas" area={params.area}/>:<Redirect to="/contact" replace/>}</Route>
+        <Route path="/software-pricing"><SoftwarePricing /></Route>
         <Route path="/prices">
           <Prices />
         </Route>

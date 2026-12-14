@@ -53,7 +53,7 @@ export function PublicHeader({onBook,onSignIn}:{onBook:()=>void;onSignIn?:()=>vo
  useEffect(()=>{
   if(!mobile)return;
   const theme=document.createElement("meta");
-  theme.name="theme-color";theme.content="#17152d";
+  theme.name="theme-color";theme.content="#ffffff";
   document.head.prepend(theme);
   return ()=>theme.remove();
  },[mobile]);
@@ -80,14 +80,13 @@ export function PublicHeader({onBook,onSignIn}:{onBook:()=>void;onSignIn?:()=>vo
   ? <button type="button" onClick={()=>{close();onSignIn();}} className={className}>{signLabel}</button>
   : <Link href="/sign-in" onClick={close} className={className}>{signLabel}</Link>;
  const sign=signLink("whitespace-nowrap text-sm font-semibold text-brand-800");
- const menuRow="flex min-h-14 items-center justify-between gap-3 border-b border-white/20 py-3 text-lg font-medium leading-tight text-white hover:text-[#ffdc89] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffdc89]";
- const mobileLinks=[
-  ["/technology",ro?"Tehnologie":es?"Tecnología":"Technology"],
-  ["/prices",ro?"Tarife":es?"Precios":"Inspection prices"],
-  ["/software-pricing","Software pricing"],
-  ["/founding-50","Founding 50"],
-  ["/contact",ro?"Contact":es?"Contacto":"Contact"],
- ] as const;
+ const menuRow="flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left text-[15px] font-semibold text-ink-900 hover:bg-brand-50 hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-brand-800";
+ const sectionLabel="mb-1 px-2 text-[11px] font-bold uppercase tracking-[.14em] text-ink-600";
+ const menuSubmenu=(g:(typeof groups)[number],label=g.label)=><details className="group">
+  <summary className={menuRow+" list-none cursor-pointer [&::-webkit-details-marker]:hidden"}>{label}<ChevronDown size={17} aria-hidden="true" className="shrink-0 text-ink-500 group-open:rotate-180"/></summary>
+  <div className="ml-2 grid gap-0.5 border-l border-brand-100 pb-2 pl-2">{g.items.map(i=><a key={i.href} href={i.href} onClick={close} className="flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2 text-sm text-ink-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-800"><i.icon size={16} aria-hidden="true" className="shrink-0 text-brand-800"/>{i.label}</a>)}</div>
+ </details>;
+ const mobileLink=(href:string,label:string)=><a href={href} onClick={close} className={menuRow}>{label}</a>;
  return <header ref={ref} className="sticky top-0 z-40 border-b border-ink-100 bg-white">
  <div className="relative mx-auto flex min-h-[76px] max-w-7xl items-center justify-between gap-4 px-5">
  <Link href="/" onClick={close} className="shrink-0" aria-label={ro?"In360View — Acasă":es?"In360View — Inicio":"In360View — Home"}><Logo size={26} withTagline/></Link>
@@ -101,25 +100,38 @@ export function PublicHeader({onBook,onSignIn}:{onBook:()=>void;onSignIn?:()=>vo
  <dialog ref={dialog} id="public-mobile-nav" aria-label={navLabel}
   onCancel={event=>{event.preventDefault();closeMobile();trigger.current?.focus({preventScroll:true});}}
   onClose={()=>{if(!dialog.current?.open){restoreScroll();setMobile(false);}}}
-  className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-[#17152d] p-0 text-white backdrop:bg-[#17152d] xl:hidden">
-  <div className="mx-auto flex h-full max-w-2xl flex-col pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] sm:px-8">
-   <div className="flex shrink-0 items-center justify-between gap-2 py-4">
-    <Link href="/" onClick={close} aria-label="In360View — Home" className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffdc89]"><Logo size={23} tone="light"/></Link>
-    <LanguageSwitch tone="light"/>
-    <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-     <button type="button" onClick={book} className="min-h-11 rounded-full bg-[#f0c971] px-3 text-xs font-bold text-[#17152d] hover:bg-[#ffdc89] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffdc89] sm:px-5 sm:text-sm">{bookLabel}</button>
-     <button ref={closeButton} type="button" aria-label={closeLabel} onClick={()=>{closeMobile();trigger.current?.focus({preventScroll:true});}} className="grid size-11 place-items-center rounded-full text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#ffdc89]"><X size={25} aria-hidden="true"/></button>
+  className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-white p-0 text-ink-900 backdrop:bg-white xl:hidden">
+  <div data-in360-mobile-menu="grouped" className="mx-auto max-w-xl pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] sm:px-8">
+   <div className="flex items-center justify-between gap-3 border-b border-ink-100 py-3.5">
+    <Link href="/" onClick={close} aria-label="In360View — Home" className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800"><Logo size={25}/></Link>
+    <div className="flex items-center gap-2">
+     <LanguageSwitch/>
+     <button ref={closeButton} type="button" aria-label={closeLabel} onClick={()=>{closeMobile();trigger.current?.focus({preventScroll:true});}} className="grid size-11 place-items-center rounded-xl bg-brand-50 text-brand-900 hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-800"><X size={21} aria-hidden="true"/></button>
     </div>
    </div>
-   <nav aria-label={navLabel} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-0.5 pb-4">
-    {mobile&&<>{groups.map(g=><details key={g.id} className="group border-b border-white/20">
-     <summary className={menuRow.replace("border-b border-white/20 ","")+" list-none cursor-pointer [&::-webkit-details-marker]:hidden"}>{g.label}<ChevronDown size={20} aria-hidden="true" className="shrink-0 group-open:rotate-180"/></summary>
-     <div className="grid gap-0.5 pb-3">{g.items.map(i=><a key={i.href} href={i.href} onClick={close} className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-white/85 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#ffdc89]"><i.icon size={17} aria-hidden="true" className="shrink-0"/>{i.label}</a>)}</div>
-    </details>)}
-    {mobileLinks.map(([href,label])=><Link key={href} href={href} onClick={close} className={menuRow}>{label}</Link>)}</>}
+   <nav aria-label={navLabel} className="pt-4">
+    {mobile&&<>
+     <section aria-labelledby="mobile-menu-inspections">
+      <h2 id="mobile-menu-inspections" className={sectionLabel}>{ro?"Inspecții":es?"Inspecciones":"Inspection services"}</h2>
+      {menuSubmenu({...groups[0]!,items:[...groups[0]!.items,...groups[1]!.items.filter(item=>item.href==="/my-bookings")]})}
+      {mobileLink("/prices",ro?"Tarife":es?"Precios de inspección":"Inspection prices")}
+     </section>
+     <section aria-labelledby="mobile-menu-software" className="mt-3 border-t border-ink-100 pt-4">
+      <h2 id="mobile-menu-software" className={sectionLabel}>{ro?"Software":es?"Software":"Inventory software"}</h2>
+      {mobileLink("/#software","Explore the software")}
+      {mobileLink("/software-pricing","Software pricing")}
+      {mobileLink("/founding-50","Founding 50")}
+      {menuSubmenu({...groups[1]!,items:groups[1]!.items.filter(item=>item.href!=="/my-bookings")},ro?"Soluții":es?"Soluciones":"Who it’s for")}
+      {mobileLink("/technology",ro?"Tehnologie":es?"Tecnología":"Technology")}
+     </section>
+    </>}
    </nav>
-   <div className="shrink-0 bg-[#17152d] pb-[max(1rem,env(safe-area-inset-bottom))] pt-2">
-    {signLink("flex min-h-12 w-full items-center justify-center rounded-full border border-[#f0c971] px-4 text-sm font-semibold text-[#ffdc89] hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffdc89]")}
+   <div className="mt-3 border-t border-ink-100 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
+    <div className="grid grid-cols-[1.25fr_1fr] gap-2.5">
+     <button type="button" onClick={book} className="min-h-12 rounded-lg bg-brand-800 px-3 text-sm font-semibold leading-tight text-white hover:bg-brand-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800">{bookLabel}</button>
+     {signLink("flex min-h-12 items-center justify-center rounded-lg border border-ink-200 px-3 text-sm font-semibold text-brand-900 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800")}
+    </div>
+    <a href="/contact" onClick={close} className="mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm font-medium text-ink-700 hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-brand-800">{ro?"Contact":es?"Contacto":"Contact"}<ArrowRight size={14} aria-hidden="true"/></a>
    </div>
   </div>
  </dialog>

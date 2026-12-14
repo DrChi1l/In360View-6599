@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { CopyObjectCommand, DeleteObjectsCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export const s3 = new S3Client({
@@ -59,5 +59,27 @@ export async function deleteObject(key: string) {
     await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
   } catch {
     // Deleting storage should never fail a user action.
+  }
+}
+
+
+/** Server-side evidence copy; never overwrites storage in the source report. */
+export async function copyReportObject(from: string, to: string, abortSignal: AbortSignal) {
+  if (!BUCKET || from === to) throw Error("Invalid report evidence copy");
+  const CopySource = [BUCKET, ...from.split("/")].map(encodeURIComponent).join("/");
+  await s3.send(new CopyObjectCommand({ Bucket: BUCKET, CopySource, Key: to }), { abortSignal });
+}
+
+export async function discardRevisionObjects(keys: readonly string[]) {
+  if (!keys.length) return;
+  for (let i = 0; i < keys.length; i += 500) {
+    try {
+      const result = await s3.send(new DeleteObjectsCommand({
+        Bucket: BUCKET, Delete: { Objects: keys.slice(i, i + 500).map(Key => ({Key})), Quiet: true },
+      }), { abortSignal: AbortSignal.timeout(6500) });
+      if (result.Errors?.length) console.warn("REVISION_CLEANUP_PARTIAL", {count:result.Errors.length});
+    } catch {
+      console.warn("REVISION_CLEANUP_FAILED", {count: Math.min(500, keys.length-i)});
+    }
   }
 }

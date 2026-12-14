@@ -1,8 +1,8 @@
 import { useState } from "react";
 import {
   ArrowRight, Box, Building2, CalendarDays, Camera, Check, ChevronRight,
-  CircleCheck, ClipboardList, FileText, House, Images, Laptop, Plus,
-  Search, ShieldCheck, Smartphone, Sparkles, UsersRound,
+  CircleCheck, ClipboardList, FileText, House, Laptop, Plus,
+  ShieldCheck, Smartphone, Sparkles,
 } from "lucide-react";
 import { Link } from "wouter";
 import { Logo } from "./logo";
@@ -23,122 +23,166 @@ const recent = [
 const sideNav = [
   { name: "Home", Icon: House }, { name: "Properties", Icon: Building2 },
   { name: "Inspection diary", Icon: CalendarDays }, { name: "Reports", Icon: ClipboardList },
-  { name: "Search", Icon: Search }, { name: "Clients", Icon: UsersRound },
-];
+ ] as const;
+type WebScreen = typeof sideNav[number]["name"];
+type MobileScreen = "dashboard" | "room" | "properties" | "reports" | "guru";
 
-function RecentCards() {
+
+function RecentCards({onOpen}:{onOpen?: (ref:string)=>void} = {}) {
   const tones = { Draft: "bg-amber-50 text-amber-900", Completed: "bg-blue-50 text-blue-900", Signed: "bg-emerald-50 text-emerald-900" };
   return <div className="grid gap-2.5">
-    {recent.slice(0,2).map(row => <div key={row.ref} className="min-w-0 rounded-lg border border-slate-200 bg-white p-2.5 sm:p-3">
-      <div className="flex flex-wrap items-start justify-between gap-1.5">
-        <p className="min-w-0 text-xs font-bold leading-relaxed text-slate-900">{row.property}</p>
-        <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${tones[row.status]}`}>{row.status}</span>
-      </div>
-      <p className="mt-1 text-[11px] text-slate-600">{row.kind} · {row.rooms}</p>
-    </div>)}
+    {recent.slice(0,2).map(row => {
+      const Wrapper = onOpen ? "button" : "div";
+      return <Wrapper key={row.ref} onClick={onOpen ? ()=>onOpen(row.ref) : undefined} className="min-w-0 rounded-lg border border-slate-200 bg-white p-2.5 text-left sm:p-3">
+        <span className="flex flex-wrap items-start justify-between gap-1.5">
+          <span className="min-w-0 text-xs font-bold leading-relaxed text-slate-900">{row.property}</span>
+          <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${tones[row.status]}`}>{row.status}</span>
+        </span>
+        <span className="mt-1 block text-[11px] text-slate-600">{row.kind} · {row.rooms}</span>
+      </Wrapper>;
+    })}
   </div>;
 }
 
 function WebDashboard() {
-  return <div className="mx-auto grid w-full max-w-[47rem] overflow-hidden rounded-xl border border-white/15 bg-[#f6f7fa] text-slate-900 shadow-2xl sm:grid-cols-[8rem_minmax(0,1fr)]">
-    <div className="hidden border-r border-slate-200 bg-white px-2.5 py-4 sm:block">
+  const [page,setPage]=useState<WebScreen>("Home");
+  const [selected,setSelected]=useState<string>();
+  const go=(next:WebScreen)=>{setSelected(undefined);setPage(next);};
+  const report=recent.find(row=>row.ref===selected);
+  return <div className="mx-auto grid w-full overflow-hidden rounded-[.45rem] bg-[#f6f7fa] text-slate-900 md:grid-cols-[6.85rem_minmax(0,1fr)] lg:grid-cols-[8rem_minmax(0,1fr)]">
+    <div className="border-b border-slate-200 bg-white px-2.5 py-2 md:border-b-0 md:border-r md:py-4">
       <div className="px-1"><Logo size={18}/></div>
-      <p className="mb-3 mt-4 px-1.5 text-[8px] font-semibold uppercase tracking-[.16em] text-slate-500">Workspace</p>
-      {sideNav.map(({name,Icon},index)=><div key={name} className={`mt-0.5 flex items-center gap-1.5 rounded-md px-1.5 py-2 text-[10px] font-medium ${index===0?"bg-brand-800 text-white":"text-slate-700"}`}><Icon size={12}/>{name}</div>)}
-      <span className="mt-6 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-1 text-[10px] font-semibold text-emerald-800"><Check size={11}/>Synced</span>
+      <p className="mb-3 mt-4 hidden px-1.5 md:block text-[8px] font-semibold uppercase tracking-[.16em] text-slate-500">Workspace</p>
+      <nav aria-label="Web demo" className="mt-1 flex flex-wrap gap-1 md:block">
+        {sideNav.map(({name,Icon})=><button type="button" aria-current={page===name?"page":undefined} onClick={()=>go(name)} key={name} className={`mt-0.5 flex min-h-8 items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-[10px] font-medium md:w-full ${page===name?"bg-brand-800 text-white":"text-slate-700 hover:bg-slate-100"}`}><Icon size={12} className="shrink-0"/>{name}</button>)}
+      </nav>
+      <span className="mt-6 hidden items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-1 text-[10px] font-semibold text-emerald-800 md:inline-flex"><Check size={11}/>Synced</span>
     </div>
     <div className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3.5 sm:px-4">
-        <div><p className="text-sm font-bold">Inspection workspace</p><p className="mt-0.5 text-[10px] text-slate-600">Your inspections at a glance</p></div>
-        <span className="inline-flex items-center gap-1 rounded-md bg-brand-800 px-2.5 py-1.5 text-[10px] font-semibold text-white"><Plus size={12}/>New property</span>
+        <div><p className="text-sm font-bold">{page==="Home"?"Inspection workspace":page}</p><p className="mt-0.5 text-[10px] text-slate-600">{page==="Home"?"Your inspections at a glance":"Example workspace"}</p></div>
+        <button type="button" onClick={()=>go("Properties")} className="inline-flex min-h-8 items-center gap-1 rounded-md bg-brand-800 px-2 text-[10px] font-semibold text-white"><Building2 size={12}/>Properties</button>
       </div>
-      <div className="p-3 sm:p-4">
-        <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+      <div className="min-h-[17.5rem] p-3 sm:p-4">
+      {page==="Home" ? <>
+        <div className="grid grid-cols-2 gap-2">
           {workload.map(({webLabel,value,webValue,Icon})=><div className="flex min-w-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white p-2" key={webLabel}>
             <span className="rounded-md bg-brand-50 p-1.5 text-brand-800"><Icon size={13}/></span>
             <div><p className="text-sm font-bold leading-none">{webValue ?? value}</p><p className="mt-1 text-[10px] leading-tight text-slate-600">{webLabel}</p></div>
           </div>)}
         </div>
         <p className="mb-2 mt-4 text-xs font-bold">Recent inspections</p>
-        <RecentCards/>
+        <RecentCards onOpen={ref=>{setPage("Reports");setSelected(ref);}}/>
         <p className="mb-2 mt-4 text-xs font-bold">Upcoming inspections</p>
         <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-600">No upcoming inspections listed.</div>
+      </> : page==="Reports" ? report ?
+        <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+          <button type="button" onClick={()=>setSelected(undefined)} className="min-h-8 text-xs font-semibold text-brand-800">‹ All reports</button>
+          <p className="text-sm font-bold">{report.property}</p>
+          <p className="text-xs text-slate-600">{report.kind} · {report.status} · {report.rooms}</p>
+          <p className="text-xs text-slate-600">{report.ref}</p>
+        </div> : <RecentCards onOpen={setSelected}/> : page==="Properties" ?
+        <RecentCards onOpen={ref=>{setPage("Reports");setSelected(ref);}}/> :
+        <div className="rounded-lg border border-slate-200 bg-white p-3"><p className="text-xs font-bold">Friday · 10:00</p><p className="mt-1 text-xs text-slate-600">Example Court, Flat 2 · Check-in</p></div>}
       </div>
     </div>
   </div>;
 }
 
-function PhoneScreen({screen}:{screen:"dashboard"|"room"}) {
-  const roomItems = [{title:"Walls",count:5},{title:"Ceiling",count:3},{title:"Floor / Floor covering",count:4},{title:"Doors & frames",count:2},{title:"Worktops",count:4}];
-  return <div className="mx-auto w-full max-w-[21rem] overflow-hidden rounded-xl border border-white/15 bg-[#f6f7fa] text-slate-900 shadow-2xl">
+function PhoneScreen({screen,setScreen}:{screen:MobileScreen;setScreen:(next:MobileScreen)=>void}) {
+  const roomItems = [{title:"Walls",count:5,assessed:true},{title:"Ceiling",count:3,assessed:true},{title:"Floor covering",count:4,assessed:false},{title:"Doors & frames",count:2,assessed:false}];
+  return <div className="mx-auto flex min-h-[28rem] w-full flex-col overflow-hidden rounded-[1.3rem] bg-[#f6f7fa] text-slate-900">
     <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3">
       <Logo size={20}/><span className="text-[9px] font-bold uppercase tracking-wider text-slate-600">Workspace</span>
     </div>
-    {screen==="dashboard" ? <div className="p-3">
+    {screen==="dashboard" ? <div className="flex-1 p-3">
       <p className="text-lg font-bold leading-tight">Dashboard</p>
       <p className="mt-1 text-[11px] text-slate-600">Your inspections at a glance</p>
-      <p className="mt-3 flex items-center justify-center gap-2 rounded-md bg-brand-800 px-2 py-2 text-xs font-bold text-white"><Plus size={15}/>Start an inspection</p>
-      <div className="mt-2 flex items-center gap-2 rounded-md border border-slate-200 bg-white p-2 text-xs font-semibold text-brand-800"><Sparkles size={15}/>Open Guru assistant</div>
+      <button type="button" onClick={()=>setScreen("room")} className="mt-3 flex min-h-9 w-full items-center justify-center gap-2 rounded-md bg-brand-800 px-2 py-2 text-xs font-bold text-white"><Plus size={15}/>Start an inspection</button>
+      <button type="button" onClick={()=>setScreen("guru")} className="mt-2 flex min-h-9 w-full items-center gap-2 rounded-md border border-slate-200 bg-white p-2 text-xs font-semibold text-brand-800"><Sparkles size={15}/>Open Guru assistant</button>
       <p className="mt-3 text-xs font-bold">Your workload</p>
       <div className="mt-2 grid grid-cols-2 gap-2">
         {[workload[1]!,workload[3]!,workload[2]!,workload[0]!].map(({label,value,Icon})=><div key={label} className="min-w-0 rounded-md border border-slate-200 bg-white p-2">
           <Icon width={14} height={14} className="text-brand-800"/><p className="mt-1 text-base font-bold leading-none">{value}</p><p className="mt-1 text-[10px] text-slate-600">{label}</p>
         </div>)}
       </div>
-      <p className="mb-2 mt-3 text-xs font-bold">Recent reports</p><RecentCards/>
-    </div> : <div className="p-3">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-600">Example Court, Flat 2 / Kitchen</p>
-      <div className="mt-1 flex items-center justify-between gap-2"><p className="text-lg font-bold">Room items</p><span className="flex items-center gap-1 text-xs font-semibold text-brand-800"><Plus size={13}/>Add</span></div>
-      <div className="mt-3 grid gap-2">
-        {roomItems.map(({title,count})=><div key={title} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-slate-200 bg-white p-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="shrink-0 rounded-md bg-brand-50 p-1.5 text-brand-800"><Box size={13}/></span>
-            <div><p className="text-xs font-bold leading-tight">{title}</p><p className="mt-1 text-[10px] text-slate-600">Not assessed · {count}/25 photos</p></div>
-          </div>
-          <span className="flex items-center gap-1.5 text-brand-800"><ChevronRight size={13}/><Camera size={14}/><Images size={14}/></span>
+      <p className="mb-2 mt-3 text-xs font-bold">Recent reports</p><RecentCards onOpen={()=>setScreen("reports")}/>
+    </div> : screen==="room" ? <div className="flex-1 space-y-2.5 p-3">
+      <div>
+        <p className="text-xs font-semibold text-slate-600">Example Court, Flat 2</p>
+        <p className="mt-0.5 text-lg font-bold leading-tight text-slate-900">Kitchen</p>
+      </div>
+      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+        <img src="/images/software-kitchen.webp" alt="" loading="lazy" width={640} height={360} className="h-[4.25rem] w-full object-cover"/>
+        <p className="flex items-center gap-1.5 px-2 py-1.5 text-[10px] font-semibold text-brand-800"><Camera size={12}/> Room overview</p>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-bold">Room items</p>
+        <span className="text-[10px] font-medium text-slate-600">2 of 4 assessed</span>
+      </div>
+      <div className="divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-white">
+        {roomItems.map(({title,count,assessed})=><div key={title} className="flex items-center gap-2 px-2 py-1.5">
+          <span className="shrink-0 rounded-md bg-brand-50 p-1.5 text-brand-800"><Box size={12}/></span>
+          <div className="min-w-0 flex-1"><p className="text-[11px] font-bold leading-tight">{title}</p><p className={`mt-0.5 text-[10px] ${assessed?"text-emerald-800":"text-slate-600"}`}>{assessed?"Assessed":"To assess"}</p></div>
+          <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-slate-600"><Camera size={11}/>{count}</span>
         </div>)}
       </div>
+    </div> : <div className="flex-1 p-3">
+      <p className="mb-2 text-lg font-bold leading-tight">{screen==="guru"?"Guru assistant":screen==="reports"?"Reports":"Properties"}</p>
+      {screen==="guru" ? <div className="rounded-lg border border-slate-200 bg-white p-3"><p className="text-xs font-bold">Sort room photos</p><p className="mt-2 text-xs leading-relaxed text-slate-600">Review photos already assigned to the kitchen and see what’s left to assess.</p><button type="button" onClick={()=>setScreen("room")} className="mt-2 flex min-h-9 items-center gap-1 text-xs font-semibold text-brand-800">Open kitchen <ChevronRight size={12}/></button></div> : <RecentCards onOpen={()=>setScreen("room")}/>}
     </div>}
-    <div className="grid grid-cols-4 border-t border-slate-200 bg-white px-2 py-2">
-      {[{name:"Home",Icon:House},{name:"Properties",Icon:Building2},{name:"Reports",Icon:ClipboardList},{name:"Guru",Icon:Sparkles}].map(({name,Icon})=><div key={name} className={`grid justify-items-center gap-0.5 text-[9px] ${name===(screen==="dashboard"?"Home":"Reports")?"font-bold text-brand-800":"text-slate-600"}`}><Icon size={14}/>{name}</div>)}
-    </div>
+    <nav aria-label="Phone app demo" className="grid grid-cols-4 border-t border-slate-200 bg-white px-2 py-1">
+      {([{name:"Home",value:"dashboard",Icon:House},{name:"Properties",value:"properties",Icon:Building2},{name:"Reports",value:"reports",Icon:ClipboardList},{name:"Guru",value:"guru",Icon:Sparkles}] as const).map(({name,value,Icon})=>{
+        const active=value===(screen==="room"?"reports":screen);
+        return <button type="button" key={name} aria-current={active?"page":undefined} onClick={()=>setScreen(value)} className={`grid min-h-9 place-content-center justify-items-center gap-0.5 text-[9px] ${active?"font-bold text-brand-800":"text-slate-600 hover:text-brand-800"}`}><Icon size={14}/>{name}</button>;
+      })}
+    </nav>
   </div>;
 }
 
 export function SoftwareShowcase() {
-  const [view,setView]=useState<"web"|"phone">("web");
-  const [screen,setScreen]=useState<"dashboard"|"room">("dashboard");
-  return <section id="software" aria-labelledby="software-showcase-title" className="mx-auto max-w-6xl scroll-mt-24 px-5 pt-11 sm:pt-16">
+  const [device,setDevice]=useState<"web"|"phone">("web");
+  const [screen,setScreen]=useState<MobileScreen>("dashboard");
+  const web=device==="web";
+  return <section id="software" aria-labelledby="software-showcase-title" className="mx-auto max-w-6xl scroll-mt-24 px-4 pt-11 sm:px-5 sm:pt-16">
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <div className="px-5 pb-5 pt-7 sm:px-8 sm:pb-6 sm:pt-9 lg:px-10">
-        <p className="text-xs font-bold uppercase tracking-[.18em] text-brand-800">In360View software</p>
-        <h2 id="software-showcase-title" className="mt-2 max-w-3xl text-3xl font-bold leading-tight tracking-tight text-brand-900 sm:text-[2.4rem]">From first photo to final report.</h2>
-        <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-slate-700 sm:text-base">Explore the web workspace and phone app.</p>
-        <fieldset className="mt-5 flex flex-wrap gap-2">
-          <legend className="sr-only">Choose a product view</legend>
-          {([["web","Web workspace",Laptop],["phone","Phone app",Smartphone]] as const).map(([value,label,Icon])=><label key={value} className="relative cursor-pointer">
-            <input type="radio" name="software-device" value={value} checked={view===value} onChange={()=>setView(value)} className="peer sr-only"/>
-            <span className="inline-flex min-h-11 items-center gap-2 rounded-md border border-slate-300 px-3 text-sm font-semibold text-slate-700 hover:border-brand-800 peer-checked:border-brand-800 peer-checked:bg-brand-800 peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-800"><Icon size={16}/>{label}</span>
-          </label>)}
-        </fieldset>
-      </div>
-      <div className={`grid items-center gap-5 bg-[#16132b] px-4 py-6 sm:px-8 sm:py-8 lg:min-h-[34rem] lg:gap-8 lg:px-10 ${view==="web"?"lg:grid-cols-[11rem_minmax(0,1fr)]":"lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]"}`}>
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold tracking-[.12em] text-[#c0c5ee]">{view==="web"?"AT YOUR DESK":"AT THE PROPERTY"}</p>
-          <h3 className="mt-2 text-xl font-semibold leading-snug text-white sm:text-2xl">{view==="web"?"Manage your inspections":"Work room by room"}</h3>
-          <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-300">{view==="web"?"See what’s drafted, completed or signed, all in one place.":"Start an inspection, capture evidence and assess each room as you go."}</p>
-          {view==="phone" && <fieldset className="mt-4 flex flex-wrap gap-2">
-            <legend className="sr-only">Choose a phone screen</legend>
-            {([["dashboard","Dashboard"],["room","Room items"]] as const).map(([value,label])=><label key={value} className="cursor-pointer">
-              <input type="radio" name="software-phone-screen" value={value} checked={screen===value} onChange={()=>setScreen(value)} className="peer sr-only"/>
-              <span className="inline-flex min-h-10 items-center rounded-md border border-white/35 px-3 text-xs font-semibold text-white hover:border-white peer-checked:bg-white peer-checked:text-brand-900 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white">{label}</span>
-            </label>)}
-          </fieldset>}
+      <div className="grid min-w-0 items-center gap-6 bg-gradient-to-b from-[#fbfbfe] to-[#eaedf7] px-4 py-7 sm:px-7 sm:py-9 lg:grid-cols-[minmax(13.5rem,1fr)_minmax(0,2.5fr)] lg:gap-8 lg:px-9">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.18em] text-brand-800">In360View software</p>
+          <h2 id="software-showcase-title" className="mt-2 text-3xl font-bold leading-tight tracking-tight text-brand-900 sm:text-[2.4rem]">From first photo to final report.</h2>
+          <p className="mt-2.5 text-sm leading-relaxed text-slate-700">Property inventory software for UK clerks. Capture on your phone, finish on the web.</p>
+          <div role="group" aria-label="Choose a device to try" className="mt-4 flex flex-wrap gap-2">
+            {([["web","Web workspace",Laptop],["phone","Phone app",Smartphone]] as const).map(([value,label,Icon])=><button type="button" key={value} aria-pressed={device===value} onClick={()=>setDevice(value)} className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800 ${device===value?"border-brand-800 bg-brand-800 text-white":"border-slate-300 bg-white text-brand-900 hover:border-brand-800"}`}><Icon size={15} aria-hidden="true"/>{label}</button>)}
+          </div>
+          <p className="mt-3 text-xs font-medium leading-relaxed text-slate-600">{web?"Try Properties, the diary or Reports on the laptop.":"Try Start an inspection or browse the phone’s tabs."}</p>
         </div>
-        <div aria-hidden="true">{view==="web"?<WebDashboard/>:<PhoneScreen screen={screen}/>}</div>
+        <div className="relative grid min-w-0 items-center sm:min-h-[32rem]">
+          <div aria-label="Interactive laptop preview" data-device-preview="laptop" className={`relative col-start-1 row-start-1 min-w-0 self-center sm:mr-[17%] ${web?"z-20":"hidden sm:block sm:z-0 sm:opacity-55"}`}>
+            <div inert={!web} aria-hidden={!web} className="mx-[2.5%] rounded-t-[.95rem] border border-slate-600 bg-[#181b26] px-1.5 pb-1.5 pt-2.5 shadow-xl sm:px-2 sm:pb-2">
+              <div className="mx-auto mb-1.5 h-1 w-1 rounded-full bg-slate-500"/>
+              <WebDashboard/>
+            </div>
+            <div aria-hidden="true" className="relative h-2.5 rounded-b-[50%] rounded-t-sm bg-gradient-to-b from-[#969eaf] to-[#414a5f] shadow-md sm:h-3.5">
+              <span className="absolute left-[40%] top-0 h-1 w-1/5 rounded-b-md bg-slate-700/75"/>
+            </div>
+            {!web&&<button type="button" onClick={()=>setDevice("web")} aria-label="Bring laptop preview forward" className="absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800"/>}
+          </div>
+          <div aria-label="Interactive phone preview" data-device-preview="phone" className={`relative col-start-1 row-start-1 mx-auto w-full max-w-[16rem] min-w-0 rounded-[1.85rem] border border-slate-600 bg-[#181b26] p-1.5 shadow-xl sm:mr-0 sm:justify-self-end ${web?"hidden sm:z-0 sm:block sm:w-[29%] sm:self-end sm:opacity-55":"z-20 sm:mr-[4%]"}`}>
+            <div inert={web} aria-hidden={web}>
+              <div className="flex h-5 items-center justify-center rounded-t-[1.5rem] bg-[#f6f7fa]">
+                <span className="h-2 w-12 rounded-full bg-[#181b26]"/>
+              </div>
+              <div className="-mt-1 overflow-hidden rounded-b-[1.5rem] bg-[#f6f7fa]">
+                <PhoneScreen screen={screen} setScreen={setScreen}/>
+                <div className="mx-auto mb-1.5 mt-1 h-0.5 w-14 rounded-full bg-slate-700"/>
+              </div>
+            </div>
+            {web&&<button type="button" onClick={()=>setDevice("phone")} aria-label="Bring phone preview forward" className="absolute inset-0 rounded-[1.85rem] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800"/>}
+          </div>
+        </div>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 px-5 py-4 sm:px-8 lg:px-10">
-        <p className="text-xs text-slate-600">Based on the live interface · Fictional data</p>
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-t border-slate-200 px-5 py-4 sm:px-8 lg:px-9">
+        <p className="text-xs text-slate-600">Interactive demo · Fictional data</p>
         <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold text-brand-800">
           <Link href="/sample-reports" className="inline-flex min-h-11 items-center hover:underline">View example reports</Link>
           <Link href="/software-pricing" className="inline-flex min-h-11 items-center gap-1.5 hover:underline">See software plans <ArrowRight size={15}/></Link>

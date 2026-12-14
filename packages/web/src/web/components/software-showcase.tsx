@@ -131,7 +131,7 @@ export function SoftwareShowcase() {
             <legend className="sr-only">Choose a phone screen</legend>
             {([["dashboard","Dashboard"],["room","Room items"]] as const).map(([value,label])=><label key={value} className="cursor-pointer">
               <input type="radio" name="software-phone-screen" value={value} checked={screen===value} onChange={()=>setScreen(value)} className="peer sr-only"/>
-              <span className="inline-flex min-h-10 items-center rounded-md border border-white/35 px-3 text-xs font-semibold text-white hover:bg-white/10 peer-checked:bg-white peer-checked:text-brand-900 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white">{label}</span>
+              <span className="inline-flex min-h-10 items-center rounded-md border border-white/35 px-3 text-xs font-semibold text-white hover:border-white peer-checked:bg-white peer-checked:text-brand-900 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white">{label}</span>
             </label>)}
           </fieldset>}
         </div>

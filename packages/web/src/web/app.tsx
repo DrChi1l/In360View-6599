@@ -32,6 +32,7 @@ const SearchPage=lazy(()=>import("./pages/search"));
 const Account=lazy(()=>import("./pages/account"));
 const ReportProperty=lazy(()=>import("./pages/report-property"));
 const NewReport=lazy(()=>import("./pages/new-report"));
+const SoftwareHelp=lazy(()=>import("./pages/software-help"));
 const TenantReport=lazy(()=>import("./pages/tenant-report"));
 const Invoices=lazy(()=>import("./pages/invoices"));
 const InvoiceView=lazy(()=>import("./pages/invoice-view"));
@@ -104,6 +105,14 @@ function App() {
         </Route>
         <Route path="/founding-50"><Founding50 /></Route>
         <Route path="/founding-50/manage"><Protected><Founding50Admin /></Protected></Route>
+        <Route path="/getting-started"><SoftwareHelp view="start" /></Route>
+        <Route path="/help"><SoftwareHelp view="help" /></Route>
+        <Route path="/faq"><SoftwareHelp view="faq" /></Route>
+        <Route path="/cookies"><SoftwareHelp view="cookies" /></Route>
+        <Route path="/software-terms"><SoftwareHelp view="terms" /></Route>
+        <Route path="/sign-up"><Redirect to="/founding-50#waitlist" replace /></Route>
+        <Route path="/signup"><Redirect to="/founding-50#waitlist" replace /></Route>
+        <Route path="/support"><Redirect to="/help" replace /></Route>
         <Route path="/privacy">
           <Privacy />
         </Route>

@@ -471,7 +471,7 @@ export default function Landing() {
       <InventoryFAQ/>
       </main>
       <footer className="bg-brand-900 px-5 py-14 text-white">
-        <div className="mx-auto grid max-w-6xl gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr]">
+        <div className="mx-auto grid max-w-6xl gap-10 sm:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1fr]">
           <div>
             <Logo size={24} tone="light" withTagline />
             <p className="mt-4 max-w-sm text-[14px] leading-relaxed text-white/65">
@@ -525,6 +525,17 @@ export default function Landing() {
               </li>
             </ul>
           </div>
+          <nav aria-label="Software and privacy">
+            <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-white/70">Software</h3>
+            <ul className="mt-4 grid gap-2.5 text-[14px] text-white/85">
+              <li><Link href="/getting-started" className="hover:underline">Getting started</Link></li>
+              <li><Link href="/founding-50#waitlist" className="hover:underline">Join the Founding 50 waitlist</Link></li>
+              <li><Link href="/help" className="hover:underline">Help &amp; support</Link></li>
+              <li><Link href="/faq" className="hover:underline">Software FAQ</Link></li>
+              <li><Link href="/software-terms" className="hover:underline">Software &amp; beta information</Link></li>
+              <li><Link href="/cookies" className="hover:underline">Cookies &amp; browser storage</Link></li>
+            </ul>
+          </nav>
         </div>
         <div className="mx-auto mt-8 flex max-w-6xl flex-wrap gap-5 text-sm text-white/80"><Link href="/about">{language==="ro"?"Despre noi":lang==="es"?"Nosotros":"About us"}</Link><Link href="/contact">{language==="ro"?"Contact":lang==="es"?"Contacto":"Contact"}</Link><Link href="/inventory-clerks">{language==="ro"?"Inspectori imobiliari":lang==="es"?"Inspectores":"Inventory clerks"}</Link><Link href="/areas">{language==="ro"?"Zone deservite":lang==="es"?"Cobertura":"Coverage"}</Link><a href="#faq">{language==="ro"?"Întrebări frecvente":lang==="es"?"Preguntas frecuentes":"FAQs"}</a></div>
         <p className="mx-auto mt-12 max-w-6xl border-t border-white/10 pt-6 text-[13px] text-white/45">

@@ -222,14 +222,14 @@ export const documents = {
     const [recipient]=await db.select(clientFields).from(schema.profiles).where(and(eq(schema.profiles.id,input.clientId),
       inArray(schema.profiles.role,clientRoles),eq(schema.profiles.disabled,false)));
     if(!recipient) throw new ORPCError("NOT_FOUND",{message:"Choose an active agency or landlord account."});
-    if(!report.lockedAt||(report.status!=="signed"&&!(report.type==="mid_term"&&report.status==="completed"))) throw new ORPCError("CONFLICT",{message:"Finalise and lock the report before publishing."});
     const review=await tenantReviewRecord(report.id);
+    if(!report.lockedAt||(report.status!=="signed"&&!(report.type==="mid_term"&&report.status==="completed")&&!(review?.status==="deadline_passed"&&review.finalRecord))) throw new ORPCError("CONFLICT",{message:"Finalise and lock the report before publishing."});
     const signatures=await db.select().from(schema.signatures).where(eq(schema.signatures.reportId,report.id));
     const effective=review?.status==="submitted"&&review.signatureKey?[...signatures.filter(s=>s.signerRole!=="tenant"),{signerRole:"tenant"}]:signatures;
-    const state=review?.status==="submitted"&&review.finalRecord?"finalised":review?.status??null;
+    const state=review?.status==="deadline_passed"&&review.finalRecord?"finalised_no_response":review?.status==="submitted"&&review.finalRecord?"finalised":review?.status??null;
     const problem=deliveryProblem(report,effective,"final",state);
     if(problem) throw new ORPCError("CONFLICT",{message:problem});
-    const key=review?.status==="submitted"?review.finalRecord?.key
+    const key=review?.status==="submitted"||review?.status==="deadline_passed"?review.finalRecord?.key
       : report.type==="mid_term" && !reportPdfBrandingCurrent(report,await resolveReportLogo(report)) ? null : report.pdfKey;
     const finalKey=key??(await storePdf(report,{strictSignatures:report.type!=="mid_term"})).key;
     if(!await getObjectBytes(finalKey)) throw new ORPCError("PRECONDITION_FAILED",{message:"The final PDF is unavailable."});
@@ -285,7 +285,7 @@ export const documents = {
   generate: authed.input(z.object({ reportId: z.string() })).handler(async ({ input, context }) => {
     const report = await loadReport(input.reportId, context.user.id, context.user.role);
     const review=await tenantReviewRecord(report.id);
-    if(review?.status==="submitted"&&review.finalRecord){
+    if((review?.status==="submitted"||review?.status==="deadline_passed")&&review.finalRecord){
       const key=review.finalRecord.key;
       const sizeBytes=await storedPdfSize(key,{head:headObjectSize,read:getObjectBytes});
       if(sizeBytes===null)throw new ORPCError("PRECONDITION_FAILED",{message:"The final signed PDF is unavailable. Contact support."});
@@ -345,10 +345,10 @@ export const documents = {
       const review=await tenantReviewRecord(report.id);
       const signatures=await db.select().from(schema.signatures).where(eq(schema.signatures.reportId,report.id));
       const effective=review?.status==="submitted"&&review.signatureKey?[...signatures.filter(s=>s.signerRole!=="tenant"),{signerRole:"tenant"}]:signatures;
-      const reviewState=review?.status==="submitted"&&review.finalRecord?"finalised":review?.status??null;
+      const reviewState=review?.status==="deadline_passed"&&review.finalRecord?"finalised_no_response":review?.status==="submitted"&&review.finalRecord?"finalised":review?.status??null;
       const problem=deliveryProblem(report,effective,input.mode,reviewState);
       if(problem)throw new ORPCError("CONFLICT",{message:problem});
-      const finalKey=review?.status==="submitted"?review.finalRecord?.key:null;
+      const finalKey=review?.status==="submitted"||review?.status==="deadline_passed"?review.finalRecord?.key:null;
       const fresh = report.pdfGeneratedAt && report.pdfGeneratedAt >= report.updatedAt;
       const layoutFolder = report.type === "mid_term" ? COMPLETE_MID_TERM_PDF_FOLDER : "branding-v10/";
       const useStored = reportPdfBrandingCurrent(report, await resolveReportLogo(report)) && (report.lockedAt || (report.pdfKey?.startsWith(`properties/${report.propertyId}/reports/${report.id}/${layoutFolder}`) && fresh));
@@ -362,7 +362,7 @@ export const documents = {
         const result = await sendEmail({
           to: input.to, replyTo: context.user.email,
           subject: input.subject ?? `${label} report${input.mode==="clerk_copy"?" (clerk-signed copy)":""} — ${address}`,
-          html: `<p>Please find the ${label} report for ${escapeHtml(address)} attached.</p>${input.mode==="clerk_copy"?"<p>The clerk has signed; no tenant signature or agreement is recorded.</p>":""}<p style="white-space:pre-wrap">${escapeHtml(input.message ?? "")}</p>`,
+          html: `<p>Please find the ${label} report for ${escapeHtml(address)} attached.</p>${reviewState==="finalised_no_response"?"<p>The review period ended without a tenant signature. No tenant agreement is implied.</p>":input.mode==="clerk_copy"?"<p>The clerk has signed; no tenant signature or agreement is recorded.</p>":""}<p style="white-space:pre-wrap">${escapeHtml(input.message ?? "")}</p>`,
           attachments: [{ filename: `${report.reference ?? report.id}.pdf`, contentType: "application/pdf", path: attachmentUrl }],
         });
         providerId = result.id;

@@ -6,7 +6,7 @@ import {completeReviewPreview,parseReviewPreviewEntry,REVIEW_PREVIEW_MAX_AGE_MS,
 import { redraftTenantReview, serialiseSnapshot } from "../lib/tenant-store";
 import { tenantInvitation } from "../lib/tenant-invitation";
 import { tenantReviewRecord, type SubmittedTenantReview } from "../lib/tenant-review";
-import { getObjectBytes,headObjectSize,putObject,presignGet } from "../lib/s3";
+import { deleteObject,getObjectBytes,headObjectSize,putObject,presignGet } from "../lib/s3";
 import { newId } from "../lib/ids";
 import { tenantReviewForStaff, recordTenantDecision } from "../lib/tenant-review";
 import type { Context } from "hono";
@@ -17,7 +17,7 @@ import { base } from "../__core/app";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { authed, currentUser } from "../middleware/auth";
-import { escapeHtml, sendEmail, emailConfigured } from "../lib/email";
+import { sendEmail, emailConfigured } from "../lib/email";
 import {
   tenantCreateSchema,
   tenantSaveSchema,
@@ -39,7 +39,7 @@ import {
 import { collectReportData } from "./documents";
 import { loadReport } from "./reports";
 import { photoOpenUrl, tenantInvitationUrl } from "../lib/links";
-import type { Condition, Cleanliness, ReportType } from "../lib/domain";
+import type { Condition, Cleanliness } from "../lib/domain";
 import type { TenantCreate } from "../lib/tenant-contract";
 
 /** App-to-website ingestion webhook: anonymous by explicit design. */
@@ -121,6 +121,8 @@ type ReportRow = typeof schema.reports.$inferSelect;
 
 /** The read-only copy of a report that a tenant is shown. Built on the server from the database. */
 export async function buildTenantSnapshot(report: ReportRow, collected?:Awaited<ReturnType<typeof collectReportData>>): Promise<TenantCreate> {
+  const type=report.type;
+  if(type!=="check_in"&&type!=="check_out"&&type!=="mid_term")throw new ORPCError("BAD_REQUEST",{message:"This inspection type does not use tenant review links."});
   const [data,photoRows,meterRows,keyRows,alarmRows] = await Promise.all([
     collected ?? collectReportData(report.id),
     db.select().from(schema.photos).where(eq(schema.photos.reportId, report.id)),
@@ -139,7 +141,7 @@ export async function buildTenantSnapshot(report: ReportRow, collected?:Awaited<
     schemaVersion: 1,
     report: {
       reference: report.reference ?? report.id,
-      type: report.type as ReportType,
+      type,
       inspectionDate: report.inspectionDate.toISOString().slice(0, 10),
       inspectorName: report.clerkName ?? "In360View",
       property: {
@@ -244,8 +246,6 @@ export async function appSendTenantLink(c: Context) {
     if (email && emailConfigured()) {
       const [property] = await db.select().from(schema.properties).where(eq(schema.properties.id, report.propertyId));
       const plainAddress = [property?.addressLine1, property?.postcode].filter(Boolean).join(", ");
-      const address = escapeHtml(plainAddress);
-      const who = escapeHtml(report.clerkName ?? "Your inspector");
       const url = issued.url;
       try {
         await sendEmail({to:email,replyTo:user.email,...tenantInvitation(url,plainAddress)});
@@ -358,6 +358,52 @@ async function tenantAction<T>(stage:string,action:()=>Promise<T>):Promise<T>{
    throw new ORPCError("PRECONDITION_FAILED",{message:"Your response could not be processed ("+stage+" / "+ref+"). Keep this page open and contact your inspector if retrying fails."});
  }
 }
+const timeoutInFlight=reviewPreviewSingleFlight<string>();
+type ExpiredTenantReview=Extract<NonNullable<Awaited<ReturnType<typeof tenantReviewRecord>>>,{status:"deadline_passed"}>;
+
+async function finaliseNoResponsePdf(report:ReportRow, review:ExpiredTenantReview, userId:string) {
+  if(review.finalRecord)return review.finalRecord.key;
+  if(!review.dueAt||report.lockedAt||!["check_in","check_out"].includes(report.type)||report.status==="draft")
+    throw new ORPCError("CONFLICT",{message:"This report cannot be finalised through the review deadline."});
+  if(review.draftFeedbackPresent)
+    throw new ORPCError("CONFLICT",{message:"The tenant saved an unfinished response. Contact them before issuing a report."});
+  const dueAt=review.dueAt;
+  return timeoutInFlight(review.shareId,async()=>{
+    const already=await tenantReviewRecord(report.id);
+    if(already?.status==="deadline_passed"&&already.shareId===review.shareId&&already.finalRecord)return already.finalRecord.key;
+    const data=await collectReportData(report.id);
+    const hash=createHash("sha256").update(serialiseSnapshot(await buildTenantSnapshot(report,data))).digest("hex");
+    if(hash!==review.snapshotHash)throw new ORPCError("CONFLICT",{message:"The inspection changed after this review was issued. Re-draft and share a new review."});
+    if(!data.signatures.some(s=>s.signerRole==="clerk"))
+      throw new ORPCError("CONFLICT",{message:"Save the inventory clerk signature first."});
+    if(data.signatures.some(s=>s.signerRole==="tenant"))
+      throw new ORPCError("CONFLICT",{message:"A tenant signature already exists. Use the normal signed-report process."});
+    const issuedAt=new Date();
+    const gallery=prepareReportGallery(data);
+    const bytes=await buildReportPdf({...data,report:{...data.report,lockedAt:issuedAt},strictSignatures:true,tenantDeadlineAt:dueAt,galleryUrl:gallery?.url},getObjectBytes,true).catch(()=>{
+      throw new ORPCError("PRECONDITION_FAILED",{message:"The report was not finalised. Check original photos and the clerk signature before retrying."});
+    });
+    const key="properties/"+report.propertyId+"/reports/"+report.id+"/tenant-no-response/"+newId("pdf")+".pdf";
+    await putObject(key,bytes,"application/pdf");
+    const outcome=await db.transaction(async tx=>{
+      await tx.select({id:schema.tenantReports.id}).from(schema.tenantReports).where(eq(schema.tenantReports.id,review.shareId)).for("update");
+      const current=await tenantReviewRecord(report.id,tx);
+      if(current?.status!=="deadline_passed"||current.shareId!==review.shareId||current.dueAt!==dueAt||current.snapshotHash!==review.snapshotHash||current.draftFeedbackPresent)
+        throw new ORPCError("CONFLICT",{message:"The tenant review changed before the PDF was finalised."});
+      if(current.finalRecord)return current.finalRecord.key;
+      const at=new Date();
+      const [locked]=await tx.update(schema.reports).set({lockedAt:at,pdfKey:key,pdfGeneratedAt:at,updatedAt:at})
+        .where(and(eq(schema.reports.id,report.id),eq(schema.reports.updatedAt,report.updatedAt),isNull(schema.reports.lockedAt))).returning({id:schema.reports.id});
+      if(!locked)throw new ORPCError("CONFLICT",{message:"The inspection changed while preparing the PDF. Try again."});
+      await persistReportGallery(gallery,tx);
+      await tx.insert(schema.auditLog).values({id:newId("aud"),userId,entityType:"tenant_review",entityId:review.shareId,action:"finalised_no_response",detail:JSON.stringify({key,at:at.toISOString(),dueAt})});
+      return key;
+    });
+    if(outcome!==key)await deleteObject(key).catch(()=>console.warn("NO_RESPONSE_DUPLICATE_PDF_CLEANUP_FAILED"));
+    return outcome;
+  });
+}
+
 /** Typed, token-authorised tenant actions. None require a login/session. */
 export const tenantReport = {
   create: base.input(tenantCreateSchema).handler(async ({ input, context }) => {
@@ -424,8 +470,9 @@ export const tenantReport = {
   reviewedPdf: authed.input(z.object({reportId:z.string()})).handler(async({input,context})=>{
     const report=await loadReport(input.reportId,context.user.id,context.user.role);
     const review=await tenantReviewRecord(report.id);
-    if(!review||review.status!=="submitted")throw new ORPCError("CONFLICT",{message:"The tenant has not submitted their signed response."});
     const links=async(key:string)=>({url:await presignGet(key,3600),downloadUrl:await presignGet(key,3600,true)});
+    if(review?.status==="deadline_passed")return links(await finaliseNoResponsePdf(report,review,context.user.id));
+    if(review?.status!=="submitted")throw new ORPCError("CONFLICT",{message:"The tenant has not submitted their signed response."});
     if(review.finalRecord)return links(review.finalRecord.key);
     return links(await reviewedPreviewKey(report,review,context.user.id));
   }),
@@ -454,17 +501,38 @@ export const tenantReport = {
   emailFinal: authed.input(z.object({reportId:z.string(),to:z.string().email().max(254)})).handler(async({input,context})=>{
     const report=await loadReport(input.reportId,context.user.id,context.user.role);
     const review=await tenantReviewRecord(report.id);
-    if(!review||review.status!=="submitted"||!review.finalRecord)throw new ORPCError("CONFLICT",{message:"Finalise the reviewed report before emailing."});
+    if(!review||(review.status!=="submitted"&&review.status!=="deadline_passed")||!review.finalRecord)throw new ORPCError("CONFLICT",{message:"Finalise the reviewed report before emailing."});
+    const noResponse=review.status==="deadline_passed";
     const url=await presignGet(review.finalRecord.key,3600);
     try{
-      const sent=await sendEmail({to:input.to,replyTo:context.user.email,subject:"Final signed inspection report — "+(report.reference??report.id),html:"<p>Please find attached the final signed inspection report, including the tenant response and staff review decisions.</p>",attachments:[{filename:(report.reference??report.id)+"-final.pdf",contentType:"application/pdf",path:url}]});
+      const sent=await sendEmail({to:input.to,replyTo:context.user.email,subject:(noResponse?"Final inspection report (no tenant signature) — ":"Final signed inspection report — ")+(report.reference??report.id),html:noResponse?"<p>Please find the final inspection report attached. The review period ended without a tenant signature. No tenant agreement is implied.</p>":"<p>Please find attached the final signed inspection report, including the tenant response and staff review decisions.</p>",attachments:[{filename:(report.reference??report.id)+"-final.pdf",contentType:"application/pdf",path:url}]});
       await db.insert(schema.auditLog).values({id:newId("aud"),userId:context.user.id,entityType:"tenant_review",entityId:review.shareId,action:"emailed",detail:JSON.stringify({to:input.to,providerId:sent.id})}).catch(()=>console.warn("FINAL_REPORT_EMAIL_AUDIT_FAILED"));
       return {ok:true};
     }catch(cause){throw new ORPCError("BAD_GATEWAY",{message:cause instanceof Error?cause.message:"Unable to send the final report."});}
   }),
   redraft: authed.input(z.object({reportId:z.string(),shareId:z.string()})).handler(async({input,context})=>{
     const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    const previous=await tenantReviewRecord(report.id);
+    if(report.lockedAt && previous?.status==="deadline_passed") throw new ORPCError("CONFLICT",{message:"Re-draft the issued report to start a new review."});
     return redraftTenantReview(report.id,input.shareId,await buildTenantSnapshot(report));
+  }),
+  deadlineStatus: authed.input(z.object({reportId:z.string()})).handler(async({input,context})=>{
+    const reports=schema.reports, properties=schema.properties;
+    const [entry]=await db.select({owner:reports.userId,agency:properties.agencyUserId}).from(reports)
+      .innerJoin(properties,eq(properties.id,reports.propertyId)).where(eq(reports.id,input.reportId)).limit(1);
+    if(!entry)throw new ORPCError("NOT_FOUND",{message:"Report not found."});
+    if(entry.owner!==context.user.id){
+      if(context.user.role!=="agency")throw new ORPCError("FORBIDDEN");
+      const assigned=entry.agency===context.user.id;
+      if(!assigned){
+        const [shared]=await db.select({id:schema.auditLog.id}).from(schema.auditLog).where(and(
+          eq(schema.auditLog.entityType,"report_publication"),eq(schema.auditLog.entityId,input.reportId),eq(schema.auditLog.userId,context.user.id),eq(schema.auditLog.action,"active"),
+        )).limit(1);
+        if(!shared)throw new ORPCError("FORBIDDEN");
+      }
+    }
+    const review=await tenantReviewRecord(input.reportId);
+    return {dueAt:review?.dueAt??null,status:review?.status??"none" as const,finalisedAt:review&&"finalRecord" in review?review.finalRecord?.at??null:null};
   }),
   staffReview: authed.input(z.object({reportId:z.string()})).handler(async({input,context})=>{
     await loadReport(input.reportId,context.user.id,context.user.role);

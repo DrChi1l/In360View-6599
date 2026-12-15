@@ -1,3 +1,4 @@
+import { reviewDeadlinePassed,unsubmittedFeedback } from "./tenant-review-deadline";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "../database";
 import { auditLog, tenantAssets, tenantReports } from "../database/schema";
@@ -10,8 +11,13 @@ import { ORPCError } from "@orpc/server";
 export async function tenantReviewRecord(reportId:string, reader:ReviewReader=db) {
  const share=await latestShare(reportId,reader);
  if(!share)return null;
- const base={shareId:share.id,sentTo:share.sentTo,sentAt:share.sentAt?.toISOString()??null,snapshotHash:share.snapshotHash,submittedAt:share.submittedAt?.toISOString()??null};
- if(!share.submittedAt)return {...base,status:"open" as const};
+ const base={shareId:share.id,sentTo:share.sentTo,sentAt:share.sentAt?.toISOString()??null,snapshotHash:share.snapshotHash,submittedAt:share.submittedAt?.toISOString()??null,dueAt:share.reviewDueAt?.toISOString()??null};
+ if(!share.submittedAt){
+  if(!reviewDeadlinePassed(share))return {...base,status:"open" as const};
+  const event=(await reader.select().from(auditLog).where(and(eq(auditLog.entityType,"tenant_review"),eq(auditLog.entityId,share.id),eq(auditLog.action,"finalised_no_response"))).limit(1))[0];
+  const finalRecord=event?JSON.parse(event.detail??"null") as {key:string;at:string}:null;
+  return {...base,status:"deadline_passed" as const,draftFeedbackPresent:unsubmittedFeedback(JSON.parse(share.response) as TenantResponse),finalRecord};
+ }
  const snapshot=JSON.parse(share.snapshot) as TenantSnapshot;
  const response=JSON.parse(share.response) as TenantResponse;
  const assets=await reader.select().from(tenantAssets).where(and(eq(tenantAssets.shareId,share.id),eq(tenantAssets.ready,true)));
@@ -26,6 +32,7 @@ export async function tenantReviewRecord(reportId:string, reader:ReviewReader=db
 }
 export async function tenantReviewForStaff(reportId:string){
  const r=await tenantReviewRecord(reportId);
+ if(r?.status==="deadline_passed"){const {finalRecord,...rest}=r;return {...rest,finalisedAt:finalRecord?.at??null};}
  if(!r||r.status!=="submitted")return r;
  const {signatureKey,finalRecord,...rest}=r;
  return {...rest,finalisedAt:finalRecord?.at??null,signatureUrl:signatureKey?await presignGet(signatureKey,900):null,groups:await Promise.all(r.groups.map(async g=>({...g,photos:await Promise.all(g.photos.map(async ({storageKey,...p})=>({...p,url:storageKey?await presignGet(storageKey,900):null})))})))};

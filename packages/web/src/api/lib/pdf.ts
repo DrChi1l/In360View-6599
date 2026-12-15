@@ -195,6 +195,7 @@ export type PdfReportData = {
   finalReview?: boolean;
   strictSignatures?: boolean;
   clerkCopy?: boolean;
+  tenantDeadlineAt?: string;
   galleryUrl?: string | null;
 };
 
@@ -1089,7 +1090,8 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
   const signedRoles=new Set(data.signatures.map(s=>s.signerRole));
   const pending=data.report.type==="mid_term"?[]:(data.report.type==="inventory_only"?["clerk"]:["clerk","tenant"]).filter(role=>!signedRoles.has(role)).map(role=>ROLE_LABELS[role]);
   if(data.report.type==="mid_term") d.text("Tenant signature is optional and records attendance only; it is not a requirement for issuing this inspection.",{size:9,colour:INK_SOFT,gapAfter:7});
-  if(data.clerkCopy&&!standalone) d.text("Clerk-signed copy issued without tenant signature. No tenant agreement is implied.",{size:10,font:d.bold,gapAfter:8});
+  if(data.tenantDeadlineAt)d.text("Review period ended "+ukDateTime(new Date(data.tenantDeadlineAt))+". No tenant signature was received. No tenant agreement is implied.",{size:10,font:d.bold,gapAfter:8});
+  if(data.clerkCopy&&!standalone&&!data.tenantDeadlineAt) d.text("Clerk-signed copy issued without tenant signature. No tenant agreement is implied.",{size:10,font:d.bold,gapAfter:8});
   if(pending.length) d.text("No signature recorded for: "+pending.join(", ")+".",{size:9,colour:INK_SOFT,gapAfter:7});
   if(data.tenantReview) d.text(data.finalReview?"Final review completed. Both required signatures are recorded.":"Tenant response locked on submission. Staff review is "+(data.tenantReview.groups.some(g=>!g.history.length)?"in progress.":"complete; awaiting final issue."),{size:9,font:d.bold,colour:BRAND_900,gapAfter:8});
   else d.text(data.report.lockedAt?"Finalised and locked "+ukDateTime(data.report.lockedAt):"Not finalised; the report is not locked.",{size:9,font:d.bold,colour:BRAND_900,gapAfter:8});

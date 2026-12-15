@@ -1,4 +1,4 @@
-import { desc, eq, ne, and, sql } from "drizzle-orm";
+import { desc, eq, ne, and, isNotNull, sql } from "drizzle-orm";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { authed } from "../middleware/auth";
@@ -63,7 +63,20 @@ export const portal = {
       .orderBy(desc(schema.invoices.issueDate), desc(schema.invoices.createdAt))
       .limit(1);
 
+    // Only an explicitly assigned agency sees a countdown before publication.
+    const assignedTenantReviews=context.user.role==="agency"?await db.select({
+      id:schema.reports.id,reference:schema.reports.reference,addressLine1:schema.properties.addressLine1,city:schema.properties.city,
+      dueAt:schema.tenantReports.reviewDueAt,submittedAt:schema.tenantReports.submittedAt,finalisedAt:sql<string|null>`(select e.detail::jsonb->>'at' from audit_log e where e.entity_type='tenant_review' and e.entity_id=${schema.tenantReports.id} and e.action in ('finalised','finalised_no_response') order by e.created_at desc limit 1)`,
+    }).from(schema.reports)
+      .innerJoin(schema.properties,eq(schema.properties.id,schema.reports.propertyId))
+      .innerJoin(schema.tenantReports,sql`${schema.tenantReports.id}=(select t.id from tenant_reports t where t.source_report_id=${schema.reports.id} order by t.created_at desc limit 1)`)
+      .where(and(eq(schema.properties.agencyUserId,context.user.id),isNotNull(schema.tenantReports.reviewDueAt)))
+      .orderBy(desc(schema.tenantReports.createdAt)).limit(100):[];
+    const now=Date.now();
+    const tenantReviewTracking=assignedTenantReviews.map(({submittedAt,dueAt,...row})=>({...row,dueAt:dueAt?.toISOString()??null,
+      status:submittedAt?"submitted" as const:dueAt&&dueAt.getTime()<=now?"deadline_passed" as const:"open" as const}));
     return {
+      tenantReviewTracking,
       account: { name: context.user.name, email: context.user.email, companyName: context.user.companyName ?? null, phone: context.user.phone ?? null },
       bookings,
       reports,

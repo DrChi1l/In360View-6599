@@ -1,12 +1,13 @@
+import {reviewDeadlinePassed,tenantReviewDueAt} from "./tenant-review-deadline";
 import { createHash, randomBytes } from "node:crypto";
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { tenantLinkUrl } from "./links";
 import { cleanTenantImage } from "./tenant-image";
 import { db } from "../database";
-import { tenantReports, tenantAssets, tenantRateLimits } from "../database/schema";
+import { reports, tenantReports, tenantAssets, tenantRateLimits } from "../database/schema";
 import { deleteObject, getObjectBytes, presignGet, putObject, s3 } from "./s3";
 import {
   TENANT_DECLARATION,
@@ -25,6 +26,7 @@ const emptyResponse: TenantResponse = {
   photos: [],
   signatureAssetId: null,
 };
+const activeDeadline=()=>or(isNull(tenantReports.reviewDueAt),gt(tenantReports.reviewDueAt,sql`clock_timestamp() at time zone 'UTC'`));
 const MAX_FILE = 8 * 1024 * 1024;
 const limitCounters = new Map<string, number>();
 
@@ -74,6 +76,7 @@ export async function createTenantReport(input: TenantCreate, sourceReportId?: s
     response: JSON.stringify(emptyResponse),
     sentTo: sentTo ?? null,
     sentAt: sentTo ? new Date() : null,
+    reviewDueAt: sourceReportId ? tenantReviewDueAt() : null,
   });
   return { token, url: tenantLinkUrl(token) };
 }
@@ -101,6 +104,7 @@ export async function issueTenantLink(input: TenantCreate, sourceReportId: strin
     throw new ORPCError("CONFLICT", {
       message: "The tenant has already signed this report. Add their response to the report instead.",
     });
+  if(reviewDeadlinePassed(existing))throw new ORPCError("CONFLICT",{message:"The review period ended. Re-draft the report to send a new review."});
   const token = randomBytes(32).toString("base64url");
   const fresh = existing.revision === 0 ? serialiseSnapshot(input) : null;
   const renewed = await db
@@ -110,8 +114,9 @@ export async function issueTenantLink(input: TenantCreate, sourceReportId: strin
       ...(fresh ? { snapshot: fresh, snapshotHash: digest(fresh) } : {}),
       sentTo: sentTo ?? existing.sentTo,
       sentAt: sentTo ? new Date() : existing.sentAt,
+      reviewDueAt: existing.reviewDueAt ?? tenantReviewDueAt(),
     })
-    .where(and(eq(tenantReports.id, existing.id), eq(tenantReports.revision, existing.revision), isNull(tenantReports.submittedAt))).returning({id:tenantReports.id});
+    .where(and(eq(tenantReports.id, existing.id), eq(tenantReports.revision, existing.revision), isNull(tenantReports.submittedAt), activeDeadline())).returning({id:tenantReports.id});
   if(!renewed.length) throw new ORPCError("CONFLICT",{message:"The tenant response changed. Refresh before resending."});
   return { token, url: tenantLinkUrl(token) };
 }
@@ -124,8 +129,9 @@ export async function getTenantStatusForReport(sourceReportId: string) {
     sentTo: share.sentTo,
     sentAt: share.sentAt?.toISOString() ?? null,
     submittedAt: share.submittedAt?.toISOString() ?? null,
+    dueAt: share.reviewDueAt?.toISOString() ?? null,
   };
-  if (!share.submittedAt) return { status: "open" as const, ...base };
+  if (!share.submittedAt) return { status: reviewDeadlinePassed(share) ? "deadline_passed" as const : "open" as const, ...base };
   const response = JSON.parse(share.response) as TenantResponse;
   const snapshot = JSON.parse(share.snapshot) as TenantSnapshot;
   const where = new Map<string, { roomId: string; label: string }>();
@@ -176,6 +182,7 @@ export async function tenantShare(token: string, editable = false) {
     throw new ORPCError("CONFLICT", {
       message: "This response has already been submitted and is locked.",
     });
+  if(editable&&reviewDeadlinePassed(row))throw new ORPCError("CONFLICT",{message:"The seven-day review period has ended. Contact your inspector if you need to raise a concern."});
   return row;
 }
 
@@ -211,7 +218,8 @@ export async function getTenantReport(token: string) {
     revision: share.revision,
     createdAt: share.createdAt.toISOString(),
     snapshotHash: share.snapshotHash,
-    status: share.submittedAt ? ("submitted" as const) : ("open" as const),
+    dueAt: share.reviewDueAt?.toISOString() ?? null,
+    status: share.submittedAt ? "submitted" as const : reviewDeadlinePassed(share) ? "deadline_passed" as const : "open" as const,
   };
 }
 
@@ -267,6 +275,7 @@ export async function saveTenantResponse(
         eq(tenantReports.revision, revision),
         eq(tenantReports.tokenHash, digest(token)),
         isNull(tenantReports.submittedAt),
+        activeDeadline(),
       ),
     )
     .returning();
@@ -299,7 +308,7 @@ export async function reserveTenantUpload(
   const result =
     await db.execute(sql`INSERT INTO tenant_assets (id, share_id, kind, content_type, storage_key, ready, created_at)
     SELECT ${id}, ${share.id}, ${kind}, ${contentType}, ${storageKey}, false, ${new Date()}
-    WHERE EXISTS (SELECT 1 FROM tenant_reports WHERE id = ${share.id} AND submitted_at IS NULL)
+    WHERE EXISTS (SELECT 1 FROM tenant_reports WHERE id = ${share.id} AND submitted_at IS NULL AND (review_due_at IS NULL OR review_due_at > (clock_timestamp() at time zone 'UTC')))
       AND (SELECT count(*) FROM tenant_assets WHERE share_id = ${share.id}) < 40
     RETURNING id`);
   if (!result.length)
@@ -376,7 +385,7 @@ async function storeVerifiedTenantAsset(token:string,shareId:string,kind:"signat
   await putObject(key,cleaned,contentType);
   await db.transaction(async tx=>{
    const [share]=await tx.select({id:tenantReports.id}).from(tenantReports)
-    .where(and(eq(tenantReports.id,shareId),eq(tenantReports.tokenHash,digest(token)),isNull(tenantReports.submittedAt))).for("update");
+    .where(and(eq(tenantReports.id,shareId),eq(tenantReports.tokenHash,digest(token)),isNull(tenantReports.submittedAt),activeDeadline())).for("update");
    if(!share)throw new ORPCError("CONFLICT",{message:"This link has been replaced or submitted. Your response is locked."});
    const inserted=await tx.execute(sql`INSERT INTO tenant_assets (id,share_id,kind,content_type,storage_key,ready,created_at)
      SELECT ${id},${shareId},${kind},${contentType},${key},true,now()
@@ -429,11 +438,15 @@ export async function redraftTenantReview(reportId:string,shareId:string,input:T
  await db.transaction(async tx=>{
    const [old]=await tx.select().from(tenantReports).where(and(eq(tenantReports.id,shareId),eq(tenantReports.sourceReportId,reportId))).for("update");
    const [latest]=await tx.select({id:tenantReports.id}).from(tenantReports).where(eq(tenantReports.sourceReportId,reportId)).orderBy(desc(tenantReports.createdAt)).limit(1);
-   if(!old?.submittedAt||latest?.id!==shareId)throw new ORPCError("CONFLICT",{message:"This review is no longer the current submitted version."});
+   if(!old||(!old.submittedAt&&!reviewDeadlinePassed(old))||latest?.id!==shareId)throw new ORPCError("CONFLICT",{message:"Only the current submitted or expired review can be restarted."});
+   if(!old.submittedAt){
+     const [source]=await tx.select({lockedAt:reports.lockedAt}).from(reports).where(eq(reports.id,reportId)).for("update");
+     if(!source||source.lockedAt)throw new ORPCError("CONFLICT",{message:"Re-draft the issued report to start a new review."});
+   }
    const previous=tenantResponseSchema.parse(JSON.parse(old.response));
    const same=old.snapshotHash===digest(snapshot);
    const response:TenantResponse={...emptyResponse,name:previous.name,comments:same?previous.comments:[],photos:[]};
-   await tx.insert(tenantReports).values({id,sourceReportId:reportId,tokenHash:digest(token),snapshot,snapshotHash:digest(snapshot),response:JSON.stringify(response),sentTo:null,sentAt:null,revision: same?1:0});
+   await tx.insert(tenantReports).values({id,sourceReportId:reportId,tokenHash:digest(token),snapshot,snapshotHash:digest(snapshot),response:JSON.stringify(response),sentTo:null,sentAt:null,reviewDueAt:tenantReviewDueAt(),revision: same?1:0});
    if(same){
      const assets=await tx.select().from(tenantAssets).where(and(eq(tenantAssets.shareId,old.id),eq(tenantAssets.ready,true)));
      for(const p of previous.photos){

@@ -1,6 +1,6 @@
 import { useCallback,useEffect,useRef,useState } from "react";
 import { Link,useLocation } from "wouter";
-import { ChevronDown,Menu,X,ArrowRight,ClipboardList,FileText,MapPin,Building2,House,UserRound,Search } from "lucide-react";
+import { ChevronDown,Menu,X,ArrowRight,ClipboardList,FileText,MapPin,Building2,House,UserRound,Search,Laptop } from "lucide-react";
 import { Logo } from "./logo";
 import { LanguageSwitch } from "./language-switch";
 import { useLang } from "../lib/i18n";
@@ -57,12 +57,16 @@ export function PublicHeader({onBook,onSignIn}:{onBook:()=>void;onSignIn?:()=>vo
   document.head.prepend(theme);
   return ()=>theme.remove();
  },[mobile]);
+ const landingAnchor=(id:string)=>`${location==="/"||location==="/welcome"?"":"/welcome"}#${id}`;
+ const softwareHref=landingAnchor("software");
+ const softwareLabel=ro?"Descoperă software-ul":es?"Explorar el software":"Explore the software";
  const groups=[{id:"services",label:ro?"Servicii":es?"Servicios":"Services",items:[
- {href:"/#services",label:ro?"Inventariere și inspecții":es?"Inventarios e inspecciones":"Inventories & inspections",icon:ClipboardList},
+ {href:landingAnchor("services"),label:ro?"Inventariere și inspecții":es?"Inventarios e inspecciones":"Inventories & inspections",icon:ClipboardList},
  {href:"/sample-reports",label:ro?"Exemple de rapoarte":es?"Ejemplos de informes":"Sample reports",icon:FileText},
  {href:"/areas",label:ro?"Zone deservite":es?"Zonas de cobertura":"Areas we cover",icon:MapPin},
- {href:"/#faq",label:ro?"Întrebări frecvente":es?"Preguntas frecuentes":"Inventory FAQs",icon:FileText}
+ {href:landingAnchor("faq"),label:ro?"Întrebări frecvente":es?"Preguntas frecuentes":"Inventory FAQs",icon:FileText}
  ]},{id:"solutions",label:ro?"Soluții":es?"Soluciones":"Solutions",items:[
+ {href:softwareHref,label:softwareLabel,icon:Laptop},
  {href:"/letting-agents",label:ro?"Agenții imobiliare":es?"Agencias inmobiliarias":"Letting agents",icon:Building2},
  {href:"/landlords",label:ro?"Proprietari":es?"Propietarios":"Landlords",icon:House},
  {href:"/inventory-clerks",label:ro?"Inspectori imobiliari":es?"Inspectores":"Inventory clerks",icon:UserRound},
@@ -118,10 +122,10 @@ export function PublicHeader({onBook,onSignIn}:{onBook:()=>void;onSignIn?:()=>vo
      </section>
      <section aria-labelledby="mobile-menu-software" className="mt-3 border-t border-ink-100 pt-4">
       <h2 id="mobile-menu-software" className={sectionLabel}>{ro?"Software":es?"Software":"Inventory software"}</h2>
-      {mobileLink("/#software","Explore the software")}
+      {mobileLink(softwareHref,softwareLabel)}
       {mobileLink("/software-pricing","Software pricing")}
       {mobileLink("/founding-50","Founding 50")}
-      {menuSubmenu({...groups[1]!,items:groups[1]!.items.filter(item=>item.href!=="/my-bookings")},ro?"Soluții":es?"Soluciones":"Who it’s for")}
+      {menuSubmenu({...groups[1]!,items:groups[1]!.items.filter(item=>item.href!=="/my-bookings"&&item.href!==softwareHref)},ro?"Soluții":es?"Soluciones":"Who it’s for")}
       {mobileLink("/technology",ro?"Tehnologie":es?"Tecnología":"Technology")}
      </section>
     </>}

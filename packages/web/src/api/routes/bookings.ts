@@ -18,6 +18,7 @@ import {
   spanishAddressSchema,
   spanishAddressToProperty,
 } from "../lib/spain-address";
+import { validateUkEnquirySlot } from "../lib/diary-time";
 import { assertDiaryFree, checkedBookingSlot, inDiary, officeDiary } from "../lib/diary-guard";
 import { bookingTimeZone, slotInstants } from "../lib/diary-time";
 import { adminOnly } from "../middleware/auth";
@@ -202,6 +203,10 @@ export const bookings = {
       throw new ORPCError("CONFLICT", {
         message: "Our booking terms have been updated. Please reload the page and review them before booking.",
       });
+    }
+    if (fields.propertyCountry === "GB") {
+      const error = validateUkEnquirySlot(fields.requestedDate, fields.requestedTime, new Date());
+      if (error) throw new ORPCError("BAD_REQUEST", { message: error });
     }
     purgeExpiredBookingsSoon();
     const es = fields.propertyCountry === "ES" ? fields.propertyAddressEs! : null;

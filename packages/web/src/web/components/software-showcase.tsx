@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./software-device-frames.css";
 import {
   ArrowRight, Box, Building2, CalendarDays, Camera, Check, ChevronRight,
-  CircleCheck, ClipboardList, FileText, House, Laptop, Plus,
-  ShieldCheck, Smartphone, Sparkles, UserRound, UsersRound,
+  CircleCheck, ClipboardList, FileText, House, Plus,
+  ShieldCheck, Sparkles, UserRound, UsersRound,
 } from "lucide-react";
 import { Link } from "wouter";
 import { Logo } from "./logo";
@@ -182,9 +182,7 @@ function DemoPhoneReports({showMultiple=false,onOpen}:{showMultiple?:boolean;onO
 }
 
 export function SoftwareShowcase() {
-  const [device,setDevice]=useState<"web"|"phone">("web");
   const [screen,setScreen]=useState<MobileScreen>("dashboard");
-  const web=device==="web";
   return <section id="software" aria-labelledby="software-showcase-title" className="mx-auto max-w-7xl scroll-mt-24 px-4 pt-11 sm:px-5 sm:pt-16">
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
       <div className="grid min-w-0 items-center gap-6 bg-[#f4f5fa] px-4 py-7 sm:px-7 sm:py-10 lg:grid-cols-[minmax(13rem,1fr)_minmax(0,3fr)] lg:gap-8 lg:px-9">
@@ -192,16 +190,26 @@ export function SoftwareShowcase() {
           <p className="text-xs font-bold uppercase tracking-[.18em] text-brand-800">In360View software</p>
           <h2 id="software-showcase-title" className="mt-2 text-3xl font-bold leading-tight tracking-tight text-brand-900 sm:text-[2.4rem]">From first photo to final report.</h2>
           <p className="mt-2.5 text-sm leading-relaxed text-slate-700">Property inventory software for UK clerks. Capture on your phone, finish on the web.</p>
-          <div role="group" aria-label="Choose a device to try" className="mt-4 flex flex-wrap gap-2">
-            {([["web","Web workspace",Laptop],["phone","Phone app",Smartphone]] as const).map(([value,label,Icon])=><button type="button" key={value} aria-pressed={device===value} onClick={()=>setDevice(value)} className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800 ${device===value?"border-brand-800 bg-brand-800 text-white":"border-slate-300 bg-white text-brand-900 hover:border-brand-800"}`}><Icon size={15} aria-hidden="true"/>{label}</button>)}
-          </div>
-          <p className="mt-3 text-xs font-medium leading-relaxed text-slate-600">Choose a device, then click through the demo.</p>
         </div>
-        <div className="iv-device-stage" data-active-device={device}>
+        <div className="iv-device-stage">
+          <div aria-label="Interactive phone preview" data-device-preview="phone" className="iv-phone">
+            <span aria-hidden="true" className="iv-phone-volume"/><span aria-hidden="true" className="iv-phone-power"/>
+            <div className="iv-phone-glass">
+              <div aria-hidden="true" className="iv-phone-status">
+                <span>9:41</span>
+                <span className="iv-phone-island"><i/></span>
+                <svg viewBox="0 0 36 12" width="26" height="9" fill="currentColor">
+                  <path d="M1 8h2v3H1zm4-2h2v5H5zm4-2h2v7H9zm4-3h2v10h-2zM19 4h13v6H19zm14 2h2v2h-2z"/>
+                </svg>
+              </div>
+              <PhoneViewport screen={screen} setScreen={setScreen}/>
+              <span aria-hidden="true" className="iv-phone-home"/>
+            </div>
+          </div>
           <div aria-label="Interactive laptop preview" data-device-preview="laptop" className="iv-laptop">
             <div className="iv-laptop-lid">
               <span aria-hidden="true" className="iv-laptop-camera"/>
-              <div inert={!web} aria-hidden={!web} tabIndex={web?0:undefined} role="region" aria-label="Laptop demo screen" className="iv-laptop-screen iv-device-scroll">
+              <div tabIndex={0} role="region" aria-label="Laptop demo screen" className="iv-laptop-screen iv-device-scroll">
                 <WebDashboard/>
               </div>
             </div>
@@ -215,22 +223,6 @@ export function SoftwareShowcase() {
               <path d="M411 12h138c-3 4-7 6-15 6H426c-8 0-12-2-15-6Z" fill="#303946"/>
               <path d="M4 12h952" stroke="#e2e6ee" strokeOpacity=".65"/>
             </svg>
-            {!web&&<button type="button" onClick={()=>setDevice("web")} aria-label="Bring laptop preview forward" className="iv-device-select"/>}
-          </div>
-          <div aria-label="Interactive phone preview" data-device-preview="phone" className="iv-phone">
-            <span aria-hidden="true" className="iv-phone-volume"/><span aria-hidden="true" className="iv-phone-power"/>
-            <div className="iv-phone-glass" inert={web} aria-hidden={web}>
-              <div aria-hidden="true" className="iv-phone-status">
-                <span>9:41</span>
-                <span className="iv-phone-island"><i/></span>
-                <svg viewBox="0 0 36 12" width="26" height="9" fill="currentColor">
-                  <path d="M1 8h2v3H1zm4-2h2v5H5zm4-2h2v7H9zm4-3h2v10h-2zM19 4h13v6H19zm14 2h2v2h-2z"/>
-                </svg>
-              </div>
-              <PhoneViewport screen={screen} setScreen={setScreen}/>
-              <span aria-hidden="true" className="iv-phone-home"/>
-            </div>
-            {web&&<button type="button" onClick={()=>setDevice("phone")} aria-label="Bring phone preview forward" className="iv-device-select"/>}
           </div>
         </div>
       </div>

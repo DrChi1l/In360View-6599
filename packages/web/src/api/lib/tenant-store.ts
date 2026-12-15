@@ -365,32 +365,61 @@ export async function verifyTenantUpload(token: string, assetId: string) {
   return { assetId, url: await presignGet(key, 900) };
 }
 
-/** Small signature PNGs go through the same-origin API, avoiding cross-origin PUT
- * restrictions in mobile email browsers. Never accept an unverified signature. */
+const MAX_PROXY_PHOTO_BYTES=3*1024*1024;
+
+async function storeVerifiedTenantAsset(token:string,shareId:string,kind:"signature"|"photo",cleaned:Buffer){
+ const id=randomBytes(16).toString("hex");
+ const contentType=kind==="signature"?"image/png":"image/jpeg";
+ const key=`tenant-reports/${shareId}/verified/${id}.${kind==="signature"?"png":"jpg"}`;
+ try{
+  // Keep the short database lock independent of storage network timing.
+  await putObject(key,cleaned,contentType);
+  await db.transaction(async tx=>{
+   const [share]=await tx.select({id:tenantReports.id}).from(tenantReports)
+    .where(and(eq(tenantReports.id,shareId),eq(tenantReports.tokenHash,digest(token)),isNull(tenantReports.submittedAt))).for("update");
+   if(!share)throw new ORPCError("CONFLICT",{message:"This link has been replaced or submitted. Your response is locked."});
+   const inserted=await tx.execute(sql`INSERT INTO tenant_assets (id,share_id,kind,content_type,storage_key,ready,created_at)
+     SELECT ${id},${shareId},${kind},${contentType},${key},true,now()
+     WHERE (SELECT count(*) FROM tenant_assets WHERE share_id=${shareId}) < 40 RETURNING id`);
+   if(!inserted.length)throw new ORPCError("CONFLICT",{message:"This review has reached its upload limit. Please contact your inspector."});
+  });
+ }catch(cause){
+  await deleteObject(key);
+  if(cause instanceof ORPCError)throw cause;
+  console.error("TENANT_ASSET_SAVE_FAILED",{kind,error:cause instanceof Error?cause.name:"Unknown"});
+  throw new ORPCError("PRECONDITION_FAILED",{message:(kind==="signature"?"Your signature":"The photograph")+" could not be saved. Please retry; your response remains on screen."});
+ }
+ return {assetId:id,key};
+}
+
+function decodeTenantBlob(value:string,max:number){
+ if(value.length>Math.ceil(max/3)*4||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw Error("Invalid image encoding");
+ const bytes=Buffer.from(value,"base64");
+ if(!bytes.length||bytes.length>max)throw Error("Invalid image size");
+ return bytes;
+}
+
+/** Small signature PNGs go through the same-origin API, avoiding cross-origin PUT. */
 export async function saveTenantSignature(token:string,png:string){
  const share=await tenantShare(token,true);
  let cleaned:Buffer;
  try {
-   if(png.length>1_400_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(png))throw Error("Invalid PNG");
-   const bytes=Buffer.from(png,"base64");
-   if(bytes.length>1024*1024||bytes.length<33||bytes.readUInt32BE(16)>1200||bytes.readUInt32BE(20)>600)throw Error("Invalid dimensions");
+   const bytes=decodeTenantBlob(png,1024*1024);
+   if(bytes.length<33||bytes.readUInt32BE(16)>1200||bytes.readUInt32BE(20)>600)throw Error("Invalid dimensions");
    cleaned=await cleanTenantImage(bytes,"signature");
  }catch{throw new ORPCError("BAD_REQUEST",{message:"Your signature is blank or unreadable. Draw it again using your finger or mouse."});}
- const id=randomBytes(16).toString("hex");
- const key=`tenant-reports/${share.id}/verified/${id}.png`;
- try {
-   await putObject(key,cleaned,"image/png");
-   const inserted=await db.execute(sql`INSERT INTO tenant_assets (id,share_id,kind,content_type,storage_key,ready,created_at)
-     SELECT ${id},${share.id},'signature','image/png',${key},true,now()
-     WHERE EXISTS (SELECT 1 FROM tenant_reports WHERE id=${share.id} AND token_hash=${digest(token)} AND submitted_at IS NULL)
-     AND (SELECT count(*) FROM tenant_assets WHERE share_id=${share.id}) < 40 RETURNING id`);
-   if(!inserted.length){await deleteObject(key);throw new ORPCError("CONFLICT",{message:"This link has been replaced, submitted or reached its upload limit."});}
- }catch(cause){
-   if(cause instanceof ORPCError)throw cause;
-   console.error("TENANT_SIGNATURE_SAVE_FAILED",{kind:cause instanceof Error?cause.name:"Unknown"});
-   throw new ORPCError("PRECONDITION_FAILED",{message:"Your signature could not be saved. Please retry; your comments remain on screen."});
- }
- return {assetId:id};
+ const {assetId}=await storeVerifiedTenantAsset(token,share.id,"signature",cleaned);
+ return {assetId};
+}
+
+/** Same-origin upload for browsers which reject the storage PUT. */
+export async function saveTenantPhoto(token:string,image:string){
+ const share=await tenantShare(token,true);
+ let cleaned:Buffer;
+ try{cleaned=await cleanTenantImage(decodeTenantBlob(image,MAX_PROXY_PHOTO_BYTES),"photo");}
+ catch{throw new ORPCError("BAD_REQUEST",{message:"This photo could not be read. Choose a readable JPEG, PNG, WebP, HEIC or HEIF image."});}
+ const {assetId,key}=await storeVerifiedTenantAsset(token,share.id,"photo",cleaned);
+ return {assetId,url:await presignGet(key,900)};
 }
 
 /** Redraft is a new version; the old signed response, evidence and decisions are retained. */

@@ -4,9 +4,11 @@ import { Button } from "./ui/button";
 export function TenantSignature({
   onChange,
   disabled,
+  onError,
 }: {
   onChange: (blob: Blob | null) => void;
   disabled: boolean;
+  onError?: (error: Error) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
@@ -18,6 +20,8 @@ export function TenantSignature({
     node.height = 260;
     const ctx = node.getContext("2d");
     if (ctx) {
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, 900, 260);
       ctx.lineWidth = 5;
       ctx.lineCap = "round";
       ctx.strokeStyle = "#12065C";
@@ -31,7 +35,7 @@ export function TenantSignature({
     if (drawing.current) {
       drawing.current = false;
       const version=++generation.current;
-      canvas.current?.toBlob(blob=>{if(version===generation.current)onChange(blob);}, "image/png");
+      canvas.current?.toBlob(blob=>{if(version===generation.current){if(blob)onChange(blob);else onError?.(new Error("Your browser could not capture the signature. Please try drawing again."));}}, "image/png");
     }
   };
   return (
@@ -39,6 +43,7 @@ export function TenantSignature({
       <canvas
         ref={canvas}
         aria-label="Draw your signature"
+        style={{colorScheme:"only light",background:"#fff",borderColor:"#776d9a"}}
         className="tenant-signature-paper h-36 w-full touch-none rounded-xl border border-dashed border-brand-500 bg-white"
         onPointerDown={(e) => {
           if (disabled) return;
@@ -74,7 +79,8 @@ export function TenantSignature({
         onClick={() => {
           generation.current++;
           drawing.current=false;
-          canvas.current?.getContext("2d")?.clearRect(0, 0, 900, 260);
+          const ctx=canvas.current?.getContext("2d");
+          if(ctx){ctx.fillStyle="#fff";ctx.fillRect(0,0,900,260);}
           onChange(null);
         }}
       >

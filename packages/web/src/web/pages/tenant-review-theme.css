@@ -1,6 +1,6 @@
 /* Scoped to private tenant links, not the report authoring workspace. */
 .tenant-review-page {
-  color-scheme: light dark;
+  color-scheme: only light;
 }
 .tenant-review-page :is(textarea,input)::placeholder {
   color: #6b6880;
@@ -13,6 +13,7 @@
 }
 @media (prefers-color-scheme: dark) {
   .tenant-review-page {
+    color-scheme: only dark;
     color: #f5f4fb;
     background: #12121d;
     --background: #262336;

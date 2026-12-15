@@ -94,6 +94,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
   );
   const [activeUpload,setActiveUpload]=useState<string|null>(null);
   const saving=useRef(false);
+  const verifiedSignature=useRef<{blob:Blob;assetId:string}|null>(null);
   const [uploadError,setUploadError]=useState<unknown>(null);
   const locked = review.status === "submitted";
   const disabled = locked || Boolean(busy);
@@ -137,23 +138,29 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
       .map((c) => c.text)
       .join("\n");
 
-  async function upload(blob: Blob, kind: "photo" | "signature") {
-    if (blob.size > 8 * 1024 * 1024) throw new Error("Each image must be smaller than 8 MB.");
-    if (!["image/jpeg", "image/png", "image/webp"].includes(blob.type))
-      throw new Error("Use a readable JPEG, PNG, WebP, HEIC or HEIF photograph.");
+  const proxyPhotoLimit=3*1024*1024;
+  const blobData=(blob:Blob)=>new Promise<string>((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>{const encoded=String(reader.result).split(",")[1];if(encoded)resolve(encoded);else reject(new Error("The image could not be read."));};
+    reader.onerror=reader.onabort=()=>reject(new Error("The image could not be read."));
+    reader.readAsDataURL(blob);
+  });
+
+  async function uploadPhoto(blob: Blob) {
+    if (blob.size <= proxyPhotoLimit) return client.tenantReport.savePhoto({token,image:await blobData(blob)});
     const reservation = await client.tenantReport.upload({
-      token,
-      kind,
-      bytes: blob.size,
-      contentType: blob.type as "image/jpeg" | "image/png" | "image/webp",
+      token, kind:"photo", bytes:blob.size,
+      contentType:blob.type as "image/jpeg" | "image/png" | "image/webp",
     });
-    const result = await fetch(reservation.url, {
-      method: "PUT",
-      headers: { "Content-Type": blob.type },
-      body: blob,
-    });
-    if (!result.ok) throw new Error("Upload failed. Please try again.");
-    return client.tenantReport.verifyUpload({ token, assetId: reservation.assetId });
+    let uploaded=false;
+    try {
+      const result=await fetch(reservation.url,{method:"PUT",headers:{"Content-Type":blob.type},body:blob,signal:AbortSignal.timeout(25000)});
+      uploaded=result.ok;
+    }catch{/* Embedded phone browsers may reject cross-origin PUT. */}
+    if(uploaded)return client.tenantReport.verifyUpload({token,assetId:reservation.assetId});
+    const prepared=(await prepareImage(blob)).full;
+    if(prepared.size>proxyPhotoLimit)throw new Error("This photo is too large for this browser to upload. Choose a smaller image or open this review in your main browser.");
+    return client.tenantReport.savePhoto({token,image:await blobData(prepared)});
   }
 
   async function addPhotos(files: FileList | null, attachment: string) {
@@ -169,8 +176,8 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
     let next = draft;
     try {
       for (const file of Array.from(files)) {
-        const prepared=await isHeifPhoto(file)||!["image/jpeg","image/png","image/webp"].includes(file.type)?(await prepareImage(file)).full:file;
-        const asset = await upload(prepared, "photo");
+        const prepared=await isHeifPhoto(file)||file.size>8*1024*1024||!["image/jpeg","image/png","image/webp"].includes(file.type)?(await prepareImage(file)).full:file;
+        const asset = await uploadPhoto(prepared);
         setPhotoUrls((urls) => ({ ...urls, [asset.assetId]: asset.url }));
         next = {
           ...next,
@@ -201,12 +208,11 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
       if (submit && (!accepted || !next.name.trim())) throw new Error("Enter your name and accept the declaration before submitting.");
       if (signature) {
         setBusy("Saving your signature…");
-        const png=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]??"");reader.onerror=()=>reject(new Error("Unable to read signature."));reader.readAsDataURL(signature);});
-        const asset = await client.tenantReport.saveSignature({token,png});
-        next.signatureAssetId = asset.assetId;
-        setSignature(null);
-        setSignatureCleared(false);
-        setDraft(next);
+        if(verifiedSignature.current?.blob!==signature){
+          const asset=await client.tenantReport.saveSignature({token,png:await blobData(signature)});
+          verifiedSignature.current={blob:signature,assetId:asset.assetId};
+        }
+        next.signatureAssetId=verifiedSignature.current.assetId;
       }
       if (submit) next.approval = next.comments.length || next.photos.length ? "with_observations" : (next.approval ?? "approved");
       if (submit && (!accepted || !next.signatureAssetId || !next.name.trim()))
@@ -216,6 +222,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
         ? await client.tenantReport.submit({ token, revision, response: next, accepted: true })
         : await client.tenantReport.save({ token, revision, response: next });
       setRevision(result.revision);
+      if(signature){setSignature(null);setSignatureCleared(false);verifiedSignature.current=null;}
       setDraft(next);
       setDirty(false);
       // Apply the final lock immediately, even if the follow-up read fails.
@@ -487,8 +494,10 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
                 )}
                 <TenantSignature
                   disabled={disabled}
+                  onError={setError}
                   onChange={(blob) => {
                     setSignature(blob);
+                    setError(null);
                     setSignatureCleared(!blob);
                     setDirty(true);
                   }}

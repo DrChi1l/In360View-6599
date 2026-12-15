@@ -1,5 +1,6 @@
 import { PUBLIC_UK_ONLY } from "../lib/public-market";
 import { UkAddressSearch } from "./uk-address-search";
+import { ukEnquiryTimesFor, ukEnquiryWindow, validateUkEnquirySlot } from "../../api/lib/diary-time";
 import { decemberOfferActive } from "../../api/lib/december-offer";
 import { bookingServices, type QuoteSelection, type BookingQuote } from "../lib/public-pricing";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -234,15 +235,17 @@ function longDate(value: string, lang: Lang) {
 }
 
 
-function MonthCalendar({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function MonthCalendar({ value, onChange, minimumDate }: { value: string; onChange: (v: string) => void; minimumDate?: string }) {
   const { lang } = useLang();
   const c = COPY[lang];
   const dow = useMemo(() => weekdayLabels(lang), [lang]);
-  const today = useMemo(() => {
-    const t = new Date();
-    return new Date(t.getFullYear(), t.getMonth(), t.getDate());
-  }, []);
-  const [cursor, setCursor] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
+  const [localToday] = useState(() => iso(new Date()));
+  const earliest = minimumDate ?? localToday;
+  const [year, month] = earliest.split("-").map(Number);
+  const [cursor, setCursor] = useState(() => new Date(year, month - 1, 1));
+  useEffect(() => {
+    setCursor(current => current < new Date(year, month - 1, 1) ? new Date(year, month - 1, 1) : current);
+  }, [year, month]);
 
   const cells = useMemo(() => {
     const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
@@ -256,7 +259,7 @@ function MonthCalendar({ value, onChange }: { value: string; onChange: (v: strin
   }, [cursor]);
 
   const atFirstMonth =
-    cursor.getFullYear() === today.getFullYear() && cursor.getMonth() === today.getMonth();
+    cursor <= new Date(year, month - 1, 1);
 
   return (
     <div className="rounded-[14px] border border-ink-200 bg-white p-3">
@@ -291,7 +294,7 @@ function MonthCalendar({ value, onChange }: { value: string; onChange: (v: strin
         {cells.map((d) => {
           const key = iso(d);
           const outside = d.getMonth() !== cursor.getMonth();
-          const past = d < today;
+          const past = key < earliest;
           const selected = key === value;
           return (
             <button
@@ -339,8 +342,10 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
   const { lang } = useLang();
   const c = COPY[lang];
   const request = useRequestBooking();
-  const [date, setDate] = useState(() => iso(new Date()));
-  const [time, setTime] = useState("10:00");
+  const [now, setNow] = useState(() => new Date());
+  const initialCountry = PUBLIC_UK_ONLY ? "GB" : quote?.country ?? "GB";
+  const [date, setDate] = useState(() => initialCountry === "GB" ? ukEnquiryWindow(now).minimumDate : iso(now));
+  const [time, setTime] = useState(() => initialCountry === "GB" && !ukEnquiryTimesFor(date, now).includes("10:00") ? ukEnquiryTimesFor(date, now)[0] ?? "" : "10:00");
   const [form, setForm] = useState(() => ({
     ...EMPTY_FORM,
     ...(quote ? {bedrooms:String(quote.bedrooms),inspectionType:bookingServices[quote.service]} : {}),
@@ -349,7 +354,24 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
     contactPhone: defaults?.phone ?? "",
   }));
   // Language and property country are independent. UK is the office's default.
-  const [country, setCountry] = useState<PropertyCountry>(PUBLIC_UK_ONLY?"GB":quote?.country??"GB");
+  const [country, setCountry] = useState<PropertyCountry>(initialCountry);
+  const earliestAllowedDate = country === "GB" ? ukEnquiryWindow(now).minimumDate : undefined;
+  const timeSlots = country === "GB" ? ukEnquiryTimesFor(date, now) : TIME_SLOTS;
+  useEffect(() => {
+    if (country !== "GB") return;
+    const refresh = () => setNow(new Date());
+    const timer = window.setInterval(refresh, 10_000);
+    window.addEventListener("focus", refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
+  }, [country]);
+  function chooseDate(next: string) {
+    setDate(next);
+    if (country !== "GB") return;
+    const current = new Date();
+    setNow(current);
+    const options = ukEnquiryTimesFor(next, current);
+    if (!options.includes(time)) setTime(options[0] ?? "");
+  }
   const [streetOnly, setStreetOnly] = useState("");
   const [pickedStreetPostcode, setPickedStreetPostcode] = useState(false);
   const [esAddress, setEsAddress] = useState<SpanishAddressDraft>(EMPTY_SPANISH_ADDRESS);
@@ -366,6 +388,10 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (country === "GB") {
+      const slotError = validateUkEnquirySlot(date, time, new Date());
+      if (slotError) { setError(slotError); return; }
+    }
     if (country === "GB" && streetOnly && form.propertyAddress.trim() === streetOnly) {
       setError(pickedStreetPostcode ? "Add the house or flat number and check the town." : "Add the house or flat number and postcode to the selected street.");
       return;
@@ -459,7 +485,7 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
               <CalendarDays className="size-4.5 text-brand-500" />
               {c.chooseDate}
             </p>
-            <MonthCalendar value={date} onChange={setDate} />
+            <MonthCalendar value={date} onChange={chooseDate} minimumDate={earliestAllowedDate} />
           </div>
           <div>
             <p className="mb-2.5 flex items-center gap-2 text-[15px] font-semibold text-ink-900">
@@ -467,11 +493,12 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
               {c.chooseTime}
             </p>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-6">
-              {TIME_SLOTS.map((slot) => (
+              {timeSlots.map((slot) => (
                 <button
                   key={slot}
                   type="button"
                   onClick={() => setTime(slot)}
+                  aria-pressed={slot === time}
                   className={cn(
                     "h-9 rounded-[8px] border text-[13px] tabular-nums transition-colors",
                     slot === time
@@ -484,8 +511,10 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
               ))}
             </div>
             <p className="mt-3 text-[13px] text-ink-500">
-              {c.selected} <span className="font-medium text-ink-900">{longDate(date, lang)}</span> {c.at}{" "}
-              <span className="font-medium text-ink-900">{time}</span>
+              {country === "GB" && !timeSlots.includes(time) ? "Choose a new preferred date or time. Same-day enquiries close at 15:00 UK time." : <>
+                {c.selected} <span className="font-medium text-ink-900">{longDate(date, lang)}</span> {c.at}{" "}
+                <span className="font-medium text-ink-900">{time}</span>
+              </>}
             </p>
           </div>
         </div>

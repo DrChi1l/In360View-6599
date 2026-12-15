@@ -43,3 +43,35 @@ export function slotInstants(date: string, time: string, zone: string): number[]
 export function slotsConflict(a: number, b: number, gap: number) {
   return Math.abs(Math.floor(a / minute) - Math.floor(b / minute)) * minute < gap;
 }
+
+/** Preferred UK enquiry times are not confirmed diary availability. */
+export const UK_ENQUIRY_TIMES = Array.from({ length: 19 }, (_, i) => {
+  const m = 9 * 60 + i * 30;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+});
+
+export function ukEnquiryWindow(now: Date) {
+  const london = dateTimeInZone(now, "Europe/London");
+  const minimumDate = london.time < "15:00" ? london.date :
+    new Date(Date.parse(london.date + "T00:00:00Z") + 86_400_000).toISOString().slice(0, 10);
+  return { ...london, minimumDate };
+}
+
+export function ukEnquiryTimesFor(date: string, now: Date) {
+  const london = ukEnquiryWindow(now);
+  if (date < london.minimumDate) return [];
+  if (date > london.date) return UK_ENQUIRY_TIMES;
+  return UK_ENQUIRY_TIMES.filter(time => time > london.time);
+}
+
+export function validateUkEnquirySlot(date: string, time: string, now: Date): string | null {
+  const normalized = time.padStart(5, "0");
+  if (!UK_ENQUIRY_TIMES.includes(normalized) || !slotInstants(date, normalized, "Europe/London").length) {
+    return "Choose a valid date and a time between 09:00 and 18:00 UK time.";
+  }
+  const london = ukEnquiryWindow(now);
+  if (date === london.date && london.minimumDate > date) {
+    return "Same-day enquiries close at 15:00 UK time. Choose tomorrow or a later date.";
+  }
+  return ukEnquiryTimesFor(date, now).includes(normalized) ? null : "Choose a preferred time in the future.";
+}

@@ -120,3 +120,15 @@ const links=withFinding.getPages().flatMap(p=>p.node.Annots()?.asArray()??[]);
 const baselineLinks=withoutFinding.getPages().flatMap(p=>p.node.Annots()?.asArray()??[]);
 assert.equal(links.length,baselineLinks.length+1,"One clerk-rated finding should add one internal link");
 console.log("Check-In findings smoke passed");
+
+// Tenant evidence is still the original attached image, with exactly one link per file.
+const sampleReview=reviewed.tenantReview!;
+const reviewWithPhoto={...reviewed,photos:[],galleryUrl,tenantReview:{...sampleReview,groups:sampleReview.groups.map(group=>({
+ ...group,photos:[{assetId:"supplemental",storageKey:"fixture/tenant-available.png",caption:"Fictional tenant evidence"}],
+}))}};
+const checkedReview=await PDFDocument.load(await buildReportPdf(reviewWithPhoto,reader,true));
+const tenantLinks=checkedReview.getPages().flatMap(page=>page.node.Annots()?.asArray()??[]).map(ref=>
+ checkedReview.context.lookup(ref,PDFDict).lookupMaybe(PDFName.of("A"),PDFDict)?.lookupMaybe(PDFName.of("URI"),PDFString)?.decodeText());
+assert.equal(tenantLinks.filter(uri=>uri===galleryImageLink(galleryUrl,"tenant-supplemental")).length,1);
+await assert.rejects(()=>buildReportPdf(reviewWithPhoto,async key=>key.includes("tenant-")?null:reader(key),true),/tenant photograph is unavailable/);
+console.log("Tenant review evidence, link and strict finalisation smoke passed");

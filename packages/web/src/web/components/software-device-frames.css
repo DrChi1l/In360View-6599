@@ -137,3 +137,45 @@
   .iv-device-stage[data-active-device="web"] .iv-phone,
   .iv-device-stage[data-active-device="phone"] .iv-laptop { visibility: visible; }
 }
+
+/* Render the app at a phone-sized viewport, then fit that whole viewport
+   to the handset instead of laying it out at desktop mockup pixel widths. */
+.iv-phone-viewport { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; background: #f5f6f8; }
+.iv-phone-app-sheet { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; }
+.iv-phone-native { display: flex; flex-direction: column; height: 100%; color: #171a26; background: #f5f6f8; font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-size: 14px; line-height: 1.3; }
+.iv-phone-native-header { display:flex; flex: 0 0 51px; align-items:center; justify-content:space-between; gap:10px; padding:0 14px; background:#fff; border-bottom:1px solid #e2e5eb; }
+.iv-phone-native-header > span:last-child { color:#626878; font-size:11px; font-weight:650; letter-spacing:.06em; text-transform:uppercase; }
+.iv-phone-native-scroll { flex:1; min-height:0; overflow:auto; scrollbar-width:none; }
+.iv-phone-native-scroll::-webkit-scrollbar { display:none; }
+.iv-phone-native-title { padding:12px 14px 10px; background:#fff; border-bottom:1px solid #e2e5eb; }
+.iv-phone-native-title h3 { font-size:23px; letter-spacing:-.035em; line-height:1.14; font-weight:750; }
+.iv-phone-native-title p { margin-top:6px; color:#626878; font-size:13px; }
+.iv-phone-native-body { display:grid; gap:7px; padding:9px 14px 10px; }
+.iv-phone-native-body h4 { font-size:15px; font-weight:750; letter-spacing:-.025em; margin-top:5px; }
+.iv-demo-action { min-height:43px; display:flex; align-items:center; justify-content:center; gap:9px; padding:6px 12px; border:1px solid #dadde5; border-radius:4px; background:#fff; color:#130958; font-weight:700; }
+.iv-demo-primary { color:#fff; background:#130958; border-color:#130958; }
+.iv-demo-guru { justify-content:flex-start; text-align:left; min-height:54px; }
+.iv-demo-guru > span { flex:1; }
+.iv-phone-native small { display:block; color:#626878; font-size:12px; font-weight:500; }
+.iv-demo-guru small { margin-top:2px; }
+.iv-demo-workload { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.iv-demo-tile { min-height:65px; padding:5px 8px; border:1px solid #dadde5; border-radius:3px; background:#fff; }
+.iv-demo-tile > span { display:grid; place-items:center; width:23px; height:23px; border-radius:3px; background:#eff0f5; color:#130958; }
+.iv-demo-tile > strong { display:block; font-size:19px; line-height:1; margin:3px 0; }
+.iv-demo-empty { padding:9px 10px; border:1px solid #dadde5; border-radius:3px; background:#fff; color:#626878; font-size:13px; }
+.iv-demo-reports-heading { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+.iv-demo-reports-heading button { color:#130958; font-size:13px; font-weight:700; }
+.iv-demo-report-list { display:grid; gap:6px; }
+.iv-demo-report { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; padding:8px 10px; border:1px solid #dadde5; border-radius:3px; background:#fff; text-align:left; }
+.iv-demo-report small { margin-top:3px; }
+.iv-demo-report > span { padding:3px 6px; background:#fbefd9; color:#86550a; border-radius:3px; font-size:11px; font-weight:700; white-space:nowrap; }
+.iv-demo-report > span[data-status="Completed"] { color:#16589a; background:#e3effc; }
+.iv-demo-room,.iv-demo-muted { color:#626878; font-size:12px; }
+.iv-demo-room-row { min-height:51px; display:grid; grid-template-columns:30px minmax(0,1fr) 20px 16px; align-items:center; gap:9px; padding:6px 8px; border:1px solid #dadde5; border-radius:4px; background:#fff; }
+.iv-demo-room-row small { margin-top:2px; }
+.iv-demo-room-row svg { color:#130958; }
+.iv-demo-room-icon { display:grid; place-items:center; width:28px; height:28px; background:#eff0f5; border-radius:3px; }
+.iv-demo-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); flex:0 0 52px; align-items:stretch; border-top:1px solid #e2e5eb; color:#626878; background:#fff; }
+.iv-demo-tabs button { display:grid; align-content:center; justify-items:center; gap:4px; font-size:11px; font-weight:650; }
+.iv-demo-tabs button[aria-current="page"] { color:#130958; box-shadow:inset 0 2px #130958; }
+.iv-phone-native button:focus-visible { outline:2px solid #251171; outline-offset:-2px; }

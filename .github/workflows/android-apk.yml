@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   apk:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/android-iphone-parity'
+    if: github.ref == 'refs/heads/pilot/android-iphone-parity'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -60,7 +60,39 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          # Keep versions and other repositories unchanged. Google hosts a documented Maven Central mirror.
+          # The CI runners hit HTTP 429 against Maven Central while resolving the Gradle classpath.
+          cat > "$RUNNER_TEMP/maven-central-mirror.init.gradle" <<'GRADLE_INIT'
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+          def centralHosts = ['repo.maven.apache.org', 'repo1.maven.org'] as Set
+          def centralMirror = URI.create('https://maven-central.storage-download.googleapis.com/maven2/')
+          def mirrorCentral = { repos ->
+            repos.withType(MavenArtifactRepository).configureEach { repository ->
+              def previous = repository.url
+              if (repository.name == 'MavenRepo' ||
+                  (previous != null && centralHosts.contains(previous.host) &&
+                   previous.path?.replaceAll('/+$', '') == '/maven2')) {
+                if (previous != centralMirror) {
+                  repository.setUrl(centralMirror)
+                  logger.lifecycle('Using Google-hosted Maven Central mirror for ' + repository.name)
+                }
+              }
+            }
+          }
+          gradle.beforeSettings { settings ->
+            mirrorCentral(settings.buildscript.repositories)
+            mirrorCentral(settings.pluginManagement.repositories)
+          }
+          gradle.settingsEvaluated { settings ->
+            mirrorCentral(settings.dependencyResolutionManagement.repositories)
+          }
+          gradle.beforeProject { project ->
+            mirrorCentral(project.buildscript.repositories)
+            mirrorCentral(project.repositories)
+          }
+          GRADLE_INIT
+          ./gradlew --init-script "$RUNNER_TEMP/maven-central-mirror.init.gradle" :app:assembleRelease --no-daemon --stacktrace
       - name: Verify package and sign installable preview
         run: |
           set -euo pipefail

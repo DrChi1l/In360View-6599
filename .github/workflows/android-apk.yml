@@ -1,5 +1,6 @@
 name: In360View Android Parity - Private Preview
 on:
+  workflow_dispatch:
   push:
     branches: [pilot/android-iphone-parity]
     paths:

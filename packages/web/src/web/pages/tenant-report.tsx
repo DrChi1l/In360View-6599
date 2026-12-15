@@ -1,4 +1,5 @@
 import "./tenant-review-theme.css";
+import {directTenantUploadWithFallback} from "../lib/tenant-photo-upload";
 import {prepareImage} from "../lib/images";
 import {isHeifPhoto} from "../lib/heif-format";
 import { useEffect, useMemo, useState, useRef } from "react";
@@ -152,19 +153,18 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
 
   async function uploadPhoto(blob: Blob) {
     if (blob.size <= proxyPhotoLimit) return client.tenantReport.savePhoto({token,image:await blobData(blob)});
-    const reservation = await client.tenantReport.upload({
-      token, kind:"photo", bytes:blob.size,
-      contentType:blob.type as "image/jpeg" | "image/png" | "image/webp",
-    });
-    let uploaded=false;
-    try {
+    return directTenantUploadWithFallback(async () => {
+      const reservation = await client.tenantReport.upload({
+        token, kind:"photo", bytes:blob.size,
+        contentType:blob.type as "image/jpeg" | "image/png" | "image/webp",
+      });
       const result=await fetch(reservation.url,{method:"PUT",headers:{"Content-Type":blob.type},body:blob,signal:AbortSignal.timeout(25000)});
-      uploaded=result.ok;
-    }catch{/* Embedded phone browsers may reject cross-origin PUT. */}
-    if(uploaded)return client.tenantReport.verifyUpload({token,assetId:reservation.assetId});
-    const prepared=(await prepareImage(blob)).full;
-    if(prepared.size>proxyPhotoLimit)throw new Error("This photo is too large for this browser to upload. Choose a smaller image or open this review in your main browser.");
-    return client.tenantReport.savePhoto({token,image:await blobData(prepared)});
+      return result.ok ? client.tenantReport.verifyUpload({token,assetId:reservation.assetId}) : null;
+    }, async () => {
+      const prepared=(await prepareImage(blob)).full;
+      if(prepared.size>proxyPhotoLimit)throw new Error("This photo is too large for this browser to upload. Choose a smaller image or open this review in your main browser.");
+      return client.tenantReport.savePhoto({token,image:await blobData(prepared)});
+    });
   }
 
   async function addPhotos(files: FileList | null, attachment: string) {

@@ -26,9 +26,12 @@ export function recordedCheckInFindings(rooms:readonly RatedRoom[]) {
       if(!note)continue;
       const key=room.id+"\u0000"+note.toLowerCase();
       const text=subject?subject+": "+note:note;
-      if(seen.has(key)||text.length>180)continue;
+      if(seen.has(key))continue;
       seen.add(key);
-      result.push({roomId:room.id,text});
+      const prefix=text.slice(0,177);
+      const lastSpace=prefix.lastIndexOf(" ");
+      const excerpt=text.length<=180 ? text : (lastSpace>120?prefix.slice(0,lastSpace):prefix)+"…";
+      result.push({roomId:room.id,text:excerpt});
       if(result.length===3)return result;
     }
   }

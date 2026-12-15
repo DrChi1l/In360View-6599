@@ -8,7 +8,7 @@ import { softwarePrice, softwarePricing } from "../lib/software-pricing";
 const primary = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 text-sm font-bold text-white hover:bg-brand-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800";
 const secondary = "inline-flex min-h-12 items-center justify-center rounded-xl border border-ink-200 bg-white px-5 text-sm font-semibold text-brand-800 hover:border-brand-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800";
 
-const plans = [{"name":"Solo","price":24,"people":1,"properties":50,"accent":"#F8C050","ink":"#705000","tint":"#FFF6DD","description":"For independent clerks","cta":"Join the waitlist","features":["Mobile app and web workspace","Branded reports and tenant review","Optional extra property blocks"]},{"name":"Duo","price":39,"people":2,"properties":100,"accent":"#D81858","ink":"#8A1740","tint":"#FFF0F5","description":"Planned for two-person businesses","cta":"Ask about Duo","features":["Shared workspace","Separate logins","Core reporting tools"]},{"name":"Team","price":49,"people":3,"properties":100,"accent":"#00A8D0","ink":"#006575","tint":"#E8F8FB","description":"Planned small-team pilot","cta":"Ask about Team","features":["Shared workspace","Invite and assign clerks","Core reporting tools"]},{"name":"Pro","price":99,"people":10,"properties":500,"accent":"#12065C","ink":"#12065C","tint":"#F0EEFB","description":"Planned for larger teams","cta":"Ask about Pro","features":["Shared workspace","Invite and assign clerks","Core reporting tools"]}] as const;
+const plans = [{"name":"Solo","price":24,"people":1,"properties":50,"accent":"#F8C050","ink":"#705000","tint":"#FFF6DD","description":"For independent clerks","cta":"Join the waitlist","features":["Mobile app and web workspace","Branded reports and tenant review"]},{"name":"Duo","price":39,"people":2,"properties":100,"accent":"#D81858","ink":"#8A1740","tint":"#FFF0F5","description":"Planned for two-person businesses","cta":"Ask about Duo","features":["Shared workspace","Separate logins","Core reporting tools"]},{"name":"Team","price":49,"people":3,"properties":100,"accent":"#00A8D0","ink":"#006575","tint":"#E8F8FB","description":"Planned small-team pilot","cta":"Ask about Team","features":["Shared workspace","Invite and assign clerks","Core reporting tools"]},{"name":"Pro","price":99,"people":10,"properties":500,"accent":"#12065C","ink":"#12065C","tint":"#F0EEFB","description":"Planned for larger teams","cta":"Ask about Pro","features":["Shared workspace","Invite and assign clerks","Core reporting tools"]}] as const;
 
 const workflowBenefits = [
   {
@@ -94,7 +94,6 @@ export default function SoftwarePricing() {
         <a className={primary} href={softwarePricing.waitlistHref}>Join the Founding 50 waitlist <ArrowRight size={16} aria-hidden="true"/></a>
       </aside>
       <p className="mt-5 max-w-3xl text-sm leading-relaxed text-ink-700">These are planned prices. Joining the waitlist doesn’t start a subscription. We’ll confirm the total price, including any applicable VAT, and the terms before you decide whether to pay.</p>
-      <p className="mt-2 max-w-3xl text-xs leading-relaxed text-ink-700">Price reference for one clerk and 100 property slots: our planned Solo price is £34 monthly or £340 yearly for 100 active properties. <a className="underline underline-offset-2" href="https://inventorybase.co.uk/pricing/">InventoryBase lists Solo</a> at £35 monthly or £350 yearly, excluding UK VAT (checked 15 December 2026). This compares price and allowance, not feature parity or final VAT-inclusive totals.</p>
       <section id="compare-plans" className="mt-12 scroll-mt-6" aria-labelledby="workflow-benefits-title">
         <h2 id="workflow-benefits-title" className="text-3xl font-bold tracking-tight">Compare software plans</h2>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-700">Duo, Team and Pro are planned, not available to buy today. Founding 50 follows Solo’s core feature set and includes the Academy.</p>
@@ -117,27 +116,6 @@ export default function SoftwarePricing() {
             </tbody>)}
           </table>
         </div>
-      </section>
-      <section id="property-allowance" className="mt-9 scroll-mt-6 rounded-2xl border border-ink-200 bg-white p-5 sm:p-7" aria-labelledby="property-allowance-title">
-        <h2 id="property-allowance-title" className="text-2xl font-bold">Optional add-on: extra properties</h2>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-700">Solo and Founding 50 include up to {softwarePricing.includedProperties} active properties. Each extra block of {softwarePricing.extraPropertyBlock} for these two plans is planned at £{amount(softwarePricing.extraBlockMonthly)} more per {period}. Multiple reports for the same property still use just one slot.</p>
-        <table className="mt-5 w-full max-w-xl border-collapse text-left text-sm">
-          <caption className="sr-only">Planned {billing} subscription prices by active property allowance</caption>
-          <thead className="border-b border-ink-200 bg-brand-50 text-brand-900">
-            <tr><th scope="col" className="p-2 sm:p-3">Active properties</th><th scope="col" className="p-2 sm:p-3">Solo</th><th scope="col" className="p-2 sm:p-3">Founding 50*</th></tr>
-          </thead>
-          <tbody>{Array.from({ length: softwarePricing.publishedExtraBlocks + 1 }, (_, blocks) => {
-            const count = softwarePricing.includedProperties + blocks * softwarePricing.extraPropertyBlock;
-            const extra = blocks * softwarePricing.extraBlockMonthly;
-            return <tr key={count} className="border-b border-ink-100">
-              <th scope="row" className="p-2 font-semibold sm:p-3">Up to {count}</th>
-              <td className="p-2 sm:p-3">£{amount(softwarePricing.soloMonthly + extra)}</td>
-              <td className="p-2 sm:p-3">£{amount(softwarePricing.foundingMonthly + extra)}</td>
-            </tr>;
-          })}</tbody>
-        </table>
-        <p className="mt-3 max-w-2xl text-xs leading-relaxed text-ink-700">Prices shown per {period}. *Founding 50 prices apply to the first paid year if you choose to subscribe after your free month. Need more than {softwarePricing.includedProperties + softwarePricing.publishedExtraBlocks * softwarePricing.extraPropertyBlock}? <Link href="/contact" className="font-semibold text-brand-800 underline underline-offset-4">Talk to us</Link>.</p>
-        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-700">The planned allowance applies to active properties only. Archiving a property would free a slot without deleting its past reports. Property limits and paid upgrades are not live yet.</p>
       </section>
       <aside className="mt-9 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-ink-200 bg-white p-5 sm:p-6" aria-labelledby="sample-reports-title">
         <div><h2 id="sample-reports-title" className="text-lg font-bold">See what your clients would receive</h2><p className="mt-1 text-sm text-ink-700">Browse fictional example reports before you decide.</p></div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "./ui/button";
 import { Field, Input, Select } from "./ui/field";
 import { ErrorNote, Spinner } from "./empty-state";
@@ -9,6 +9,7 @@ export type AuthMode = "signin" | "signup";
 
 /** Email + password sign-in and account registration. */
 export function AuthPanel({ mode, onModeChange, initialRole = "clerk" }: { mode: AuthMode; onModeChange: (m: AuthMode) => void; initialRole?: Exclude<UserRole, "admin"> }) {
+  const fieldPrefix = useId();
   const [name, setName] = useState("");
   const [role, setRole] = useState<UserRole>(initialRole);
   const [companyName, setCompanyName] = useState("");
@@ -72,14 +73,16 @@ export function AuthPanel({ mode, onModeChange, initialRole = "clerk" }: { mode:
         See how we use your account details in our{" "}
         <a href="/privacy" className="font-medium text-brand-800 underline" target="_blank" rel="noopener noreferrer">Privacy notice</a>.{" "}
         <a href="/help" className="font-medium text-brand-800 underline">Need help?</a>
+        {mode === "signin" && import.meta.env.VITE_ENABLE_PASSWORD_RECOVERY === "1" && <> <a href="/forgot-password" className="font-medium text-brand-800 underline">Forgot password?</a></>}
         {mode === "signup" && <> <a href="/software-terms" className="font-medium text-brand-800 underline">Software access information</a>.</>}
       </p>
 
       <form className="mt-6 grid gap-3.5" onSubmit={submit}>
         {mode === "signup" && (
           <>
-            <Field label="Your name">
+            <Field label="Your name" htmlFor={fieldPrefix+"-name"}>
               <Input
+                id={fieldPrefix+"-name"}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 autoComplete="name"
@@ -87,8 +90,8 @@ export function AuthPanel({ mode, onModeChange, initialRole = "clerk" }: { mode:
                 required
               />
             </Field>
-            <Field label="You are a">
-              <Select value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
+            <Field label="You are a" htmlFor={fieldPrefix+"-role"}>
+              <Select id={fieldPrefix+"-role"} value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
                 {USER_ROLES.filter((r) => r !== "admin").map((r) => (
                   <option key={r} value={r}>
                     {USER_ROLE_LABELS[r]}
@@ -96,8 +99,9 @@ export function AuthPanel({ mode, onModeChange, initialRole = "clerk" }: { mode:
                 ))}
               </Select>
             </Field>
-            <Field label="Company (optional)">
+            <Field label="Company (optional)" htmlFor={fieldPrefix+"-company"}>
               <Input
+                id={fieldPrefix+"-company"}
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
                 autoComplete="organization"
@@ -106,8 +110,9 @@ export function AuthPanel({ mode, onModeChange, initialRole = "clerk" }: { mode:
             </Field>
           </>
         )}
-        <Field label="Email">
+        <Field label="Email" htmlFor={fieldPrefix+"-email"}>
           <Input
+            id={fieldPrefix+"-email"}
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -116,8 +121,9 @@ export function AuthPanel({ mode, onModeChange, initialRole = "clerk" }: { mode:
             required
           />
         </Field>
-        <Field label="Password" hint={mode === "signup" ? "At least 8 characters." : undefined}>
+        <Field label="Password" htmlFor={fieldPrefix+"-password"} hint={mode === "signup" ? "At least 8 characters." : undefined}>
           <Input
+            id={fieldPrefix+"-password"}
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

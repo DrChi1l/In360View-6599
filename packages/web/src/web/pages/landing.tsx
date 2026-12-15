@@ -280,8 +280,9 @@ export default function Landing() {
   const [location, setLocation] = useLocation();
   const isPublicLanding = location === "/" || location === "/welcome";
   const showSoftware = language === "en" && isPublicLanding;
-  const [authOpen, setAuthOpen] = useState(location === "/sign-in");
-  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const authPath = location === "/sign-in" || location === "/workspace-sign-up";
+  const [authOpen, setAuthOpen] = useState(authPath);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">(location === "/workspace-sign-up" ? "signup" : "signin");
 
   function openAuth(mode: "signin" | "signup" = "signin") {
     setAuthMode(mode);
@@ -295,15 +296,15 @@ export default function Landing() {
   }, [location]);
 
   useEffect(() => {
-    if (location === "/sign-in") {
-      setAuthMode("signin");
+    if (location === "/sign-in" || location === "/workspace-sign-up") {
+      setAuthMode(location === "/workspace-sign-up" ? "signup" : "signin");
       setAuthOpen(true);
     }
   }, [location]);
 
   function closeAuth() {
     setAuthOpen(false);
-    if (location === "/sign-in") {
+    if (authPath) {
       setLocation("/", { replace: true });
     }
   }
@@ -529,9 +530,10 @@ export default function Landing() {
             <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-white/70">Software</h3>
             <ul className="mt-4 grid gap-2.5 text-[14px] text-white/85">
               <li><Link href="/getting-started" className="hover:underline">Getting started</Link></li>
-              <li><Link href="/founding-50#waitlist" className="hover:underline">Join the Founding 50 waitlist</Link></li>
+              <li><Link href="/sign-up" className="hover:underline">Sign up or join Founding 50</Link></li>
               <li><Link href="/help" className="hover:underline">Help &amp; support</Link></li>
               <li><Link href="/faq" className="hover:underline">Software FAQ</Link></li>
+              <li><Link href="/branded-reports" className="hover:underline">Branded reports</Link></li>
               <li><Link href="/software-terms" className="hover:underline">Software &amp; beta information</Link></li>
               <li><Link href="/cookies" className="hover:underline">Cookies &amp; browser storage</Link></li>
             </ul>

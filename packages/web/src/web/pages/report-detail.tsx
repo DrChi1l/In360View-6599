@@ -53,6 +53,7 @@ import { useEmailReport, useGeneratePdf, useReportPdf } from "../queries/documen
 import { formatDate, formatDateInput, pluralise, shortAddress } from "../lib/format";
 import { ALARM_STATUSES, ALARM_TYPES, METER_TYPES, ROOM_TEMPLATES } from "../../api/lib/domain";
 import { TenantShare } from "../components/tenant-share";
+import { localSigningRoles } from "../../api/lib/delivery-policy";
 
 export default function ReportDetail({ id }: { id?: string }) {
   const [, navigate] = useLocation();
@@ -68,6 +69,8 @@ export default function ReportDetail({ id }: { id?: string }) {
     setConfirmRedraft(false);
     navigate(`/reports/${id}`);
   } }));
+
+  useEffect(()=>{if(query.data&&window.location.hash==="#tenant-review")document.getElementById("tenant-review")?.scrollIntoView();},[id,query.isSuccess]);
 
   if (query.isLoading) {
     return (
@@ -87,6 +90,12 @@ export default function ReportDetail({ id }: { id?: string }) {
   const { report, property, rooms, meters, keys, alarms, signatures } = query.data;
   const locked = Boolean(report.lockedAt);
   const checklist = report.type === "mid_term" && rooms.some(room => room.roomType === checklistRoomType);
+  const reviewStatus=query.data.tenantReviewStatus;
+  const recordedClerk=signatures.some(s=>s.signerRole==="clerk");
+  const recordedTenant=signatures.some(s=>s.signerRole==="tenant");
+  const signable=localSigningRoles(report,signatures,Boolean(reviewStatus));
+  const emailTenant=!locked&&!report.tenantPresent&&!recordedTenant;
+  const showsTenantReview=(report.type==="check_in"||report.type==="check_out")&&(emailTenant||Boolean(reviewStatus));
   const doneRooms = rooms.filter((r) => r.completed).length;
   const photoTotal = query.data.photos.length;
 
@@ -96,11 +105,11 @@ export default function ReportDetail({ id }: { id?: string }) {
       subtitle={`${report.reference ?? report.id} · ${formatDate(report.inspectionDate)}`}
       back={me.data?.role === "admin" || me.data?.id === property.userId ? `/properties/${property.id}` : "/"}
       wide
-      actions={!dirty.length &&
+      actions={!dirty.length && signable.length>0 &&
         <Link href={`/reports/${report.id}/sign`}>
-          <Button size="sm" variant={locked ? "outline" : "default"} className={locked ? "border-ink-200" : ""}>
-            {locked ? <Lock className="size-4" /> : <PenLine className="size-4" />}
-            <span className="hidden sm:inline">{locked ? "Signed" : "Sign off"}</span>
+          <Button size="sm">
+            <PenLine className="size-4" />
+            <span>{signable[0]==="clerk"?"Sign as clerk":"Tenant signs in person"}</span>
           </Button>
         </Link>
       }
@@ -174,7 +183,7 @@ export default function ReportDetail({ id }: { id?: string }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          {report.type!=="mid_term"&&report.type!=="inventory_only"&&<TenantShare reportId={report.id} completed={report.status !== "draft" && !dirty.length} email={property.tenantEmail} />}
+          {showsTenantReview&&<TenantShare key={report.id} reportId={report.id} completed={report.status !== "draft" && !dirty.length} canInvite={emailTenant} clerkSigned={recordedClerk} locked={locked} email={property.tenantEmail} />}
           {!locked && !checklist && <GuruReview reportId={report.id} reportType={report.type}
             rooms={rooms} photos={query.data.photos} unsaved={dirty.length > 0} />}
           <Card className="p-4">
@@ -190,7 +199,7 @@ export default function ReportDetail({ id }: { id?: string }) {
                   Mark inspection complete
                 </Button>
               )}
-              {!locked && report.status === "completed" && !signatures.length && (
+              {!locked && report.status === "completed" && !signatures.length && !reviewStatus && (
                 <Button
                   variant="outline"
                   className="justify-start border-ink-200"
@@ -214,10 +223,10 @@ export default function ReportDetail({ id }: { id?: string }) {
                 onClick={() => {redraft.reset();setConfirmRedraft(true);}}>
                 <RotateCcw className="size-4" /> Re-draft report
               </Button>)}
-              {!dirty.length && <Link href={`/reports/${report.id}/sign`}>
+              {!dirty.length && (signatures.length>0||signable.length>0||report.status==="completed"&&!reviewStatus&&!locked) && <Link href={`/reports/${report.id}/sign`}>
                 <Button variant="outline" className="w-full justify-start border-ink-200">
                   <PenLine className="size-4" />
-                  Signatures ({signatures.length})
+                  {signatures.length>0?`View signatures (${signatures.length})`:signable.length?"Signatures":"Review and approve"}
                 </Button>
               </Link>}
               <ErrorNote error={complete.error ?? reopen.error} />
@@ -229,7 +238,7 @@ export default function ReportDetail({ id }: { id?: string }) {
 
           {me.data?.id===report.userId && <AuditDownload key={report.id} reportId={report.id} />}
 
-          {!locked && (
+          {!locked && !signatures.length && !reviewStatus && (
             <Card className="p-4">
               {confirmDelete ? (
                 <div className="rounded-[10px] bg-danger-soft p-3">

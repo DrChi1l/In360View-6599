@@ -6,58 +6,77 @@ import { ReportExportLoader } from "./report-export-loader";
 import { TenantReviewDeadline } from "./tenant-review-deadline";
 import { ErrorNote } from "./empty-state";
 import { orpc } from "../lib/api";
-export function TenantShare({reportId,completed,email:initialEmail}:{reportId:string;completed:boolean;email?:string|null}){
+export function TenantShare({reportId,completed,canInvite,clerkSigned,locked,email:initialEmail}:{reportId:string;completed:boolean;canInvite:boolean;clerkSigned:boolean;locked:boolean;email?:string|null}){
  const cache=useQueryClient();
  const review=useQuery(orpc.tenantReport.staffReview.queryOptions({input:{reportId},refetchInterval:30000}));
  const [email,setEmail]=useState(initialEmail??"");
  const [notes,setNotes]=useState<Record<string,string>>({});
- const [copied,setCopied]=useState(false);
+ const [preparedPreview,setPreparedPreview]=useState<{key:string;url:string}|null>(null);
+ const [openedPreview,setOpenedPreview]=useState<string|null>(null);
  const [recipient,setRecipient]=useState("");
- const [confirmRedraft,setConfirmRedraft]=useState(false);
+
  const refresh=()=>{void cache.invalidateQueries({queryKey:orpc.tenantReport.key()});};
+ const r=review.data;
+ const reviewKey=r?.status==="submitted"?JSON.stringify([r.shareId,r.submittedAt,r.groups.map(g=>g.history)]):null;
+ const previewUrl=preparedPreview?.key===reviewKey?preparedPreview?.url:null;
+ const reviewDecided=r?.status==="submitted" && r.groups.every(g=>g.history.length>0);
+ const mayApprove=!locked&&completed&&clerkSigned&&reviewDecided&&Boolean(reviewKey&&openedPreview===reviewKey);
+
  const send=useMutation(orpc.tenantReport.publish.mutationOptions({onSuccess:refresh}));
  const decide=useMutation(orpc.tenantReport.decide.mutationOptions({onSuccess:refresh}));
  const pdf=useMutation(orpc.tenantReport.reviewedPdf.mutationOptions({onSuccess:result=>{
    const status=review.data?.status;
    if(status==="deadline_passed"){refresh();void cache.invalidateQueries({queryKey:orpc.reports.key()});}
-   window.location.assign(status==="deadline_passed"||(status==="submitted"&&review.data?.finalisedAt)?result.downloadUrl:result.url);
+   if(status==="deadline_passed"||(status==="submitted"&&review.data?.finalisedAt))window.location.assign(result.downloadUrl);
+ }}));
+ const preview=useMutation(orpc.tenantReport.reviewedPdf.mutationOptions({onSuccess:(result)=>{
+   if(reviewKey){setPreparedPreview({key:reviewKey,url:result.url});setOpenedPreview(null);}
+
  }}));
  const prepare=useMutation(orpc.tenantReport.reviewedPdf.mutationOptions({onSuccess:()=>{refresh();void cache.invalidateQueries({queryKey:orpc.reports.key()});}}));
  const attempted=useRef<string|null>(null);
  useEffect(()=>{
    const current=review.data;
-   if(!completed||current?.status!=="deadline_passed"||current.finalisedAt||current.draftFeedbackPresent||attempted.current===current.shareId)return;
+   if(!completed||!clerkSigned||locked||current?.status!=="deadline_passed"||current.finalisedAt||current.draftFeedbackPresent||attempted.current===current.shareId)return;
    attempted.current=current.shareId;
    prepare.mutate({reportId});
- },[completed,reportId,review.data,prepare.mutate]);
+ },[completed,clerkSigned,locked,reportId,review.data,prepare.mutate]);
  const finalise=useMutation(orpc.tenantReport.finaliseReview.mutationOptions({onSuccess:()=>{refresh();void cache.invalidateQueries({queryKey:orpc.reports.key()});}}));
  const emailFinal=useMutation(orpc.tenantReport.emailFinal.mutationOptions());
- const redraft=useMutation(orpc.tenantReport.redraft.mutationOptions({onSuccess:()=>{send.reset();setCopied(false);refresh();setConfirmRedraft(false);}}));
- const r=review.data;
- const shareLink=send.data?.url??redraft.data?.url;
- return <Card className="space-y-3 p-4">{(finalise.isPending||pdf.isPending)&&<ReportExportLoader label={finalise.isPending?"Finalising report…":(r?.status==="deadline_passed"||(r?.status==="submitted"&&r.finalisedAt))?"Preparing final PDF…":"Preparing PDF preview…"}/>}<h2 className="font-semibold">Tenant review</h2>
+ const receipt=send.data?.emailed?(send.data.sentTo??email.trim()):r?.invitationAcceptedAt?r.sentTo:null;
+ return <Card id="tenant-review" className="scroll-mt-24 space-y-3 p-4">{(finalise.isPending||pdf.isPending||preview.isPending)&&<ReportExportLoader label={finalise.isPending?"Approving and finalising…":preview.isPending?"Preparing PDF for approval…":"Preparing final PDF…"}/>}<h2 className="font-semibold">Tenant review</h2>
  <p className="text-xs text-ink-500">The tenant has seven days to submit a signed response. The original record is preserved.</p>
- {(!r||r.status!=="deadline_passed")&&<p className="text-sm font-medium">{r?.status==="submitted"?"Signed response received":r?.status==="open"?"Awaiting tenant submission":"Not yet shared"}</p>}
+ {(!r||r.status!=="deadline_passed")&&<p role="status" className="text-sm font-medium">{r?.status==="submitted"?"Signed response received":r?.status==="open"?"Awaiting tenant submission":"Not yet shared"}</p>}
  {r&&(r.status==="open"||r.status==="deadline_passed")&&<TenantReviewDeadline status={r.status} dueAt={r.dueAt} finalisedAt={r.status==="deadline_passed"?r.finalisedAt:null}/>}
  {r?.status==="deadline_passed"&&<>
  <p className="text-sm">{r.draftFeedbackPresent?"The tenant saved feedback but did not submit a signed response. Review this separately before issuing a final report.":"No tenant signature was received. The final PDF records that the review closed without a signed response."}</p>
  {prepare.isPending&&<p className="text-xs text-ink-500" role="status">Preparing the clerk-signed final PDF…</p>}
  {(!r.draftFeedbackPresent||r.finalisedAt)&&<Button disabled={pdf.isPending||prepare.isPending||!completed} variant="outline" onClick={()=>pdf.mutate({reportId})}>{pdf.isPending?"Preparing…":r.finalisedAt?"Download final report":"Prepare and download final report"}</Button>}
  </>}
- {r?.status==="deadline_passed"&&!r.finalisedAt&&(confirmRedraft?<div className="space-y-2"><p className="text-xs">Start a fresh seven-day review. The expired version remains on record, and no email is sent automatically.</p><Button variant="outline" disabled={redraft.isPending} onClick={()=>redraft.mutate({reportId,shareId:r.shareId})}>Create new review link</Button><Button variant="ghost" onClick={()=>setConfirmRedraft(false)}>Cancel</Button></div>:<Button variant="ghost" disabled={prepare.isPending} onClick={()=>setConfirmRedraft(true)}>Restart tenant review</Button>)}
- {r?.status!=="submitted"&&r?.status!=="deadline_passed"&&<><Input aria-label="Tenant email" type="email" placeholder="Tenant email (optional)" value={email} onChange={e=>setEmail(e.target.value)}/><Button disabled={!completed||send.isPending||review.isLoading} onClick={()=>send.mutate({reportId,email:email.trim()||undefined,origin:window.location.origin})}>{send.isPending?"Preparing…":r?.status==="open"?"Renew / resend link":"Send to tenant"}</Button>
- {shareLink&&<><p className="text-xs">{send.data?.emailed?"Email accepted for delivery.":send.data?.emailError??"Private link created."}</p><Input aria-label="Private tenant review link" readOnly value={shareLink}/><Button variant="outline" size="sm" onClick={async()=>{try{await navigator.clipboard.writeText(shareLink);setCopied(true);}catch{setCopied(false);}}}>{copied?"Copied":"Copy private link"}</Button></>}</>}
+ {r?.status==="deadline_passed"&&!r.finalisedAt&&<p className="text-xs text-ink-500">To ask the tenant to sign again, use Re-draft report. This version stays on record.</p>}
+ {canInvite&&!locked&&r?.status!=="submitted"&&r?.status!=="deadline_passed"&&
+ <form className="space-y-2" onSubmit={event=>{event.preventDefault();if(completed&&clerkSigned&&!send.isPending&&!review.isError&&email.trim())send.mutate({reportId,email:email.trim(),origin:window.location.origin});}}>
+  <Input aria-label="Tenant email" type="email" value={email} required placeholder="Tenant email address" onChange={e=>{setEmail(e.target.value);send.reset();}}/>
+  {!clerkSigned&&<p className="text-xs text-ink-500">Save the clerk signature before emailing the tenant.</p>}
+  <Button type="submit" disabled={!completed||!clerkSigned||send.isPending||review.isLoading||review.isError||!email.trim()}>{send.isPending?"Sending…":r?.status==="open"?"Resend signing link by email":"Email signing link to tenant"}</Button>
+ </form>}
+ {receipt&&<p className="text-xs text-ok" role="status">Email accepted for delivery to {receipt}.</p>}
+ {send.data&&!send.data.emailed&&<p className="text-xs text-danger" role="alert">{send.data.emailError??"Email was not sent. Check the address and try again."}</p>}
  {r?.status==="submitted"&&<><p className="text-sm">{r.name} · {r.approval==="approved"?"Approved":r.approval==="with_observations"?"Signed with observations":"Signed response"}</p><p className="text-xs">{new Date(r.submittedAt!).toLocaleString("en-GB")}</p>{r.signatureUrl&&<img alt="Tenant signature" src={r.signatureUrl} className="h-16 object-contain"/>}<p className="text-xs font-medium text-brand-800">Tenant signature locked · {r.finalisedAt?"Final report issued":"Signed response received"}</p>
  <p className="text-xs">{r.groups.filter(g=>g.history.length).length} of {r.groups.length} feedback groups reviewed</p>
  {r.groups.map(g=><div key={g.key} className="space-y-2 rounded-lg border border-ink-200 p-3"><h3 className="font-semibold text-sm">{g.label}</h3>{g.comments.map((c,i)=><p key={i} className="whitespace-pre-wrap text-sm">{c}</p>)}{g.photos.map(p=><figure key={p.assetId}>{p.url?<a href={p.url} target="_blank" rel="noreferrer"><img src={p.url} alt={p.caption||"Tenant evidence"} className="max-h-44 w-full object-contain"/></a>:<p>Photo unavailable</p>}<figcaption className="text-xs">{p.caption}</figcaption></figure>)}
  {g.history.map((d,i)=><p key={i} className="text-xs whitespace-pre-wrap"><strong>{d.decision==="accepted"?"Accepted":"Not accepted"}</strong> — {d.reviewer}, {new Date(d.at).toLocaleString("en-GB")}<br/>{d.comment}</p>)}
- {!r.finalisedAt&&<><Textarea aria-label="Review comment" placeholder="Your response / reason" value={notes[g.key]??""} maxLength={5000} onChange={e=>setNotes(n=>({...n,[g.key]:e.target.value}))}/>
+ {!r.finalisedAt&&!locked&&<><Textarea aria-label="Review comment" placeholder="Your response / reason" value={notes[g.key]??""} maxLength={5000} onChange={e=>setNotes(n=>({...n,[g.key]:e.target.value}))}/>
  <div className="flex flex-wrap gap-2">{(["accepted","not_accepted"] as const).map(decision=><Button key={decision} size="sm" variant="outline" disabled={decide.isPending||(decision==="not_accepted"&&!notes[g.key]?.trim())} onClick={()=>decide.mutate({reportId,shareId:r.shareId,key:g.key,decision,comment:notes[g.key]??""})}>{decision==="accepted"?"Accept":"Do not accept"}</Button>)}</div></>}</div>)}
- <Button disabled={pdf.isPending||finalise.isPending} variant="outline" onClick={()=>pdf.mutate({reportId})}>{pdf.isPending?"Generating…":r.finalisedAt?"Download final report":"Preview reviewed report"}</Button>
- {!r.finalisedAt&&<Button disabled={finalise.isPending||pdf.isPending||!completed||!r.signatureUrl||r.groups.some(g=>!g.history.length)} onClick={()=>finalise.mutate({reportId,shareId:r.shareId})}>{finalise.isPending?"Finalising…":"Finalise reviewed report"}</Button>}
-
- {confirmRedraft?<div className="space-y-2"><p className="text-xs">Start a new tenant review. The previous signed response remains on record, but the tenant must sign again. The original inspection stays locked if already finalised.</p><Button variant="outline" disabled={redraft.isPending} onClick={()=>redraft.mutate({reportId,shareId:r.shareId})}>Create new tenant review</Button><Button variant="ghost" onClick={()=>setConfirmRedraft(false)}>Cancel</Button></div>:<Button variant="ghost" onClick={()=>setConfirmRedraft(true)}>Restart tenant signing only</Button>}
+ {r.finalisedAt?<Button variant="outline" disabled={pdf.isPending} onClick={()=>pdf.mutate({reportId})}>Download final report</Button>:!locked&&<>
+  {!clerkSigned&&<p className="text-xs text-ink-500">The tenant signature is on file. Save the outstanding clerk signature.</p>}
+  {!reviewDecided&&<p className="text-xs text-ink-500">Review each tenant observation before preparing the PDF.</p>}
+  <Button disabled={preview.isPending||finalise.isPending||!completed||!clerkSigned||!reviewDecided||!r.signatureUrl} variant="outline" onClick={()=>preview.mutate({reportId})}>{preview.isPending?"Preparing…":"Prepare PDF for approval"}</Button>
+  {previewUrl&&<a className="block w-fit text-sm font-medium text-brand-800 underline" href={previewUrl} target="_blank" rel="noreferrer" onClick={()=>setOpenedPreview(reviewKey)}>Open PDF to review</a>}
+  <Button disabled={finalise.isPending||preview.isPending||!mayApprove||!r.signatureUrl} onClick={()=>finalise.mutate({reportId,shareId:r.shareId})}>{finalise.isPending?"Finalising…":"Approve and finalise report"}</Button>
+  <p className="text-xs text-ink-500">Approval keeps both signatures on this report. To collect new signatures, use Re-draft report.</p>
+ </>}
  <p className="text-xs text-ink-500">Both signatures and all feedback, including rejected observations, are included in the reviewed report.</p></>}
  {(r?.status==="submitted"||r?.status==="deadline_passed")&&r.finalisedAt&&<div className="space-y-2 rounded-lg border border-ink-200 p-3"><p className="font-semibold text-sm">Send final report by email</p><Input type="email" aria-label="Final report recipient" placeholder="Enter recipient email" value={recipient} onChange={e=>{setRecipient(e.target.value);emailFinal.reset();}}/><Button disabled={emailFinal.isPending||!recipient.trim()} onClick={()=>emailFinal.mutate({reportId,to:recipient.trim()})}>{emailFinal.isPending?"Sending…":"Send final report"}</Button>{emailFinal.isSuccess&&<p className="text-sm text-ok">Email accepted for delivery.</p>}</div>}
- <ErrorNote error={review.error??send.error??decide.error??pdf.error??prepare.error??finalise.error??emailFinal.error??redraft.error}/></Card>
+ <ErrorNote error={review.error??send.error??decide.error??pdf.error??preview.error??prepare.error??finalise.error??emailFinal.error}/></Card>
 }

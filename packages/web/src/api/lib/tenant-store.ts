@@ -4,10 +4,11 @@ import { ORPCError } from "@orpc/server";
 import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { newId } from "./ids";
 import { tenantLinkUrl } from "./links";
 import { cleanTenantImage } from "./tenant-image";
 import { db } from "../database";
-import { reports, tenantReports, tenantAssets, tenantRateLimits } from "../database/schema";
+import { auditLog, reports, signatures, tenantReports, tenantAssets, tenantRateLimits } from "../database/schema";
 import { deleteObject, getObjectBytes, presignGet, putObject, s3 } from "./s3";
 import {
   TENANT_DECLARATION,
@@ -64,18 +65,18 @@ export function serialiseSnapshot(input: TenantCreate) {
   return snapshot;
 }
 
-export async function createTenantReport(input: TenantCreate, sourceReportId?: string, sentTo?: string) {
+export async function createTenantReport(input: TenantCreate, sourceReportId?: string, writer: Pick<typeof db, "insert"> = db) {
   const snapshot = serialiseSnapshot(input);
   const token = randomBytes(32).toString("base64url");
-  await db.insert(tenantReports).values({
+  await writer.insert(tenantReports).values({
     id: randomBytes(16).toString("hex"),
     tokenHash: digest(token),
     sourceReportId,
     snapshot,
     snapshotHash: digest(snapshot),
     response: JSON.stringify(emptyResponse),
-    sentTo: sentTo ?? null,
-    sentAt: sentTo ? new Date() : null,
+    sentTo: null,
+    sentAt: null,
     reviewDueAt: sourceReportId ? tenantReviewDueAt() : null,
   });
   return { token, url: tenantLinkUrl(token) };
@@ -97,28 +98,66 @@ export const latestShare = async (sourceReportId: string, reader: ReviewReader =
  * NEW address (the old one stops working) and, while the tenant has not started, refreshes the
  * report they see with the inspector's latest changes. Once the tenant has signed it is final.
  */
-export async function issueTenantLink(input: TenantCreate, sourceReportId: string, sentTo?: string) {
-  const existing = await latestShare(sourceReportId);
-  if (!existing) return createTenantReport(input, sourceReportId, sentTo);
+export async function issueTenantLink(input: TenantCreate, sourceReportId: string, recipient?: string) {
+ return db.transaction(async tx => {
+  // Same lock as local signing and presence changes. Keep email I/O out of this transaction.
+  const [report] = await tx.select().from(reports).where(eq(reports.id,sourceReportId)).for("update");
+  if (!report || !["check_in","check_out"].includes(report.type) || report.status!=="completed" || report.lockedAt)
+    throw new ORPCError("CONFLICT",{message:"Only an unlocked, completed Check-In or Check-Out can be sent for signing."});
+  if (report.tenantPresent)
+    throw new ORPCError("CONFLICT",{message:"The tenant was present. Use in-person signing instead."});
+  const [localSignature] = await tx.select({id:signatures.id}).from(signatures)
+    .where(and(eq(signatures.reportId,sourceReportId),eq(signatures.signerRole,"tenant"))).limit(1);
+  if (localSignature) throw new ORPCError("CONFLICT",{message:"The tenant has already signed in person."});
+  const existing = await latestShare(sourceReportId,tx);
+  if (!existing) return createTenantReport(input, sourceReportId, tx);
   if (existing.submittedAt)
     throw new ORPCError("CONFLICT", {
       message: "The tenant has already signed this report. Add their response to the report instead.",
     });
+  if (existing.revision>0 && recipient && existing.sentTo && recipient.trim().toLowerCase()!==existing.sentTo.trim().toLowerCase())
+    throw new ORPCError("CONFLICT",{message:"This tenant has started their response. Resend to the same email address."});
   if(reviewDeadlinePassed(existing))throw new ORPCError("CONFLICT",{message:"The review period ended. Re-draft the report to send a new review."});
   const token = randomBytes(32).toString("base64url");
   const fresh = existing.revision === 0 ? serialiseSnapshot(input) : null;
-  const renewed = await db
+  const renewed = await tx
     .update(tenantReports)
     .set({
       tokenHash: digest(token),
       ...(fresh ? { snapshot: fresh, snapshotHash: digest(fresh) } : {}),
-      sentTo: sentTo ?? existing.sentTo,
-      sentAt: sentTo ? new Date() : existing.sentAt,
+      sentTo: existing.revision>0 ? existing.sentTo : null,
+      sentAt: null,
       reviewDueAt: existing.reviewDueAt ?? tenantReviewDueAt(),
     })
     .where(and(eq(tenantReports.id, existing.id), eq(tenantReports.revision, existing.revision), isNull(tenantReports.submittedAt), activeDeadline())).returning({id:tenantReports.id});
   if(!renewed.length) throw new ORPCError("CONFLICT",{message:"The tenant response changed. Refresh before resending."});
   return { token, url: tenantLinkUrl(token) };
+ });
+}
+
+const invitationEntity="tenant_review_invitation";
+const invitationAction="email_accepted";
+/** Record provider acceptance for the exact still-current link; not inbox delivery. */
+export async function recordTenantInvitationAccepted(sourceReportId: string, token: string, sentTo: string) {
+  const timestamp=new Date();
+  await db.transaction(async tx=>{
+    const [receipt]=await tx.update(tenantReports).set({sentTo,sentAt:timestamp})
+      .where(and(eq(tenantReports.sourceReportId,sourceReportId),eq(tenantReports.tokenHash,digest(token)),isNull(tenantReports.sentAt)))
+      .returning({id:tenantReports.id});
+    if(receipt) await tx.insert(auditLog).values({
+      id:newId("aud"),entityType:invitationEntity,entityId:receipt.id,action:invitationAction,detail:timestamp.toISOString(),
+    });
+  });
+}
+
+/** Legacy timestamps were set before provider acceptance. Never treat them as delivery receipts. */
+export async function tenantInvitationAcceptedAt(share:{id:string;sentAt:Date|null}, reader:ReviewReader=db) {
+  const timestamp=share.sentAt?.toISOString();
+  if(!timestamp)return null;
+  const [receipt]=await reader.select({id:auditLog.id}).from(auditLog).where(and(
+    eq(auditLog.entityType,invitationEntity),eq(auditLog.entityId,share.id),eq(auditLog.action,invitationAction),eq(auditLog.detail,timestamp),
+  )).limit(1);
+  return receipt?timestamp:null;
 }
 
 /** What the tenant did with the link for a report, for the inspector (never exposes the link). */
@@ -128,6 +167,7 @@ export async function getTenantStatusForReport(sourceReportId: string) {
   const base = {
     sentTo: share.sentTo,
     sentAt: share.sentAt?.toISOString() ?? null,
+    invitationAcceptedAt: await tenantInvitationAcceptedAt(share),
     submittedAt: share.submittedAt?.toISOString() ?? null,
     dueAt: share.reviewDueAt?.toISOString() ?? null,
   };
@@ -283,7 +323,7 @@ export async function saveTenantResponse(
     throw new ORPCError("CONFLICT", {
       message: "The response changed in another tab. Reload before saving to avoid overwriting it.",
     });
-  return { revision: updated.revision, submittedAt: updated.submittedAt?.toISOString() ?? null };
+  return { revision: updated.revision, submittedAt: updated.submittedAt?.toISOString() ?? null, sourceReportId: updated.sourceReportId, shareId: updated.id };
 }
 
 export async function reserveTenantUpload(

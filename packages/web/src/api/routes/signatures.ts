@@ -10,7 +10,8 @@ import * as schema from "../database/schema";
 import { newId } from "../lib/ids";
 import { deleteObject, presignGet, putObject } from "../lib/s3";
 import { authed } from "../middleware/auth";
-import { assertEditable, loadReport } from "./reports";
+import { loadReport } from "./reports";
+import { cleanTenantImage } from "../lib/tenant-image";
 import { stageFinalInventoryPdf } from "./documents";
 import { persistReportGallery } from "../lib/report-gallery";
 
@@ -56,64 +57,56 @@ export const signatures = {
     )
     .handler(async ({ input, context }) => {
       const report = await loadReport(input.reportId, context.user.id, context.user.role);
-      if (report.lockedAt) {
-        throw new ORPCError("CONFLICT", { message: "This report is locked and cannot be signed again." });
+      const role = input.signerRole;
+      const invalid = (current: typeof report) => new ORPCError("CONFLICT", { message: current.lockedAt
+        ? "This report is locked. Create a redraft to sign again."
+        : role==="tenant"&&!current.tenantPresent
+          ? "An absent tenant must sign through their private email link."
+          : current.type==="mid_term" ? "Only an attending tenant may optionally sign a mid-term inspection."
+            : "This signature cannot be captured at this stage." });
+      if(!signatureAllowed(report,role))throw invalid(report);
+      const alreadySigned = new ORPCError("CONFLICT",{message:"This signature is already on file. Create a redraft to sign again."});
+      if((await db.select({id:schema.signatures.id}).from(schema.signatures)
+        .where(and(eq(schema.signatures.reportId,report.id),eq(schema.signatures.signerRole,role))).limit(1)).length) throw alreadySigned;
+      if(role==="tenant"&&await latestShare(report.id))throw new ORPCError("CONFLICT",{message:"The tenant signs through their private review link."});
+      let bytes:Buffer;
+      try { bytes=await cleanTenantImage(Buffer.from(decodeSignature(input.imageBase64)),"signature"); }
+      catch { throw new ORPCError("BAD_REQUEST",{message:"Draw a readable signature before saving."}); }
+      const id=newId("sig"), key=`${report.userId}/properties/${report.propertyId}/reports/${report.id}/signatures/${id}.png`;
+      const url=await presignGet(key);
+      await putObject(key,bytes,"image/png");
+      try {
+        const row=await db.transaction(async tx=>{
+          // Serialise signature capture with report locking and remote invitation issuance.
+          const [current]=await tx.select().from(schema.reports).where(eq(schema.reports.id,report.id)).for("update");
+          if(!current)throw new ORPCError("NOT_FOUND");
+          if(!signatureAllowed(current,role))throw invalid(current);
+          if(role==="tenant"&&await latestShare(report.id,tx))throw new ORPCError("CONFLICT",{message:"The tenant signs through their private review link."});
+          const [existing]=await tx.select({id:schema.signatures.id}).from(schema.signatures)
+            .where(and(eq(schema.signatures.reportId,report.id),eq(schema.signatures.signerRole,role))).limit(1);
+          if(existing)throw alreadySigned;
+          const [saved]=await tx.insert(schema.signatures).values({
+            id,reportId:report.id,signerRole:role,signerName:input.signerName,signerEmail:input.signerEmail??null,storageKey:key,
+            statement:input.statement??"I confirm that I have reviewed this inspection and am signing in my stated capacity.",
+          }).returning();
+          await tx.insert(schema.auditLog).values({id:newId("aud"),userId:context.user.id,entityType:"report",entityId:report.id,action:"signed",detail:`${role}: ${input.signerName}`});
+          await tx.update(schema.reports).set({updatedAt:new Date(),pdfKey:null,pdfGeneratedAt:null}).where(eq(schema.reports.id,report.id));
+          return saved;
+        });
+        return {...row,url};
+      }catch(error){
+        // Only remove this attempt's unique object on an explicit transaction abort.
+        // An ambiguous connection failure could have happened after commit.
+        if(error instanceof ORPCError)await deleteObject(key);
+        throw error;
       }
-
-      if(!signatureAllowed(report,input.signerRole))throw new ORPCError("CONFLICT",{message:report.type==="mid_term"?"Only an attending tenant may optionally sign a mid-term inspection.":"Complete the inventory before signing."});
-      if(input.signerRole==="tenant"&&await latestShare(report.id))throw new ORPCError("CONFLICT",{message:"The tenant signs through their private review link."});
-      const bytes = decodeSignature(input.imageBase64);
-      const id = newId("sig");
-      const key = `${report.userId}/properties/${report.propertyId}/reports/${report.id}/signatures/${id}.png`;
-      await putObject(key, bytes, "image/png");
-
-      // One signature per role — a re-sign replaces the previous one.
-      const existing = await db
-        .select()
-        .from(schema.signatures)
-        .where(eq(schema.signatures.reportId, report.id));
-      const previous = existing.find((s) => s.signerRole === input.signerRole);
-      if (previous) {
-        await db.delete(schema.signatures).where(eq(schema.signatures.id, previous.id));
-        await deleteObject(previous.storageKey);
-      }
-
-      await db.insert(schema.signatures).values({
-        id,
-        reportId: report.id,
-        signerRole: input.signerRole,
-        signerName: input.signerName,
-        signerEmail: input.signerEmail ?? null,
-        storageKey: key,
-        statement:
-          input.statement ??
-          "I confirm that I have read this report and agree that it is an accurate record of the condition of the property on the date stated.",
-      });
-
-      await db.insert(schema.auditLog).values({
-        id: newId("aud"),
-        userId: context.user.id,
-        entityType: "report",
-        entityId: report.id,
-        action: "signed",
-        detail: `${input.signerRole}: ${input.signerName}`,
-      });
-
-      await db.update(schema.reports).set({ updatedAt: new Date(),pdfKey:null,pdfGeneratedAt:null }).where(eq(schema.reports.id, report.id));
-      const [row] = await db.select().from(schema.signatures).where(eq(schema.signatures.id, id));
-      return { ...row, url: await presignGet(row.storageKey) };
     }),
 
   remove: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
     const [row] = await db.select().from(schema.signatures).where(eq(schema.signatures.id, input.id));
     if (!row) throw new ORPCError("NOT_FOUND");
-    const report = await loadReport(row.reportId, context.user.id, context.user.role);
-    assertEditable(report);
-    if(row.signerRole==="tenant"&&await latestShare(report.id))throw new ORPCError("CONFLICT",{message:"The tenant review signature is protected."});
-    await db.delete(schema.signatures).where(eq(schema.signatures.id, input.id));
-    await deleteObject(row.storageKey);
-    await db.update(schema.reports).set({updatedAt:new Date(),pdfKey:null,pdfGeneratedAt:null}).where(eq(schema.reports.id,report.id));
-    return { ok: true };
+    await loadReport(row.reportId, context.user.id, context.user.role);
+    throw new ORPCError("CONFLICT",{message:"Signatures are kept on the original report. Create a redraft to sign again."});
   }),
 
   /**
@@ -134,6 +127,8 @@ export const signatures = {
     const pdf = report.type==="mid_term" ? null : await stageFinalInventoryPdf(report,finalisedAt);
     const branding = pdf ? pdf.resolvedLogoKey : await resolveReportLogo(report);
     const row = await db.transaction(async tx=>{
+      const [current]=await tx.select({id:schema.reports.id}).from(schema.reports).where(eq(schema.reports.id,report.id)).for("update");
+      if(!current||await latestShare(report.id,tx))return undefined;
       const [locked] = await tx.update(schema.reports)
         .set({
           reportLogo: branding,

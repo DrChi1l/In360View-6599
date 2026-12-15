@@ -5,7 +5,11 @@ export function signatureAllowed(report:ReportState,role:string){
  if(report.lockedAt)return false;
  if(report.type==="mid_term")return role==="tenant"&&report.tenantPresent;
  if(report.type==="inventory_only")return report.status==="completed"&&role==="clerk";
- return report.status==="completed";
+ return report.status==="completed"&&(role==="clerk"||(role==="tenant"&&report.tenantPresent));
+}
+export function localSigningRoles(report:ReportState,signatures:readonly Signature[],remoteReview:boolean){
+ const signed=new Set(signatures.map(s=>s.signerRole));
+ return (["clerk","tenant"] as const).filter(role=>signatureAllowed(report,role)&&!signed.has(role)&&(role!=="tenant"||!remoteReview));
 }
 export function finaliseProblem(report:ReportState,signatures:readonly Signature[]){
  if(report.status==="draft")return "Complete the inspection first.";

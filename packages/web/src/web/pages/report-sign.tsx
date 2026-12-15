@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { Check, Eraser, FileDown, Lock, PenLine, ShieldCheck, Trash2 } from "lucide-react";
+import { Eraser, FileDown, Lock, PenLine, ShieldCheck } from "lucide-react";
 import { AppShell } from "../components/app-shell";
 import { Button } from "../components/ui/button";
 import { Card, Field, Input, SectionTitle, Textarea } from "../components/ui/field";
@@ -11,11 +11,11 @@ import { useReport } from "../queries/reports";
 import {
   useCreateSignature,
   useFinaliseReport,
-  useRemoveSignature,
   useSignatures,
 } from "../queries/signatures";
 import { useGeneratePdf, useReportPdf } from "../queries/documents";
 import { formatDate, formatDateTime, shortAddress } from "../lib/format";
+import { localSigningRoles, finaliseProblem } from "../../api/lib/delivery-policy";
 
 const ROLES = [
   { value: "clerk", label: "Inventory clerk", blurb: "The person who carried out this inspection." },
@@ -42,7 +42,7 @@ function SignaturePad({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ratio = window.devicePixelRatio || 1;
+    const ratio = Math.min(window.devicePixelRatio || 1,2);
     const rect = canvas.getBoundingClientRect();
     canvas.width = Math.round(rect.width * ratio);
     canvas.height = Math.round(rect.height * ratio);
@@ -121,6 +121,8 @@ function SignaturePad({
           onPointerDown={start}
           onPointerMove={move}
           onPointerUp={end}
+          onPointerCancel={end}
+          style={{colorScheme:"only light",background:"#fff"}}
           onPointerLeave={end}
           className="block h-40 w-full touch-none"
         />
@@ -148,7 +150,6 @@ export default function ReportSign({ id }: { id?: string }) {
   const report = useReport(id);
   const signatures = useSignatures(id);
   const create = useCreateSignature(id);
-  const remove = useRemoveSignature(id);
   const finalise = useFinaliseReport(id);
   const pdf = useReportPdf(id);
   const generatePdf = useGeneratePdf();
@@ -159,6 +160,8 @@ export default function ReportSign({ id }: { id?: string }) {
   const [statement, setStatement] = useState(DEFAULT_STATEMENT);
   const [hasInk, setHasInk] = useState(false);
   const [confirmLock, setConfirmLock] = useState(false);
+  const [openedPdf, setOpenedPdf] = useState<string | null>(null);
+  const [captured, setCaptured] = useState<{reportId:string;roles:Role[]}|null>(null);
   const [padError, setPadError] = useState<string | null>(null);
   const padHost = useRef<HTMLDivElement>(null);
 
@@ -177,19 +180,23 @@ export default function ReportSign({ id }: { id?: string }) {
     );
   }
 
-  const { report: row, property } = report.data;
+  const { report: row, property, tenantReviewStatus } = report.data;
   const locked = Boolean(row.lockedAt);
   const existing = signatures.data ?? [];
-  const signedRoles = new Set(existing.map((s) => s.signerRole));
-  const remoteTenant=existing.some(s=>s.remote);
+  const locallySaved = captured?.reportId===row.id?captured.roles:[];
+  const rolesOnFile = [...new Set([...existing.map(s=>s.signerRole),...locallySaved])].map(signerRole=>({signerRole}));
+  const remoteReview=Boolean(tenantReviewStatus)||existing.some(s=>s.remote);
   const mid=row.type==="mid_term";
   const standalone=row.type==="inventory_only";
-  const canLock=row.status!=="draft"&&(mid||(signedRoles.has("clerk")&&(standalone||signedRoles.has("tenant"))));
-  const effectiveRole=standalone?"clerk":mid?"tenant":role;
+  const available=signatures.isSuccess?localSigningRoles(row,rolesOnFile,remoteReview):[];
+  const effectiveRole=available.includes(role)?role:available[0];
+  const canLock=signatures.isSuccess&&!remoteReview&&!finaliseProblem(row,rolesOnFile);
+  const reviewedKey=pdf.data?.url ? [row.id,row.updatedAt.toString(),rolesOnFile.map(s=>s.signerRole).sort().join(","),pdf.data.url].join("|") : null;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setPadError(null);
+    if(!effectiveRole||create.isPending)return;
     const pad = padOf(padHost.current);
     const dataUrl = pad?.toDataUrl();
     if (!dataUrl || !hasInk) {
@@ -200,18 +207,17 @@ export default function ReportSign({ id }: { id?: string }) {
       setPadError("Please enter the signer's full name.");
       return;
     }
-    await create.mutateAsync({
-      reportId: row.id,
-      signerRole: effectiveRole,
-      signerName: name.trim(),
-      signerEmail: email.trim() ? email.trim() : null,
-      statement: statement.trim() || DEFAULT_STATEMENT,
-      imageBase64: dataUrl,
-    });
-    pad?.clear();
-    setHasInk(false);
-    setName("");
-    setEmail("");
+    try {
+      await create.mutateAsync({reportId:row.id,signerRole:effectiveRole,signerName:name.trim(),
+        signerEmail:email.trim()||null,statement:statement.trim()||DEFAULT_STATEMENT,imageBase64:dataUrl});
+      setCaptured(previous=>({reportId:row.id,roles:[...(previous?.reportId===row.id?previous.roles:[]),effectiveRole]}));
+      pad?.clear();
+      setHasInk(false);
+      setName("");
+      setEmail("");
+      setOpenedPdf(null);
+    }catch{/* keep ink and form fields intact so the signer can retry */}
+
   }
 
   return (
@@ -230,8 +236,7 @@ export default function ReportSign({ id }: { id?: string }) {
               <StatusPill status={row.status} locked={locked} />
             </div>
             <p className="mt-2 text-[13px] text-ink-500">
-              Inspection dated {formatDate(row.inspectionDate)}. Each party signs once — signing again
-              replaces that party's signature until the report is locked.
+              Inspection dated {formatDate(row.inspectionDate)}. Each party signs once per version. To collect replacement signatures, create a redraft from the inspection page.
             </p>
             {locked && (
               <p className="mt-3 flex items-start gap-2 rounded-[10px] bg-ok-soft px-3 py-2 text-[13px] text-ok">
@@ -242,24 +247,31 @@ export default function ReportSign({ id }: { id?: string }) {
             )}
           </Card>
 
-          {!locked && (
+          {(!locked&&!standalone&&!mid&&(!row.tenantPresent||remoteReview))&&(
+            <Card className="space-y-2 p-4">
+              <SectionTitle>Tenant review</SectionTitle>
+              <p className="text-sm text-ink-500">{tenantReviewStatus==="submitted"?"Tenant signature received. Review and approve the PDF without signing again.":tenantReviewStatus==="open"?"The tenant signs through their emailed review link.":tenantReviewStatus==="deadline_passed"?"The tenant review period has ended.":"The tenant was not present. Send their private signing link by email from the inspection page."}</p>
+              <a href={`/reports/${row.id}#tenant-review`} className="inline-block text-sm font-medium text-brand-800 underline">Open tenant review</a>
+            </Card>
+          )}
+          {effectiveRole && (
             <Card className="flex flex-col gap-4 p-4">
               <div>
-                <SectionTitle>Capture a signature</SectionTitle>
+                <SectionTitle>{effectiveRole==="clerk"?"Clerk signature":"Tenant signature in person"}</SectionTitle>
                 <p className="mt-0.5 text-[13px] text-ink-500">
-                  Choose who is signing, then sign with a finger, stylus or mouse.
+                  Sign with a finger, stylus or mouse.
                 </p>
               </div>
 
               <div className="grid gap-2 sm:grid-cols-2">
-                {ROLES.filter(option=>standalone?option.value==="clerk":!mid||option.value==="tenant").map((option) => {
+                {available.length>1&&ROLES.filter(option=>available.includes(option.value)).map((option) => {
                   const active = effectiveRole === option.value;
                   return (
                     <button
                       key={option.value}
                       type="button"
-                      disabled={option.value==="tenant"&&remoteTenant}
-                      onClick={() => setRole(option.value)}
+                      disabled={create.isPending}
+                      onClick={() => {setRole(option.value);setHasInk(false);setName("");setEmail("");setPadError(null);}}
                       className={
                         active
                           ? "rounded-[12px] border border-brand-800 bg-brand-50 px-3 py-2.5 text-left ring-1 ring-brand-800"
@@ -268,7 +280,6 @@ export default function ReportSign({ id }: { id?: string }) {
                     >
                       <span className="flex items-center gap-1.5 text-[14px] font-medium text-ink-900">
                         {option.label}
-                        {signedRoles.has(option.value) && <Check className="size-3.5 text-ok" />}
                       </span>
                       <span className="mt-0.5 block text-[12px] text-ink-500">{option.blurb}</span>
                     </button>
@@ -282,6 +293,7 @@ export default function ReportSign({ id }: { id?: string }) {
                     <Input
                       value={name}
                       onChange={(event) => setName(event.target.value)}
+                      aria-label="Full name"
                       placeholder="e.g. Jane Okafor"
                       autoComplete="off"
                     />
@@ -289,6 +301,7 @@ export default function ReportSign({ id }: { id?: string }) {
                   <Field label="Email (optional)" hint="Used when emailing the signed report.">
                     <Input
                       type="email"
+                      aria-label="Email (optional)"
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
                       placeholder="name@example.com"
@@ -299,6 +312,7 @@ export default function ReportSign({ id }: { id?: string }) {
 
                 <Field label="Declaration">
                   <Textarea
+                    aria-label="Declaration"
                     value={statement}
                     onChange={(event) => setStatement(event.target.value)}
                     className="min-h-[70px]"
@@ -306,19 +320,15 @@ export default function ReportSign({ id }: { id?: string }) {
                 </Field>
 
                 <div ref={padHost}>
-                  <SignaturePad onChange={setHasInk} />
+                  <SignaturePad key={effectiveRole} onChange={setHasInk} disabled={create.isPending} />
                 </div>
 
                 {padError && <ErrorNote error={new Error(padError)} />}
                 <ErrorNote error={create.error} />
 
-                <Button type="submit" disabled={create.isPending||(effectiveRole==="tenant"&&remoteTenant)}>
+                <Button type="submit" disabled={create.isPending||!hasInk}>
                   <PenLine className="size-4" />
-                  {create.isPending
-                    ? "Saving signature…"
-                    : signedRoles.has(effectiveRole)
-                      ? `Replace ${ROLES.find((r) => r.value === effectiveRole)?.label.toLowerCase()} signature`
-                      : "Save signature"}
+                  {create.isPending?"Saving signature…":"Save signature"}
                 </Button>
               </form>
             </Card>
@@ -350,32 +360,20 @@ export default function ReportSign({ id }: { id?: string }) {
                         <p className="truncate text-[12px] text-ink-500">{signature.signerEmail}</p>
                       )}
                     </div>
-                    {!locked && !signature.remote && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Remove signature"
-                        className="text-danger hover:bg-danger-soft"
-                        disabled={remove.isPending}
-                        onClick={() => remove.mutate({ id: signature.id })}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    )}
                   </Card>
                 ))}
               </div>
             )}
-            <ErrorNote error={remove.error} className="mt-2" />
+            <ErrorNote error={signatures.error} className="mt-2" />
+            {locallySaved.length>0&&<p role="status" className="mt-2 text-sm text-ok">{locallySaved[locallySaved.length-1]==="clerk"?"Clerk signature saved.":"Tenant signature saved."}</p>}
           </section>
         </div>
 
         <div className="flex flex-col gap-4">
-          <Card className="flex flex-col gap-3 p-4">
+          {!remoteReview&&<Card className="flex flex-col gap-3 p-4">
             <SectionTitle className="text-[15px]">Report PDF</SectionTitle>
             <p className="text-[13px] text-ink-500">
-              Generate the PDF before locking so the signed document matches what the parties agreed.
+              Open the PDF to check the report before approval.
             </p>
             <Button
               variant="outline"
@@ -388,6 +386,7 @@ export default function ReportSign({ id }: { id?: string }) {
             {pdf.data?.url && (
               <a
                 href={pdf.data.url}
+                onClick={()=>setOpenedPdf(reviewedKey)}
                 target="_blank"
                 rel="noreferrer"
                 className="text-center text-[13px] font-medium text-brand-800 hover:underline"
@@ -396,18 +395,18 @@ export default function ReportSign({ id }: { id?: string }) {
               </a>
             )}
             <ErrorNote error={generatePdf.error} />
-          </Card>
+          </Card>}
 
-          {!locked ? (
+          {!locked&&!remoteReview ? (
             <Card className="flex flex-col gap-3 p-4">
-              <SectionTitle className="text-[15px]">Lock the report</SectionTitle>
+              <SectionTitle className="text-[15px]">Approve report</SectionTitle>
               <p className="text-[13px] text-ink-500">
-                Locking makes the report permanently read-only. {standalone?"Only the clerk signature is required; no tenant check-in or agreement is implied.":"Mid-term inspections do not require signatures."}
+                Approval makes this version read-only. {mid?"Mid-term inspections do not require signatures.":standalone?"No tenant agreement is implied.":"The recorded signatures are kept; nobody signs again."}
               </p>
               {confirmLock ? (
                 <div className="flex flex-col gap-2">
                   <Button
-                    disabled={finalise.isPending || !canLock}
+                    disabled={finalise.isPending || !canLock || !reviewedKey || openedPdf!==reviewedKey}
                     onClick={async () => {
                       await finalise.mutateAsync({ reportId: row.id });
                       setConfirmLock(false);
@@ -415,7 +414,7 @@ export default function ReportSign({ id }: { id?: string }) {
                     }}
                   >
                     <ShieldCheck className="size-4" />
-                    {finalise.isPending ? "Locking…" : "Yes, lock permanently"}
+                    {finalise.isPending ? "Locking…" : "Approve and finalise"}
                   </Button>
                   <Button variant="ghost" onClick={() => setConfirmLock(false)}>
                     Cancel
@@ -424,19 +423,20 @@ export default function ReportSign({ id }: { id?: string }) {
               ) : (
                 <Button
                   variant="outline"
-                  disabled={!canLock}
+                  disabled={!canLock || !reviewedKey || openedPdf!==reviewedKey}
                   onClick={() => setConfirmLock(true)}
                 >
                   <Lock className="size-4" />
-                  Lock report
+                  Approve report
                 </Button>
               )}
+              {canLock&&(!reviewedKey||openedPdf!==reviewedKey)&&<p className="text-xs text-ink-500">Open the current PDF before approving it.</p>}
               {!canLock && (
                 <p className="text-[12px] text-ink-500">{standalone?"Complete the inventory and obtain the clerk signature before finalising.":mid?"Complete the inspection before locking.":"Complete the inspection and obtain both signatures for finalisation, or issue a clerk-signed copy."}</p>
               )}
               <ErrorNote error={finalise.error} />
             </Card>
-          ) : (
+          ) : locked ? (
             <Card className="flex flex-col gap-3 p-4">
               <SectionTitle className="text-[15px]">Locked</SectionTitle>
               <p className="text-[13px] text-ink-500">
@@ -449,7 +449,7 @@ export default function ReportSign({ id }: { id?: string }) {
                 Back to property
               </Link>
             </Card>
-          )}
+          ) : null}
         </div>
       </div>
     </AppShell>

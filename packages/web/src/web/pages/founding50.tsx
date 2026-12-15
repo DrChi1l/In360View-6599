@@ -12,13 +12,12 @@ const action = "inline-flex min-h-12 items-center justify-center gap-2 rounded-x
 const { soloMonthly: standard, foundingMonthly: founding } = softwarePricing;
 const openingDate="Monday 1 February 2027";
 const faq=[
- ["How do Founding 50 places work?",`The first 50 people to confirm a unique email on the UK waitlist qualify. Invitations go out in groups from ${openingDate}. Everyone else can join the standard waitlist.`],
+ ["How do Founding 50 places work?",`The first 50 people to confirm their email on the waitlist qualify for the UK beta offer. Invitations go out in groups from ${openingDate}. Everyone else can join the standard waitlist.`],
  ["When does my free month start?","When you activate your invitation. There’s no card to join and no automatic charge at the end of the trial."],
  ["Can I try it before using it with a client?","Yes. The included Academy takes you through a fictional practice inspection, from booking to finished report."],
  ["What does Solo cost?",`The planned Solo price is £${standard}/month or £${softwarePrice(standard, "yearly")}/year for up to ${softwarePricing.includedProperties} active properties. We’ll confirm any applicable VAT and terms before you pay.`],
- ["What about larger portfolios?",`Solo and Founding 50 can add ${softwarePricing.extraPropertyBlock} active properties for £${softwarePricing.extraBlockMonthly} more per month or £${softwarePrice(softwarePricing.extraBlockMonthly, "yearly")} more per year. The limits aren’t active yet.`],
  ["Can landlords and agents join?","Yes. Available report types depend on your role. The Academy includes a shorter mid-term inspection route for landlords."],
- ["Is the Academy available outside Founding 50?","Yes. The planned introductory fee is £250 one-off, separate from the software subscription."],
+ ["Is the Academy available outside Founding 50?","Standalone Academy access is planned but not on sale yet. It’s included for Founding 50 members."],
 ];
 async function post(path:string,body:unknown) {
  const response=await fetch("/api/founding-50/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -31,13 +30,16 @@ export default function Founding50(){
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[sent,setSent]=useState(false),[token,setToken]=useState(""),[confirmed,setConfirmed]=useState<"founding"|"standard"|null>(null);
  const section=useRef<HTMLElement>(null);
  useEffect(()=>{
+  let frame=0;
+  const scrollToWaitlist=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>section.current?.scrollIntoView());};
   const readConfirmation=()=>{
    const m=window.location.hash.match(/^#confirm=([A-Za-z0-9_-]{43})$/);
-   if(m){setToken(m[1]);setError("");window.history.replaceState(window.history.state,"",location.pathname+location.search);requestAnimationFrame(()=>section.current?.scrollIntoView());}
+   if(m){setToken(m[1]);setError("");window.history.replaceState(window.history.state,"",location.pathname+location.search);scrollToWaitlist();}
+   else if(window.location.hash==="#waitlist")scrollToWaitlist();
   };
   readConfirmation();
   window.addEventListener("hashchange",readConfirmation);
-  return ()=>window.removeEventListener("hashchange",readConfirmation);
+  return ()=>{cancelAnimationFrame(frame);window.removeEventListener("hashchange",readConfirmation);};
  },[]);
  const submit=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();if(busy)return;
@@ -68,7 +70,7 @@ export default function Founding50(){
       </div>
      </div>
      <aside aria-labelledby="founding-offer" className="rounded-2xl bg-[#16132b] p-5 text-white sm:p-7">
-      <p className="text-xs font-semibold tracking-wide text-[#cbd0f5]">First 50 confirmed UK signups</p>
+      <p className="text-xs font-semibold tracking-wide text-[#cbd0f5]">First 50 confirmed signups</p>
       <h2 id="founding-offer" className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">First month free.</h2>
       <p className="mt-2 text-sm leading-relaxed text-slate-200">Then £{founding}/month or £{softwarePrice(founding, "yearly")} upfront for your first paid year, if you choose to subscribe.</p>
       <ul className="mt-4 space-y-2 border-t border-white/15 pt-4 text-sm text-slate-100">
@@ -82,7 +84,7 @@ export default function Founding50(){
    <section id="waitlist" ref={section} className="mx-auto grid max-w-6xl scroll-mt-6 gap-6 px-5 py-9 lg:grid-cols-[.8fr_1.2fr] lg:gap-14 sm:px-8 sm:py-12">
     <div>
      <h2 className="text-3xl font-bold tracking-tight text-ink-900">Join the waitlist</h2>
-     <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-700">Confirm your email to save your place. We’ll invite people in signup order.</p>
+     <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-700">Confirm your email to save your place. We’ll invite people in email-confirmation order.</p>
      <a href="/#software" className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-brand-800 underline underline-offset-4">See how the software works <ArrowRight size={15} aria-hidden="true"/></a>
     </div>
     <div className="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm sm:p-7">

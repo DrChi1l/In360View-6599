@@ -130,6 +130,7 @@ export default function SoftwarePricing() {
         <Link href="/privacy" className="underline underline-offset-4">Privacy notice</Link>
         <Link href="/software-terms" className="underline underline-offset-4">Software &amp; beta information</Link>
         <Link href="/faq" className="underline underline-offset-4">Software FAQ</Link>
+        <Link href="/branded-reports" className="underline underline-offset-4">Branded reports</Link>
       </div>
     </footer>
   </div>;

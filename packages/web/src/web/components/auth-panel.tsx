@@ -72,6 +72,7 @@ export function AuthPanel({ mode, onModeChange, initialRole = "clerk" }: { mode:
         See how we use your account details in our{" "}
         <a href="/privacy" className="font-medium text-brand-800 underline" target="_blank" rel="noopener noreferrer">Privacy notice</a>.{" "}
         <a href="/help" className="font-medium text-brand-800 underline">Need help?</a>
+        {mode === "signin" && import.meta.env.VITE_ENABLE_PASSWORD_RECOVERY === "1" && <> <a href="/forgot-password" className="font-medium text-brand-800 underline">Forgot password?</a></>}
         {mode === "signup" && <> <a href="/software-terms" className="font-medium text-brand-800 underline">Software access information</a>.</>}
       </p>
 

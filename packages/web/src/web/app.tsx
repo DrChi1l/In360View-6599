@@ -32,6 +32,9 @@ const SearchPage=lazy(()=>import("./pages/search"));
 const Account=lazy(()=>import("./pages/account"));
 const ReportProperty=lazy(()=>import("./pages/report-property"));
 const NewReport=lazy(()=>import("./pages/new-report"));
+const PasswordRecovery=lazy(()=>import("./pages/password-recovery"));
+const passwordRecoveryEnabled=import.meta.env.VITE_ENABLE_PASSWORD_RECOVERY==="1";
+const BrandedReports=lazy(()=>import("./pages/branded-reports"));
 const SoftwareHelp=lazy(()=>import("./pages/software-help"));
 const TenantReport=lazy(()=>import("./pages/tenant-report"));
 const Invoices=lazy(()=>import("./pages/invoices"));
@@ -105,17 +108,23 @@ function App() {
         </Route>
         <Route path="/founding-50"><Founding50 /></Route>
         <Route path="/founding-50/manage"><Protected><Founding50Admin /></Protected></Route>
+        <Route path="/branded-reports"><BrandedReports /></Route>
         <Route path="/getting-started"><SoftwareHelp view="start" /></Route>
         <Route path="/help"><SoftwareHelp view="help" /></Route>
+        <Route path="/help/:article">{params=><SoftwareHelp view="help" article={params.article} />}</Route>
         <Route path="/faq"><SoftwareHelp view="faq" /></Route>
         <Route path="/cookies"><SoftwareHelp view="cookies" /></Route>
         <Route path="/software-terms"><SoftwareHelp view="terms" /></Route>
-        <Route path="/sign-up"><Redirect to="/founding-50#waitlist" replace /></Route>
-        <Route path="/signup"><Redirect to="/founding-50#waitlist" replace /></Route>
+        <Route path="/data-processing"><SoftwareHelp view="data" /></Route>
+        <Route path="/sign-up"><SoftwareHelp view="signup" /></Route>
+        <Route path="/signup"><Redirect to="/sign-up" replace /></Route>
+        <Route path="/workspace-sign-up"><GuestOnly><Landing /></GuestOnly></Route>
         <Route path="/support"><Redirect to="/help" replace /></Route>
         <Route path="/privacy">
           <Privacy />
         </Route>
+        <Route path="/forgot-password">{passwordRecoveryEnabled?<PasswordRecovery key="request" mode="request" />:<Redirect to="/help/account-and-beta" replace />}</Route>
+        <Route path="/reset-password">{passwordRecoveryEnabled?<PasswordRecovery key="reset" mode="reset" />:<Redirect to="/help/account-and-beta" replace />}</Route>
         <Route path="/sign-in">
           <GuestOnly>
             <Landing />

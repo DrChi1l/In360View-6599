@@ -25,6 +25,7 @@ const COPY = {
     offlineData: "The website uses browser storage for functions such as checking for your sign-in session and keeping you signed in. If you add photos to a report on the website, pending uploads can also be held in this browser and retry when connected. On a supported phone, choosing offline storage saves selected drafts and photos in the app’s encrypted storage. Photos saved offline are sent when you reconnect and use Sync photos. Check your pending work before deleting offline storage or uninstalling the app.",
     android: "On Android, Guru photo sorting uses Google ML Kit. This SDK processes the images and its results on the device, and can send Google usage and performance metrics. This does not describe separately offered cloud tools.",
     storageNotice: "Website cookies and browser storage",
+    controllerGuide: "Customer data and processor responsibilities",
     mlkit: "Google ML Kit privacy information",
     agreements: "Tenancy agreements and signing",
     agreementData: "When a landlord freezes an agreement for signing, In360View stores the property and agreement terms, the names of the parties, and the activity needed to show which copy was opened or signed and when. Invitations use a private link and separate access code. The landlord provides the details and decides who receives invitations. In360View processes the agreement and signature records on their instructions so the parties can review, sign and retrieve their copy. The landlord and people with valid invitation credentials can see the agreement; tenants can see all signatures once it is complete.",
@@ -56,6 +57,7 @@ const COPY = {
     offlineData: "El sitio web usa almacenamiento del navegador para funciones como comprobar si tiene una sesión iniciada y mantenerla abierta. Si añade fotos a un informe en el sitio web, las cargas pendientes también pueden quedar en este navegador y reintentarse cuando haya conexión. En un teléfono compatible, el almacenamiento sin conexión guarda los borradores y fotos seleccionados en un espacio cifrado de la aplicación. Las fotos guardadas sin conexión se envían al recuperar la conexión y elegir la opción de sincronizar fotos. Compruebe el trabajo pendiente antes de borrar el almacenamiento o desinstalar la aplicación.",
     android: "En Android, la clasificación de fotos de Guru utiliza Google ML Kit. Este SDK procesa las imágenes y sus resultados en el dispositivo y puede enviar métricas de uso y rendimiento a Google. Esto no describe otras funciones que se ofrecen por separado en la nube.",
     storageNotice: "Cookies y almacenamiento del sitio web",
+    controllerGuide: "Datos del cliente y funciones del encargado",
     mlkit: "Información de privacidad de Google ML Kit",
     agreements: "Contratos de alquiler y firma",
     agreementData: "Cuando un propietario fija un contrato para firmarlo, In360View conserva los datos del inmueble y del contrato, los nombres de las partes y la actividad necesaria para saber qué versión se abrió o se firmó y cuándo. Las invitaciones usan un enlace privado y un código de acceso separado. El propietario facilita los datos y decide quién recibe las invitaciones. In360View trata los datos del contrato y de las firmas siguiendo sus instrucciones para que las partes puedan revisar, firmar y recuperar su copia. El propietario y quienes tengan credenciales de invitación válidas pueden ver el contrato; los inquilinos pueden ver todas las firmas una vez completado.",
@@ -110,6 +112,7 @@ export default function Privacy() {
           <section id={id} key={id} className="grid scroll-mt-6 gap-2">
             <h2 className="text-xl font-bold text-ink-900">{title}</h2>
             {paragraphs.map((paragraph) => <p key={paragraph} className="leading-relaxed text-ink-700">{paragraph}</p>)}
+            {id === "report-data" && <Link href="/data-processing" className={linkClass}>{c.controllerGuide}</Link>}
             {id === "device-storage" && <><Link href="/cookies" className={linkClass}>{c.storageNotice}</Link><a href="https://developers.google.com/ml-kit/terms" className={linkClass} rel="noreferrer">{c.mlkit}</a></>}
           </section>
         ))}

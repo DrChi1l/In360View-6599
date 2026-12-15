@@ -45,7 +45,7 @@ const clerkCopy={...sample,signatures:[{...sample.signatures[0],storageKey:"fixt
 assert((await PDFDocument.load(await buildReportPdf(clerkCopy,reader))).getPageCount()>=2);
 
 // The new mid-term cover must render independently of signature and photo availability.
-for(const front of [null,"fixture/available.png"]){const data={...unsignedMid,report:{...unsignedMid.report,clerkName:"Example Inspection Company / Example Clerk"},property:{...unsignedMid.property,addressLine1:"Example property",addressLine2:"Second floor, apartment 123",city:"London",postcode:"W1 0AA",frontPhotoKey:front},logoBytes:image,customLogo:true};const bytes=await buildReportPdf(data,reader);assert((await PDFDocument.load(bytes)).getPageCount()>=2);console.log("Mid-term faded cover rendered",front?"with photo":"without photo",bytes.length);}
+for(const front of [null,"fixture/available.png"]){const data={...unsignedMid,report:{...unsignedMid.report,clerkName:"Example Inspection Company / Example Clerk"},property:{...unsignedMid.property,addressLine1:"Example property",addressLine2:"Second floor, apartment 123",city:"London",postcode:"W1 0AA",frontPhotoKey:front},logoBytes:image,customLogo:true};const bytes=await buildReportPdf(data,reader);assert((await PDFDocument.load(bytes)).getPageCount()>=2);console.log("Mid-term inspection cover rendered",front?"with photo":"without photo",bytes.length);}
 
 // User-provided Unicode, including names and unsupported emoji, must not break export.
 for(const type of ["check_in","check_out","mid_term","inventory_only"]){const data={...unsignedMid,report:{...unsignedMid.report,type,clerkName:"Ștefan 李",summaryNotes:"Inspection complete ✅"},property:{...unsignedMid.property,addressLine1:"1 Șoseaua 李"},rooms:[{...sample.rooms[0],name:"Kitchen 🔧",notes:"Wall mark ✅"}]};assert((await PDFDocument.load(await buildReportPdf(data,reader))).getPageCount()>=2);console.log("Unicode PDF smoke passed",type);}
@@ -110,3 +110,13 @@ assert(peak<=4&&peak>=2,"Storage reads must be concurrent but bounded");
 await assert.rejects(()=>buildReportPdf({...midStress,photos:stressPhotos.slice(0,3)},async key=>key.startsWith("stress/1")?null:ordinary,true),
   error=>error instanceof IncompletePdfEvidence&&error.references.join(",")==="01-P02");
 console.log("Large mid-term evidence smoke passed:",xobjects.size,"embedded photos, retry and thumbnail recovery, permanent-loss guard;",Math.round(performance.now()-start),"ms");
+
+// New Check-In overview: reported damage is a finding, not inferred evidence.
+const rated={...reviewed,rooms:[{...sample.rooms[0],items:[{...sample.rooms[0].items[0],condition:"damaged",notes:"Light damage recorded on the lower wall."}]}],photos:[],galleryUrl:null};
+const [withFinding,withoutFinding]=await Promise.all([
+ buildReportPdf(rated,reader),buildReportPdf({...rated,keyFindings:[]},reader),
+]).then(files=>Promise.all(files.map(file=>PDFDocument.load(file))));
+const links=withFinding.getPages().flatMap(p=>p.node.Annots()?.asArray()??[]);
+const baselineLinks=withoutFinding.getPages().flatMap(p=>p.node.Annots()?.asArray()??[]);
+assert.equal(links.length,baselineLinks.length+1,"One clerk-rated finding should add one internal link");
+console.log("Check-In findings smoke passed");

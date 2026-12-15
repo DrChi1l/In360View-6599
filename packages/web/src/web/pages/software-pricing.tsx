@@ -8,7 +8,7 @@ import { softwarePrice, softwarePricing } from "../lib/software-pricing";
 const primary = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 text-sm font-bold text-white hover:bg-brand-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800";
 const secondary = "inline-flex min-h-12 items-center justify-center rounded-xl border border-ink-200 bg-white px-5 text-sm font-semibold text-brand-800 hover:border-brand-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800";
 
-const plans = [{"name":"Solo","price":24,"people":1,"properties":50,"accent":"#F8C050","ink":"#705000","tint":"#FFF6DD","description":"For independent clerks","cta":"Join the waitlist","features":["Mobile app and web workspace","Branded reports and tenant review"]},{"name":"Duo","price":39,"people":2,"properties":100,"accent":"#D81858","ink":"#8A1740","tint":"#FFF0F5","description":"Planned for two-person businesses","cta":"Ask about Duo","features":["Shared workspace","Separate logins","Core reporting tools"]},{"name":"Team","price":49,"people":3,"properties":100,"accent":"#00A8D0","ink":"#006575","tint":"#E8F8FB","description":"Planned small-team pilot","cta":"Ask about Team","features":["Shared workspace","Invite and assign clerks","Core reporting tools"]},{"name":"Pro","price":99,"people":10,"properties":500,"accent":"#12065C","ink":"#12065C","tint":"#F0EEFB","description":"Planned for larger teams","cta":"Ask about Pro","features":["Shared workspace","Invite and assign clerks","Core reporting tools"]}] as const;
+const plans = [{"name":"Solo","price":24,"people":1,"properties":50,"accent":"#F8C050","ink":"#705000","tint":"#FFF6DD","description":"For independent clerks","cta":"Join the software waitlist","features":["Mobile app and web workspace","Branded reports and tenant review"]},{"name":"Duo","price":39,"people":2,"properties":100,"accent":"#D81858","ink":"#8A1740","tint":"#FFF0F5","description":"Planned for two-person businesses","cta":"Ask about Duo","features":["Shared workspace","Separate logins","Core reporting tools"]},{"name":"Team","price":49,"people":3,"properties":100,"accent":"#00A8D0","ink":"#006575","tint":"#E8F8FB","description":"Planned small-team pilot","cta":"Ask about Team","features":["Shared workspace","Invite and assign clerks","Core reporting tools"]},{"name":"Pro","price":99,"people":10,"properties":500,"accent":"#12065C","ink":"#12065C","tint":"#F0EEFB","description":"Planned for larger teams","cta":"Ask about Pro","features":["Shared workspace","Invite and assign clerks","Core reporting tools"]}] as const;
 
 const workflowBenefits = [
   {
@@ -66,7 +66,7 @@ export default function SoftwarePricing() {
     <main className="mx-auto max-w-6xl px-5 py-12 sm:py-16">
       <section aria-labelledby="software-pricing-title" className="mx-auto max-w-3xl text-center">
         <p className="text-xs font-bold uppercase tracking-[.17em] text-brand-800">Software pricing · UK</p>
-        <h1 id="software-pricing-title" className="mt-3 text-[clamp(2.2rem,6vw,3.8rem)] font-extrabold leading-[1.08] tracking-tight">One monthly price. Your work stays yours.</h1>
+        <h1 id="software-pricing-title" className="mt-3 text-[clamp(2.2rem,6vw,3.8rem)] font-extrabold leading-[1.08] tracking-tight">Software plans for inventory clerks.</h1>
         <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-ink-700 sm:text-lg">Run inspections under your own brand, keep your clients and keep what you earn. No per-report fees and no commission on jobs you carry out.</p>
       </section>
       <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -77,7 +77,7 @@ export default function SoftwarePricing() {
             <span className="inline-flex min-h-11 items-center rounded-lg px-4 text-sm font-semibold capitalize text-brand-800 peer-checked:bg-brand-800 peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-800">{option}</span>
           </label>)}
         </fieldset>
-        <p className="text-sm text-ink-700">Pay for the year upfront and save the equivalent of two monthly payments.</p>
+        <p className="text-sm text-ink-700">Planned pricing. Save two months when you pay yearly.</p>
       </div>
       <section aria-label="Software plans" className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {plans.map(plan=><article key={plan.name} className="flex min-w-0 flex-col rounded-2xl border border-ink-200 bg-white px-5 pb-5 pt-4 shadow-sm" style={{borderTop:`4px solid ${plan.accent}`}}>
@@ -90,17 +90,18 @@ export default function SoftwarePricing() {
         </article>)}
       </section>
       <aside aria-label="Founding 50 offer" className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand-200 bg-brand-50 p-5">
-        <div className="max-w-xl"><h2 className="text-lg font-bold text-brand-900">Founding 50</h2><p className="mt-1 text-sm text-ink-700">The first 50 confirmed UK signups get one month free, then £19/month or £190 upfront for the first paid year if they subscribe. Includes 50 active properties and the Academy. No card to join or automatic renewal from the free month.</p></div>
+        <div className="max-w-xl"><h2 className="text-lg font-bold text-brand-900">Founding 50</h2><p className="mt-1 text-sm text-ink-700">The first 50 confirmed UK signups get one month free, then £19/month or £190 upfront for the first paid year if they subscribe. Includes 50 active properties and the Academy. No card to join and no automatic charge.</p></div>
         <a className={primary} href={softwarePricing.waitlistHref}>Join the Founding 50 waitlist <ArrowRight size={16} aria-hidden="true"/></a>
       </aside>
       <p className="mt-5 max-w-3xl text-sm leading-relaxed text-ink-700">These are planned prices. Joining the waitlist doesn’t start a subscription. We’ll confirm the total price, including any applicable VAT, and the terms before you decide whether to pay.</p>
       <section id="compare-plans" className="mt-12 scroll-mt-6" aria-labelledby="workflow-benefits-title">
         <h2 id="workflow-benefits-title" className="text-3xl font-bold tracking-tight">Compare software plans</h2>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-700">Duo, Team and Pro are planned, not available to buy today. Founding 50 follows Solo’s core feature set and includes the Academy.</p>
-        <div className="mt-5 overflow-hidden rounded-2xl border border-ink-200 bg-white">
-          <table className="w-full table-fixed border-collapse text-left text-[10px] leading-snug sm:text-sm">
+        <p id="compare-plans-scroll-help" className="mt-3 text-sm text-ink-700 sm:hidden">Swipe across to compare all four plans.</p>
+        <div tabIndex={0} role="region" aria-label="Feature comparison table" aria-describedby="compare-plans-scroll-help" className="mt-4 overflow-x-auto rounded-2xl border border-ink-200 bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800">
+          <table className="w-full min-w-[35rem] table-fixed border-collapse text-left text-sm leading-snug">
             <caption className="sr-only">In360View software features by plan</caption>
-            <colgroup><col className="w-[37%] sm:w-[48%]"/>{plans.map(plan=><col key={plan.name}/>)}</colgroup>
+            <colgroup><col className="w-[42%] sm:w-[48%]"/>{plans.map(plan=><col key={plan.name}/>)}</colgroup>
             <thead><tr><th scope="col" className="bg-brand-900 px-2 py-4 text-white sm:px-5">Feature</th>{plans.map(plan=><th key={plan.name} scope="col" className="p-1 text-center" style={{background:plan.tint,color:plan.ink,borderTop:`3px solid ${plan.accent}`}}>{plan.name}</th>)}</tr></thead>
             <tbody>
               <tr className="border-b border-ink-100"><th scope="row" className="px-2 py-3 sm:px-5">Clerk accounts</th>{plans.map(plan=><td key={plan.name} className="p-1 text-center">{plan.people}</td>)}</tr>
@@ -125,7 +126,7 @@ export default function SoftwarePricing() {
     <footer className="border-t border-ink-100 bg-white">
       <div className="mx-auto flex max-w-6xl flex-wrap gap-x-5 gap-y-2 px-5 py-7 text-sm text-ink-700">
         <Link href="/" className="underline underline-offset-4">In360View</Link>
-        <Link href="/prices" className="underline underline-offset-4">Book an inspection service</Link>
+        <Link href="/prices" className="underline underline-offset-4">Inspection service prices</Link>
         <Link href="/privacy" className="underline underline-offset-4">Privacy notice</Link>
       </div>
     </footer>

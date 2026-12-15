@@ -51,7 +51,7 @@ const COPY = {
     services: [
       {
         title: "Check-In & Check-Out Inventories",
-        body: "Detailed, room-by-room inventories that protect landlords and tenants at the start and end of every tenancy.",
+        body: "A room-by-room record of condition, cleanliness and contents at the start and end of a tenancy.",
       },
       {
         title: "Mid-Term Inspections",
@@ -59,15 +59,15 @@ const COPY = {
       },
       {
         title: "Photographic Records",
-        body: "Time-stamped photo evidence of every room and item, stored against the property for the whole tenancy.",
+        body: "Dated photographs alongside observations, so readers can see what was recorded on the visit.",
       },
       {
         title: "Condition & safety observations",
         body: "Record visible condition and relevant safety observations. An inventory is not a substitute for statutory safety certification.",
       },
     ] as Item[],
-    whyTitle: "Why choose our inventory company",
-    whyIntro: "Built for speed, accuracy and total protection.",
+    whyTitle: "Why choose In360View",
+    whyIntro: "Clear observations, photographs and a report you can share with the people who need it.",
     reasons: [
       {
         title: "Fast turnaround",
@@ -90,8 +90,8 @@ const COPY = {
         body: "Tell us about the property and give us a preferred date and time. We’ll check availability and email you to confirm.",
       },
       {
-        title: "AI-ready reports",
-        body: "Structured data behind every report makes comparisons, re-inspections and future automation effortless.",
+        title: "Easier follow-up",
+        body: "Room-by-room records give you a reference point for later inspections and check-outs.",
       },
     ] as Item[],
     workflowTitle: "Clear evidence when condition is in question.",
@@ -278,6 +278,8 @@ export default function Landing() {
   const { lang, language } = useLang();
   usePublicSeo(language==="ro"?"Inventariere și verificarea stării imobilelor":lang==="es"?"Inventarios e inspecciones en el Reino Unido, España y Rumanía":"UK Property Inventories & Inspections",c.heroBody,"/");
   const [location, setLocation] = useLocation();
+  const isPublicLanding = location === "/" || location === "/welcome";
+  const showSoftware = language === "en" && isPublicLanding;
   const [authOpen, setAuthOpen] = useState(location === "/sign-in");
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
 
@@ -285,7 +287,12 @@ export default function Landing() {
     setAuthMode(mode);
     setAuthOpen(true);
   }
-  useEffect(()=>{if(["#services","#faq","#coming-next","#software"].includes(window.location.hash))requestAnimationFrame(()=>document.getElementById(window.location.hash.slice(1))?.scrollIntoView({block:"start"}));},[]);
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!["#services", "#faq", "#coming-next", "#software"].includes(hash)) return;
+    const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [location]);
 
   useEffect(() => {
     if (location === "/sign-in") {
@@ -305,8 +312,10 @@ export default function Landing() {
     <div className="min-h-screen bg-white">
       <BookingDialog open={booking.open} onClose={booking.hide} decemberOffer={booking.decemberOffer} />
       <AuthDialog open={authOpen} onClose={closeAuth} initialMode={authMode} />
+      <a href="#home-main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-brand-900 focus:outline-2 focus:outline-brand-800">{language === "ro" ? "Mergi la conținut" : lang === "es" ? "Saltar al contenido" : "Skip to main content"}</a>
       <PublicHeader onBook={booking.show} onSignIn={()=>openAuth()}/>
 
+      <main id="home-main" tabIndex={-1} className="scroll-mt-24">
       <section id="top" className={`relative isolate overflow-hidden bg-brand-900 ${isChristmasSeason()?"christmas-night":""}`}>
         <img
           src="/images/hero-street.jpg"
@@ -355,13 +364,14 @@ export default function Landing() {
             </Button>
             <Link href="/sample-reports" className="inline-flex h-12 items-center rounded-[10px] border border-white/50 bg-white/10 px-5 text-sm font-semibold text-white hover:bg-white/20">{language==="ro"?"Vezi exemple de rapoarte":lang==="es"?"Ver ejemplos":"View sample reports"}</Link>
           </div>
+          {showSoftware && <a href="#software" className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-md px-1 text-sm font-semibold text-white underline decoration-white/60 underline-offset-4 hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">Explore the software<ArrowRight className="size-4" aria-hidden="true" /></a>}
           <DecemberGift spanish={lang==="es"} onBook={booking.showDecemberOffer}/>
         </div>
       </section>
 
-      {language === "en" && location === "/" && <SoftwareShowcase />}
+      {showSoftware && <SoftwareShowcase />}
 
-      {language === "en" && location === "/" && (
+      {showSoftware && (
         <section id="coming-next" className="mx-auto max-w-6xl scroll-mt-24 px-5 pt-7 sm:pt-10" aria-labelledby="coming-next-title">
           <div className="rounded-2xl border border-brand-100 bg-brand-50 p-6 sm:p-8">
             <p className="text-xs font-bold uppercase tracking-widest text-brand-800">Coming Next at In360View</p>
@@ -459,6 +469,7 @@ export default function Landing() {
       </section>
 
       <InventoryFAQ/>
+      </main>
       <footer className="bg-brand-900 px-5 py-14 text-white">
         <div className="mx-auto grid max-w-6xl gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr]">
           <div>
@@ -515,7 +526,7 @@ export default function Landing() {
             </ul>
           </div>
         </div>
-        <div className="mx-auto mt-8 flex max-w-6xl flex-wrap gap-5 text-sm text-white/80"><Link href="/about">{language==="ro"?"Despre noi":lang==="es"?"Nosotros":"About us"}</Link><Link href="/contact">{language==="ro"?"Contact":lang==="es"?"Contacto":"Contact"}</Link><Link href="/inventory-clerks">{language==="ro"?"Inspectori imobiliari":lang==="es"?"Inspectores":"Inventory clerks"}</Link><Link href="/areas">{language==="ro"?"Zone deservite":lang==="es"?"Cobertura":"Coverage"}</Link><a href="/#faq">{language==="ro"?"Întrebări frecvente":lang==="es"?"Preguntas frecuentes":"FAQs"}</a></div>
+        <div className="mx-auto mt-8 flex max-w-6xl flex-wrap gap-5 text-sm text-white/80"><Link href="/about">{language==="ro"?"Despre noi":lang==="es"?"Nosotros":"About us"}</Link><Link href="/contact">{language==="ro"?"Contact":lang==="es"?"Contacto":"Contact"}</Link><Link href="/inventory-clerks">{language==="ro"?"Inspectori imobiliari":lang==="es"?"Inspectores":"Inventory clerks"}</Link><Link href="/areas">{language==="ro"?"Zone deservite":lang==="es"?"Cobertura":"Coverage"}</Link><a href="#faq">{language==="ro"?"Întrebări frecvente":lang==="es"?"Preguntas frecuentes":"FAQs"}</a></div>
         <p className="mx-auto mt-12 max-w-6xl border-t border-white/10 pt-6 text-[13px] text-white/45">
           © {new Date().getFullYear()} In360View. {c.rights}
         </p>

@@ -1,1 +1,1 @@
-{"platforms":["apple"],"apple":{"modules":["ReportPreviewModule"]}}
+{"platforms":["apple","android"],"apple":{"modules":["ReportPreviewModule"]},"android":{"modules":["expo.modules.reportpreview.ReportPreviewModule"]}}

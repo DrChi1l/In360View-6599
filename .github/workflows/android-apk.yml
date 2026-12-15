@@ -1,7 +1,7 @@
-name: In360View Brand Launch - Private Android APK
+name: In360View Android Parity - Private Preview
 on:
   push:
-    branches: [pilot/orbit-app-launch]
+    branches: [pilot/android-iphone-parity]
     paths:
       - '.github/workflows/android-apk.yml'
       - 'packages/mobile/**'
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   apk:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/orbit-app-launch'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/pilot/android-iphone-parity'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           bun install --frozen-lockfile
           node packages/mobile/node_modules/llama.rn/install/download-native-artifacts.js
-          bun test packages/mobile/tests/brand-orbit-motion.test.ts packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts packages/mobile/tests/keyboard-layout.test.ts packages/mobile/tests/offline-photos.test.ts packages/mobile/tests/guru-phone-routing.test.ts packages/mobile/tests/guru-report-writing.test.ts
+          bun test packages/mobile/tests
       - name: Prepare bundled Android recognition model
         run: |
           set -euo pipefail
@@ -48,35 +48,11 @@ jobs:
           curl --fail --location --retry 3 --proto '=https' 'https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite' -o "$assets/guru_mobilenet_v3_small.tflite"
           node -e 'const b=require("fs").readFileSync(process.argv[1]);if(b.length<1000000||b.subarray(4,8).toString()!=="TFL3")throw Error("Invalid model file")' "$assets/guru_mobilenet_v3_small.tflite"
           sha256sum "$assets/guru_mobilenet_v3_small.tflite"
-      - name: Configure Firebase for push-enabled Android builds
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
-          GOOGLE_SERVICES_B64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
-          ENABLE_PUSH: ${{ vars.IN360VIEW_ANDROID_PUSH }}
-        run: |
-          set -euo pipefail
-          [[ "$ENABLE_PUSH" != "false" ]] || exit 0
-          if [[ "$ENABLE_PUSH" != "true" && -z "$GOOGLE_SERVICES_JSON" && -z "$GOOGLE_SERVICES_B64" ]]; then
-            exit 0
-          fi
-          if [[ -z "$GOOGLE_SERVICES_JSON" && -z "$GOOGLE_SERVICES_B64" ]]; then
-            echo "::error::Add the matching Firebase Android client JSON before enabling Android alerts."
-            exit 1
-          fi
-          file="$RUNNER_TEMP/in360view-google-services.json"
-          if [[ -n "$GOOGLE_SERVICES_JSON" ]]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > "$file"
-          else
-            printf '%s' "$GOOGLE_SERVICES_B64" | base64 -d > "$file"
-          fi
-          node -e 'const a=JSON.parse(require("fs").readFileSync(process.argv[1]));if(!a.client?.some(c=>c.client_info?.android_client_info?.package_name==="uk.co.in360view.app"))throw Error("Firebase config does not cover the In360View app ID")' "$file"
-          printf 'IN360VIEW_ANDROID_GOOGLE_SERVICES_FILE=%s\n' "$file" >> "$GITHUB_ENV"
-          echo "Firebase client configuration verified for the In360View package." >> "$GITHUB_STEP_SUMMARY"
       - name: Generate native Android app
         working-directory: packages/mobile
         run: |
           set -euo pipefail
-          node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("app.json","utf8"));a.expo.android.versionCode=100000+Number(process.env.GITHUB_RUN_NUMBER)*10+Number(process.env.GITHUB_RUN_ATTEMPT);if(process.env.IN360VIEW_ANDROID_GOOGLE_SERVICES_FILE&&a.expo.version==="1.0.48")a.expo.version="1.0.49";fs.writeFileSync("app.json",JSON.stringify(a,null,2)+"\n")'
+          node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("app.json","utf8"));a.expo.name="In360View Android Preview";a.expo.scheme="in360view-android-preview";a.expo.android.package="uk.co.in360view.app.androidpreview";a.expo.android.versionCode=100000+Number(process.env.GITHUB_RUN_NUMBER)*10+Number(process.env.GITHUB_RUN_ATTEMPT);fs.writeFileSync("app.json",JSON.stringify(a,null,2)+"\n")'
           npx --no-install expo prebuild --platform android --clean --no-install
       - name: Compile release APK
         working-directory: packages/mobile/android
@@ -85,11 +61,6 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleRelease --no-daemon --stacktrace
       - name: Verify package and sign installable preview
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           APK=$(find packages/mobile/android/app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)
@@ -100,32 +71,51 @@ jobs:
           unzip -Z1 "$APK" > "$RUNNER_TEMP/apk-entries.txt"
           grep -Fxq 'assets/guru_mobilenet_v3_small.tflite' "$RUNNER_TEMP/apk-entries.txt"
           unzip -p "$APK" assets/index.android.bundle > "$RUNNER_TEMP/in360view.android.bundle"
-          node -e 'const b=require("fs").readFileSync(process.argv[1]);for(const s of ["Smart Photo Sorting","Guru suggested destinations","Import Guru reference library","Teach Guru this assignment","Upload photos","Opening In360View","strokeDashoffset"])if(!["utf8","utf16le"].some(e=>b.includes(Buffer.from(s,e))))throw Error("Missing required feature: "+s)' "$RUNNER_TEMP/in360view.android.bundle"
-          KEY="$RUNNER_TEMP/in360view-android.jks"
-          trap 'rm -f "$KEY"' EXIT
+          node -e 'const b=require("fs").readFileSync(process.argv[1]);for(const s of ["Smart Photo Sorting","Guru suggested destinations","Import Guru reference library","Teach Guru this assignment","Upload photos","Opening In360View","strokeDashoffset","In360ReportPreview","Choose location","Smart Fill","Preparing PDF preview"])if(!["utf8","utf16le"].some(e=>b.includes(Buffer.from(s,e))))throw Error("Missing required feature: "+s)' "$RUNNER_TEMP/in360view.android.bundle"
+          "$tools/aapt" dump badging "$APK" > "$RUNNER_TEMP/preview-badging.txt"
+          grep -Fq "package: name='uk.co.in360view.app.androidpreview'" "$RUNNER_TEMP/preview-badging.txt"
+          KEY="$RUNNER_TEMP/in360view-android-preview.p12"
+          trap 'rm -f "$KEY" "$RUNNER_TEMP/android-preview.tar.gz"; rm -rf dist' EXIT
           umask 077
-          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
-            for v in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do [[ -n "${!v}" ]] || { echo "::error::Missing Android signing secret $v"; exit 1; }; done
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEY"
-            echo "Signing with dedicated Android keystore." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::error::A stable Android signing key is needed for an in-place update."
-            exit 1
-          fi
-          "$tools/apksigner" sign --ks "$KEY" --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out dist/In360View-Android.apk "$APK"
-          "$tools/apksigner" verify --verbose --print-certs dist/In360View-Android.apk
-          "$tools/aapt" dump badging dist/In360View-Android.apk > "$RUNNER_TEMP/in360view-android-badging.txt"
-          sed -n '1,5p' "$RUNNER_TEMP/in360view-android-badging.txt"
-          if [[ -n "${IN360VIEW_ANDROID_GOOGLE_SERVICES_FILE:-}" ]]; then
-            "$tools/aapt" dump permissions dist/In360View-Android.apk > "$RUNNER_TEMP/in360view-android-permissions.txt"
-            grep -q 'android.permission.POST_NOTIFICATIONS' "$RUNNER_TEMP/in360view-android-permissions.txt" || { echo "::error::Signed Android APK is missing its notification permission."; exit 1; }
-            echo "Signed Android APK with Firebase and notification permission." >> "$GITHUB_STEP_SUMMARY"
-          fi
-          sha256sum dist/In360View-Android.apk > dist/SHA256SUMS.txt
-          echo "Installable APK: download the In360View-Android artifact and extract the APK." >> "$GITHUB_STEP_SUMMARY"
+          export PREVIEW_KEY_PASSWORD="$(openssl rand -hex 32)"
+          keytool -genkeypair -keystore "$KEY" -storetype PKCS12 -storepass:env PREVIEW_KEY_PASSWORD -alias android-preview -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=In360View Internal Android Preview"
+          "$tools/apksigner" sign --ks "$KEY" --ks-key-alias android-preview --ks-pass env:PREVIEW_KEY_PASSWORD --out dist/In360View-Android-Preview.apk "$APK"
+          "$tools/apksigner" verify --verbose --print-certs dist/In360View-Android-Preview.apk
+          sed -n '1,5p' "$RUNNER_TEMP/preview-badging.txt"
+          (cd dist; sha256sum In360View-Android-Preview.apk > SHA256SUMS.txt)
+          cat > "$RUNNER_TEMP/preview-recipient.pem" <<'PREVIEW_CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIESzCCArOgAwIBAgIUZPfl3xQNCRI79b2AUUYJ5ijoVYgwDQYJKoZIhvcNAQEL
+          BQAwNTEzMDEGA1UEAwwqSW4zNjBWaWV3IFByaXZhdGUgQW5kcm9pZCBQcmV2aWV3
+          IERlbGl2ZXJ5MB4XDTI2MTIxNTAzMDEzN1oXDTI2MTIyOTAzMDEzN1owNTEzMDEG
+          A1UEAwwqSW4zNjBWaWV3IFByaXZhdGUgQW5kcm9pZCBQcmV2aWV3IERlbGl2ZXJ5
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEArWuenGQpn0OSTiH+MI7R
+          Mw5hEfc6Z2ADWwjfTJuDIp1W3abpgaLn+TTI9R9QsPnfIMoWjm9ETzxaecGCzEie
+          /zi+Kxo6hqWcSZeneE6IzLoDHFV6UpM5kxxMnfmZXtYuHUQcqBYqzrl4LTzlv0+A
+          Xels9WbCtVlpMWmc7/NaGYmisKQEffLmpV7omgTZ+A/KRCiPhlzc+NPMBY9DQ+Bh
+          HiwX+plm7I9Yv0xViZP3a5yO4qX2hbEIgWAn2x1stNlKPArlm1AzsPgBUjbfUNUs
+          xtA4csGhz6Gza8eTfp0LChQ7T0jW90EOnyfU0M9ygw5i+b2yoDx+TFjxwiN72RVO
+          Njm9XuXV1WGgtu/2nVlUT23QBW2H+hEDtWF84wOI7rgzrpP5JzXPtHdgQwB/nj58
+          5yXfRpLTstI4C2YFwhLnUW0TTf++mnnC8a5kbv8tNTbs3KeIMJyxcVii5c3vnCSA
+          GcbzRqB4KPFM6SC1lxmSxrXqVWvkr7m2CH+xmcKgiXsfAgMBAAGjUzBRMB0GA1Ud
+          DgQWBBTc1N1aaCeL0YBD2MBseAkBkBeQbTAfBgNVHSMEGDAWgBTc1N1aaCeL0YBD
+          2MBseAkBkBeQbTAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBgQAc
+          W6KlNEdME7TKQYKGwNhZuTZfSZGid2vwsDtu7Xz6N1er0VzVMCLMPMmEYKpVYIgz
+          G20aDvO5lD1FRh8bhg38pdf5uYtEdfpJLkwMSrRk2mfgcFrRllzOUL+QRSopSUgv
+          DSa/HRBXru6xlMe7ARHazziNj4hNNrpieU9iZ3FhrY3yCx4QSp6iqLhic8j9/mJ7
+          YozPU1qe6fDPBJZOCR4ximB2WE1wq7p1dqcqqMnX323i6Mxc7LhU7lrEwIFlPbfF
+          Jodbps53Km4A+aT65VkHE/8JaoNtgYB+kaGkF7jIoDoSZMyVlrsTF+ZPVCF8wwJA
+          uuUuoAFW13G17vfnfyWdyIIBvlqBQuMGZhnT9dMO4sag93liFtfrYvb+6UKVt/G+
+          AA9h7Oi3t4BHpCJOUAbWvhuPyqSsOCaFPZE/LqicDp+XGegP6sXMAECuI9fE/WTE
+          KPI2xviaMoZDa9Zgit/uNSEPkMg1Tj8OP1gsY0yju8qWt7xA5eVQcDL8heTfKeA=
+          -----END CERTIFICATE-----
+          PREVIEW_CERT
+          tar -czf "$RUNNER_TEMP/android-preview.tar.gz" -C dist In360View-Android-Preview.apk SHA256SUMS.txt
+          openssl cms -encrypt -binary -aes256 -stream -outform DER -in "$RUNNER_TEMP/android-preview.tar.gz" -out "$RUNNER_TEMP/In360View-Android-Preview.cms" "$RUNNER_TEMP/preview-recipient.pem"
+          echo "Verified a separate Android preview; the existing In360View installation is untouched. Firebase push is not enabled in this preview." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: In360View-Android
-          path: dist/
+          name: In360View-Android-Parity-Encrypted
+          path: ${{ runner.temp }}/In360View-Android-Preview.cms
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3

@@ -123,7 +123,7 @@ console.log("Check-In findings smoke passed");
 
 // Tenant evidence is still the original attached image, with exactly one link per file.
 const sampleReview=reviewed.tenantReview!;
-const reviewWithPhoto={...reviewed,galleryUrl,tenantReview:{...sampleReview,groups:sampleReview.groups.map(group=>({
+const reviewWithPhoto={...reviewed,photos:[],galleryUrl,tenantReview:{...sampleReview,groups:sampleReview.groups.map(group=>({
  ...group,photos:[{assetId:"supplemental",storageKey:"fixture/tenant-available.png",caption:"Fictional tenant evidence"}],
 }))}};
 const checkedReview=await PDFDocument.load(await buildReportPdf(reviewWithPhoto,reader,true));

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { PNG } from "pngjs";
-import { PDFDocument, PDFName, PDFDict, PDFString } from "pdf-lib";
+import { PDFDocument, PDFName, PDFDict, PDFString, PDFArray, PDFNumber } from "pdf-lib";
 import { buildReportPdf, IncompletePdfEvidence, type PdfReportData } from "../src/api/lib/pdf";
 // The exporter accepts an injected object reader for isolated tests: no customer records or storage calls.
 const now=new Date("2026-11-17T13:56:00Z");
@@ -27,6 +27,29 @@ const reviewed:PdfReportData={...sample,report:{...sample.report,status:"signed"
 const finalBytes=await buildReportPdf(reviewed,reader);
 assert((await PDFDocument.load(finalBytes)).getPageCount()>=1);
 console.log("PDF smoke test passed: combined clerk and tenant review",finalBytes.length);
+
+// Key findings must stay on page two and link to real room pages, even when
+// a long overview and contents span multiple pages.
+for(const type of ["check_in","inventory_only"]){
+ for(const manyRooms of [false,true]){
+  const data={...sample,report:{...sample.report,type,summaryNotes:manyRooms?"Fictional overview sentence. ".repeat(400):null},photos:[],signatures:[],
+   rooms:[{...sample.rooms[0],condition:"damaged",notes:"Scored edge beside the sink."},
+     ...Array.from({length:manyRooms?33:0},(_,i)=>({...sample.rooms[0],id:"room-"+i,name:"Fictional room "+i,items:[]}))]};
+  const pdf=await PDFDocument.load(await buildReportPdf(data,reader));
+  const page2=pdf.getPage(1);
+  const annotation=page2.node.Annots()?.asArray().map(ref=>pdf.context.lookup(ref,PDFDict)).find(annot=>{
+   const rect=annot.lookupMaybe(PDFName.of("Rect"),PDFArray);
+   return rect&&rect.lookup(1,PDFNumber).asNumber()>620;
+  });
+  assert(annotation,"Page two has no Key findings link: "+type);
+  const dest=annotation.lookup(PDFName.of("Dest"),PDFArray).get(0);
+  assert(pdf.getPages().slice(2).some(page=>page.ref===dest),"Finding must point forward to a body page.");
+ }
+ const clean=await PDFDocument.load(await buildReportPdf({...sample,report:{...sample.report,type},photos:[],signatures:[]},reader));
+ const cleanAnnots=clean.getPage(1).node.Annots()?.asArray().map(ref=>clean.context.lookup(ref,PDFDict))??[];
+ assert(!cleanAnnots.some(annot=>(annot.lookupMaybe(PDFName.of("Rect"),PDFArray)?.lookup(1,PDFNumber).asNumber()??0)>620),"Clean inventory should not claim findings.");
+ console.log("Key findings link and pagination smoke passed:",type);
+}
 
 // Missing-photo and tall-photo covers must remain renderable, including mid-term.
 const tall=new PNG({width:24,height:48});tall.data.fill(255);

@@ -593,9 +593,13 @@ async function drawCheckInCover(d: Doc, data: PdfReportData, cover: PDFImage | n
   p.drawLine({start:{x:M.left,y:729},end:{x:A4.w-M.right,y:729},thickness:.65,color:RULE});
   [rgb(.071,.675,.776),rgb(.933,.725,.224),rgb(.808,.129,.400)].forEach((color,i)=>p.drawRectangle({x:M.left+i*21,y:697,width:15,height:2.3,color}));
   p.drawText("PROPERTY CONDITION RECORD",{x:M.left,y:671,size:9,font:d.bold,color:INK_SOFT});
-  const title="Inventory & Check-In";
-  p.drawSvgPath(CHECK_IN_TITLE_PATH,{x:M.left,y:614,scale:38/CHECK_IN_TITLE_UNITS,color:BRAND_900});
-  p.drawText(title,{x:M.left,y:614,size:38,font:d.bold,opacity:0});
+  if(r.type==="inventory_only") {
+    p.drawText("Inventory Report",{x:M.left,y:614,size:38,font:d.bold,color:BRAND_900});
+  } else {
+    const title="Inventory & Check-In";
+    p.drawSvgPath(CHECK_IN_TITLE_PATH,{x:M.left,y:614,scale:38/CHECK_IN_TITLE_UNITS,color:BRAND_900});
+    p.drawText(title,{x:M.left,y:614,size:38,font:d.bold,opacity:0});
+  }
   const address=cleanAddress([data.property.addressLine1,data.property.addressLine2,data.property.city,data.property.postcode]);
   d.wrap(address,d.regular,17,CONTENT_W).slice(0,3).forEach((line,i)=>p.drawText(line,{x:M.left,y:578-i*19,size:17,font:d.regular,color:INK_SOFT}));
   if(cover){
@@ -932,14 +936,14 @@ function drawContentsPage(d: Doc, page: PDFPage, outline: OutlineEntry[], part: 
   if(count > 1) page.drawText("Contents " + (part+1) + " of " + count, { x: M.left, y: 70, size: 8, font: d.regular, color: INK_SOFT });
 }
 
-type FindingRow={entry:OutlineEntry; lines:string[]};
+type FindingRow={roomId:string; lines:string[]};
 function checkInFindingRows(d:Doc,data:PdfReportData):FindingRow[]{
+  const rooms=new Map(data.rooms.map(room=>[room.id,room.name]));
   return (data.keyFindings??[]).flatMap(finding=>{
-    const entry=d.outline.find(e=>e.roomId===finding.roomId);
+    const room=rooms.get(finding.roomId);
     const text=finding.text.trim().replace(/\s+/g," ");
-    if(!entry||!text||text.length>180)return [];
-    const name=entry.title.replace(/^\d+ \/ /,"");
-    return [{entry,lines:d.wrap(name+" · "+text,d.regular,10,CONTENT_W-100)}];
+    if(!room||!text||text.length>180)return [];
+    return [{roomId:finding.roomId,lines:d.wrap(room+" · "+text,d.regular,10,CONTENT_W-100)}];
   }).slice(0,3);
 }
 function keyFindingsHeight(rows:FindingRow[]){
@@ -954,12 +958,13 @@ function drawKeyFindings(d:Doc,page:PDFPage,top:number,rows:FindingRow[]){
   let y=top-29;
   for(const [i,row] of rows.entries()){
     if(i>0)page.drawLine({start:{x:M.left+13,y:y+3},end:{x:A4.w-M.right-13,y:y+3},thickness:.5,color:RULE});
-    const number="Page "+row.entry.page;
-    page.drawText(number,{x:A4.w-M.right-13-d.bold.widthOfTextAtSize(number,9),y:y-10,size:9,font:d.bold,color:BRAND});
+    const entry=d.outline.find(e=>e.roomId===row.roomId);
     const height=row.lines.length*13+8;
     for(const [j,line] of row.lines.entries())page.drawText(line,{x:M.left+13,y:y-10-j*13,size:10,font:d.regular,color:BRAND_900});
-    const dest=d.pages[row.entry.page-1];
-    if(dest){
+    const dest=entry&&d.pages[entry.page-1];
+    if(entry&&dest){
+      const number="Page "+entry.page;
+      page.drawText(number,{x:A4.w-M.right-13-d.bold.widthOfTextAtSize(number,9),y:y-10,size:9,font:d.bold,color:BRAND});
       const link=d.doc.context.obj({Type:"Annot",Subtype:"Link",Rect:[M.left+8,y-height+3,A4.w-M.right-8,y+3],Border:[0,0,0],Dest:[dest.ref,"Fit"]});
       page.node.addAnnot(d.doc.context.register(link));
     }
@@ -1427,7 +1432,7 @@ async function encodeLargeInventoryPhoto(
 export type PdfEvidenceSummary={missingPhotos:number;thumbnailFallbacks:number;missingSignatures:number};
 
 export async function buildReportPdf(data: PdfReportData, readObject: typeof getObjectBytes = getObjectBytes, requireCompleteEvidence = false, onEvidence?: (summary:PdfEvidenceSummary)=>void): Promise<Uint8Array> {
-  if(data.report.type==="check_in"&&data.keyFindings===undefined)data={...data,keyFindings:recordedCheckInFindings(data.rooms)};
+  if(usesInventoryLayout(data)&&data.keyFindings===undefined)data={...data,keyFindings:recordedCheckInFindings(data.rooms)};
   const doc = await PDFDocument.create();
   doc.setTitle(`${REPORT_TYPE_LABELS[data.report.type as ReportType] ?? "Report"} — ${data.property.addressLine1}`);
   doc.setAuthor("In360View");
@@ -1441,7 +1446,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     italic: await doc.embedFont(StandardFonts.HelveticaOblique),
   });
 
-  d.compactCheckIn=data.report.type==="check_in";
+  d.compactCheckIn=usesInventoryLayout(data);
   const logo = data.logoBytes ? await embedPhoto(doc, data.logoBytes, "image/png") : null;
   const midTerm = data.report.type === "mid_term";
   const inventoryLayout = usesInventoryLayout(data);
@@ -1518,6 +1523,12 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   const checklist = data.report.type === "mid_term" && data.rooms.some(room => room.roomType === checklistRoomType);
   let contentsIndex: number | undefined;
   let overviewContents: {page:PDFPage;top:number} | undefined;
+  const findings = inventoryLayout ? checkInFindingRows(d,data) : [];
+  const panelHeight = keyFindingsHeight(findings);
+  const findingsAnchor = panelHeight ? {page:d.page,top:d.y} : undefined;
+  // Keep findings on page two even when the overview itself needs another page.
+  // Draw after pagination so every linked room page number is exact.
+  if(findingsAnchor) d.y-=panelHeight+17;
   if (midTerm) {
     if (!checklist) drawSummary(d, data);
     else {
@@ -1779,15 +1790,10 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
       }
     }
   }else drawFrontMatter(d,data.report.type);
-  const findings=d.compactCheckIn?checkInFindingRows(d,data):[];
-  const panelHeight=keyFindingsHeight(findings);
-  const panelSpace=panelHeight?panelHeight+11:0;
-  if(overviewContents&&d.outline.length<=CONTENTS_ROWS&&overviewContents.top-panelSpace-49-d.outline.length*(panelHeight?13:16)>=M.bottom){
-    const top=drawKeyFindings(d,overviewContents.page,overviewContents.top,findings);
-    drawContentsPage(d,overviewContents.page,d.outline,0,1,top,Boolean(panelHeight));
+  if(overviewContents&&d.outline.length<=CONTENTS_ROWS&&overviewContents.top-49-d.outline.length*16>=M.bottom){
+    drawContentsPage(d,overviewContents.page,d.outline,0,1,overviewContents.top);
   }else if(contentsIndex!==undefined){
-    const firstRows=Math.max(1,CONTENTS_ROWS-Math.ceil(panelSpace/20));
-    const count=1+Math.max(0,Math.ceil((d.outline.length-firstRows)/CONTENTS_ROWS));
+    const count=Math.max(1,Math.ceil(d.outline.length/CONTENTS_ROWS));
     for(const entry of d.outline) if(entry.page>contentsIndex) entry.page+=count;
     for(let i=0;i<count;i++){
       const page=doc.insertPage(contentsIndex+i,[A4.w,A4.h]);
@@ -1795,12 +1801,11 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     }
     for(let i=0;i<count;i++){
       const page=d.pages[contentsIndex+i];
-      const start=i===0?0:firstRows+(i-1)*CONTENTS_ROWS;
-      const end=start+(i===0?firstRows:CONTENTS_ROWS);
-      const top=i===0&&panelHeight?drawKeyFindings(d,page,A4.h-M.top,findings):undefined;
-      drawContentsPage(d,page,d.outline.slice(start,end),i,count,top);
+      const start=i*CONTENTS_ROWS;
+      drawContentsPage(d,page,d.outline.slice(start,start+CONTENTS_ROWS),i,count);
     }
   }
+  if(findingsAnchor) drawKeyFindings(d,findingsAnchor.page,findingsAnchor.top,findings);
   if (midTerm) {
     d.pages.forEach((page, index) => {
       if (index === 0) return;

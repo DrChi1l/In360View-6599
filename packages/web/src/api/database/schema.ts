@@ -390,6 +390,7 @@ export const tenantReports = pgTable("tenant_reports", {
   /** Who the link was emailed to, and when. */
   sentTo: text("sent_to"),
   sentAt: timestamp("sent_at", { mode: "date", precision: 3 }),
+  reviewDueAt: timestamp("review_due_at", { mode: "date", precision: 3 }),
   createdAt: timestamp("created_at", { mode: "date", precision: 3 }).$defaultFn(now).notNull(),
   submittedAt: timestamp("submitted_at", { mode: "date", precision: 3 }),
 });

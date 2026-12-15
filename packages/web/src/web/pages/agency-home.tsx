@@ -10,6 +10,7 @@ import { Card } from "../components/ui/field";
 import { EmptyState, ErrorNote, Loading } from "../components/empty-state";
 import { useMe } from "../queries/account";
 import { usePortal } from "../queries/portal";
+import { TenantReviewDeadline } from "../components/tenant-review-deadline";
 import { formatDate } from "../lib/format";
 import { REPORT_TYPE_LABELS, type ReportType } from "../../api/lib/domain";
 import { cn } from "@/lib/utils";
@@ -146,6 +147,20 @@ export default function AgencyHome() {
             )}
           </section>
 
+          {me.data?.role === "agency" && !!data.tenantReviewTracking?.some(item => item.status === "open" || item.status === "deadline_passed") && (
+            <section>
+              <h2 className="mb-2 text-[15px] font-semibold text-ink-900">Tenant review deadlines</h2>
+              <div className="space-y-2">
+                {data.tenantReviewTracking.filter(item => item.status === "open" || item.status === "deadline_passed").map(item => (
+                  <Card key={item.id} className="space-y-2 p-4">
+                    <div className="font-semibold">{[item.addressLine1, item.city].filter(Boolean).join(", ")}</div>
+                    {item.reference && <div className="text-xs text-ink-600">{item.reference}</div>}
+                    <TenantReviewDeadline dueAt={item.dueAt} status={item.status} finalisedAt={item.finalisedAt}/>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          )}
           <section>
             <h2 className="mb-2 text-[15px] font-semibold text-ink-900">Inspections and history</h2>
             {data.reports.length === 0 ? (

@@ -96,7 +96,11 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
   const saving=useRef(false);
   const verifiedSignature=useRef<{blob:Blob;assetId:string}|null>(null);
   const [uploadError,setUploadError]=useState<unknown>(null);
-  const locked = review.status === "submitted";
+  const submitted=review.status==="submitted";
+  const [currentTime,setCurrentTime]=useState(Date.now);
+  useEffect(()=>{const timer=setInterval(()=>setCurrentTime(Date.now()),1000);return()=>clearInterval(timer);},[]);
+  const expired=review.status==="deadline_passed" || (!submitted&&!!review.dueAt&&new Date(review.dueAt).getTime()<=currentTime);
+  const locked=submitted||expired;
   const disabled = locked || Boolean(busy);
   const needsComment = draft.approval==="with_observations"&&!draft.comments.length&&!draft.photos.length;
   const report = review.report;
@@ -285,7 +289,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
           {locked && (
             <span className="flex items-center gap-1 text-xs font-semibold text-ok">
               <Lock className="size-3" />
-              Response submitted
+              {submitted?"Response submitted":"Review period ended"}
             </span>
           )}
         </div>
@@ -309,7 +313,8 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
         </p>
       </section>
 
-      {locked && (
+      {expired&&<Card className="border border-ink-200 p-6"><h2 className="text-lg font-semibold">The seven-day review period has ended</h2><p className="mt-2 text-sm">No signed response was received. This does not mean you agreed with the report. Contact your inspector if you need to raise a concern.</p></Card>}
+      {submitted && (
         <Card className="border border-ok bg-ok-soft p-6">
           <div className="flex gap-3">
             <CheckCircle2 className="size-6 shrink-0 text-ok" />
@@ -327,6 +332,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
         </Card>
       )}
 
+      {!locked&&review.dueAt&&<p className="text-sm">Review and sign by {new Date(review.dueAt).toLocaleString("en-GB",{timeZone:"Europe/London"})} UK time.</p>}
       {report.rooms.length > 0 && <TenantSections sections={sections} />}
       <section id="inspection-overview" tabIndex={-1} className="tenant-section-target space-y-4">
       {report.summary && (
@@ -579,7 +585,7 @@ function TenantSections({ sections }: { sections: TenantSection[] }) {
         if (target.getBoundingClientRect().top > cutoff) break;
         current = target.id;
       }
-      const last = targets.at(-1);
+      const last = targets[targets.length-1];
       // Near the bottom, a short sign-off section might not reach the bar at all.
       if (last && window.scrollY > 0 && document.documentElement.scrollHeight - window.scrollY - window.innerHeight <= 2
         && last.getBoundingClientRect().top < window.innerHeight) current = last.id;

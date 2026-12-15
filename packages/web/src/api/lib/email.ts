@@ -18,6 +18,8 @@ export type SendEmailOptions = {
   html?: string;
   text?: string;
   replyTo?: string;
+  idempotencyKey?: string;
+  signal?: AbortSignal;
   /** Base64 `content`, e.g. a calendar invite. */
   attachments?: ({ filename: string; contentType?: string } & ({ content: string; path?: never } | { path: string; content?: never }))[];
 };
@@ -26,13 +28,14 @@ export function emailConfigured() {
   return Boolean(process.env.RESEND_API_KEY?.trim());
 }
 
-export async function sendEmail({ to, subject, html, text, replyTo, attachments }: SendEmailOptions) {
+export async function sendEmail({ to, subject, html, text, replyTo, attachments, idempotencyKey, signal }: SendEmailOptions) {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   if (!apiKey) throw new Error("Email is not configured yet (RESEND_API_KEY is missing).");
 
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", ...(idempotencyKey ? {"Idempotency-Key": idempotencyKey} : {}) },
+    signal,
     body: JSON.stringify({
       from: process.env.RESEND_FROM_EMAIL?.trim() || FALLBACK_FROM,
       to: Array.isArray(to) ? to : [to],

@@ -1,4 +1,5 @@
 import { bodyLimit } from "hono/body-limit";
+import { authEmailHook } from "./routes/auth-email-hook";
 import { confirmFounding50, founding50Admin, joinFounding50 } from "./routes/founding50";
 import type { RouterClient } from "@orpc/server";
 import { createApp } from "./__core/app";
@@ -67,6 +68,7 @@ export type AppRouter = typeof router;
 export type AppRouterClient = RouterClient<AppRouter>;
 
 const app = createApp(router);
+app.post("/api/auth/send-email",bodyLimit({maxSize:32*1024}),authEmailHook);
 app.post("/api/guru-pc/claim",bodyLimit({maxSize:128}),claimGuruPcFixture);
 app.post("/api/guru-pc/complete",bodyLimit({maxSize:1024}),completeGuruPcFixture);
 app.post("/api/app/notification-device/revoke", bodyLimit({maxSize:512}), revokeMobileNotificationDevice);

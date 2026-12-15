@@ -126,7 +126,7 @@ export default function SoftwarePricing() {
     <footer className="border-t border-ink-100 bg-white">
       <div className="mx-auto flex max-w-6xl flex-wrap gap-x-5 gap-y-2 px-5 py-7 text-sm text-ink-700">
         <Link href="/" className="underline underline-offset-4">In360View</Link>
-        <Link href="/prices" className="underline underline-offset-4">Book an inspection service</Link>
+        <Link href="/prices" className="underline underline-offset-4">Inspection service prices</Link>
         <Link href="/privacy" className="underline underline-offset-4">Privacy notice</Link>
       </div>
     </footer>

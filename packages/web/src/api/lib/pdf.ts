@@ -682,28 +682,35 @@ async function drawCover(
     line("ROUTINE PROPERTY VISIT",M.left,671,9,d.bold,INK_SOFT);
     line("Mid-Term Inspection",M.left,617,37);
     const address=cleanAddress([data.property.addressLine1,data.property.addressLine2,data.property.city,data.property.postcode]);
-    const addressLines=d.wrap(address,d.regular,15,CONTENT_W).slice(0,4);
-    addressLines.forEach((value,i)=>line(value,M.left,581-i*18,15,d.regular,INK_MID));
-    const photoTop=501;
+    const addressWidth=218;
+    const coverBox={x:M.left+238,y:239,w:CONTENT_W-238,h:327};
+    line("PROPERTY ADDRESS",M.left,521,9,d.bold,INK_SOFT);
+    const addressSize=([20,17,14,12] as const).find(size=>d.wrap(address,d.bold,size,addressWidth).length<=5)??10;
+    const addressLines=d.wrap(address,d.bold,addressSize,addressWidth);
+    addressLines.slice(0,7).forEach((value,i)=>{
+      const last=i===6&&addressLines.length>7?value+"…":value;
+      line(last,M.left,487-i*(addressSize+6),addressSize,d.bold,BRAND_900);
+    });
+    const introY=454-Math.min(addressLines.length,7)*(addressSize+6);
+    d.wrap("A visual record of the property’s condition and any follow-up noted at the visit.",d.regular,11.5,addressWidth)
+      .forEach((value,i)=>line(value,M.left,introY-i*16,11.5,d.regular,INK_MID));
+    page.drawRectangle({x:coverBox.x,y:coverBox.y,width:coverBox.w,height:coverBox.h,color:TINT});
     if(images.cover){
-      const box={x:M.left,y:240,w:CONTENT_W,h:photoTop-240};
-      if(images.cover.width/images.cover.height<1.05){
-        const size=images.cover.scaleToFit(box.w,box.h);
-        page.drawRectangle({x:box.x,y:box.y,width:box.w,height:box.h,color:TINT});
-        page.drawImage(images.cover,{x:box.x+(box.w-size.width)/2,y:box.y+(box.h-size.height)/2,...size});
-      }else drawImageFill(page,images.cover,box);
+      const size=images.cover.scaleToFit(coverBox.w,coverBox.h);
+      page.drawImage(images.cover,{x:coverBox.x+(coverBox.w-size.width)/2,y:coverBox.y+(coverBox.h-size.height)/2,...size});
       if(data.galleryUrl&&data.property.frontPhotoKey){
         const uri=galleryImageLink(data.galleryUrl,"cover");
-        if(uri)drawLink(d,uri,{x:box.x,y:box.y,width:box.w,height:box.h});
+        if(uri)drawLink(d,uri,{x:coverBox.x,y:coverBox.y,width:coverBox.w,height:coverBox.h});
       }
-    } else if(data.galleryUrl&&data.property.frontPhotoKey){
-      const uri=galleryImageLink(data.galleryUrl,"cover");
-      if(uri){
-        line("VIEW PROPERTY PHOTOGRAPH",M.left,482,9,d.bold,BRAND);
-        drawLink(d,uri,{x:M.left,y:477,width:160,height:16});
+    } else {
+      const caption=data.property.frontPhotoKey?"View property photograph":"No cover photograph selected";
+      line(caption,coverBox.x+18,coverBox.y+22,9,d.regular,INK_SOFT);
+      if(data.galleryUrl&&data.property.frontPhotoKey){
+        const uri=galleryImageLink(data.galleryUrl,"cover");
+        if(uri)drawLink(d,uri,{x:coverBox.x+14,y:coverBox.y+17,width:coverBox.w-28,height:18});
       }
     }
-    const details=images.cover?206:423;
+    const details=202;
     page.drawRectangle({x:M.left,y:details-76,width:CONTENT_W,height:76,color:TINT});
     line("INSPECTION DATE",M.left+14,details-22,8,d.bold,INK_SOFT);
     line(coverDate(report.inspectionDate),M.left+14,details-43,11);
@@ -711,9 +718,8 @@ async function drawCover(
     line("PREPARED BY",preparedX,details-22,8,d.bold,INK_SOFT);
     d.wrap(report.clerkName?.trim()||"In360View",d.bold,11,CONTENT_W-198).slice(0,3)
       .forEach((value,i)=>line(value,preparedX,details-43-i*11,11));
-    line("OBSERVED CONDITION  /  CARE  /  FOLLOW-UP",M.left,details-106,8.5,d.bold,INK_SOFT);
     rule(61);
-    line("A visual record of the property on the date shown.",M.left,39,8,d.regular,INK_SOFT);
+    line("MID-TERM INSPECTION",M.left,39,8,d.bold,INK_SOFT);
     if(data.galleryUrl){
       const caption="VIEW PHOTO GALLERY", width=d.bold.widthOfTextAtSize(caption,8.5), x=A4.w-M.right-width;
       line(caption,x,39,8.5,d.bold,BRAND);

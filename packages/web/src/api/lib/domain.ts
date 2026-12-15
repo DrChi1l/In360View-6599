@@ -322,7 +322,8 @@ export function resolveReportBranding(report: { type: string; reportLogo: string
   return report.reportLogo ?? accountLogo ?? DEFAULT_REPORT_LOGO;
 }
 export const COMPLETE_MID_TERM_PDF_FOLDER = "mid-term-fade/branding-v10/complete-evidence-v1/";
-export const MID_TERM_SIGNATURE_WHITE_PDF_FOLDER = "mid-term-inspection-v2/branding-v10/complete-evidence-v1/";
+export const LEGACY_MID_TERM_SIGNATURE_WHITE_PDF_FOLDER = "mid-term-inspection-v2/branding-v10/complete-evidence-v1/";
+export const MID_TERM_SIGNATURE_WHITE_PDF_FOLDER = "mid-term-inspection-v3/branding-v10/complete-evidence-v1/";
 export const CHECK_IN_PDF_FOLDER = "check-in-signature-white-v1/";
 export function reportPdfLayoutFolder(type:string | undefined) {
   if(type==="check_in")return CHECK_IN_PDF_FOLDER;
@@ -335,7 +336,7 @@ export function reportPdfBrandingCurrent(report: { type?:string;reportLogo: stri
   // replacing the old PDF or altering an existing publication or signature.
   if (report.type==="mid_term") {
     // A verified issued PDF is immutable even after the visual template changes.
-    if(report.lockedAt)return report.pdfKey.includes("/"+COMPLETE_MID_TERM_PDF_FOLDER)||report.pdfKey.includes("/"+MID_TERM_SIGNATURE_WHITE_PDF_FOLDER);
+    if(report.lockedAt)return [COMPLETE_MID_TERM_PDF_FOLDER,LEGACY_MID_TERM_SIGNATURE_WHITE_PDF_FOLDER,MID_TERM_SIGNATURE_WHITE_PDF_FOLDER].some(folder=>report.pdfKey!.includes("/"+folder));
     return report.pdfKey.includes("/"+MID_TERM_SIGNATURE_WHITE_PDF_FOLDER)&&report.reportLogo===resolved;
   }
   return Boolean(report.lockedAt || (report.reportLogo===resolved && report.pdfKey.includes("/"+reportPdfLayoutFolder(report.type))));

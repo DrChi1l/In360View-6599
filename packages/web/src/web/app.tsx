@@ -1,11 +1,12 @@
 import { isPublicCoverageArea } from "./lib/marketing-content";
-import {lazy,Suspense} from "react";
+import {lazy,Suspense,useEffect} from "react";
 import {Loading} from "./components/empty-state";
 const Clients=lazy(()=>import("./pages/clients"));
 const MarketingPage=lazy(()=>import("./pages/marketing"));
 const GuruTraining=lazy(()=>import("./pages/guru-training"));
 const GuruManagement=lazy(()=>import("./pages/guru-management"));
-import { Redirect, Route, Switch } from "wouter";
+import { Link, Redirect, Route, Switch } from "wouter";
+import { Logo } from "./components/logo";
 import { Provider } from "./components/provider";
 import { GuestOnly, Protected } from "./components/protected";
 import { authClient } from "./lib/auth";
@@ -53,6 +54,28 @@ function HomeRoute() {
   return <Landing />;
 }
 
+function MissingPage() {
+  useEffect(() => {
+    const meta = document.createElement("meta");
+    meta.name = "robots";
+    meta.content = "noindex, follow";
+    document.head.appendChild(meta);
+    return () => meta.remove();
+  }, []);
+  return <main className="grid min-h-screen place-items-center bg-canvas px-5 py-12 text-ink-900">
+    <div className="w-full max-w-xl rounded-2xl border border-ink-200 bg-white p-7 sm:p-10">
+      <Link href="/welcome" aria-label="In360View public homepage" className="inline-flex"><Logo size={30}/></Link>
+      <p className="mt-8 text-xs font-bold uppercase tracking-widest text-brand-800">Page not found</p>
+      <h1 className="mt-3 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">We couldn’t find that page.</h1>
+      <p className="mt-3 max-w-sm text-sm leading-relaxed text-ink-700">The link may have changed. You can return to the homepage or get in touch if you need help.</p>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <Link href="/welcome" className="inline-flex min-h-11 items-center rounded-lg bg-brand-800 px-4 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2">Back to homepage</Link>
+        <Link href="/contact" className="inline-flex min-h-11 items-center rounded-lg border border-ink-200 px-4 text-sm font-semibold text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2">Contact us</Link>
+      </div>
+    </div>
+  </main>;
+}
+
 function App() {
   return (
     <Provider>
@@ -90,6 +113,7 @@ function App() {
           </GuestOnly>
         </Route>
 
+        <Route path="/welcome"><Landing /></Route>
         <Route path="/">
           <HomeRoute />
         </Route>
@@ -229,11 +253,7 @@ function App() {
           </Protected>
         </Route>
 
-        <Route>
-          <Protected>
-            <Dashboard />
-          </Protected>
-        </Route>
+        <Route><MissingPage /></Route>
       </Switch>
       </Suspense>
     </Provider>

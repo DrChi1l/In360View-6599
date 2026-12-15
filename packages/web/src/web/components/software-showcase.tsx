@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./software-device-frames.css";
 import {
   ArrowRight, Box, Building2, CalendarDays, Camera, Check, ChevronRight,
   CircleCheck, ClipboardList, FileText, House, Laptop, Plus,
-  ShieldCheck, Smartphone, Sparkles,
+  ShieldCheck, Smartphone, Sparkles, UserRound, UsersRound,
 } from "lucide-react";
 import { Link } from "wouter";
 import { Logo } from "./logo";
@@ -26,7 +26,7 @@ const sideNav = [
   { name: "Inspection diary", Icon: CalendarDays }, { name: "Reports", Icon: ClipboardList },
  ] as const;
 type WebScreen = typeof sideNav[number]["name"];
-type MobileScreen = "dashboard" | "room" | "properties" | "reports" | "guru";
+type MobileScreen = "dashboard" | "room" | "properties" | "reports" | "guru" | "account" | "clients";
 
 
 function RecentCards({onOpen,phone=false,showMultiple=true}:{onOpen?: (ref:string)=>void;phone?:boolean;showMultiple?:boolean} = {}) {
@@ -91,58 +91,93 @@ function WebDashboard() {
   </div>;
 }
 
+const demoPhoneWidth=390;
+
+function PhoneViewport({screen,setScreen}:{screen:MobileScreen;setScreen:(next:MobileScreen)=>void}) {
+  const bounds=useRef<HTMLDivElement>(null);
+  const [fit,setFit]=useState({scale:.42,height:760});
+  useLayoutEffect(()=>{
+    const el=bounds.current;
+    if(!el)return;
+    const measure=()=>{
+      const {width,height}=el.getBoundingClientRect();
+      if(width<=0||height<=0)return;
+      const scale=width/demoPhoneWidth;
+      const logicalHeight=height/scale;
+      setFit(current=>current.scale===scale&&current.height===logicalHeight?current:{scale,height:logicalHeight});
+    };
+    measure();
+    const observer=new ResizeObserver(measure);
+    observer.observe(el);
+    return ()=>observer.disconnect();
+  },[]);
+  return <div ref={bounds} className="iv-phone-viewport">
+    <div className="iv-phone-app-sheet" style={{width:demoPhoneWidth,height:fit.height,transform:`scale(${fit.scale})`}}>
+      <PhoneScreen screen={screen} setScreen={setScreen}/>
+    </div>
+  </div>;
+}
+
+const demoPhoneTabs=[
+  {name:"Home",value:"dashboard",Icon:House},
+  {name:"Properties",value:"properties",Icon:Building2},
+  {name:"Reports",value:"reports",Icon:ClipboardList},
+  {name:"Guru",value:"guru",Icon:Sparkles},
+  {name:"Account",value:"account",Icon:UserRound},
+] as const;
+
 function PhoneScreen({screen,setScreen}:{screen:MobileScreen;setScreen:(next:MobileScreen)=>void}) {
   const scroller=useRef<HTMLDivElement>(null);
   useEffect(()=>{if(scroller.current)scroller.current.scrollTop=0;},[screen]);
-  const roomItems = [{title:"Walls",count:5,assessed:true},{title:"Ceiling",count:3,assessed:true},{title:"Floor covering",count:4,assessed:false},{title:"Doors & frames",count:2,assessed:false}];
-  return <div className="mx-auto flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#f6f7fa] text-slate-900">
-    <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-slate-200 bg-white px-2.5 py-2">
-      <Logo size={18}/><span className="text-[8px] font-bold uppercase tracking-wider text-slate-600">Workspace</span>
+  const roomItems=[{title:"Walls",count:5},{title:"Ceiling",count:5},{title:"Floor / Floor covering",count:4},{title:"Skirting",count:0},{title:"Doors & frames",count:0},{title:"Windows & sills",count:0},{title:"Window coverings",count:0},{title:"Lighting",count:0},{title:"Electrical sockets & switches",count:5},{title:"Heating / Radiators",count:0},{title:"Worktops",count:5}];
+  const activeTab=screen==="room"?"reports":screen;
+  return <div className="iv-phone-native">
+    <header className="iv-phone-native-header"><Logo size={32}/><span>Workspace</span></header>
+    <div className="iv-phone-native-scroll" ref={scroller}>
+      {screen==="dashboard" ? <>
+        <div className="iv-phone-native-title"><h3>Dashboard</h3><p>Your inspections at a glance</p></div>
+        <div className="iv-phone-native-body">
+          <button type="button" className="iv-demo-action iv-demo-primary" onClick={()=>setScreen("room")}><Plus size={21}/> Start an inspection</button>
+          <button type="button" className="iv-demo-action iv-demo-guru" onClick={()=>setScreen("guru")}><Sparkles size={23}/><span><strong>Open Guru assistant</strong><small>Sort room photos, review reports and get help</small></span><ChevronRight size={19}/></button>
+          <button type="button" className="iv-demo-action" onClick={()=>setScreen("clients")}><UsersRound size={19}/> Clients</button>
+          <h4>Your workload</h4>
+          <div className="iv-demo-workload">
+            {[workload[1]!,workload[3]!,workload[2]!,workload[0]!].map(({label,value,Icon})=><div className="iv-demo-tile" key={label}><span><Icon size={18}/></span><strong>{value}</strong><small>{label}</small></div>)}
+          </div>
+          <h4>Upcoming inspections</h4>
+          <p className="iv-demo-empty">No upcoming inspections listed.</p>
+          <div className="iv-demo-reports-heading"><h4>Recent reports</h4><button type="button" onClick={()=>setScreen("reports")}>View all</button></div>
+          <DemoPhoneReports showMultiple onOpen={()=>setScreen("room")}/>
+        </div>
+      </> : screen==="room" ? <div className="iv-phone-native-body">
+        <div className="iv-demo-reports-heading"><h4>Room items</h4><span className="iv-demo-room">Kitchen</span></div>
+        <p className="iv-demo-muted">Example Court, Flat 2</p>
+        {roomItems.map(({title,count})=><div className="iv-demo-room-row" key={title}><span className="iv-demo-room-icon"><Box size={17}/></span><span><strong>{title}</strong><small>Not assessed · {count}/25 photos</small></span><Camera size={18} aria-hidden="true"/><ChevronRight size={16} aria-hidden="true"/></div>)}
+      </div> : <>
+        <div className="iv-phone-native-title"><h3>{{guru:"Guru assistant",reports:"Reports",properties:"Properties",account:"Account",clients:"Clients"}[screen]}</h3></div>
+        <div className="iv-phone-native-body">
+          {screen==="guru"?<><h4>Sort room photos</h4><p className="iv-demo-muted">Review photos assigned to the kitchen.</p><button type="button" className="iv-demo-action" onClick={()=>setScreen("room")}>Open kitchen <ChevronRight size={17}/></button></>
+          :screen==="account"?<div className="iv-demo-empty">Demo clerk · Example workspace</div>
+          :screen==="clients"?<div className="iv-demo-empty">Example Court Lettings</div>
+          :<DemoPhoneReports onOpen={()=>setScreen("room")}/>}
+        </div>
+      </>}
     </div>
-    <div className="iv-device-scroll min-h-0 flex-1" ref={scroller}>
-    {screen==="dashboard" ? <div className="flex-1 p-3">
-      <p className="text-lg font-bold leading-tight">Dashboard</p>
-      <p className="mt-1 text-[11px] text-slate-600">Your inspections at a glance</p>
-      <button type="button" onClick={()=>setScreen("room")} className="mt-3 flex min-h-9 w-full items-center justify-center gap-2 rounded-md bg-brand-800 px-2 py-2 text-xs font-bold text-white"><Plus size={15}/>Start an inspection</button>
-      <button type="button" onClick={()=>setScreen("guru")} className="mt-2 flex min-h-9 w-full items-center gap-2 rounded-md border border-slate-200 bg-white p-2 text-xs font-semibold text-brand-800"><Sparkles size={15}/>Open Guru assistant</button>
-      <p className="mt-3 text-xs font-bold">Your workload</p>
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        {[workload[1]!,workload[3]!,workload[2]!,workload[0]!].map(({label,value,Icon})=><div key={label} className="min-w-0 rounded-md border border-slate-200 bg-white p-2">
-          <Icon width={14} height={14} className="text-brand-800"/><p className="mt-1 text-base font-bold leading-none">{value}</p><p className="mt-1 text-[10px] text-slate-600">{label}</p>
-        </div>)}
-      </div>
-      <p className="mb-2 mt-3 text-xs font-bold">Recent reports</p><RecentCards phone onOpen={()=>setScreen("reports")}/>
-    </div> : screen==="room" ? <div className="flex-1 space-y-2.5 p-3">
-      <div>
-        <p className="text-xs font-semibold text-slate-600">Example Court, Flat 2</p>
-        <p className="mt-0.5 text-lg font-bold leading-tight text-slate-900">Kitchen</p>
-      </div>
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-        <img src="/images/software-kitchen.webp" alt="" loading="lazy" width={550} height={365} className="h-[4.25rem] w-full object-cover"/>
-        <p className="flex items-center gap-1.5 px-2 py-1.5 text-[10px] font-semibold text-brand-800"><Camera size={12}/> Room overview</p>
-      </div>
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-bold">Room items</p>
-        <span className="text-[10px] font-medium text-slate-600">2 of 4 assessed</span>
-      </div>
-      <div className="divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-white">
-        {roomItems.map(({title,count,assessed})=><div key={title} className="flex items-center gap-2 px-2 py-1.5">
-          <span className="shrink-0 rounded-md bg-brand-50 p-1.5 text-brand-800"><Box size={12}/></span>
-          <div className="min-w-0 flex-1"><p className="text-[11px] font-bold leading-tight">{title}</p><p className={`mt-0.5 text-[10px] ${assessed?"text-emerald-800":"text-slate-600"}`}>{assessed?"Assessed":"To assess"}</p></div>
-          <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-slate-600"><Camera size={11}/>{count}</span>
-        </div>)}
-      </div>
-    </div> : <div className="flex-1 p-3">
-      <p className="mb-2 text-lg font-bold leading-tight">{screen==="guru"?"Guru assistant":screen==="reports"?"Reports":"Properties"}</p>
-      {screen==="guru" ? <div className="rounded-lg border border-slate-200 bg-white p-3"><p className="text-xs font-bold">Sort room photos</p><p className="mt-2 text-xs leading-relaxed text-slate-600">Review photos already assigned to the kitchen and see what’s left to assess.</p><button type="button" onClick={()=>setScreen("room")} className="mt-2 flex min-h-9 items-center gap-1 text-xs font-semibold text-brand-800">Open kitchen <ChevronRight size={12}/></button></div> : <RecentCards phone showMultiple={false} onOpen={()=>setScreen("room")}/>}
-    </div>}
-    </div>
-    <nav aria-label="Phone app demo" className="grid shrink-0 grid-cols-4 border-t border-slate-200 bg-white px-1 py-1">
-      {([{name:"Home",value:"dashboard",Icon:House},{name:"Properties",value:"properties",Icon:Building2},{name:"Reports",value:"reports",Icon:ClipboardList},{name:"Guru",value:"guru",Icon:Sparkles}] as const).map(({name,value,Icon})=>{
-        const active=value===(screen==="room"?"reports":screen);
-        return <button type="button" key={name} aria-current={active?"page":undefined} onClick={()=>setScreen(value)} className={`grid min-h-9 place-content-center justify-items-center gap-0.5 text-[8px] tracking-[-.025em] ${active?"font-bold text-brand-800":"text-slate-600 hover:text-brand-800"}`}><Icon size={14}/>{name}</button>;
-      })}
+    <nav aria-label="Phone app demo" className="iv-demo-tabs">
+      {demoPhoneTabs.map(({name,value,Icon})=><button type="button" key={name} aria-current={value===activeTab?"page":undefined} onClick={()=>setScreen(value)}><Icon size={21}/>{name}</button>)}
     </nav>
+  </div>;
+}
+
+function DemoPhoneReports({showMultiple=false,onOpen}:{showMultiple?:boolean;onOpen:()=>void}) {
+  return <div className="iv-demo-report-list">
+    {recent.slice(0,showMultiple?2:1).map((item,index)=>{
+      const Row=index===0?"button":"div";
+      return <Row key={item.ref} className="iv-demo-report" onClick={index===0?onOpen:undefined}>
+        <div><strong>{item.property}</strong><small>{item.kind} · {item.rooms}</small></div>
+        <span data-status={item.status}>{item.status}</span>
+      </Row>;
+    })}
   </div>;
 }
 
@@ -192,7 +227,7 @@ export function SoftwareShowcase() {
                   <path d="M1 8h2v3H1zm4-2h2v5H5zm4-2h2v7H9zm4-3h2v10h-2zM19 4h13v6H19zm14 2h2v2h-2z"/>
                 </svg>
               </div>
-              <PhoneScreen screen={screen} setScreen={setScreen}/>
+              <PhoneViewport screen={screen} setScreen={setScreen}/>
               <span aria-hidden="true" className="iv-phone-home"/>
             </div>
             {web&&<button type="button" onClick={()=>setDevice("phone")} aria-label="Bring phone preview forward" className="iv-device-select"/>}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight, Check, X } from "lucide-react";
 import { Link } from "wouter";
 import { Logo } from "../components/logo";
 import { usePublicSeo } from "../lib/public-seo";
@@ -10,35 +10,55 @@ const secondary = "inline-flex min-h-12 items-center justify-center rounded-xl b
 
 const plans = [{"name":"Solo","price":24,"people":1,"properties":50,"accent":"#F8C050","ink":"#705000","tint":"#FFF6DD","description":"For independent clerks","cta":"Join the software waitlist","features":["Mobile app and web workspace","Branded reports and tenant review"]},{"name":"Duo","price":39,"people":2,"properties":100,"accent":"#D81858","ink":"#8A1740","tint":"#FFF0F5","description":"Planned for two-person businesses","cta":"Ask about Duo","features":["Shared workspace","Separate logins","Core reporting tools"]},{"name":"Team","price":49,"people":3,"properties":100,"accent":"#00A8D0","ink":"#006575","tint":"#E8F8FB","description":"Planned small-team pilot","cta":"Ask about Team","features":["Shared workspace","Invite and assign clerks","Core reporting tools"]},{"name":"Pro","price":99,"people":10,"properties":500,"accent":"#12065C","ink":"#12065C","tint":"#F0EEFB","description":"Planned for larger teams","cta":"Ask about Pro","features":["Shared workspace","Invite and assign clerks","Core reporting tools"]}] as const;
 
-const workflowBenefits = [
-  {
-    "title": "On site",
-    "items": [
-      "Create inventory-only, check-in, check-out and mid-term inspection reports.",
-      "Record condition, cleanliness, notes and photo evidence room by room.",
-      "Log keys, meter readings and alarm checks alongside the inspection.",
-      "Work offline in supported mobile workflows and sync when you’re back online."
-    ]
-  },
-  {
-    "title": "Back at your desk",
-    "items": [
-      "Keep reports organised by property and tenancy.",
-      "Compare a check-out with the earlier check-in when a linked report is available.",
-      "Preview and download PDFs carrying your business logo.",
-      "Download a separate audit trail without changing the report PDF."
-    ]
-  },
-  {
-    "title": "With tenants and clients",
-    "items": [
-      "Invite tenants to review check-ins and check-outs via a private link.",
-      "Collect tenant comments, extra photos and signatures online.",
-      "Review tenant observations before finalising the report.",
-      "Share the finished PDF with the people who need it."
-    ]
+type PlanName = typeof plans[number]["name"];
+type FeatureStatus = "included" | "planned" | "excluded";
+type Feature = readonly [label: string, solo: FeatureStatus, duo: FeatureStatus, team: FeatureStatus, pro: FeatureStatus];
+const planCell: Record<PlanName, 1 | 2 | 3 | 4> = { Solo: 1, Duo: 2, Team: 3, Pro: 4 };
+
+const featureGroups: { title: string; rows: readonly Feature[] }[] = [
+  { title: "Workspace & team", rows: [
+    ["Web workspace", "included", "planned", "planned", "planned"],
+    ["iPhone & Android apps", "included", "planned", "planned", "planned"],
+    ["Separate team logins", "excluded", "planned", "planned", "planned"],
+    ["Shared team workspace", "excluded", "planned", "planned", "planned"],
+    ["Assign inspections to clerks", "excluded", "excluded", "planned", "planned"],
+  ] },
+  { title: "Inspections & evidence", rows: [
+    ["Inventory-only reports", "included", "planned", "planned", "planned"],
+    ["Check-in and check-out reports", "included", "planned", "planned", "planned"],
+    ["Mid-term inspections", "included", "planned", "planned", "planned"],
+    ["Room-by-room condition, cleanliness & photos", "included", "planned", "planned", "planned"],
+    ["Keys, meter readings & alarms", "included", "planned", "planned", "planned"],
+    ["Offline capture & later sync", "included", "planned", "planned", "planned"],
+    ["Reports grouped by property & tenancy", "included", "planned", "planned", "planned"],
+    ["Check-out compared with linked check-in", "included", "planned", "planned", "planned"],
+  ] },
+  { title: "Reports & tenant review", rows: [
+    ["PDF reports with your logo", "included", "planned", "planned", "planned"],
+    ["Separate downloadable audit trail", "included", "planned", "planned", "planned"],
+    ["Private check-in and check-out review links", "included", "planned", "planned", "planned"],
+    ["Tenant comments, photos & signatures", "included", "planned", "planned", "planned"],
+    ["Review feedback before finalising", "included", "planned", "planned", "planned"],
+    ["Download or share finished PDFs", "included", "planned", "planned", "planned"],
+  ] },
+  { title: "Not part of these plans", rows: [
+    ["White-label website on your own domain", "excluded", "excluded", "excluded", "excluded"],
+    ["Outsourcing marketplace", "excluded", "excluded", "excluded", "excluded"],
+    ["Contractor payment processing", "excluded", "excluded", "excluded", "excluded"],
+  ] },
+];
+
+function FeatureMark({ status }: { status: FeatureStatus }) {
+  if (status === "planned") {
+    return <span className="inline-block rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">Planned</span>;
   }
-] as const;
+  const included = status === "included";
+  const Icon = included ? Check : X;
+  return <span className={included ? "inline-flex text-brand-800" : "inline-flex text-ink-600"}>
+    <Icon size={17} strokeWidth={2.4} aria-hidden="true"/>
+    <span className="sr-only">{included ? "Included" : "Not included"}</span>
+  </span>;
+}
 
 function Benefits({ items }: { items: readonly string[] }) {
   return <ul className="mt-5 space-y-3 text-sm leading-relaxed text-ink-700">
@@ -96,23 +116,33 @@ export default function SoftwarePricing() {
       <p className="mt-5 max-w-3xl text-sm leading-relaxed text-ink-700">These are planned prices. Joining the waitlist doesn’t start a subscription. We’ll confirm the total price, including any applicable VAT, and the terms before you decide whether to pay.</p>
       <section id="compare-plans" className="mt-12 scroll-mt-6" aria-labelledby="workflow-benefits-title">
         <h2 id="workflow-benefits-title" className="text-3xl font-bold tracking-tight">Compare software plans</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-700">Duo, Team and Pro are planned, not available to buy today. Founding 50 follows Solo’s core feature set and includes the Academy.</p>
-        <p id="compare-plans-scroll-help" className="mt-3 text-sm text-ink-700 sm:hidden">Swipe across to compare all four plans.</p>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-700">Duo, Team and Pro aren’t on sale yet. Founding 50 includes Solo’s core features plus the Academy.</p>
+        <ul aria-label="Feature status key" className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ink-700">
+          <li className="inline-flex items-center gap-1.5"><Check size={17} className="text-brand-800" aria-hidden="true"/>Included</li>
+          <li className="inline-flex items-center gap-1.5"><X size={17} className="text-ink-600" aria-hidden="true"/>Not included</li>
+          <li className="inline-flex items-center gap-1.5"><FeatureMark status="planned"/><span>Not available yet</span></li>
+        </ul>
+        <p id="compare-plans-scroll-help" className="mt-3 text-sm text-ink-700 md:hidden">Swipe across to compare plans. Feature names stay in place.</p>
         <div tabIndex={0} role="region" aria-label="Feature comparison table" aria-describedby="compare-plans-scroll-help" className="mt-4 overflow-x-auto rounded-2xl border border-ink-200 bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800">
-          <table className="w-full min-w-[35rem] table-fixed border-collapse text-left text-sm leading-snug">
+          <table className="w-full min-w-[39rem] table-fixed border-separate border-spacing-0 text-left text-sm leading-snug">
             <caption className="sr-only">In360View software features by plan</caption>
-            <colgroup><col className="w-[42%] sm:w-[48%]"/>{plans.map(plan=><col key={plan.name}/>)}</colgroup>
-            <thead><tr><th scope="col" className="bg-brand-900 px-2 py-4 text-white sm:px-5">Feature</th>{plans.map(plan=><th key={plan.name} scope="col" className="p-1 text-center" style={{background:plan.tint,color:plan.ink,borderTop:`3px solid ${plan.accent}`}}>{plan.name}</th>)}</tr></thead>
+            <colgroup><col className="w-[9rem] sm:w-[15rem] lg:w-[36%]"/>{plans.map(plan=><col key={plan.name}/>)}</colgroup>
+            <thead><tr>
+              <th scope="col" className="sticky left-0 z-10 border-r border-white/20 bg-brand-900 px-3 py-4 text-white sm:px-5">Feature</th>
+              {plans.map(plan=><th key={plan.name} scope="col" className="p-2 text-center" style={{background:plan.tint,color:plan.ink,borderTop:`3px solid ${plan.accent}`}}>{plan.name}</th>)}
+            </tr></thead>
             <tbody>
-              <tr className="border-b border-ink-100"><th scope="row" className="px-2 py-3 sm:px-5">Clerk accounts</th>{plans.map(plan=><td key={plan.name} className="p-1 text-center">{plan.people}</td>)}</tr>
-              <tr className="border-b border-ink-100"><th scope="row" className="px-2 py-3 sm:px-5">Active properties included</th>{plans.map(plan=><td key={plan.name} className="p-1 text-center">{plan.properties}</td>)}</tr>
-              <tr className="border-b border-ink-100"><th scope="row" className="px-2 py-3 sm:px-5">Shared workspace and inspection assignments</th>{plans.map(plan=><td key={plan.name} className="p-1 text-center">{plan.name==="Solo"?"—":"Planned"}</td>)}</tr>
+              <tr><th scope="row" className="sticky left-0 z-[1] border-b border-r border-ink-100 bg-white px-3 py-3 sm:px-5">People, including owner</th>{plans.map(plan=><td key={plan.name} className="border-b border-ink-100 p-2 text-center font-semibold">{plan.people}</td>)}</tr>
+              <tr><th scope="row" className="sticky left-0 z-[1] border-b border-r border-ink-100 bg-white px-3 py-3 sm:px-5">Active properties</th>{plans.map(plan=><td key={plan.name} className="border-b border-ink-100 p-2 text-center font-semibold">{plan.properties}</td>)}</tr>
             </tbody>
-            {workflowBenefits.map(({title,items})=><tbody key={title}>
-              <tr className="bg-brand-50 text-brand-900"><th scope="rowgroup" colSpan={5} className="px-2 py-2.5 font-bold sm:px-5">{title}</th></tr>
-              {items.map((item,index)=><tr key={item} className={index%2?"bg-canvas":""}>
-                <th scope="row" className="px-2 py-3 font-medium text-ink-800 sm:px-5">{item.replace(/\.$/,"")}</th>
-                {plans.map(plan=><td key={plan.name} className="p-1 text-center text-ink-700">{plan.name==="Solo"?<><Check className="mx-auto" style={{color:plan.ink}} size={16} aria-hidden="true"/><span className="sr-only">Included</span></>:"Planned"}</td>)}
+            {featureGroups.map(({title,rows})=><tbody key={title}>
+              <tr className="bg-brand-50 text-brand-900">
+                <th scope="rowgroup" className="sticky left-0 z-[1] border-r border-ink-100 bg-brand-50 px-3 py-2.5 font-bold sm:px-5">{title}</th>
+                <td colSpan={4}/>
+              </tr>
+              {rows.map(row=><tr key={row[0]}>
+                <th scope="row" className="sticky left-0 z-[1] border-b border-r border-ink-100 bg-white px-3 py-3 font-medium text-ink-800 sm:px-5">{row[0]}</th>
+                {plans.map(plan=><td key={plan.name} className="border-b border-ink-100 p-2 text-center align-middle"><FeatureMark status={row[planCell[plan.name]]}/></td>)}
               </tr>)}
             </tbody>)}
           </table>

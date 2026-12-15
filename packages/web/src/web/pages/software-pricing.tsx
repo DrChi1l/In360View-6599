@@ -15,15 +15,10 @@ type FeatureStatus = "included" | "planned" | "excluded";
 type Feature = readonly [label: string, solo: FeatureStatus, duo: FeatureStatus, team: FeatureStatus, pro: FeatureStatus];
 const planCell: Record<PlanName, 1 | 2 | 3 | 4> = { Solo: 1, Duo: 2, Team: 3, Pro: 4 };
 
-const featureGroups: { title: string; rows: readonly Feature[] }[] = [
-  { title: "Workspace & team", rows: [
+const featureGroups: { title: string; showLimits?: boolean; rows: readonly Feature[] }[] = [
+  { title: "Core features across all plans", rows: [
     ["Web workspace", "included", "planned", "planned", "planned"],
     ["iPhone & Android apps", "included", "planned", "planned", "planned"],
-    ["Separate team logins", "excluded", "planned", "planned", "planned"],
-    ["Shared team workspace", "excluded", "planned", "planned", "planned"],
-    ["Assign inspections to clerks", "excluded", "excluded", "planned", "planned"],
-  ] },
-  { title: "Inspections & evidence", rows: [
     ["Inventory-only reports", "included", "planned", "planned", "planned"],
     ["Check-in and check-out reports", "included", "planned", "planned", "planned"],
     ["Mid-term inspections", "included", "planned", "planned", "planned"],
@@ -32,14 +27,17 @@ const featureGroups: { title: string; rows: readonly Feature[] }[] = [
     ["Offline capture & later sync", "included", "planned", "planned", "planned"],
     ["Reports grouped by property & tenancy", "included", "planned", "planned", "planned"],
     ["Check-out compared with linked check-in", "included", "planned", "planned", "planned"],
-  ] },
-  { title: "Reports & tenant review", rows: [
     ["PDF reports with your logo", "included", "planned", "planned", "planned"],
     ["Separate downloadable audit trail", "included", "planned", "planned", "planned"],
     ["Private check-in and check-out review links", "included", "planned", "planned", "planned"],
     ["Tenant comments, photos & signatures", "included", "planned", "planned", "planned"],
     ["Review feedback before finalising", "included", "planned", "planned", "planned"],
     ["Download or share finished PDFs", "included", "planned", "planned", "planned"],
+  ] },
+  { title: "What changes by plan", showLimits: true, rows: [
+    ["Separate team logins", "excluded", "planned", "planned", "planned"],
+    ["Shared team workspace", "excluded", "planned", "planned", "planned"],
+    ["Assign inspections to clerks", "excluded", "excluded", "planned", "planned"],
   ] },
   { title: "Not part of these plans", rows: [
     ["White-label website on your own domain", "excluded", "excluded", "excluded", "excluded"],
@@ -131,15 +129,15 @@ export default function SoftwarePricing() {
               <th scope="col" className="sticky left-0 z-10 border-r border-white/20 bg-brand-900 px-3 py-4 text-white sm:px-5">Feature</th>
               {plans.map(plan=><th key={plan.name} scope="col" className="p-2 text-center" style={{background:plan.tint,color:plan.ink,borderTop:`3px solid ${plan.accent}`}}>{plan.name}</th>)}
             </tr></thead>
-            <tbody>
-              <tr><th scope="row" className="sticky left-0 z-[1] border-b border-r border-ink-100 bg-white px-3 py-3 sm:px-5">People, including owner</th>{plans.map(plan=><td key={plan.name} className="border-b border-ink-100 p-2 text-center font-semibold">{plan.people}</td>)}</tr>
-              <tr><th scope="row" className="sticky left-0 z-[1] border-b border-r border-ink-100 bg-white px-3 py-3 sm:px-5">Active properties</th>{plans.map(plan=><td key={plan.name} className="border-b border-ink-100 p-2 text-center font-semibold">{plan.properties}</td>)}</tr>
-            </tbody>
-            {featureGroups.map(({title,rows})=><tbody key={title}>
+            {featureGroups.map(({title,rows,showLimits})=><tbody key={title}>
               <tr className="bg-brand-50 text-brand-900">
                 <th scope="rowgroup" className="sticky left-0 z-[1] border-r border-ink-100 bg-brand-50 px-3 py-2.5 font-bold sm:px-5">{title}</th>
                 <td colSpan={4}/>
               </tr>
+              {showLimits && <>
+                <tr><th scope="row" className="sticky left-0 z-[1] border-b border-r border-ink-100 bg-white px-3 py-3 sm:px-5">People, including owner</th>{plans.map(plan=><td key={plan.name} className="border-b border-ink-100 p-2 text-center font-semibold">{plan.people}</td>)}</tr>
+                <tr><th scope="row" className="sticky left-0 z-[1] border-b border-r border-ink-100 bg-white px-3 py-3 sm:px-5">Active properties</th>{plans.map(plan=><td key={plan.name} className="border-b border-ink-100 p-2 text-center font-semibold">{plan.properties}</td>)}</tr>
+              </>}
               {rows.map(row=><tr key={row[0]}>
                 <th scope="row" className="sticky left-0 z-[1] border-b border-r border-ink-100 bg-white px-3 py-3 font-medium text-ink-800 sm:px-5">{row[0]}</th>
                 {plans.map(plan=><td key={plan.name} className="border-b border-ink-100 p-2 text-center align-middle"><FeatureMark status={row[planCell[plan.name]]}/></td>)}

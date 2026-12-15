@@ -1,3 +1,4 @@
+import { latestShare } from "../lib/tenant-store";
 import { canRedraftReport, planReportRevision, reportRevisionType } from "../lib/report-revision";
 import { deleteDetachedPhotoObjects, reportPhotoPins } from "../lib/report-photo-retention";
 import { mapPdfWork } from "../lib/pdf-work-queue";
@@ -332,6 +333,7 @@ export const reports = {
     return {
       report,
       revisionOf: revision ?? null,
+      tenantReviewStatus: review?.status ?? null,
       canRedraft: report.userId === context.user.id && canRedraftReport(report,signatureRows.length>0,!!review),
       property: { ...property, ...reportTenantContacts(report, property) },
       rooms: roomRows.map((room) => ({
@@ -696,30 +698,35 @@ export const reports = {
   }),
 
   reopen: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
-    const report = await loadReport(input.id, context.user.id, context.user.role);
-    if (report.lockedAt) {
-      throw new ORPCError("CONFLICT", { message: "Signed reports cannot be reopened." });
-    }
-    const [row] = await db
-      .update(schema.reports)
-      .set({ status: "draft", completedAt: null, updatedAt: new Date() })
-      .where(eq(schema.reports.id, input.id))
-      .returning();
-    return row;
+    await loadReport(input.id, context.user.id, context.user.role);
+    return db.transaction(async tx=>{
+      const [report]=await tx.select().from(schema.reports).where(eq(schema.reports.id,input.id)).for("update");
+      if(!report)throw new ORPCError("NOT_FOUND");
+      const [signed]=await tx.select({id:schema.signatures.id}).from(schema.signatures).where(eq(schema.signatures.reportId,report.id)).limit(1);
+      if(report.lockedAt||signed||await latestShare(report.id,tx))
+        throw new ORPCError("CONFLICT",{message:"This version was signed or shared. Use Re-draft report to make an unsigned copy."});
+      const [row]=await tx.update(schema.reports).set({status:"draft",completedAt:null,updatedAt:new Date()}).where(eq(schema.reports.id,report.id)).returning();
+      return row;
+    });
   }),
 
   remove: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
-    const report = await loadReport(input.id, context.user.id, context.user.role);
-    if (report.lockedAt) throw new ORPCError("CONFLICT", { message: "Signed reports cannot be deleted." });
-    await db.delete(schema.items).where(eq(schema.items.reportId, report.id));
-    await db.delete(schema.rooms).where(eq(schema.rooms.reportId, report.id));
-    await db.delete(schema.photos).where(eq(schema.photos.reportId, report.id));
-    await db.delete(schema.signatures).where(eq(schema.signatures.reportId, report.id));
-    await db.delete(schema.meterReadings).where(eq(schema.meterReadings.reportId, report.id));
-    await db.delete(schema.keySets).where(eq(schema.keySets.reportId, report.id));
-    await db.delete(schema.alarmChecks).where(eq(schema.alarmChecks.reportId, report.id));
-    await db.delete(schema.reports).where(eq(schema.reports.id, report.id));
-    return { ok: true };
+    await loadReport(input.id, context.user.id, context.user.role);
+    return db.transaction(async tx=>{
+      const [report]=await tx.select().from(schema.reports).where(eq(schema.reports.id,input.id)).for("update");
+      if(!report)throw new ORPCError("NOT_FOUND");
+      const [signed]=await tx.select({id:schema.signatures.id}).from(schema.signatures).where(eq(schema.signatures.reportId,report.id)).limit(1);
+      if(report.lockedAt||signed||await latestShare(report.id,tx))
+        throw new ORPCError("CONFLICT",{message:"Signed or shared reports cannot be deleted."});
+      await tx.delete(schema.items).where(eq(schema.items.reportId,report.id));
+      await tx.delete(schema.rooms).where(eq(schema.rooms.reportId,report.id));
+      await tx.delete(schema.photos).where(eq(schema.photos.reportId,report.id));
+      await tx.delete(schema.meterReadings).where(eq(schema.meterReadings.reportId,report.id));
+      await tx.delete(schema.keySets).where(eq(schema.keySets.reportId,report.id));
+      await tx.delete(schema.alarmChecks).where(eq(schema.alarmChecks.reportId,report.id));
+      await tx.delete(schema.reports).where(eq(schema.reports.id,report.id));
+      return {ok:true};
+    });
   }),
 
   removalStatus: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {

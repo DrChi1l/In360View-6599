@@ -2,7 +2,7 @@ import { reviewDeadlinePassed,unsubmittedFeedback } from "./tenant-review-deadli
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "../database";
 import { auditLog, tenantAssets, tenantReports } from "../database/schema";
-import { latestShare, type ReviewReader } from "./tenant-store";
+import { latestShare, tenantInvitationAcceptedAt, type ReviewReader } from "./tenant-store";
 import { tenantFeedbackGroups, TENANT_DECLARATION, type TenantSnapshot, type TenantResponse, type TenantDecision } from "./tenant-contract";
 import { presignGet } from "./s3";
 import { newId } from "./ids";
@@ -11,7 +11,7 @@ import { ORPCError } from "@orpc/server";
 export async function tenantReviewRecord(reportId:string, reader:ReviewReader=db) {
  const share=await latestShare(reportId,reader);
  if(!share)return null;
- const base={shareId:share.id,sentTo:share.sentTo,sentAt:share.sentAt?.toISOString()??null,snapshotHash:share.snapshotHash,submittedAt:share.submittedAt?.toISOString()??null,dueAt:share.reviewDueAt?.toISOString()??null};
+ const base={invitationAcceptedAt:await tenantInvitationAcceptedAt(share,reader),shareId:share.id,sentTo:share.sentTo,sentAt:share.sentAt?.toISOString()??null,snapshotHash:share.snapshotHash,submittedAt:share.submittedAt?.toISOString()??null,dueAt:share.reviewDueAt?.toISOString()??null};
  if(!share.submittedAt){
   if(!reviewDeadlinePassed(share))return {...base,status:"open" as const};
   const event=(await reader.select().from(auditLog).where(and(eq(auditLog.entityType,"tenant_review"),eq(auditLog.entityId,share.id),eq(auditLog.action,"finalised_no_response"))).limit(1))[0];

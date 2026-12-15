@@ -34,6 +34,7 @@ import {
   tenantLimit,
   verifyTenantUpload,
   saveTenantSignature,
+  saveTenantPhoto,
 } from "../lib/tenant-store";
 import { collectReportData } from "./documents";
 import { loadReport } from "./reports";
@@ -389,6 +390,9 @@ export const tenantReport = {
       await tenantLimit(context.headers, "upload", 40, input.token);
       return reserveTenantUpload(input.token, input.kind, input.contentType, input.bytes);
     }),
+  savePhoto: base.input(tokenInput.extend({image:z.string().min(1).max(4*1024*1024)})).handler(async({input,context})=>{
+    return tenantAction("PHOTO",async()=>{await tenantLimit(context.headers,"upload",40,input.token);return saveTenantPhoto(input.token,input.image);});
+  }),
   saveSignature: base.input(tokenInput.extend({png:z.string().min(1).max(1_400_000)})).handler(async({input,context})=>{
     return tenantAction("SIGNATURE",async()=>{await tenantLimit(context.headers,"signature",20,input.token);return saveTenantSignature(input.token,input.png);});
   }),

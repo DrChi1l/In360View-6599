@@ -9,6 +9,7 @@ const COPY = {
   en: {
     title: "In360View privacy notice",
     intro: "This notice covers the In360View website, accounts, app and reporting tools. If you book In360View to carry out an inspection, the separate booking privacy notice explains how we handle that booking.",
+    controller: "Patrik Zsoldos trading as In360View is the controller for the operation of this website, platform accounts, direct support and the Founding 50 waitlist. Contact us using the details at the end of this notice.",
     booking: "Booking privacy notice",
     home: "Back to home",
     waitlist: "Founding 50 waitlist",
@@ -21,8 +22,9 @@ const COPY = {
     postcodeData: "In360View checks Great Britain postcodes against an open dataset kept on our server. That check does not send your postcode outside In360View. The optional UK address search first checks local street data for selected postcodes. Otherwise it sends only the search text you submit to Photon (komoot) to suggest mapped addresses. It does not send your account, booking or report details. You can enter an address without using it.",
     thirdParty: "Share only what is needed for the report, and share private report links only with the intended recipients. If you give us someone else’s details, make sure you are authorised to provide them and that the person receives the relevant privacy information.",
     offline: "Storage on your device",
-    offlineData: "The website uses browser storage for functions such as keeping you signed in and remembering your language choice. If you add photos to a report on the website, pending uploads can also be held in this browser and retry when connected. On a supported phone, choosing offline storage saves selected drafts and photos in the app’s encrypted storage. Photos saved offline are sent when you reconnect and use Sync photos. Check your pending work before deleting offline storage or uninstalling the app.",
+    offlineData: "The website uses browser storage for functions such as checking for your sign-in session and keeping you signed in. If you add photos to a report on the website, pending uploads can also be held in this browser and retry when connected. On a supported phone, choosing offline storage saves selected drafts and photos in the app’s encrypted storage. Photos saved offline are sent when you reconnect and use Sync photos. Check your pending work before deleting offline storage or uninstalling the app.",
     android: "On Android, Guru photo sorting uses Google ML Kit. This SDK processes the images and its results on the device, and can send Google usage and performance metrics. This does not describe separately offered cloud tools.",
+    storageNotice: "Website cookies and browser storage",
     mlkit: "Google ML Kit privacy information",
     agreements: "Tenancy agreements and signing",
     agreementData: "When a landlord freezes an agreement for signing, In360View stores the property and agreement terms, the names of the parties, and the activity needed to show which copy was opened or signed and when. Invitations use a private link and separate access code. The landlord provides the details and decides who receives invitations. In360View processes the agreement and signature records on their instructions so the parties can review, sign and retrieve their copy. The landlord and people with valid invitation credentials can see the agreement; tenants can see all signatures once it is complete.",
@@ -38,6 +40,7 @@ const COPY = {
   es: {
     title: "Aviso de privacidad de In360View",
     intro: "Este aviso cubre el sitio web, las cuentas, la aplicación y las herramientas de informes de In360View. Si reserva una inspección con In360View, el aviso de privacidad de reservas explica por separado cómo gestionamos esa reserva.",
+    controller: "Patrik Zsoldos, que opera con el nombre comercial In360View, es el responsable del tratamiento para el funcionamiento de este sitio web, las cuentas de la plataforma, la asistencia directa y la lista de espera Founding 50. Puede contactar con nosotros usando los datos al final de este aviso.",
     booking: "Aviso de privacidad de reservas",
     home: "Volver al inicio",
     waitlist: "Lista de espera de Founding 50",
@@ -50,8 +53,9 @@ const COPY = {
     postcodeData: "In360View comprueba los códigos postales de Gran Bretaña con datos abiertos alojados en nuestro servidor. Esa comprobación no envía su código postal fuera de In360View. La búsqueda de direcciones del Reino Unido es opcional. Para algunos códigos postales consulta primero los datos locales de calles. Si no hay una coincidencia local, envía a Photon (komoot) solo el texto que usted introduce. No envía datos de su cuenta, reserva o informe. Puede introducir la dirección sin usarla.",
     thirdParty: "Comparta solo lo necesario y envíe los enlaces privados únicamente a las personas destinatarias. Si facilita datos de otra persona, asegúrese de tener autorización y de que esa persona reciba la información de privacidad pertinente.",
     offline: "Almacenamiento en su dispositivo",
-    offlineData: "El sitio web usa almacenamiento del navegador para funciones como mantener la sesión iniciada y recordar el idioma. Si añade fotos a un informe en el sitio web, las cargas pendientes también pueden quedar en este navegador y reintentarse cuando haya conexión. En un teléfono compatible, el almacenamiento sin conexión guarda los borradores y fotos seleccionados en un espacio cifrado de la aplicación. Las fotos guardadas sin conexión se envían al recuperar la conexión y elegir la opción de sincronizar fotos. Compruebe el trabajo pendiente antes de borrar el almacenamiento o desinstalar la aplicación.",
+    offlineData: "El sitio web usa almacenamiento del navegador para funciones como comprobar si tiene una sesión iniciada y mantenerla abierta. Si añade fotos a un informe en el sitio web, las cargas pendientes también pueden quedar en este navegador y reintentarse cuando haya conexión. En un teléfono compatible, el almacenamiento sin conexión guarda los borradores y fotos seleccionados en un espacio cifrado de la aplicación. Las fotos guardadas sin conexión se envían al recuperar la conexión y elegir la opción de sincronizar fotos. Compruebe el trabajo pendiente antes de borrar el almacenamiento o desinstalar la aplicación.",
     android: "En Android, la clasificación de fotos de Guru utiliza Google ML Kit. Este SDK procesa las imágenes y sus resultados en el dispositivo y puede enviar métricas de uso y rendimiento a Google. Esto no describe otras funciones que se ofrecen por separado en la nube.",
+    storageNotice: "Cookies y almacenamiento del sitio web",
     mlkit: "Información de privacidad de Google ML Kit",
     agreements: "Contratos de alquiler y firma",
     agreementData: "Cuando un propietario fija un contrato para firmarlo, In360View conserva los datos del inmueble y del contrato, los nombres de las partes y la actividad necesaria para saber qué versión se abrió o se firmó y cuándo. Las invitaciones usan un enlace privado y un código de acceso separado. El propietario facilita los datos y decide quién recibe las invitaciones. In360View trata los datos del contrato y de las firmas siguiendo sus instrucciones para que las partes puedan revisar, firmar y recuperar su copia. El propietario y quienes tengan credenciales de invitación válidas pueden ver el contrato; los inquilinos pueden ver todas las firmas una vez completado.",
@@ -74,7 +78,7 @@ export default function Privacy() {
   const c = useCopy(COPY);
   useDocumentTitle(c.title);
   useEffect(() => {
-    if (["#report-data","#founding-50","#tenancy-signing"].includes(window.location.hash)) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+    if (["#report-data","#founding-50","#tenancy-signing","#device-storage","#rights"].includes(window.location.hash)) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
   }, []);
   const sections = [
     { id: "founding-50", title: c.waitlist, paragraphs: [c.waitlistData] },
@@ -99,13 +103,14 @@ export default function Privacy() {
           <Link href="/" className={linkClass}>{c.home}</Link>
           <h1 className="text-[32px] font-bold leading-tight text-ink-900 sm:text-[40px]">{c.title}</h1>
           <p className="leading-relaxed text-ink-700">{c.intro}</p>
+          <p className="leading-relaxed text-ink-700">{c.controller}</p>
           <a className={linkClass} href="/terms#privacy">{c.booking}</a>
         </div>
         {sections.map(({ id, title, paragraphs }) => (
           <section id={id} key={id} className="grid scroll-mt-6 gap-2">
             <h2 className="text-xl font-bold text-ink-900">{title}</h2>
             {paragraphs.map((paragraph) => <p key={paragraph} className="leading-relaxed text-ink-700">{paragraph}</p>)}
-            {id === "device-storage" && <a href="https://developers.google.com/ml-kit/terms" className={linkClass} rel="noreferrer">{c.mlkit}</a>}
+            {id === "device-storage" && <><Link href="/cookies" className={linkClass}>{c.storageNotice}</Link><a href="https://developers.google.com/ml-kit/terms" className={linkClass} rel="noreferrer">{c.mlkit}</a></>}
           </section>
         ))}
         <ul className="grid gap-2">

@@ -128,6 +128,8 @@ export default function SoftwarePricing() {
         <Link href="/" className="underline underline-offset-4">In360View</Link>
         <Link href="/prices" className="underline underline-offset-4">Inspection service prices</Link>
         <Link href="/privacy" className="underline underline-offset-4">Privacy notice</Link>
+        <Link href="/software-terms" className="underline underline-offset-4">Software &amp; beta information</Link>
+        <Link href="/faq" className="underline underline-offset-4">Software FAQ</Link>
       </div>
     </footer>
   </div>;

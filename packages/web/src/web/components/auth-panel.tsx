@@ -70,7 +70,9 @@ export function AuthPanel({ mode, onModeChange, initialRole = "clerk" }: { mode:
 
       <p className="mt-3 text-[13px] leading-relaxed text-ink-700">
         See how we use your account details in our{" "}
-        <a href="/privacy" className="font-medium text-brand-800 underline" target="_blank" rel="noopener noreferrer">Privacy notice</a>.
+        <a href="/privacy" className="font-medium text-brand-800 underline" target="_blank" rel="noopener noreferrer">Privacy notice</a>.{" "}
+        <a href="/help" className="font-medium text-brand-800 underline">Need help?</a>
+        {mode === "signup" && <> <a href="/software-terms" className="font-medium text-brand-800 underline">Software access information</a>.</>}
       </p>
 
       <form className="mt-6 grid gap-3.5" onSubmit={submit}>

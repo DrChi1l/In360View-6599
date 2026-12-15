@@ -109,6 +109,6 @@ export default function Founding50(){
     <div className="mt-6 grid gap-2">{faq.map(([q,a])=><details key={q} className="rounded-xl border border-ink-100 bg-white p-4"><summary className="cursor-pointer text-sm font-semibold text-brand-800">{q}</summary><p className="mt-3 text-sm leading-relaxed text-ink-700">{a}</p></details>)}</div>
    </div></section>
   </main>
-  <footer className="bg-brand-900 text-white"><div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-7 text-sm"><Link href="/">In360View home</Link><Link href="/privacy">Privacy notice</Link></div></footer>
+  <footer className="bg-brand-900 text-white"><div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-7 text-sm"><Link href="/">In360View home</Link><Link href="/getting-started">Getting started</Link><Link href="/help">Help &amp; support</Link><Link href="/privacy">Privacy notice</Link><Link href="/software-terms">Software &amp; beta information</Link></div></footer>
  </div>;
 }

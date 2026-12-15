@@ -1,23 +1,19 @@
-.report-export-overlay { background-color: #10102a8c; }
-.report-export-card { background-color: #fff; color: #17142c; }
-.report-export-note { color: #54536a; }
-.report-export-wordmark { color: #12065c; }
-.report-export-orbit {
-  transform-origin: 50% 50%;
-  transform: perspective(190px) rotateZ(var(--orbit-azimuth)) rotateX(var(--orbit-phase));
+.report-export-overlay { background-color: #11142b66; }
+.report-export-card {
+  background-color: #fff;
+  color: #17142c;
+  box-shadow: 0 12px 30px #100f2330;
 }
+.report-export-wordmark { fill: #12065c; }
 @media (prefers-reduced-motion: no-preference) {
-  .report-export-orbit {
-    animation: report-export-spherical-orbit var(--orbit-period) linear infinite;
-  }
+  .report-export-orbit { animation: report-export-follow-orbit var(--orbit-period) linear infinite; }
 }
-@keyframes report-export-spherical-orbit {
-  from { transform: perspective(190px) rotateZ(var(--orbit-azimuth)) rotateX(var(--orbit-phase)); }
-  to { transform: perspective(190px) rotateZ(var(--orbit-azimuth)) rotateX(var(--orbit-end)); }
+@keyframes report-export-follow-orbit {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -100; }
 }
 @media (prefers-color-scheme: dark) {
-  .report-export-overlay { background-color: #080811ad; }
-  .report-export-card { background-color: #242331; color: #f5f4fb; border: 1px solid #514d67; }
-  .report-export-note { color: #c7c3d7; }
-  .report-export-wordmark { color: #f5f4fb; }
+  .report-export-overlay { background-color: #080811b3; }
+  .report-export-card { background-color: #242331; color: #f5f4fb; box-shadow: 0 12px 30px #100f2366; }
+  .report-export-wordmark { fill: #f5f4ff; }
 }

@@ -139,7 +139,7 @@ function LegalPoint({ title, body }: { title: string; body: string }) {
 
 export default function ReportView({ id }: { id?: string }) {
   const query = useReport(id);
-  const [lightbox, setLightbox] = useState<number | null>(null);
+  const [lightbox, setLightbox] = useState<string | null>(null);
 
   const data = query.data;
 
@@ -213,7 +213,8 @@ export default function ReportView({ id }: { id?: string }) {
   const locked = Boolean(report.lockedAt);
   const typeLabel = REPORT_TYPE_LABELS[report.type as ReportType] ?? report.type;
   const itemTotal = rooms.reduce((sum, room) => sum + room.items.length, 0);
-  const openPhoto = (photoId: string) => setLightbox(photoIndexById.get(photoId) ?? 0);
+  const activePhotoIndex = lightbox === null ? undefined : photoIndexById.get(lightbox);
+  const openPhoto = (photoId: string) => { if (photoIndexById.has(photoId)) setLightbox(photoId); };
 
   return (
     <div className="min-h-dvh bg-brand-50 pb-20 print:bg-white print:pb-0">
@@ -228,7 +229,7 @@ export default function ReportView({ id }: { id?: string }) {
           </Link>
           <span className="ml-auto" />
           {allPhotos.length > 0 && (
-            <Button size="sm" variant="outline" className="border-ink-200" onClick={() => setLightbox(0)}>
+            <Button size="sm" variant="outline" className="border-ink-200" onClick={() => { const first = allPhotos[0]; if (first) openPhoto(first.id); }}>
               <Images className="size-4" />
               <span className="hidden sm:inline">All {allPhotos.length} photos</span>
             </Button>
@@ -616,11 +617,11 @@ export default function ReportView({ id }: { id?: string }) {
         </footer>
       </article>
 
-      {lightbox !== null && allPhotos.length > 0 && (
+      {activePhotoIndex !== undefined && (
         <PhotoLightbox
           photos={allPhotos}
-          index={Math.min(lightbox, allPhotos.length - 1)}
-          onIndexChange={setLightbox}
+          index={activePhotoIndex}
+          onIndexChange={(index) => { const next = allPhotos[index]; if (next) openPhoto(next.id); }}
           onClose={() => setLightbox(null)}
         />
       )}

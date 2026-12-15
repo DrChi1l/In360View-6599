@@ -78,7 +78,7 @@ export function PhotoGrid({
   const queryClient = useQueryClient();
   const query = useReport(scope.reportId);
   const { pending, reload } = usePendingPhotos(scope);
-  const [viewer, setViewer] = useState<{ index: number; ordered: boolean } | null>(null);
+  const [viewer, setViewer] = useState<{ id: string; ordered: boolean } | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileErrors, setFileErrors] = useState<string[]>([]);
@@ -125,16 +125,16 @@ export function PhotoGrid({
    * viewer falls back to this grid's own list for it.
    */
   const scopeList = useMemo<LightboxPhoto[]>(
-    () => photos.map((p) => ({ id: p.id, caption: p.caption, thumbUrl: p.thumbUrl })),
+    () => photos.map((p) => ({ id: p.id, caption: p.caption, thumbUrl: p.thumbUrl, fullUrl: p.fullUrl })),
     [photos],
   );
   const viewerPhotos = viewer?.ordered ? ordered : scopeList;
 
+  const viewerIndex = viewer ? viewerPhotos.findIndex(p => p.id === viewer.id) : -1;
+
   function openPhoto(id: string) {
     const list=orderReportPhotos({frontPhoto:report.data?.frontPhoto??null,rooms:report.data?.rooms??[],photos:report.data?.photos??[]});
-    const index = list.findIndex((p) => p.id === id);
-    if (index >= 0) return setViewer({ index, ordered: true });
-    setViewer({ index: Math.max(0, scopeList.findIndex((p) => p.id === id)), ordered: false });
+    setViewer({ id, ordered: list.some(p => p.id === id) });
   }
 
   // Compression is pooled across workers, so hand it every file at once rather
@@ -264,20 +264,22 @@ export function PhotoGrid({
       )}
 
       {photos.length>visible&&<Button type="button" size="sm" variant="outline" onClick={()=>setVisible(n=>n+60)} className="mt-2">Show more photos ({photos.length-visible})</Button>}
-      {viewer && viewerPhotos.length > 0 && (
+      {viewer && viewerIndex >= 0 && (
         <PhotoLightbox
           photos={viewerPhotos}
-          index={Math.min(viewer.index, viewerPhotos.length - 1)}
-          onIndexChange={(index) => setViewer((v) => (v ? { ...v, index } : v))}
+          index={viewerIndex}
+          onIndexChange={(index) => {
+            const next = viewerPhotos[index];
+            if (next) setViewer((v) => (v ? { ...v, id: next.id } : v));
+          }}
           onClose={() => setViewer(null)}
           onDelete={
             locked
               ? undefined
               : (photo) => {
-                  const last = viewerPhotos.length <= 1;
                   removePhoto.mutate(
                     { id: photo.id },
-                    { onSuccess: () => last && setViewer(null) },
+                    { onSuccess: () => setViewer(v => v?.id === photo.id ? null : v) },
                   );
                 }
           }

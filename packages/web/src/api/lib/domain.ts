@@ -324,7 +324,7 @@ export function resolveReportBranding(report: { type: string; reportLogo: string
 export const COMPLETE_MID_TERM_PDF_FOLDER = "mid-term-fade/branding-v10/complete-evidence-v1/";
 export const LEGACY_MID_TERM_SIGNATURE_WHITE_PDF_FOLDER = "mid-term-inspection-v2/branding-v10/complete-evidence-v1/";
 export const MID_TERM_SIGNATURE_WHITE_PDF_FOLDER = "mid-term-inspection-v3/branding-v10/complete-evidence-v1/";
-export const CHECK_IN_PDF_FOLDER = "check-in-signature-white-v1/";
+export const CHECK_IN_PDF_FOLDER = "check-in-signature-white-v2/";
 export function reportPdfLayoutFolder(type:string | undefined) {
   if(type==="check_in")return CHECK_IN_PDF_FOLDER;
   if(type==="mid_term")return MID_TERM_SIGNATURE_WHITE_PDF_FOLDER;

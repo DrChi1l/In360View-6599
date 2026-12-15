@@ -414,6 +414,29 @@ async function embedPhoto(doc: PDFDocument, bytes: Uint8Array, contentType?: str
   }
 }
 
+/** Trim upload padding for display only. Keep original artwork in storage. */
+async function embedInteriorLogo(doc:PDFDocument,bytes:Uint8Array,fallback:PDFImage|null){
+  try{
+    const sharp=await (sharpModule??=import("sharp").then(module=>module.default).catch(()=>null));
+    if(!sharp)return fallback;
+    const {data,info}=await sharp(bytes,{limitInputPixels:16_000_000}).rotate()
+      .resize({width:1200,height:450,fit:"inside",withoutEnlargement:true}).toColourspace("srgb").ensureAlpha().raw().toBuffer({resolveWithObject:true});
+    let l=info.width,t=info.height,r=-1,b=-1;
+    for(let y=0;y<info.height;y++)for(let x=0;x<info.width;x++){
+      const i=(y*info.width+x)*4;
+      if(data[i+3]<24 || Math.min(data[i],data[i+1],data[i+2])>=245)continue;
+      l=Math.min(l,x);t=Math.min(t,y);r=Math.max(r,x);b=Math.max(b,y);
+    }
+    if(r<l||b<t)return fallback;
+    const pad=3;
+    const left=Math.max(0,l-pad),top=Math.max(0,t-pad);
+    const width=Math.min(info.width-1,r+pad)-left+1,height=Math.min(info.height-1,b+pad)-top+1;
+    if(width/info.width>.92&&height/info.height>.92)return fallback;
+    const png=await sharp(data,{raw:{width:info.width,height:info.height,channels:4}}).extract({left,top,width,height}).png().toBuffer();
+    return await doc.embedPng(png);
+  }catch{return fallback;}
+}
+
 /**
  * Turns a rectangle on the page into a clickable link. pdf-lib has no helper
  * for link annotations, so the annotation dictionary is built by hand.
@@ -791,7 +814,7 @@ function drawFrames(d: Doc, data: PdfReportData, logo: PDFImage | null) {
     const n = i + 1;
     /* header */
     if(inventoryLayout){
-      if(logo){const size=logo.scaleToFit(d.compactCheckIn?74:104,d.compactCheckIn?16:23);page.drawImage(logo,{x:M.left,y:A4.h-45-size.height/2,...size});}
+      if(logo){const size=logo.scaleToFit(d.compactCheckIn?84:104,d.compactCheckIn?20:23);page.drawImage(logo,{x:M.left,y:A4.h-45-size.height/2,...size});}
       else page.drawText("In360View",{x:M.left,y:A4.h-47,size:10,font:d.bold,color:BRAND});
       const head=d.wrap((data.report.type==="inventory_only"?"INVENTORY ONLY":"CHECK-IN")+"  /  "+ref,d.bold,8,CONTENT_W/2)[0];
       page.drawText(head,{x:A4.w-M.right-d.bold.widthOfTextAtSize(head,8),y:A4.h-48,size:8,font:d.bold,color:INK_SOFT});
@@ -1299,36 +1322,50 @@ function drawPaginatedRoom(d:Doc,title:string,heading:(d:Doc)=>void,blocks:RoomB
 
 async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, readObject: typeof getObjectBytes) {
   const standalone=data.report.type==="inventory_only";
-  sectionHeading(d,standalone?"Clerk’s sign-off":usesInventoryLayout(data)?"Sign-off & declarations":"Declaration & signatures",{space:d.compactCheckIn?180:100});
-  d.text(standalone?"The clerk signs the observations recorded on the day. Once finalised, any correction is recorded separately.":usesInventoryLayout(data)?"Each person signs their own declaration. Once finalised, the report is locked and any correction is recorded separately.":SIGNATURE_GUIDE,{size:9.5,gapAfter:10});
-  if(!data.signatures.length&&!usesInventoryLayout(data)) d.text("No signatures recorded.",{size:10,font:d.bold,gapAfter:10});
+  const title=standalone?"Clerk’s sign-off":usesInventoryLayout(data)?"Sign-off & declarations":"Declaration & signatures";
+  const blocks:RoomBlock[]=[];
   let missingSignatures=0;
   for(const sig of data.signatures) {
-    d.ensure(100);
-    d.text((ROLE_LABELS[sig.signerRole]??sig.signerRole)+" — "+sig.signerName,{size:11,font:d.bold,colour:BRAND_900,gapAfter:4});
-    d.text([sig.signerEmail,"Signed "+ukDateTime(sig.signedAt)].filter(Boolean).join(" · "),{size:9,gapAfter:6});
-    if(sig.statement) d.text(sig.statement,{size:9,gapAfter:6});
+    const signer=(ROLE_LABELS[sig.signerRole]??sig.signerRole)+" — "+sig.signerName;
     const bytes=await readObject(sig.storageKey,AbortSignal.timeout(6500));
     const image=bytes?await embedPhoto(doc,bytes,"image/png"):null;
-    if(!image) {
+    if(!image){
       missingSignatures++;
       if((data.finalReview||data.strictSignatures) && ["clerk","tenant"].includes(sig.signerRole))throw new Error("A required signature image is unavailable. Do not send an incomplete final report.");
-      d.text("Signature image unavailable in this export. The signing record above is retained; verify the original signature before relying on it.",{size:9,font:d.bold,colour:DANGER,gapAfter:12});
-    } else {
-      const size=image.scaleToFit(180,60);
-      d.ensure(size.height+12);
-      d.page.drawImage(image,{x:M.left,y:d.y-size.height,...size});
-      d.y-=size.height+10;
     }
+    const writeText=(target:Doc)=>{
+      target.text(signer,{size:11,font:target.bold,colour:BRAND_900,gapAfter:4});
+      target.text([sig.signerEmail,"Signed "+ukDateTime(sig.signedAt)].filter(Boolean).join(" · "),{size:9,gapAfter:6});
+      if(sig.statement) target.text(sig.statement,{size:9,gapAfter:6});
+    };
+    blocks.push({continuation:signer,firstRow:writeText,draw:target=>{
+      writeText(target);
+      if(image){
+        const w=186,h=68,pad=6;
+        target.ensure(h+12);
+        const y=target.y-h;
+        target.page.drawRectangle({x:M.left,y,width:w,height:h,color:WHITE,borderColor:RULE,borderWidth:.65});
+        const size=image.scaleToFit(w-pad*2,h-pad*2);
+        target.page.drawImage(image,{x:M.left+(w-size.width)/2,y:y+(h-size.height)/2,...size});
+        target.y=y-12;
+      }else target.text("Signature image unavailable in this export. The signing record above is retained; verify the original signature before relying on it.",{size:9,font:target.bold,colour:DANGER,gapAfter:12});
+    }});
   }
   const signedRoles=new Set(data.signatures.map(s=>s.signerRole));
   const pending=data.report.type==="mid_term"?[]:(data.report.type==="inventory_only"?["clerk"]:["clerk","tenant"]).filter(role=>!signedRoles.has(role)).map(role=>ROLE_LABELS[role]);
-  if(data.report.type==="mid_term") d.text("Tenant signature is optional and records attendance only; it is not a requirement for issuing this inspection.",{size:9,colour:INK_SOFT,gapAfter:7});
-  if(data.tenantDeadlineAt)d.text("Review period ended "+ukDateTime(new Date(data.tenantDeadlineAt))+". No tenant signature was received. No tenant agreement is implied.",{size:10,font:d.bold,gapAfter:8});
-  if(data.clerkCopy&&!standalone&&!data.tenantDeadlineAt) d.text("Clerk-signed copy issued without tenant signature. No tenant agreement is implied.",{size:10,font:d.bold,gapAfter:8});
-  if(pending.length) d.text("No signature recorded for: "+pending.join(", ")+".",{size:9,colour:INK_SOFT,gapAfter:7});
-  if(data.tenantReview) d.text(data.finalReview?"Final review completed. Both required signatures are recorded.":"Tenant response locked on submission. Staff review is "+(data.tenantReview.groups.some(g=>!g.history.length)?"in progress.":"complete; awaiting final issue."),{size:9,font:d.bold,colour:BRAND_900,gapAfter:8});
-  else d.text(data.report.lockedAt?"Finalised and locked "+ukDateTime(data.report.lockedAt):"Not finalised; the report is not locked.",{size:9,font:d.bold,colour:BRAND_900,gapAfter:8});
+  blocks.push({draw:target=>{
+  if(data.report.type==="mid_term") target.text("Tenant signature is optional and records attendance only; it is not a requirement for issuing this inspection.",{size:9,colour:INK_SOFT,gapAfter:7});
+  if(data.tenantDeadlineAt) target.text("Review period ended "+ukDateTime(new Date(data.tenantDeadlineAt))+". No tenant signature was received. No tenant agreement is implied.",{size:10,font:target.bold,gapAfter:8});
+  if(data.clerkCopy&&!standalone&&!data.tenantDeadlineAt) target.text("Clerk-signed copy issued without tenant signature. No tenant agreement is implied.",{size:10,font:target.bold,gapAfter:8});
+  if(pending.length) target.text("No signature recorded for: "+pending.join(", ")+".",{size:9,colour:INK_SOFT,gapAfter:7});
+  if(data.tenantReview) target.text(data.finalReview?"Final review completed. Both required signatures are recorded.":"Tenant response locked on submission. Staff review is "+(data.tenantReview.groups.some(g=>!g.history.length)?"in progress.":"complete; awaiting final issue."),{size:9,font:target.bold,colour:BRAND_900,gapAfter:8});
+  else target.text(data.report.lockedAt?"Finalised and locked "+ukDateTime(data.report.lockedAt):"Not finalised; the report is not locked.",{size:9,font:target.bold,colour:BRAND_900,gapAfter:8});
+  }});
+  drawPaginatedRoom(d,title,target=>{
+    sectionHeading(target,title,{space:0});
+    target.text(standalone?"The clerk signs the observations recorded on the day. Once finalised, any correction is recorded separately.":usesInventoryLayout(data)?"Each person signs their own declaration. Once finalised, the report is locked and any correction is recorded separately.":SIGNATURE_GUIDE,{size:9.5,gapAfter:10});
+    if(!data.signatures.length&&!usesInventoryLayout(data)) target.text("No signatures recorded.",{size:10,font:target.bold,gapAfter:10});
+  },blocks);
   return missingSignatures;
 }
 
@@ -1410,6 +1447,9 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   const inventoryLayout = usesInventoryLayout(data);
   if(inventoryLayout) d.display=d.compactCheckIn?d.bold:await doc.embedFont(StandardFonts.TimesRoman);
   const brand = inventoryLayout && data.brandLogoBytes ? await embedPhoto(doc,data.brandLogoBytes,"image/png") : null;
+  const interiorLogo=d.compactCheckIn&&(data.logoBytes||data.brandLogoBytes)
+    ?await embedInteriorLogo(doc,(data.logoBytes??data.brandLogoBytes)!,logo??brand)
+    :brand??logo;
   // Keep original evidence in storage. Embed only display-sized derivatives in the PDF.
   // Allocate an approximately 6 MB image budget, leaving headroom for text, branding and signatures.
   const evidenceCount=data.photos.length+(data.tenantReview?.groups.reduce((n,g)=>n+g.photos.length,0)??0)+1;
@@ -1679,14 +1719,9 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   let missingTenantPhotos=0;
   if(data.tenantReview){
     const review=data.tenantReview;
-    sectionHeading(d,inventoryLayout?"Tenant review":"Tenant feedback & review",{space:100});
-    d.text((inventoryLayout?"":"Tenant response: ")+(review.approval==="approved"?(inventoryLayout?"Approved without additional comments":"Approved without additional observations"):review.approval==="with_observations"?"Signed with observations":"Signed response"),{size:10,font:d.bold,gapAfter:6});
-    d.text("Submitted "+ukDateTime(new Date(review.submittedAt!))+(inventoryLayout?".":". Tenant evidence and staff decisions are recorded separately from the original inspection."),{size:9,gapAfter:8});
-    if(!review.groups.length&&!inventoryLayout)d.text("No additional comments or photographs submitted.",{size:10,gapAfter:9});
+    const title=inventoryLayout?"Tenant review":"Tenant feedback & review";
+    const blocks:RoomBlock[]=[];
     for(const g of review.groups){
-      d.ensure(70);
-      d.text(g.label,{size:11,font:d.bold,colour:BRAND_900,gapAfter:5});
-      for(const comment of g.comments)d.text("Tenant observation: "+comment,{size:10,gapAfter:4});
       const images=await mapPdfWork(g.photos,4,async p=>{
         const image=p.storageKey?await renderStoredPhoto({storageKey:p.storageKey}):null;
         if(!image){
@@ -1695,14 +1730,31 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
         }
         return {image,caption:"Tenant evidence",sub:p.caption||null,url:galleryImageLink(data.galleryUrl,"tenant-"+p.assetId)};
       });
-      drawPhotoPairs(d,images);
-      if(!g.history.length)d.text("Staff decision: awaiting review",{size:9,font:d.bold,gapAfter:8});
-      for(const decision of g.history){
-        d.text("Staff decision: "+(decision.decision==="accepted"?"Accepted":"Not accepted")+" — "+decision.reviewer+" · "+ukDateTime(new Date(decision.at)),{size:9,font:d.bold,gapAfter:4});
-        if(decision.comment)d.text(decision.comment,{size:10,gapAfter:6});
-      }
+      const writeObservation=(target:Doc)=>{
+        target.text(g.label,{size:11,font:target.bold,colour:BRAND_900,gapAfter:5});
+        for(const comment of g.comments)target.text("Tenant observation: "+comment,{size:10,gapAfter:4});
+      };
+      blocks.push({continuation:g.label,firstRow:target=>{
+        writeObservation(target);
+        drawPhotoPairs(target,images.slice(0,target.compactCheckIn?3:2));
+      },draw:target=>{
+        writeObservation(target);
+        drawPhotoPairs(target,images);
+        if(!g.history.length)target.text("Staff decision: awaiting review",{size:9,font:target.bold,gapAfter:8});
+        for(const decision of g.history){
+          target.text("Staff decision: "+(decision.decision==="accepted"?"Accepted":"Not accepted")+" — "+decision.reviewer+" · "+ukDateTime(new Date(decision.at)),{size:9,font:target.bold,gapAfter:4});
+          if(decision.comment)target.text(decision.comment,{size:10,gapAfter:6});
+        }
+      }});
     }
-    d.text("Reviewed snapshot reference (SHA-256): "+review.snapshotHash,{size:8,colour:INK_SOFT,gapAfter:10});
+    // Keep the snapshot identifier in the report without presenting it as a tenant observation.
+    blocks.push({draw:target=>target.text("Reviewed snapshot reference (SHA-256): "+review.snapshotHash,{size:8,colour:INK_SOFT,gapAfter:10})});
+    drawPaginatedRoom(d,title,target=>{
+      sectionHeading(target,title,{space:0});
+      target.text((inventoryLayout?"":"Tenant response: ")+(review.approval==="approved"?(inventoryLayout?"Approved without additional comments":"Approved without additional observations"):review.approval==="with_observations"?"Signed with observations":"Signed response"),{size:10,font:target.bold,gapAfter:6});
+      target.text("Submitted "+ukDateTime(new Date(review.submittedAt!))+(inventoryLayout?".":". Tenant evidence and staff decisions are recorded separately from the original inspection."),{size:9,gapAfter:8});
+      if(!review.groups.length&&!inventoryLayout)target.text("No additional comments or photographs submitted.",{size:10,gapAfter:9});
+    },blocks);
     if(!d.compactCheckIn) d.newPage();
   }
   const missingSignatures=(!midTerm || data.signatures.length || data.tenantReview)?await drawSignatures(d, data, doc, readObject):0;
@@ -1757,7 +1809,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
       page.drawText(label, { x: A4.w - M.right - d.regular.widthOfTextAtSize(label, 8), y: 26, size: 8, font: d.regular, color: INK_SOFT });
     });
   } else {
-    drawFrames(d, data, d.compactCheckIn?logo??brand:brand??logo);
+    drawFrames(d, data, interiorLogo);
   }
   const bytes=await doc.save();
   onEvidence?.({missingPhotos:missing.size+missingTenantPhotos,thumbnailFallbacks:recoveredFromThumbnail,missingSignatures});

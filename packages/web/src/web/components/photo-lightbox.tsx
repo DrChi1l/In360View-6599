@@ -17,8 +17,8 @@ const SWIPE_MIN = 56;
 
 /**
  * Full-screen photo inspector: swipe or drag sideways to move through every
- * photograph in report order, arrow keys and buttons do the same, click or the
- * zoom control magnifies, Esc closes. Pass `onDelete` / `onCaptionSave` to let
+ * photograph in report order. Arrow keys and buttons do the same. Use the
+ * zoom control to magnify and Esc to close. Pass `onDelete` / `onCaptionSave` to let
  * the viewer edit the photograph it is showing.
  */
 export function PhotoLightbox({
@@ -46,8 +46,6 @@ export function PhotoLightbox({
   const start = useRef<{ x: number; y: number; width: number } | null>(null);
   /** Live drag distance — read at pointerup, where state would lag a frame. */
   const dragRef = useRef(0);
-  /** True once a press has travelled far enough to be a swipe, not a tap. */
-  const swiped = useRef(false);
   const photo = photos[index];
   const [caption, setCaption] = useState(photo?.caption ?? "");
 
@@ -65,14 +63,16 @@ export function PhotoLightbox({
     setCaption(photo?.caption ?? "");
   }, [photo?.id, photo?.caption]);
 
+  useEffect(() => setZoomed(false), [photo?.id]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const typing = (event.target as HTMLElement | null)?.tagName === "INPUT";
+      const typing = (event.target as HTMLElement | null)?.closest("input, textarea, [contenteditable]");
       if (event.key === "Escape") onClose();
       if (typing) return;
       if (event.key === "ArrowRight") step(1);
       if (event.key === "ArrowLeft") step(-1);
-      if (event.key === " ") {
+      if (event.key === " " && !(event.target as HTMLElement | null)?.closest("button, a")) {
         event.preventDefault();
         setZoomed((z) => !z);
       }
@@ -100,8 +100,7 @@ export function PhotoLightbox({
   }
 
   function onPointerDown(event: React.PointerEvent) {
-    swiped.current = false;
-    if (zoomed || photos.length < 2) return;
+    if (zoomed || photos.length < 2 || (event.target as Element).closest("button, a")) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     start.current = { x: event.clientX, y: event.clientY, width: event.currentTarget.clientWidth };
     dragRef.current = 0;
@@ -120,7 +119,6 @@ export function PhotoLightbox({
       resetDrag();
       return;
     }
-    if (Math.abs(dx) > 6) swiped.current = true;
     dragRef.current = dx;
     setDrag(dx);
   }
@@ -196,7 +194,7 @@ export function PhotoLightbox({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+        onPointerCancel={resetDrag}
       >
         {photos.length > 1 && (
           <button
@@ -210,7 +208,7 @@ export function PhotoLightbox({
         )}
 
         <div
-          className={`h-full w-full ${zoomed ? "overflow-auto" : "grid place-items-center overflow-hidden"}`}
+          className={`h-full w-full ${zoomed ? "overflow-auto" : "relative overflow-hidden"}`}
           style={
             zoomed
               ? undefined
@@ -221,30 +219,18 @@ export function PhotoLightbox({
           }
         >
           <img
+            key={photo.id}
             src={src}
             alt={photo.caption ?? "Inspection photograph"}
             draggable={false}
             className={
               zoomed
                 ? "max-w-none"
-                : "max-h-full max-w-full rounded-[10px] object-contain shadow-2xl"
+                : "absolute inset-0 h-full w-full object-contain"
             }
             style={zoomed ? { width: "200%" } : undefined}
           />
         </div>
-
-        {/* tap the picture itself to zoom in; the top bar fits it back */}
-        {!zoomed && (
-          <button
-            type="button"
-            onClick={() => {
-              // A swipe that ends on the picture must not also zoom it.
-              if (!swiped.current) setZoomed(true);
-            }}
-            aria-label="Zoom in"
-            className="absolute inset-0 cursor-zoom-in"
-          />
-        )}
 
         {/* neighbours warmed up so a swipe lands on a photo, not a blank */}
         {prev && <img src={prev.fullUrl ?? prev.thumbUrl} alt="" aria-hidden className="hidden" />}
@@ -307,6 +293,7 @@ export function PhotoLightbox({
                   i === index ? "border-white" : "border-transparent opacity-55 hover:opacity-100"
                 }`}
                 aria-label={`Photograph ${i + 1}`}
+                aria-current={i === index ? "true" : undefined}
               >
                 <img src={p.thumbUrl} alt="" className="size-full object-cover" />
               </button>

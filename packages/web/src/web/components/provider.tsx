@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { authConfigured, supabase } from "../lib/auth";
 import { LanguageProvider } from "../lib/i18n";
+import { BrowserIdleSignOut } from "./browser-idle-signout";
 
 const queryClient = new QueryClient();
 
@@ -26,7 +27,7 @@ export function Provider({ children }: ProviderProps) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <LanguageProvider>{children}</LanguageProvider>
+      <LanguageProvider><BrowserIdleSignOut />{children}</LanguageProvider>
     </QueryClientProvider>
   );
 }

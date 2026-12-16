@@ -2,6 +2,8 @@ import { createClient, type Session } from "@supabase/supabase-js";
 import { useEffect, useState } from "react";
 
 const env = import.meta.env as Record<string, string | undefined>;
+const supabaseUrl = env.VITE_SUPABASE_URL ?? "https://not-configured.invalid";
+export const browserAuthStorageKey = `sb-${new URL(supabaseUrl).hostname.split(".")[0]}-auth-token`;
 
 /**
  * Supabase Auth in the browser. The publishable key is meant to be public: it identifies the
@@ -10,9 +12,9 @@ const env = import.meta.env as Record<string, string | undefined>;
  * (they are read when the site is built).
  */
 export const supabase = createClient(
-  env.VITE_SUPABASE_URL ?? "https://not-configured.invalid",
+  supabaseUrl,
   env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "not-configured",
-  { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } },
+  { auth: { storageKey: browserAuthStorageKey, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } },
 );
 
 export const authConfigured = Boolean(env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY);

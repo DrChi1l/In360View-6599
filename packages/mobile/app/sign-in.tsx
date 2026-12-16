@@ -1,6 +1,6 @@
 import {useStartupScreen} from "@/lib/startup-screen";
 import {useLanguage} from "@/lib/language";
-import {useColors} from "@/hooks/use-colors";
+import {Colors,type ThemeColors} from "@/constants/theme";
 import {useColorScheme} from "@/hooks/use-color-scheme";
 import {useRouter} from "expo-router";
 import {useState,useRef} from "react";
@@ -19,7 +19,7 @@ type Role=typeof roles[number]["id"];
 export default function SignIn(){
  const router=useRouter();const {t,language}=useLanguage();
  const scheme=useColorScheme()==="dark"?"dark":"light",dark=scheme==="dark";
- const colors=useColors(),navy=colors.primary,ink=colors.foreground,muted=colors.mutedForeground;
+ const colors=Colors[scheme],navy=colors.primary,ink=colors.foreground,muted=colors.mutedForeground;
  const s=styles(colors,dark);
  const launch=useStartupScreen("sign-in","ready");
  const [register,S]=useState(false),[email,E]=useState(""),[password,P]=useState(""),[name,N]=useState(""),[company,C]=useState(""),[role,R]=useState<Role>("clerk"),[visible,V]=useState(false),[busy,B]=useState(""),[error,X]=useState(""),[notice,M]=useState("");
@@ -77,7 +77,7 @@ export default function SignIn(){
  {__DEV__&&<Text style={s.fine}>Version {Constants.nativeAppVersion??"development"} · Build {Constants.nativeBuildVersion??"development"}</Text>}
  </View></KeyboardScroll></SafeAreaView>;
 }
-const styles=(c:ReturnType<typeof useColors>,dark:boolean)=>StyleSheet.create({
+const styles=(c:ThemeColors,dark:boolean)=>StyleSheet.create({
  root:{flex:1,backgroundColor:dark?c.background:c.card},scroll:{flexGrow:1,paddingBottom:22},
  form:{width:"100%",maxWidth:520,alignSelf:"center",paddingHorizontal:24,paddingTop:18,gap:8},
  logo:{width:116,height:24,marginBottom:24},title:{fontSize:28,fontWeight:"700",letterSpacing:-.7,color:c.foreground},

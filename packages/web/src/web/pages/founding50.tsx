@@ -13,7 +13,7 @@ const { soloMonthly: standard, foundingMonthly: founding } = softwarePricing;
 const openingDate="Monday 1 February 2027";
 const faq=[
  ["How do Founding 50 places work?",`The first 50 people to confirm their email on the waitlist qualify for the UK beta offer. Invitations go out in groups from ${openingDate}. Everyone else can join the standard waitlist.`],
- ["When does my free month start?","When you activate your invitation. There’s no card to join and no automatic charge at the end of the trial."],
+ ["When do my 14 free days start?","When you activate your invitation. There’s no card to join and no automatic charge at the end of the trial."],
  ["Can I try it before using it with a client?","Yes. The included Academy takes you through a fictional practice inspection, from booking to finished report."],
  ["What does Solo cost?",`The planned Solo price is £${standard}/month or £${softwarePrice(standard, "yearly")}/year for up to ${softwarePricing.includedProperties} active properties. We’ll confirm any applicable VAT and terms before you pay.`],
  ["Can landlords and agents join?","Yes. Available report types depend on your role. The Academy includes a shorter mid-term inspection route for landlords."],
@@ -23,11 +23,12 @@ async function post(path:string,body:unknown) {
  const response=await fetch("/api/founding-50/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
  const data=await response.json().catch(()=>null);
  if (!response.ok||!data?.ok) throw new Error(data?.error??"Something went wrong. Please try again.");
- return data as {ok:true;founding?:boolean};
+ return data as {ok:true;founding?:boolean;offerVersion?:string};
 }
 export default function Founding50(){
- usePublicSeo("Property inventory software for UK clerks | Founding 50","Make check-in, check-out and mid-term reports with In360View. Join the UK beta waitlist for a free first month and practical Academy training.", "/founding-50");
+ usePublicSeo("Property inventory software for UK clerks | Founding 50","Make check-in, check-out and mid-term reports with In360View. Join the UK beta waitlist for 14 days free from activation and practical Academy training.", "/founding-50");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[sent,setSent]=useState(false),[token,setToken]=useState(""),[confirmed,setConfirmed]=useState<"founding"|"standard"|null>(null);
+ const [originalOffer,setOriginalOffer]=useState(false);
  const section=useRef<HTMLElement>(null);
  useEffect(()=>{
   let frame=0;
@@ -49,7 +50,7 @@ export default function Founding50(){
  };
  const confirm=async()=>{
   if(busy)return;setBusy(true);setError("");
-  try{const r=await post("confirm",{token});setConfirmed(r.founding?"founding":"standard");setToken("");}
+  try{const r=await post("confirm",{token});setOriginalOffer(r.founding===true && r.offerVersion==="founding-original-v1");setConfirmed(r.founding?"founding":"standard");setToken("");}
   catch(e){setError(e instanceof Error?e.message:"Please try again.");}finally{setBusy(false);}
  };
  return <div className="min-h-screen bg-white">
@@ -71,8 +72,8 @@ export default function Founding50(){
      </div>
      <aside aria-labelledby="founding-offer" className="rounded-2xl bg-[#16132b] p-5 text-white sm:p-7">
       <p className="text-xs font-semibold tracking-wide text-[#cbd0f5]">First 50 confirmed signups</p>
-      <h2 id="founding-offer" className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">First month free.</h2>
-      <p className="mt-2 text-sm leading-relaxed text-slate-200">Then £{founding}/month or £{softwarePrice(founding, "yearly")} upfront for your first paid year, if you choose to subscribe.</p>
+      <h2 id="founding-offer" className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">14 days free from activation.</h2>
+      <p className="mt-2 text-sm leading-relaxed text-slate-200">Then £{founding} for your first paid month and £{standard}/month from your second paid month, if you choose to subscribe. Existing Founding 50 sign-ups keep their original offer.</p>
       <ul className="mt-4 space-y-2 border-t border-white/15 pt-4 text-sm text-slate-100">
        <li className="flex items-start gap-2"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[#9ce2d0]" aria-hidden="true"/>Academy training included</li>
        <li className="flex items-start gap-2"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[#9ce2d0]" aria-hidden="true"/>No card or automatic charge after the trial</li>
@@ -88,7 +89,7 @@ export default function Founding50(){
      <a href="/#software" className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-brand-800 underline underline-offset-4">See how the software works <ArrowRight size={15} aria-hidden="true"/></a>
     </div>
     <div className="rounded-2xl border border-ink-200 bg-white p-5 shadow-sm sm:p-7">
-     {confirmed ? <div role="status" className="grid gap-3"><CheckCircle2 className="text-brand-800"/><h3 className="text-xl font-bold">{confirmed==="founding"?"Your Founding 50 place is saved":"You’re on the standard waitlist"}</h3><p className="text-sm text-ink-700">Your email is confirmed. We’ll be in touch when your group is ready.</p></div>
+     {confirmed ? <div role="status" className="grid gap-3"><CheckCircle2 className="text-brand-800"/><h3 className="text-xl font-bold">{confirmed==="founding"?"Your Founding 50 place is saved":"You’re on the standard waitlist"}</h3><p className="text-sm text-ink-700">Your email is confirmed. We’ll be in touch when your group is ready.</p>{originalOffer && <p className="text-sm text-ink-700">Your original Founding 50 offer is unchanged: one month free, then £19 per month or £190 upfront for the first paid year if you subscribe.</p>}</div>
       :token ? <div className="grid gap-3"><h3 className="text-xl font-bold">Confirm your email</h3><p className="text-sm text-ink-700">Select the button to complete your waitlist signup.</p><div><button type="button" disabled={busy} className={action} onClick={()=>void confirm()}>{busy?"Confirming…":"Confirm my email"}</button></div><button type="button" className="w-fit text-left text-sm text-brand-800 underline" onClick={()=>{setToken("");setError("");}}>Request a new link</button></div>
       :sent ? <div role="status" className="grid gap-3"><Mail className="text-brand-800"/><h3 className="text-xl font-bold">Check your inbox</h3><p className="text-sm text-ink-700">If this address hasn’t already confirmed, look for a confirmation email. Check your junk folder too. Your place isn’t saved until you confirm.</p><button type="button" className="w-fit text-left text-sm text-brand-800 underline" onClick={()=>setSent(false)}>Back to the form</button></div>
       :<form className="grid gap-4" onSubmit={submit}>

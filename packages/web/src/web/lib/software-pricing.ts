@@ -1,6 +1,6 @@
 /** Public launch information only. This does not configure checkout or billing. */
 export const softwarePricing = {
-  soloMonthly: 24,
+  soloMonthly: 29,
   foundingMonthly: 19,
   includedProperties: 50,
   extraPropertyBlock: 25,

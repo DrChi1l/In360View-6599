@@ -39,7 +39,7 @@ export default function Property(){
  });
  const reportRow=(r:NonNullable<typeof d>["reports"][number])=><NavRow key={r.id} title={reportType(r.type)} detail={new Date(r.inspectionDate).toLocaleDateString("en-GB")+" · "+(r.reference??"")} icon="document-text-outline" accessory={<StatusChip status={r.status}/>} onPress={()=>open(r.id)}/>;
  const startFor=(forTenancy?:string)=>{K(null);Present(null);S(undefined);selectTenancy(forTenancy);Start(true);};
- const open=(rid:string)=>router.push({pathname:"/inspection",params:{id:rid}});
+ const open=(rid:string)=>router.push({pathname:"/inspection",params:{id:rid,from:"property"}});
  const create=()=>work.run(async()=>{if(!kind||!me.data||!permitted.includes(kind))throw Error("Choose an inspection type available to this account.");const report=await client.reports.create({propertyId:id,type:kind,tenantPresent:present==="yes",...(tenancyId!==undefined?{tenancyId}:{}),...(kind==="check_out"&&base?{baseReportId:base}:{})});await cache.invalidateQueries();K(null);Start(false);open(report.id);});
  const beginEdit=()=>{if(!d||work.busy)return;ST("");A(d.property.addressLine1);A2(d.property.addressLine2??"");P(d.property.postcode);C(d.property.city??"");PT(d.property.propertyType??"");FU(d.property.furnishing??"");L(d.property.landlordName??"");LE(d.property.landlordEmail??"");TN(d.property.tenantName??"");TE(d.property.tenantEmail??"");B(String(d.property.bedrooms));T(String(d.property.bathrooms));setEdit(true);};
  const toggleArchive=()=>{

@@ -37,7 +37,7 @@ export default function AdminNotifications(){
    return row.kind==="booking"?
     <NavRow key={row.id} title={t("New booking request")} icon="calendar-outline"
      detail={[row.service? t(row.service):null,row.reference,time].filter(Boolean).join(" · ")}
-     onPress={()=>router.push({pathname:"/diary",params:{mode:"bookings",bookingId:row.id}})}/>:
+     onPress={()=>router.push({pathname:"/(tabs)/diary-management",params:{mode:"bookings",bookingId:row.id}})}/>:
     <Panel key={row.id}><Line>{t("Confirmed Founding 50 waitlist sign-up")}</Line>
      <Line muted>#{row.position} · {time}</Line></Panel>;
   })}

@@ -36,11 +36,8 @@ export default function Account(){
  {q.data?.role==="admin"&&Platform.OS!=="web"&&<MenuRow label={t("Notifications")} icon="notifications-outline" onPress={()=>router.push("/admin-notifications")}/>}
  <MenuRow label={t("Properties")} icon="home-outline" onPress={()=>router.push("/(tabs)/explore")}/>
  <MenuRow label={t("Invoices")} icon="receipt-outline" onPress={()=>router.push("/invoices")}/>
- <MenuRow label={t("Reports")} icon="document-text-outline" onPress={()=>router.push("/(tabs)/reports")}/>
- <MenuRow label={t("Diary management")} icon="calendar-outline" onPress={()=>router.push("/diary")}/>
  {q.data?.role==="admin"&&<MenuRow label={t("Clients")} icon="people-outline" onPress={()=>router.push("/clients")}/>}
  {(q.data?.role==="agency"||q.data?.role==="landlord")&&<MenuRow label={t("Published reports")} icon="document-text-outline" onPress={()=>router.push("/published-reports")}/>}
- {q.data?.role==="admin"&&<MenuRow label={t("Website bookings")} icon="briefcase-outline" onPress={()=>router.push({pathname:"/diary",params:{mode:"bookings"}})}/>}
  </View>
  <Section title="In360View"/><LanguagePicker/>
  <View style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:14,overflow:"hidden"}}>

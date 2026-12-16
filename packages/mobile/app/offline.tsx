@@ -62,13 +62,15 @@ export default function Offline(){
  const wrongOwner=!!(vault&&session&&session.userId!==vault.owner);
  useEffect(()=>{
   const v=active.current;
-  if(!wrongOwner||!v||busy)return;
+  if(!wrongOwner||!v)return;
+  setIdleLocked(true);idleWindow.stop();
+  if(busy)return;
   // A different signed-in account must not see the old vault. Already queued
   // local-only edits may finish under that vault's original owner before close.
   void (autosave.current?.flush()??Promise.resolve()).then(()=>{
    if(active.current===v&&sessionUserId()&&sessionUserId()!==v.owner)closeVault();
   }).catch(()=>{/* Retain the pending edit for the original owner. */});
- },[wrongOwner,busy,vault]);
+ },[wrongOwner,busy,vault,idleWindow]);
  useEffect(()=>{if(Platform.OS==="web")return;
   const stopListening=onNativeInteraction(()=>idleWindow.touch());
   const stopChecking=onNativeResumeCheck(idleWindow.check);

@@ -126,6 +126,7 @@ const copy:Record<string,[string,string]>={
     "Facturi",
     "Facturas"
   ],
+  "Diary": ["Agendă", "Agenda"],
   "Diary management": [
     "Gestionarea programărilor",
     "Gestión de agenda"

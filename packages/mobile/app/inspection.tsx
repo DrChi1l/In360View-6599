@@ -104,13 +104,13 @@ function RecordedRooms({rooms,openRoom}:{rooms:Detail["rooms"];openRoom:(id:stri
 }
 
 export default function Inspection(){
- const {id,roomId:initialRoom,itemId:initialItem}=useLocalSearchParams<{id:string;roomId?:string;itemId?:string}>();const router=useRouter();const cache=useQueryClient();const work=useWork();const c=useColors();
+ const {id,roomId:initialRoom,itemId:initialItem,from}=useLocalSearchParams<{id:string;roomId?:string;itemId?:string;from?:string}>();const router=useRouter();const cache=useQueryClient();const work=useWork();const c=useColors();
  const network=useNetworkState(),offline=network.isConnected===false||network.isInternetReachable===false;
  const q=useQuery({queryKey:["inspection",id],queryFn:()=>client.reports.get({id}),enabled:!!id});const d=q.data;
  const [selected,S]=useState<string|null>(typeof initialRoom==="string"?initialRoom:null);const [itemId,J]=useState<string|null>(typeof initialItem==="string"?initialItem:null);const [newRoom,R]=useState("");const [newItem,I]=useState("");const [adding,A]=useState(false);const [overview,O]=useState(false);const [evidence,E]=useState(false);const [checklistDirty,setChecklistDirty]=useState(false);
  const invalidateOther=()=>void cache.invalidateQueries({predicate:query=>query.queryKey[0]!=="inspection",refetchType:"none"});const refresh=async()=>{await q.refetch();invalidateOther();};const room=d?.rooms.find(r=>r.id===selected);const item=room?.items.find(i=>i.id===itemId);const locked=!!d?.report.lockedAt;const checklist=room?.roomType===checklistRoomType;const isChecklist=d?.rooms.some(r=>r.roomType===checklistRoomType)??false;const done=d?.rooms.filter(r=>r.completed).length??0;const total=d?.rooms.length??0;
  const photos=d?.photos.filter(p=>item?p.itemId===item.id:room?p.roomId===room.id:true)??[];
- const back=()=>{const go=()=>{setChecklistDirty(false);A(false);E(false);O(false);if(itemId)J(null);else if(selected)S(null);else router.back();};if(checklistDirty)Alert.alert("Unsaved section","Save this section before leaving, or discard your unsaved edits.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:go}]);else go();};
+ const back=()=>{const go=()=>{setChecklistDirty(false);A(false);E(false);O(false);if(itemId)J(null);else if(selected)S(null);else if(router.canGoBack())router.back();else if(d?.report.propertyId)router.replace({pathname:"/property",params:{id:d.report.propertyId}});else router.replace("/(tabs)/explore");};if(checklistDirty)Alert.alert("Unsaved section","Save this section before leaving, or discard your unsaved edits.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:go}]);else go();};
  const openGuru=()=>{if(room&&!locked)router.push({pathname:"/capture",params:{reportId:id,roomId:room.id,guru:"1",source:"review"}});};
  const openRoom=(rid:string)=>{setChecklistDirty(false);S(rid);J(null);A(false);O(false);E(false);};
  const nextRoom=room&&d?d.rooms[d.rooms.findIndex(r=>r.id===room.id)+1]:undefined;
@@ -142,7 +142,7 @@ export default function Inspection(){
  const nextRoomLabel=nextRoom?"Complete & next section":"Complete & review report";
  const nextItemLabel=nextItem?"Save & next item":"Save & review room";
  return <Screen key={item?.id??room?.id??"overview"} compact title={item?.name??room?.name??d?.property.addressLine1??"Inspection"} subtitle={d?room?`Section ${d.rooms.findIndex(r=>r.id===room.id)+1} of ${d.rooms.length}${item?` · Item ${room.items.findIndex(i=>i.id===item.id)+1} of ${room.items.length}`:""}`:reportType(d.report.type)+" · "+(d.report.reference??d.report.status):undefined}>
- <Action kind="quiet" icon="chevron-back" label={item?"Back to room":room?"All inspection sections":"Back to reports"} onPress={back}/>
+ <Action kind="quiet" icon="chevron-back" label={item?"Back to room":room?"All inspection sections":from==="property"?"Back to property":"Back"} onPress={back}/>
  {offline&&<Panel><Line>No internet connection. You can keep this screen open or continue a downloaded draft. Unsaved changes from the online editor don’t move to the offline draft.</Line>{id&&<Action kind="secondary" icon="cloud-offline-outline" label="Open offline copy" disabled={checklistDirty} onPress={openOffline}/>}</Panel>}
  {!offline&&room&&!locked&&d?.report.status==="draft"&&<Action kind="quiet" icon="cloud-offline-outline" label="Work offline" disabled={checklistDirty} onPress={openOffline}/>}
  <QueryState loading={q.isPending&&!offline} error={q.isError&&!offline} retry={()=>void q.refetch()}/>{work.error&&<Line>{work.error}</Line>}{room&&!item&&nextRoom&&<Line muted>Next section: {nextRoom.name}</Line>}

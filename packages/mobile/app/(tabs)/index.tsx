@@ -5,7 +5,7 @@ import {View,Text,Pressable} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {orpc} from "@/lib/api";
 import {useColors} from "@/hooks/use-colors";
-import {Screen,Panel,Line,ListCard,QueryState,StatusChip,reportType} from "@/components/mobile-ui";
+import {Screen,Panel,Line,QueryState,reportType} from "@/components/mobile-ui";
 export default function Home(){
  const {t,language}=useLanguage();const router=useRouter();const c=useColors();const q=useQuery(orpc.dashboard.summary.queryOptions({input:{mobileWorkspace:true}}));const d=q.data;
  return <Screen startup={{screen:"dashboard",state:q.isError?"unavailable":d?"ready":undefined}} title={t("Dashboard")} subtitle={t("Your inspections at a glance")} refreshing={q.isRefetching} onRefresh={()=>void q.refetch()}>
@@ -27,9 +27,7 @@ export default function Home(){
  </View>
  <Text style={{fontSize:14,fontWeight:"700",color:c.foreground,marginTop:10}}>{t("Upcoming inspections")}</Text>
  {d.upcoming.length?d.upcoming.map(r=><Panel key={r.id}><View style={{flexDirection:"row",alignItems:"center",gap:12}}><View style={{width:30,height:30,backgroundColor:c.accent,borderRadius:3,alignItems:"center",justifyContent:"center"}}><Ionicons name="calendar-outline" size={18} color={c.primary}/></View><View style={{flex:1,gap:3}}><Text style={{color:c.foreground,fontSize:14,fontWeight:"600"}}>{[r.addressLine1,r.postcode==="—"?null:r.postcode].filter(Boolean).join(", ")}</Text><Line muted>{t(reportType(r.type))} · {new Date(r.scheduledFor).toLocaleString(language==="ro"?"ro-RO":language==="es"?"es-ES":"en-GB")}</Line></View></View></Panel>):<Panel><Line muted>{t("No upcoming inspections listed.")}</Line></Panel>}
- <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:10}}><Text style={{fontSize:14,fontWeight:"700",color:c.foreground}}>{t("Recent reports")}</Text><Pressable accessibilityRole="button" onPress={()=>router.push("/(tabs)/reports")} hitSlop={8}><Text style={{color:c.primary,fontWeight:"600"}}>{t("View all")}</Text></Pressable></View>
- {d.recentReports.map(r=><ListCard key={r.id} label={t("Open report at")+" "+r.addressLine1} onPress={()=>router.push({pathname:"/inspection",params:{id:r.id}})}><View style={{flexDirection:"row",alignItems:"center",gap:8}}><View style={{flex:1,gap:5}}><Text style={{fontSize:14,fontWeight:"700",color:c.foreground}}>{r.addressLine1}</Text><Line muted>{t(reportType(r.type))} · {r.status==="signed"?r.roomCount+" "+t("rooms"):r.completedRooms+"/"+r.roomCount+" "+t("rooms")}</Line></View><StatusChip status={r.status}/><Ionicons name="chevron-forward" color={c.mutedForeground} size={17}/></View></ListCard>)}
- {d.recentReports.length===0&&<Line muted>{t("No recent reports.")}</Line>}</>}
+ </>}
  </Screen>;
 }
 

@@ -8,7 +8,7 @@ const NOTICE = "in360view:web-signed-out-idle";
 function onWorkspace() {
   return /^\/(?:$|(?:properties|reports|clients|bookings|invoices|search|account|mid-term|guru-training|guru-management)(?:\/|$)|founding-50\/manage(?:\/|$)|tenancy-onboarding\/workspace(?:\/|$))/.test(location.pathname);
 }
-const EVENTS = ["pointerdown", "keydown", "input", "wheel", "touchstart"] as const;
+const EVENTS = ["pointerdown", "keydown", "input", "wheel", "touchstart", "click"] as const;
 
 function read<T>(storage: Storage, key: string): T | null {
   try { return JSON.parse(storage.getItem(key) ?? "null") as T | null; } catch { return null; }
@@ -71,7 +71,7 @@ export function BrowserIdleSignOut() {
     }
 
     function activity(e: Event) {
-      if (!e.isTrusted || document.visibilityState !== "visible" || !sessionId || expired) return;
+      if (!e.isTrusted || document.visibilityState !== "visible" || !sessionId) return;
       // Check the old deadline first: the first click after an actual timeout cannot renew it.
       schedule();
       if (expired) { if (onWorkspace()) { e.preventDefault(); e.stopImmediatePropagation(); } return; }

@@ -73,7 +73,7 @@ export default function Founding50(){
      <aside aria-labelledby="founding-offer" className="rounded-2xl bg-[#16132b] p-5 text-white sm:p-7">
       <p className="text-xs font-semibold tracking-wide text-[#cbd0f5]">First 50 confirmed signups</p>
       <h2 id="founding-offer" className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">14 days free from activation.</h2>
-      <p className="mt-2 text-sm leading-relaxed text-slate-200">Then £{founding} for your first paid month and £{standard}/month from your second paid month, if you choose to subscribe. Existing Founding 50 sign-ups keep their original offer.</p>
+      <p className="mt-2 text-sm leading-relaxed text-slate-200">Then £{founding} for your first paid month and £{standard}/month from your second paid month, if you choose to subscribe.</p>
       <ul className="mt-4 space-y-2 border-t border-white/15 pt-4 text-sm text-slate-100">
        <li className="flex items-start gap-2"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[#9ce2d0]" aria-hidden="true"/>Academy training included</li>
        <li className="flex items-start gap-2"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[#9ce2d0]" aria-hidden="true"/>No card or automatic charge after the trial</li>

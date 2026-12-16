@@ -59,7 +59,16 @@ export default function Offline(){
   if(mounted.current&&active.current===v){setRows(next);setCounts(totals);setProperties(places);if(id)setPhotos(list);}
  }
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;const v=active.current;if(v)void Promise.resolve(autosave.current?.flush()).catch(()=>{}).finally(()=>{if(active.current===v)active.current=null;return v.db.closeAsync().catch(()=>{});});};},[]);
- useEffect(()=>{if(vault&&session&&session.userId!==vault.owner)closeVault();},[vault,session?.userId]);
+ const wrongOwner=!!(vault&&session&&session.userId!==vault.owner);
+ useEffect(()=>{
+  const v=active.current;
+  if(!wrongOwner||!v||busy)return;
+  // A different signed-in account must not see the old vault. Already queued
+  // local-only edits may finish under that vault's original owner before close.
+  void (autosave.current?.flush()??Promise.resolve()).then(()=>{
+   if(active.current===v&&sessionUserId()&&sessionUserId()!==v.owner)closeVault();
+  }).catch(()=>{/* Retain the pending edit for the original owner. */});
+ },[wrongOwner,busy,vault]);
  useEffect(()=>{if(Platform.OS==="web")return;
   const stopListening=onNativeInteraction(()=>idleWindow.touch());
   const stopChecking=onNativeResumeCheck(idleWindow.check);
@@ -94,8 +103,7 @@ export default function Offline(){
   if(!mounted.current||(sessionUserId()&&sessionUserId()!==v.owner)){await v.db.closeAsync();if(mounted.current)throw Error("Sign in to the account that owns the offline workspace.");return;}
   active.current=v;setVault(v);if(Platform.OS!=="web")idleWindow.start();
   autosave.current=createOfflineAutosave(async value=>{
-   const owner=sessionUserId();
-   if(active.current!==v||(owner&&owner!==v.owner))throw Error("The active account changed.");
+   if(active.current!==v)throw Error("The active offline workspace changed.");
    await saveDraft(v,value);
   });
   await refresh(v);
@@ -236,6 +244,10 @@ export default function Offline(){
   <Action kind="quiet" label={p.synced?"Remove local copy":"Remove from queue"} disabled={busy} onPress={()=>Alert.alert("Remove this local photo?",p.synced?"The synced report photo will not be changed.":"It will not be included in the next sync.",[{text:"Keep photo",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void run(async()=>{if(vault&&draft){await removeOfflinePhoto(vault,draft.id,p.id);setPreview(null);await refresh(vault,draft.id);}})}])}/></>:<Action kind="quiet" label="Preview saved photo" disabled={busy} onPress={()=>void run(async()=>{if(vault&&draft)setPreview({id:p.id,uri:await offlinePhotoPreview(vault,draft.id,p.id)});})}/>}</View>)}</Panel>;
  const field={color:c.foreground,borderWidth:1,borderColor:c.border,borderRadius:6,padding:12,minHeight:64,fontSize:15};
  function chips<T extends string>(title:string,values:readonly T[],selected:T|null,set:(v:T|null)=>void){return <><Line muted>{title}</Line><View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{values.map(v=><Pressable key={v} disabled={editingDisabled||!!draft?.ready} accessibilityRole="button" accessibilityState={{selected:v===selected}} onPress={()=>set(v===selected?null:v)} style={{padding:10,minHeight:44,borderRadius:6,backgroundColor:v===selected?c.primary:c.secondary}}><Text style={{color:v===selected?c.primaryForeground:c.foreground}}>{v.replaceAll("_"," ")}</Text></Pressable>)}</View></>;}
+ if(wrongOwner)return <Screen startup={{screen:"offline",state:"ready"}} title="Offline workspace locked">
+  <Panel><Line>Only the original account can open these offline drafts.</Line>
+  <Action label="Back to workspace" onPress={()=>router.back()}/>
+  </Panel></Screen>;
  if(idleLocked)return <Screen startup={{screen:"offline",state:"ready"}} title="Offline workspace locked" subtitle="Five minutes without activity">
   <Panel><Line>Your drafts and queued photos stay on this phone.</Line>
   {!!error&&<Line>{error}</Line>}

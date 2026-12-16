@@ -32,6 +32,9 @@ mock.module("../src/api/lib/s3", () => ({
   s3: { send: async () => { throw new Error("Unexpected storage request"); } },
   presignGet: async () => "https://tenant-fixture.invalid/photo",
   presignPut: async () => { throw new Error("Unexpected direct upload"); },
+  presignSizedPut: async () => { throw new Error("Unexpected booking PDF upload"); },
+  getBoundedObject: async () => { throw new Error("Unexpected booking PDF read"); },
+  deletePrivateObject: async () => { throw new Error("Unexpected booking PDF deletion"); },
   putObject: async (key: string, bytes: Uint8Array) => {
     if (shouldFailSignatureOnce && key.endsWith(".png")) {
       shouldFailSignatureOnce = false;

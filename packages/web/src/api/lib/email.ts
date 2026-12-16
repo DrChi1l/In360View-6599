@@ -76,9 +76,12 @@ export async function notify(options: SendEmailOptions) {
 }
 
 /** Shared shell so every notification looks like it came from the same place. */
-export function emailShell(title: string, bodyHtml: string) {
+export function emailShell(title: string, bodyHtml: string, brand: "text" | "logo" = "text") {
+  const header = brand === "logo"
+    ? `<p style="margin:0 0 12px"><img src="https://www.in360view.co.uk/images/logo-wordmark.png" width="156" height="31" alt="In360View" style="display:block;width:156px;height:31px;border:0;background-color:#ffffff;color:#12065C;font:600 14px Arial,sans-serif"></p>`
+    : `<p style="margin:0 0 4px;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#5C5A6B">In360View</p>`;
   return `<div style="font-family:Helvetica,Arial,sans-serif;color:#141220;line-height:1.6;max-width:620px">
-  <p style="margin:0 0 4px;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#5C5A6B">In360View</p>
+  ${header}
   <h1 style="margin:0 0 16px;font-size:20px;color:#12065C">${title}</h1>
   ${bodyHtml}
   <p style="margin:24px 0 0;font-size:12px;color:#5C5A6B">In360View &middot; Inventories, Inspections, Reports</p>

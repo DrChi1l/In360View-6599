@@ -17,7 +17,7 @@ export default function Founding50Admin(){
    {!query.data?.rows.length&&<p className="rounded-xl border border-ink-100 p-4 text-sm">No confirmed signups yet.</p>}
    {notice&&<p role="status" className="mb-3 rounded-xl bg-brand-50 p-3 text-sm">{notice}</p>}
    <ul className="grid gap-3">{query.data?.rows.map(row=><li key={row.position} className="rounded-xl border border-ink-100 bg-white p-4">
-    <div className="flex flex-wrap items-center gap-2"><strong>#{row.position} · {row.first_name}</strong><span className="rounded-full bg-brand-50 px-2 py-1 text-xs text-brand-800">{row.position<=50?"Founding 50":"Standard"}</span></div>
+    <div className="flex flex-wrap items-center gap-2"><strong>#{row.position} · {row.first_name}</strong><span className="rounded-full bg-brand-50 px-2 py-1 text-xs text-brand-800">{row.position<=50?"Founding 50":"Standard"}</span><span className="text-xs text-ink-700">{row.offer_version==="intro-14d-v2"?"14-day introductory offer":"Original terms"}</span></div>
     <p className="break-all text-sm">{row.email}</p>
     <p className="mt-1 text-xs text-ink-700">{labels[row.role]??row.role} · {row.device?labels[row.device]:"No device provided"} · {row.practice_session?"Practice session requested":"No practice session requested"}</p>
     <p className="mt-1 text-xs text-ink-500">{new Date(row.verified_at).toLocaleString("en-GB",{timeZone:"Europe/London"})}</p>

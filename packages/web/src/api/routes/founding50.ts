@@ -44,8 +44,8 @@ export async function joinFounding50(c: Context) {
         from public.founding50_send_attempts`);
       if (totals[0].per_ip >= 6 || totals[0].all_pending >= 80) return "limited";
       await tx.execute(sql`
-        insert into public.founding50_waitlist (email,first_name,role,device,practice_session,ip_key,token_hash)
-        values (${email},${firstName},${role},${device ?? null},${practice},${ip},${hash})
+        insert into public.founding50_waitlist (email,first_name,role,device,practice_session,ip_key,token_hash,offer_version)
+        values (${email},${firstName},${role},${device ?? null},${practice},${ip},${hash},'intro-14d-v2')
         on conflict (email) do update set first_name=excluded.first_name, role=excluded.role, device=excluded.device,
         practice_session=excluded.practice_session, ip_key=excluded.ip_key, token_hash=excluded.token_hash, requested_at=now()
         where founding50_waitlist.verified_at is null`);
@@ -81,17 +81,17 @@ export async function confirmFounding50(c: Context) {
       // The shared counter row is locked before eligibility is checked. A repeat
       // click, expired token or rollback cannot consume a Founding 50 position.
       await tx.execute(sql`select last_position from public.founding50_counter where singleton for update`);
-      const row=await tx.execute<{email:string}>(sql`select email from public.founding50_waitlist
+      const row=await tx.execute<{email:string;offer_version:string}>(sql`select email,offer_version from public.founding50_waitlist
         where token_hash=${hash} and verified_at is null and requested_at > now() - interval '2 days' for update`);
       if (!row[0]) return null;
       const next=await tx.execute<{last_position:number}>(sql`update public.founding50_counter set last_position=last_position+1 where singleton returning last_position`);
       const n=next[0].last_position;
       await tx.execute(sql`update public.founding50_waitlist set verified_at=now(),position=${n},token_hash=null,ip_key=null where email=${row[0].email}`);
-      return n;
+      return { position:n, offerVersion:row[0].offer_version };
     });
     if(position===null) return c.json({error:"This link is expired or already used. If you already confirmed, your place is saved."},400);
     await sendAdminMobilePush();
-    return c.json({ok:true, founding:foundingPosition(position)});
+    return c.json({ok:true, founding:foundingPosition(position.position), offerVersion:position.offerVersion});
   } catch { return c.json({error:"We couldn't confirm your email right now. Please try again later."},503); }
 }
 export const founding50Admin = {
@@ -102,8 +102,8 @@ export const founding50Admin = {
     return {removed:rows.length===1};
   }),
   list:adminOnly.input(z.object({after:z.number().int().min(0).default(0)})).handler(async ({input})=>{
-    const rows=await db.execute<{first_name:string;email:string;role:string;device:string|null;practice_session:boolean;position:number;verified_at:string}>(sql`
-      select first_name,email,role,device,practice_session,position,verified_at from public.founding50_waitlist
+    const rows=await db.execute<{first_name:string;email:string;role:string;device:string|null;practice_session:boolean;position:number;verified_at:string;offer_version:string}>(sql`
+      select first_name,email,role,device,practice_session,position,verified_at,offer_version from public.founding50_waitlist
       where position > ${input.after} order by position limit 101`);
     return {rows:rows.slice(0,100),more:rows.length>100};
   }),

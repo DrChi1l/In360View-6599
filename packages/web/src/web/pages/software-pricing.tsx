@@ -8,7 +8,7 @@ import { softwarePrice, softwarePricing } from "../lib/software-pricing";
 const primary = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 text-sm font-bold text-white hover:bg-brand-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800";
 const secondary = "inline-flex min-h-12 items-center justify-center rounded-xl border border-ink-200 bg-white px-5 text-sm font-semibold text-brand-800 hover:border-brand-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-800";
 
-const plans = [{"name":"Solo","price":24,"people":1,"properties":50,"accent":"#F8C050","ink":"#705000","tint":"#FFF6DD","description":"For independent clerks","cta":"Join the software waitlist","features":["Mobile app and web workspace","Branded reports and tenant review"]},{"name":"Duo","price":39,"people":2,"properties":100,"accent":"#D81858","ink":"#8A1740","tint":"#FFF0F5","description":"Planned for two-person businesses","cta":"Ask about Duo","features":["Shared workspace","Separate logins","Core reporting tools"]},{"name":"Team","price":49,"people":3,"properties":100,"accent":"#00A8D0","ink":"#006575","tint":"#E8F8FB","description":"Planned small-team pilot","cta":"Ask about Team","features":["Shared workspace","Invite and assign clerks","Core reporting tools"]},{"name":"Pro","price":99,"people":10,"properties":500,"accent":"#12065C","ink":"#12065C","tint":"#F0EEFB","description":"Planned for larger teams","cta":"Ask about Pro","features":["Shared workspace","Invite and assign clerks","Core reporting tools"]}] as const;
+const plans = [{"name":"Solo","price":softwarePricing.soloMonthly,"people":1,"properties":50,"accent":"#F8C050","ink":"#705000","tint":"#FFF6DD","description":"For independent clerks","cta":"Join the software waitlist","features":["Mobile app and web workspace","Branded reports and tenant review"]},{"name":"Duo","price":39,"people":2,"properties":100,"accent":"#D81858","ink":"#8A1740","tint":"#FFF0F5","description":"Planned for two-person businesses","cta":"Ask about Duo","features":["Shared workspace","Separate logins","Core reporting tools"]},{"name":"Team","price":49,"people":3,"properties":100,"accent":"#00A8D0","ink":"#006575","tint":"#E8F8FB","description":"Planned small-team pilot","cta":"Ask about Team","features":["Shared workspace","Invite and assign clerks","Core reporting tools"]},{"name":"Pro","price":99,"people":10,"properties":500,"accent":"#12065C","ink":"#12065C","tint":"#F0EEFB","description":"Planned for larger teams","cta":"Ask about Pro","features":["Shared workspace","Invite and assign clerks","Core reporting tools"]}] as const;
 
 type PlanName = typeof plans[number]["name"];
 type FeatureStatus = "included" | "planned" | "excluded";
@@ -68,7 +68,7 @@ export default function SoftwarePricing() {
   const [billing, setBilling] = useState<"monthly" | "yearly">("monthly");
   const yearly = billing === "yearly";
   const period = yearly ? "year" : "month";
-  const amount = (monthly: number) => softwarePrice(monthly, billing);
+  const annualAmount = (plan: (typeof plans)[number]) => plan.name === "Solo" ? softwarePricing.soloAnnual : softwarePrice(plan.price, "yearly");
   usePublicSeo(
     "Inventory software pricing for UK clerks | In360View",
     "Explore the planned In360View monthly subscription for independent inventory clerks and the Founding 50 early-access offer. No per-report fees or commission.",
@@ -95,20 +95,21 @@ export default function SoftwarePricing() {
             <span className="inline-flex min-h-11 items-center rounded-lg px-4 text-sm font-semibold capitalize text-brand-800 peer-checked:bg-brand-800 peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-800">{option}</span>
           </label>)}
         </fieldset>
-        <p className="text-sm text-ink-700">Planned pricing. Save two months when you pay yearly.</p>
+        <p className="text-sm text-ink-700">Planned pricing. Annual pricing is shown separately.</p>
       </div>
       <section aria-label="Software plans" className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {plans.map(plan=><article key={plan.name} className="flex min-w-0 flex-col rounded-2xl border border-ink-200 bg-white px-5 pb-5 pt-4 shadow-sm" style={{borderTop:`4px solid ${plan.accent}`}}>
           <h2 className="text-xl font-extrabold" style={{color:plan.ink}}>{plan.name}</h2>
           <p className="mt-1 text-xs leading-relaxed text-ink-700">{plan.description}</p>
-          <p className="mt-4 text-3xl font-extrabold text-brand-900">£{amount(plan.price)}<span className="text-sm font-semibold"> / {period}</span></p>
-          <p className="mt-1 text-xs text-ink-700">{yearly?`or £${plan.price} monthly`:`or £${softwarePrice(plan.price,"yearly")} annually upfront`}</p>
+          <p className="mt-4 text-3xl font-extrabold text-brand-900">£{yearly ? annualAmount(plan) : plan.price}<span className="text-sm font-semibold"> / {period}</span></p>
+          <p className="mt-1 text-xs text-ink-700">{yearly?`or £${plan.price} monthly`:`or £${annualAmount(plan)} annually upfront`}</p>
+          {plan.name==="Solo" && !yearly && <p className="mt-2 text-xs font-semibold text-ink-700">New sign-ups: 14 days free, then £19 for your first paid month if you subscribe.</p>}
           <div className="mt-4 flex-1 rounded-xl px-3 pb-4 pt-px" style={{background:plan.tint}}><Benefits items={[plan.people===1?"1 clerk account":`Up to ${plan.people} people, including the owner`,`Up to ${plan.properties} active properties`,...plan.features]}/></div>
           <a className={`${plan.name==="Solo"?primary:secondary} mt-4`} href={plan.name==="Solo"?softwarePricing.waitlistHref:`mailto:in360view@outlook.com?subject=In360View%20${plan.name}`}>{plan.cta}</a>
         </article>)}
       </section>
       <aside aria-label="Founding 50 offer" className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand-200 bg-brand-50 p-5">
-        <div className="max-w-xl"><h2 className="text-lg font-bold text-brand-900">Founding 50</h2><p className="mt-1 text-sm text-ink-700">The first 50 confirmed UK signups get one month free, then £19/month or £190 upfront for the first paid year if they subscribe. Includes 50 active properties and the Academy. No card to join and no automatic charge.</p></div>
+        <div className="max-w-xl"><h2 className="text-lg font-bold text-brand-900">Founding 50</h2><p className="mt-1 text-sm text-ink-700">For new sign-ups: 14 days free from activation, then £19 for your first paid month and £29/month from your second paid month if you subscribe. Founding 50 includes 50 active properties and the Academy. No card to join and no automatic charge. Existing Founding 50 sign-ups keep their original offer.</p></div>
         <a className={primary} href={softwarePricing.waitlistHref}>Join the Founding 50 waitlist <ArrowRight size={16} aria-hidden="true"/></a>
       </aside>
       <p className="mt-5 max-w-3xl text-sm leading-relaxed text-ink-700">These are planned prices. Joining the waitlist doesn’t start a subscription. We’ll confirm the total price, including any applicable VAT, and the terms before you decide whether to pay.</p>

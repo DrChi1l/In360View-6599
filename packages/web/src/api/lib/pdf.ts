@@ -708,36 +708,41 @@ async function drawCover(
     });
     line("ROUTINE PROPERTY VISIT",M.left,671,9,d.bold,INK_SOFT);
     line("Mid-Term Inspection",M.left,617,37);
+    // Dedicated two-column cover: photograph left, address right.
+    // Fit the selected photo without cropping or stretching inspection evidence.
+    const photoWidth=Math.round(CONTENT_W*.53), columnGap=20, columnTop=567, columnBottom=300;
+    const coverBox={x:M.left,y:columnBottom,w:photoWidth,h:columnTop-columnBottom};
+    const addressX=M.left+photoWidth+columnGap;
+    const addressCardWidth=CONTENT_W-photoWidth-columnGap;
+    const addressWidth=addressCardWidth-36;
     const address=cleanAddress([data.property.addressLine1,data.property.addressLine2,data.property.city,data.property.postcode]);
-    const addressWidth=218;
-    const coverBox={x:M.left+238,y:239,w:CONTENT_W-238,h:327};
-    line("PROPERTY ADDRESS",M.left,521,9,d.bold,INK_SOFT);
-    const addressSize=([20,17,14,12] as const).find(size=>d.wrap(address,d.bold,size,addressWidth).length<=5)??10;
-    const addressLines=d.wrap(address,d.bold,addressSize,addressWidth);
-    addressLines.slice(0,7).forEach((value,i)=>{
-      const last=i===6&&addressLines.length>7?value+"…":value;
-      line(last,M.left,487-i*(addressSize+6),addressSize,d.bold,BRAND_900);
-    });
-    const introY=454-Math.min(addressLines.length,7)*(addressSize+6);
-    d.wrap("A visual record of the property’s condition and any follow-up noted at the visit.",d.regular,11.5,addressWidth)
-      .forEach((value,i)=>line(value,M.left,introY-i*16,11.5,d.regular,INK_MID));
-    page.drawRectangle({x:coverBox.x,y:coverBox.y,width:coverBox.w,height:coverBox.h,color:TINT});
+    page.drawRectangle({x:coverBox.x,y:coverBox.y,width:coverBox.w,height:coverBox.h,color:WHITE,borderColor:RULE,borderWidth:.65});
     if(images.cover){
-      const size=images.cover.scaleToFit(coverBox.w,coverBox.h);
+      const size=images.cover.scaleToFit(coverBox.w-2,coverBox.h-2);
       page.drawImage(images.cover,{x:coverBox.x+(coverBox.w-size.width)/2,y:coverBox.y+(coverBox.h-size.height)/2,...size});
-      if(data.galleryUrl&&data.property.frontPhotoKey){
-        const uri=galleryImageLink(data.galleryUrl,"cover");
-        if(uri)drawLink(d,uri,{x:coverBox.x,y:coverBox.y,width:coverBox.w,height:coverBox.h});
-      }
-    } else {
+    }else{
       const caption=data.property.frontPhotoKey?"View property photograph":"No cover photograph selected";
-      line(caption,coverBox.x+18,coverBox.y+22,9,d.regular,INK_SOFT);
-      if(data.galleryUrl&&data.property.frontPhotoKey){
-        const uri=galleryImageLink(data.galleryUrl,"cover");
-        if(uri)drawLink(d,uri,{x:coverBox.x+14,y:coverBox.y+17,width:coverBox.w-28,height:18});
-      }
+      const captionX=coverBox.x+(coverBox.w-d.regular.widthOfTextAtSize(caption,10))/2;
+      line(caption,captionX,coverBox.y+coverBox.h/2-4,10,d.regular,INK_SOFT);
     }
-    const details=202;
+    if(data.galleryUrl&&data.property.frontPhotoKey){
+      const uri=galleryImageLink(data.galleryUrl,"cover");
+      if(uri)drawLink(d,uri,{x:coverBox.x,y:coverBox.y,width:coverBox.w,height:coverBox.h});
+    }
+    page.drawRectangle({x:addressX,y:columnBottom,width:addressCardWidth,height:coverBox.h,color:TINT});
+    const addressSize=([21,18,15,12,10] as const).find(size=>d.wrap(address,d.bold,size,addressWidth).length<=7)??9;
+    const addressLines=d.wrap(address,d.bold,addressSize,addressWidth);
+    const addressRows=addressLines.slice(0,9);
+    if(addressLines.length>addressRows.length){
+      let last=addressRows[addressRows.length-1];
+      while(last&&d.bold.widthOfTextAtSize(last+"…",addressSize)>addressWidth) last=last.slice(0,-1).trimEnd();
+      addressRows[addressRows.length-1]=last+"…";
+    }
+    const addressStep=addressSize+7;
+    const labelY=columnBottom+(coverBox.h+28+(addressRows.length-1)*addressStep)/2;
+    line("PROPERTY ADDRESS",addressX+18,labelY,9,d.bold,INK_SOFT);
+    addressRows.forEach((value,i)=>line(value,addressX+18,labelY-28-i*addressStep,addressSize,d.bold,BRAND_900));
+    const details=273;
     page.drawRectangle({x:M.left,y:details-76,width:CONTENT_W,height:76,color:TINT});
     line("INSPECTION DATE",M.left+14,details-22,8,d.bold,INK_SOFT);
     line(coverDate(report.inspectionDate),M.left+14,details-43,11);

@@ -66,7 +66,7 @@ test("invoice PDF supports approved rates and long multi-page invoices",async()=
 
 test("enlarged invoice branding and manual billing details fit a short invoice",async()=>{const bytes=await buildInvoicePdf({number:"MANUAL",clientName:"Example Independent Property Management Limited",clientAddress:"123 Example Street\nSuite 12\nHigh Wycombe\nHP00 0AA",issueDate:new Date("2026-12-06"),lines:[{description:"Inspection",rate:125,qty:1}],total:125,paymentInfo:["Example payment details"],logoBytes:await loadLogoBytes()});const doc=await PDFDocument.load(bytes);expect(doc.getPageCount()).toBe(1);expect(doc.getTitle()).toBe("Invoice MANUAL");});
 
-import { CHECK_IN_PDF_FOLDER, INVENTORY_ONLY_PDF_FOLDER, MID_TERM_SIGNATURE_WHITE_PDF_FOLDER, LEGACY_MID_TERM_SIGNATURE_WHITE_PDF_FOLDER, COMPLETE_MID_TERM_PDF_FOLDER, reportPdfLayoutFolder } from "../src/api/lib/domain";
+import { CHECK_IN_PDF_FOLDER, INVENTORY_ONLY_PDF_FOLDER, MID_TERM_SIGNATURE_WHITE_PDF_FOLDER, LEGACY_MID_TERM_SIGNATURE_WHITE_PDF_FOLDER, PREVIOUS_MID_TERM_SIGNATURE_WHITE_PDF_FOLDER, COMPLETE_MID_TERM_PDF_FOLDER, reportPdfLayoutFolder } from "../src/api/lib/domain";
 import { recordedCheckInFindings } from "../src/api/lib/check-in-findings";
 test("only unsigned exports adopt the new check-in and mid-term cache folders",()=>{
  const key=(folder:string)=>"properties/demo/reports/demo/"+folder+"example.pdf";
@@ -76,6 +76,7 @@ test("only unsigned exports adopt the new check-in and mid-term cache folders",(
   ["inventory_only","branding-v10/",INVENTORY_ONLY_PDF_FOLDER],
   ["mid_term",COMPLETE_MID_TERM_PDF_FOLDER,MID_TERM_SIGNATURE_WHITE_PDF_FOLDER],
   ["mid_term",LEGACY_MID_TERM_SIGNATURE_WHITE_PDF_FOLDER,MID_TERM_SIGNATURE_WHITE_PDF_FOLDER],
+  ["mid_term",PREVIOUS_MID_TERM_SIGNATURE_WHITE_PDF_FOLDER,MID_TERM_SIGNATURE_WHITE_PDF_FOLDER],
  ]) {
   const report={type,reportLogo:DEFAULT_REPORT_LOGO,lockedAt:null,pdfKey:key(legacy)};
   expect(reportPdfLayoutFolder(type)).toBe(fresh);

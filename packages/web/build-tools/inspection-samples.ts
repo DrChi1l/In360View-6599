@@ -46,12 +46,11 @@ const formats = [
   {slug:"check-in", type:"check_in", prefix:"CI", title:"Check-In"},
   {slug:"check-out", type:"check_out", prefix:"CO", title:"Check-Out"},
   {slug:"mid-term", type:"mid_term", prefix:"MT", title:"Mid-Term"},
-  {slug:"inventory-only", type:"inventory_only", prefix:"INV", title:"Inventory Only"},
 ] as const;
 
 export async function writePublicInspectionSamples(out: URL, logo: Uint8Array) {
   for (const {slug,type,prefix,title} of formats) {
-    const images = await artwork(type === "inventory_only" ? "check-in" : slug);
+    const images = await artwork(slug);
     const objectMap = new Map(images.map((image,index)=>["sample/" + index + ".jpg", image]));
     const rooms: PdfReportData["rooms"] = [
       {id:"hall", name:"Entrance hall", ...(type==="mid_term" ? {roomType:"mid_term_checklist"} : {}), condition:"good", cleanliness:"clean",

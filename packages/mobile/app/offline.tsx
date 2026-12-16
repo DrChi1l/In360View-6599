@@ -7,7 +7,7 @@ import {useNetworkState} from "expo-network";
 import {ReportGalleryControl} from "@/components/report-gallery-control";
 import {PhotoStorageAdvice,assertPhotoWriteSpace} from "@/components/photo-storage-advice";
 import { useEffect,useRef,useState } from "react";
-import { Alert,AppState,BackHandler,Image,Text,View,Pressable } from "react-native";
+import { Alert,AppState,Platform,BackHandler,Image,Text,View,Pressable } from "react-native";
 import {FocusInput} from "@/components/keyboard-scroll";
 import { type CameraView,useCameraPermissions } from "expo-camera";
 import {PinchCamera} from "@/components/pinch-camera";
@@ -18,6 +18,7 @@ import { clearSyncedPhotoCopies,countOfflinePhotos,listOfflinePhotos,offlinePhot
 import { useRouter,useLocalSearchParams } from "expo-router";
 import { Screen,Panel,Line,Action,reportType } from "@/components/mobile-ui";
 import { useColors } from "@/hooks/use-colors";
+import {createIdleWindow,onNativeInteraction,onNativeResumeCheck} from "@/lib/native-idle";
 import { sessionUserId,useSession } from "@/lib/session";
 import { enableVault,unlockVault,listDrafts,downloadDraft,saveDraft,conditions,cleanliness,emptySummary,emptyOfflineChecks,type OfflineChecks,listOfflineProperties,prepareOfflineProperty,newOfflineReport,offlineCreatePayload,markOfflineDraftSynced,localId,type OfflineProperty,type LocalInspectionType,type LocalSummary,type Vault,type LocalDraft,type DraftRow,type LocalRoom,type LocalItem } from "@/lib/offline";
 
@@ -38,6 +39,8 @@ export default function Offline(){
  const [vault,setVault]=useState<Vault|null>(null),[rows,setRows]=useState<DraftRow[]>([]),[draft,setDraft]=useState<LocalDraft|null>(null),[roomId,setRoomId]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
  const active=useRef<Vault|null>(null),mounted=useRef(true),inFlight=useRef(false);
  const [changed,setChanged]=useState(false);
+ const [idleLocked,setIdleLocked]=useState(false);
+ const [idleWindow]=useState(()=>createIdleWindow(()=>setIdleLocked(true)));
  const draftRef=useRef<LocalDraft|null>(null);
  const autosave=useRef<ReturnType<typeof createOfflineAutosave<LocalDraft>>|null>(null);
  const saveSignal=useRef<Promise<void>|null>(null);
@@ -48,7 +51,7 @@ export default function Offline(){
  }
  function resetCamera(){setPinching(false);showCamera(false);setCameraReady(false);setPreview(null);setReviewPhotos(false);}
  function closeVault(){
-  const v=active.current;active.current=null;setVault(null);showDraft(null);autosave.current=null;saveSignal.current=null;setChanged(false);setRows([]);setProperties([]);setRoomId(null);setPhotoItem(null);
+  idleWindow.stop();setIdleLocked(false);const v=active.current;active.current=null;setVault(null);showDraft(null);autosave.current=null;saveSignal.current=null;setChanged(false);setRows([]);setProperties([]);setRoomId(null);setPhotoItem(null);
   setPhotos([]);setCounts({});resetCamera();if(v)void v.db.closeAsync().catch(()=>{});
  }
  async function refresh(v:Vault,id?:string){
@@ -56,7 +59,34 @@ export default function Offline(){
   if(mounted.current&&active.current===v){setRows(next);setCounts(totals);setProperties(places);if(id)setPhotos(list);}
  }
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;const v=active.current;if(v)void Promise.resolve(autosave.current?.flush()).catch(()=>{}).finally(()=>{if(active.current===v)active.current=null;return v.db.closeAsync().catch(()=>{});});};},[]);
- useEffect(()=>{if(vault&&session&&session.userId!==vault.owner)closeVault();},[vault,session?.userId]);
+ const wrongOwner=!!(vault&&session&&session.userId!==vault.owner);
+ useEffect(()=>{
+  const v=active.current;
+  if(!wrongOwner||!v)return;
+  setIdleLocked(true);idleWindow.stop();
+  if(busy)return;
+  // A different signed-in account must not see the old vault. Already queued
+  // local-only edits may finish under that vault's original owner before close.
+  void (autosave.current?.flush()??Promise.resolve()).then(()=>{
+   if(active.current===v&&sessionUserId()&&sessionUserId()!==v.owner)closeVault();
+  }).catch(()=>{/* Retain the pending edit for the original owner. */});
+ },[wrongOwner,busy,vault,idleWindow]);
+ useEffect(()=>{if(Platform.OS==="web")return;
+  const stopListening=onNativeInteraction(()=>idleWindow.touch());
+  const stopChecking=onNativeResumeCheck(idleWindow.check);
+  return()=>{idleWindow.stop();stopListening();stopChecking();};
+ },[idleWindow]);
+ useEffect(()=>{if(idleLocked)resetCamera();},[idleLocked]);
+ async function reopenLocked(){
+  const original=active.current;
+  if(!original)throw Error("Offline session is no longer open.");
+  const checked=await unlockVault();
+  try{
+   const owner=sessionUserId();
+   if(!mounted.current||active.current!==original||checked.owner!==original.owner||(owner&&owner!==original.owner))throw Error("Use the account that owns these offline drafts.");
+  }finally{await checked.db.closeAsync().catch(()=>{});}
+  if(mounted.current&&active.current===original){idleWindow.start();setIdleLocked(false);}
+ }
  // Never route away while the newest draft is still writing.
  useEffect(()=>{
   const sub=AppState.addEventListener("change",state=>{
@@ -73,10 +103,9 @@ export default function Offline(){
   if(online&&!session)throw Error("Sign in online first.");
   const v=online?await enableVault(session!.userId):await unlockVault();
   if(!mounted.current||(sessionUserId()&&sessionUserId()!==v.owner)){await v.db.closeAsync();if(mounted.current)throw Error("Sign in to the account that owns the offline workspace.");return;}
-  active.current=v;setVault(v);
+  active.current=v;setVault(v);if(Platform.OS!=="web")idleWindow.start();
   autosave.current=createOfflineAutosave(async value=>{
-   const owner=sessionUserId();
-   if(active.current!==v||(owner&&owner!==v.owner))throw Error("The active account changed.");
+   if(active.current!==v)throw Error("The active offline workspace changed.");
    await saveDraft(v,value);
   });
   await refresh(v);
@@ -217,6 +246,15 @@ export default function Offline(){
   <Action kind="quiet" label={p.synced?"Remove local copy":"Remove from queue"} disabled={busy} onPress={()=>Alert.alert("Remove this local photo?",p.synced?"The synced report photo will not be changed.":"It will not be included in the next sync.",[{text:"Keep photo",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void run(async()=>{if(vault&&draft){await removeOfflinePhoto(vault,draft.id,p.id);setPreview(null);await refresh(vault,draft.id);}})}])}/></>:<Action kind="quiet" label="Preview saved photo" disabled={busy} onPress={()=>void run(async()=>{if(vault&&draft)setPreview({id:p.id,uri:await offlinePhotoPreview(vault,draft.id,p.id)});})}/>}</View>)}</Panel>;
  const field={color:c.foreground,borderWidth:1,borderColor:c.border,borderRadius:6,padding:12,minHeight:64,fontSize:15};
  function chips<T extends string>(title:string,values:readonly T[],selected:T|null,set:(v:T|null)=>void){return <><Line muted>{title}</Line><View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{values.map(v=><Pressable key={v} disabled={editingDisabled||!!draft?.ready} accessibilityRole="button" accessibilityState={{selected:v===selected}} onPress={()=>set(v===selected?null:v)} style={{padding:10,minHeight:44,borderRadius:6,backgroundColor:v===selected?c.primary:c.secondary}}><Text style={{color:v===selected?c.primaryForeground:c.foreground}}>{v.replaceAll("_"," ")}</Text></Pressable>)}</View></>;}
+ if(wrongOwner)return <Screen startup={{screen:"offline",state:"ready"}} title="Offline workspace locked">
+  <Panel><Line>Only the original account can open these offline drafts.</Line>
+  <Action label="Back to workspace" onPress={()=>router.back()}/>
+  </Panel></Screen>;
+ if(idleLocked)return <Screen startup={{screen:"offline",state:"ready"}} title="Offline workspace locked" subtitle="Five minutes without activity">
+  <Panel><Line>Your drafts and queued photos stay on this phone.</Line>
+  {!!error&&<Line>{error}</Line>}
+  <Action label={busy?"Unlocking…":"Unlock with device biometrics"} disabled={busy} onPress={()=>void run(reopenLocked)}/>
+  </Panel></Screen>;
  return <Screen startup={{screen:"offline",state:"ready"}} compact scrollEnabled={!pinching} title="Offline inspections" subtitle={offline?"No signal · working on this phone":"Encrypted drafts · manual photo sync"}>
  {!vault?<><Line>{newReportEntry?"Unlock the offline workspace to start a report on this phone. For a property you haven’t prepared yet, set it up while connected.":"Download draft reports while connected. Unlock them with your device biometrics when offline."}</Line><Action label={busy?"Unlocking…":"Unlock saved drafts"} disabled={busy} onPress={()=>void run(()=>open())}/>{session&&<><Line muted>Only enable offline storage on a device you control. Synced photo copies are kept here until you clear them. Downloaded drafts and queued photos are kept encrypted on this device and unlocked with your device biometrics. Queued photos upload only when you tap Sync photos.</Line><Action kind="secondary" label="Enable or renew offline storage" disabled={busy||offline} onPress={()=>void run(async()=>{await open(true);if(newReportEntry&&scopedProperty){const v=active.current;if(v){const saved=await listOfflineProperties(v);if(!saved.some(p=>p.id===scopedProperty))await saveProperty();}}})}/>{typeof reportId==="string"&&!offline&&<Action label="Download & work offline" disabled={busy} onPress={()=>void run(prepare)}/>}</>}</>:<>
  {typeof reportId==="string"&&session&&<Action label="Download selected draft" disabled={busy||changed||offline} onPress={()=>void run(download)}/>}

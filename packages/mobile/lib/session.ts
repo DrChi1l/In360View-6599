@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import {createIdleWindow,onNativeInteraction} from "./native-idle";
 import { Platform } from "react-native";
 import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
@@ -14,16 +15,23 @@ type Session={token:string;expiresAt:number;userId:string};
 let current:Session|null=null;
 let expiry:ReturnType<typeof setTimeout>|undefined;
 const listeners=new Set<()=>void>();
+const native=Platform.OS==="ios"||Platform.OS==="android";
+const idle=createIdleWindow(()=>{
+ const token=current?.token;publish(null);
+ if(token)void revoke(token);
+});
+if(native)onNativeInteraction(()=>idle.touch());
 function publish(s:Session|null){
  if(expiry)clearTimeout(expiry);
  current=s;
+ if(native){if(s)idle.start();else idle.stop();}
  if(s)expiry=setTimeout(()=>publish(null),Math.max(0,s.expiresAt-Date.now()));
  listeners.forEach(fn=>fn());
 }
 export function useSession(){return useSyncExternalStore(fn=>{listeners.add(fn);return()=>{listeners.delete(fn);};},()=>current,()=>null);}
-export function accessToken(){return current&&current.expiresAt>Date.now()?current.token:null;}
+export function accessToken(){return current&&current.expiresAt>Date.now()&&!(native&&idle.due())?current.token:null;}
 export function sessionUserId(){return accessToken()?current?.userId??null:null;}
-export function expireSession(){if(current&&!accessToken())publish(null);}
+export function expireSession(){if(native&&idle.check())return;if(current&&!accessToken())publish(null);}
 type SignUpDetails={email:string;password:string;name:string;role:"clerk"|"agency"|"landlord";companyName:string};
 type Provider="google"|"apple";
 const authHeaders={apikey:key,"Content-Type":"application/json"};
@@ -76,8 +84,11 @@ export async function signInWithProvider(provider:Provider){
   adopt(body);return true;
  }finally{oauthBusy=false;}
 }
+async function revoke(token:string){
+ try{await fetch(url+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+token}});}catch{/* Also works offline. */}
+}
 export async function signOut(){
  if(Platform.OS==="android"||Platform.OS==="ios")await SecureStore.deleteItemAsync("in360view.offline.enabled.v1");
  const token=accessToken();publish(null);
- if(token)try{await fetch(url+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+token}});}catch{/* Local sign-out is immediate even offline. */}
+ if(token)await revoke(token);
 }

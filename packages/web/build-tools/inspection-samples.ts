@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { decodePDFRawStream, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream } from "pdf-lib";
-import sharp from "sharp";
 import { buildReportPdf, type PdfReportData } from "../src/api/lib/pdf";
 
 const approvedAssets = new URL("./samples/", import.meta.url);
@@ -22,16 +21,17 @@ async function artwork(name: string) {
     const h = dict.lookupMaybe(PDFName.of("Height"), PDFNumber)?.asNumber() ?? 0;
     if (w < 200 || h < 200 || w / h > 3 || h / w > 3) continue;
     const filter = dict.get(PDFName.of("Filter"))?.toString();
-    const colour = dict.get(PDFName.of("ColorSpace"))?.toString();
     let image: Buffer;
     if (filter === "/DCTDecode") {
       image = Buffer.from(object.getContents());
-    } else if (filter === "/FlateDecode" && colour === "/DeviceRGB" &&
-               dict.lookupMaybe(PDFName.of("BitsPerComponent"), PDFNumber)?.asNumber() === 8) {
-      const pixels = decodePDFRawStream(object).decode();
-      if (pixels.length !== w * h * 3) continue;
-      image = await sharp(pixels, { raw: {width:w,height:h,channels:3} }).jpeg({quality:87}).toBuffer();
+    } else if (filter === "[ /ASCII85Decode /DCTDecode ]") {
+      // The original PDFs wrap JPEG bytes in ASCII85. Decode that wrapper
+      // only; leave JPEG data encoded for the shared photo renderer.
+      const wrapper=object.dict.clone();
+      wrapper.set(PDFName.of("Filter"),PDFName.of("ASCII85Decode"));
+      image=Buffer.from(decodePDFRawStream(PDFRawStream.of(wrapper,object.getContents())).decode());
     } else continue;
+    assert(image[0]===0xff && image[1]===0xd8,"Invalid approved JPEG artwork in " + name);
     const digest = createHash("sha256").update(image).digest("hex");
     if (seen.has(digest)) continue;
     seen.add(digest);

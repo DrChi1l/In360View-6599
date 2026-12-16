@@ -30,8 +30,8 @@ export function presignGet(key: string, expiresIn = 60 * 60 * 6, attachment = fa
   return getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key, ResponseContentDisposition: attachment ? "attachment" : undefined }), { expiresIn });
 }
 
-export async function putObject(key: string, body: Uint8Array | string, contentType: string) {
-  await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: body, ContentType: contentType }));
+export async function putObject(key: string, body: Uint8Array | string, contentType: string, abortSignal?: AbortSignal) {
+  await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: body, ContentType: contentType }), { abortSignal });
   return key;
 }
 
@@ -67,4 +67,53 @@ export async function deleteObject(key: string) {
 export async function assertStoredReportPhoto(key: string, abortSignal: AbortSignal) {
   const result = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }), { abortSignal });
   if (!(typeof result.ContentLength === "number" && result.ContentLength > 0)) throw Error("Report photo is unavailable");
+}
+
+/** Browser uploads are signed to their exact length and MIME, on a private key. */
+export async function presignSizedPut(key: string, contentType: string, contentLength: number, expiresIn: number) {
+  if (!BUCKET || !process.env.S3_ENDPOINT) throw new Error("Private storage is not configured");
+  const url = await getSignedUrl(
+    s3, new PutObjectCommand({ Bucket: BUCKET, Key: key, ContentType: contentType, ContentLength: contentLength }),
+    { expiresIn, signableHeaders: new Set(["content-type", "content-length"]) },
+  );
+  const signed = new URL(url).searchParams.get("X-Amz-SignedHeaders")?.split(";") ?? [];
+  if (!signed.includes("content-length") || !signed.includes("content-type")) {
+    throw new Error("Private upload bounds could not be signed");
+  }
+  return url;
+}
+
+/** Read only a fixed, expected number of bytes from storage. */
+export async function getBoundedObject(key: string, expectedBytes: number, contentType: string) {
+  const result = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }), { abortSignal: AbortSignal.timeout(15000) });
+  const body = result.Body;
+  if (!body) throw new Error("Upload is missing");
+  const reader = body.transformToWebStream().getReader();
+  try {
+    if (result.ContentLength !== expectedBytes || result.ContentType?.split(";")[0] !== contentType) {
+      throw new Error("Uploaded file differs from its reservation");
+    }
+    const output = new Uint8Array(expectedBytes);
+    let offset = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (offset + value.length > expectedBytes) throw new Error("File exceeds the reserved size");
+      output.set(value, offset);
+      offset += value.length;
+    }
+    if (offset !== expectedBytes) throw new Error("Uploaded file is incomplete");
+    return output;
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+/** Unlike the legacy best-effort delete, retention must keep failed work queued. */
+export async function deletePrivateObject(key: string) {
+  try {
+    await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }), { abortSignal: AbortSignal.timeout(4000) });
+  } catch (error) {
+    if (!/NoSuchKey|NotFound/.test(error instanceof Error ? error.name : "")) throw error;
+  }
 }

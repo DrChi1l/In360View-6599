@@ -12,6 +12,8 @@ import { Card, Field, Input, Label, Select, Textarea } from "./ui/field";
 import { ErrorNote, Spinner } from "./empty-state";
 import { LegalText } from "./legal-text";
 import { useRequestBooking } from "../queries/bookings";
+import { client } from "../lib/api";
+import { CHECK_IN_PDF_MIME, CHECK_OUT_INSPECTION, checkInFileError } from "../../shared/booking-check-in";
 import { cn } from "@/lib/utils";
 import { localeFor, useCopy, useLang, type Lang } from "../lib/i18n";
 import { legalDocs } from "../lib/legal";
@@ -342,6 +344,27 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
   const { lang } = useLang();
   const c = COPY[lang];
   const request = useRequestBooking();
+  const [checkInPdf, setCheckInPdf] = useState<File | null>(null);
+  const [checkInError, setCheckInError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
+  const pdfInput = useRef<HTMLInputElement>(null);
+  const pdfCopy = lang === "es" ? {
+    label: "Informe de entrada anterior (opcional)",
+    hint: "PDF, hasta 10 MB. Compártalo solo si tiene permiso. El equipo lo usará para comparar el estado del inmueble.",
+    remove: "Quitar PDF", attached: "Hemos recibido el informe de entrada.",
+    error: "No se ha podido cargar el PDF. Inténtelo de nuevo o envíe la consulta sin el archivo.",
+  } : {
+    label: "Previous check-in report (optional)",
+    hint: "PDF, up to 10 MB. Only share it if you have permission. Our inspection team will use it to compare the property's condition.",
+    remove: "Remove PDF", attached: "We received your previous check-in report.",
+    error: "The PDF couldn't be uploaded. Try again or go back and remove it to send the enquiry without it.",
+  };
+  function clearCheckIn() {
+    setCheckInPdf(null);
+    setCheckInError(null);
+    if (pdfInput.current) pdfInput.current.value = "";
+  }
   const [now, setNow] = useState(() => new Date());
   const initialCountry = PUBLIC_UK_ONLY ? "GB" : quote?.country ?? "GB";
   const [date, setDate] = useState(() => initialCountry === "GB" ? ukEnquiryWindow(now).minimumDate : iso(now));
@@ -376,7 +399,7 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
   const [pickedStreetPostcode, setPickedStreetPostcode] = useState(false);
   const [esAddress, setEsAddress] = useState<SpanishAddressDraft>(EMPTY_SPANISH_ADDRESS);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ reference: string; email: string; emailed: boolean } | null>(null);
+  const [done, setDone] = useState<{ reference: string; email: string; emailed: boolean; checkInAttached: boolean } | null>(null);
   const [reviewing, setReviewing] = useState(false);
 
   const set = (key: keyof typeof form) => (value: string) =>
@@ -388,6 +411,7 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (checkInError) return;
     if (country === "GB") {
       const slotError = validateUkEnquirySlot(date, time, new Date());
       if (slotError) { setError(slotError); return; }
@@ -404,33 +428,60 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
   }
 
   async function send() {
-    const row = await request.mutateAsync({
-      requestedDate: date,
-      requestedTime: time,
-      contactName: form.contactName.trim(),
-      contactEmail: form.contactEmail.trim(),
-      contactPhone: form.contactPhone.trim(),
-      propertyCountry: country,
-      propertyAddress: country === "GB" ? form.propertyAddress.trim() : "",
-      propertyAddressEs: country === "ES" ? spanishDraftToInput(esAddress) : null,
-      bedrooms: Number(form.bedrooms),
-      bathrooms: Number(form.bathrooms),
-      receptionRooms: Number(form.receptionRooms),
-      furnishing: form.furnishing,
-      inspectionType: form.inspectionType,
-      tenantName: form.tenantName.trim() || null,
-      tenantEmail: form.tenantEmail.trim() || null,
-      tenantPhone: form.tenantPhone.trim() || null,
-      accessNotes: form.accessNotes.trim() || null,
-      decemberOffer: decemberOffer && decemberOfferActive(),
-      acceptTerms: true,
-      acceptPrivacy: true,
-      termsVersion: BOOKING_TERMS_VERSION,
-      privacyNoticeVersion: PRIVACY_NOTICE_VERSION,
-      locale: lang,
-    });
-    setReviewing(false);
-    setDone({ reference: row.reference, email: form.contactEmail.trim(), emailed: row.emailed });
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    setSending(true);
+    try {
+      let checkInUploadToken: string | undefined;
+      if (form.inspectionType === CHECK_OUT_INSPECTION && checkInPdf) {
+        try {
+          const pending = await client.bookings.reserveCheckInUpload({
+            email: form.contactEmail.trim(), inspectionType: CHECK_OUT_INSPECTION, sizeBytes: checkInPdf.size,
+          });
+          const uploaded = await fetch(pending.uploadUrl, {
+            method: "PUT", body: checkInPdf, headers: { "Content-Type": CHECK_IN_PDF_MIME },
+            credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
+            signal: AbortSignal.timeout(90_000),
+          });
+          if (!uploaded.ok) throw new Error(pdfCopy.error);
+          checkInUploadToken = pending.token;
+        } catch {
+          throw new Error(pdfCopy.error);
+        }
+      }
+      const row = await request.mutateAsync({
+        ...(checkInUploadToken ? { checkInUploadToken } : {}),
+        requestedDate: date,
+        requestedTime: time,
+        contactName: form.contactName.trim(),
+        contactEmail: form.contactEmail.trim(),
+        contactPhone: form.contactPhone.trim(),
+        propertyCountry: country,
+        propertyAddress: country === "GB" ? form.propertyAddress.trim() : "",
+        propertyAddressEs: country === "ES" ? spanishDraftToInput(esAddress) : null,
+        bedrooms: Number(form.bedrooms),
+        bathrooms: Number(form.bathrooms),
+        receptionRooms: Number(form.receptionRooms),
+        furnishing: form.furnishing,
+        inspectionType: form.inspectionType,
+        tenantName: form.tenantName.trim() || null,
+        tenantEmail: form.tenantEmail.trim() || null,
+        tenantPhone: form.tenantPhone.trim() || null,
+        accessNotes: form.accessNotes.trim() || null,
+        decemberOffer: decemberOffer && decemberOfferActive(),
+        acceptTerms: true,
+        acceptPrivacy: true,
+        termsVersion: BOOKING_TERMS_VERSION,
+        privacyNoticeVersion: PRIVACY_NOTICE_VERSION,
+        locale: lang,
+      });
+      setReviewing(false);
+      setDone({ reference: row.reference, email: form.contactEmail.trim(), emailed: row.emailed, checkInAttached: row.checkInAttached });
+      clearCheckIn();
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
   }
 
   if (done) {
@@ -448,6 +499,7 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
         <p className="text-[14px] text-ink-500">
           {done.emailed ? c.emailedCopy(<span className="break-all font-semibold text-ink-900">{done.email}</span>) : c.notEmailed}
         </p>
+        {done.checkInAttached && <p className="text-[14px] font-semibold text-ink-900">{pdfCopy.attached}</p>}
         <Link
           href="/my-bookings"
           className="mx-auto mt-1 text-[14px] font-semibold text-brand-800 underline-offset-4 hover:underline"
@@ -670,7 +722,10 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
               </Select>
             </Field>
             <Field label={c.inspectionLabel}>
-              <Select value={form.inspectionType} onChange={(e) => set("inspectionType")(e.target.value)}>
+              <Select value={form.inspectionType} onChange={(e) => {
+                if (e.target.value !== CHECK_OUT_INSPECTION) clearCheckIn();
+                set("inspectionType")(e.target.value);
+              }}>
                 {INSPECTION_TYPES.map((t) => (
                   <option key={t} value={t}>
                     {c.inspection[t as keyof typeof c.inspection]}
@@ -679,6 +734,26 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
               </Select>
             </Field>
           </div>
+
+          {form.inspectionType === CHECK_OUT_INSPECTION && (
+            <div className="grid gap-2 rounded-[12px] border border-ink-200 p-3.5">
+              <label className="text-[13px] font-semibold text-ink-900" htmlFor="booking-check-in-pdf">{pdfCopy.label}</label>
+              <p className="text-[12px] text-ink-600" id="booking-check-in-pdf-help">{pdfCopy.hint}</p>
+              <Input id="booking-check-in-pdf" type="file" accept=".pdf,application/pdf" ref={pdfInput}
+                aria-describedby="booking-check-in-pdf-help"
+                onChange={event => {
+                  const next = event.currentTarget.files?.[0] ?? null;
+                  const issue = next ? checkInFileError(next) : null;
+                  setCheckInError(issue ? lang === "es" ? "Seleccione un PDF de hasta 10 MB." : issue : null);
+                  setCheckInPdf(issue ? null : next);
+                  if (issue) event.currentTarget.value = "";
+                }} />
+              {checkInError && <ErrorNote error={checkInError} />}
+              {(checkInPdf || checkInError) && (
+                <Button type="button" variant="ghost" className="justify-self-start" onClick={clearCheckIn}>{pdfCopy.remove}</Button>
+              )}
+            </div>
+          )}
 
           <div className="mt-1 border-t border-ink-100 pt-4">
             <Label className="mb-3 text-ink-300">{c.tenantHeading}</Label>
@@ -714,7 +789,7 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
           </Field>
 
           <ErrorNote error={error} />
-          <Button type="submit" className="h-11 rounded-[10px] text-[15px]" disabled={request.isPending}>
+          <Button type="submit" className="h-11 rounded-[10px] text-[15px]" disabled={sending || request.isPending}>
             {c.submit}
           </Button>
           <p className="text-[12px] text-ink-500">{c.noPayment}</p>
@@ -723,7 +798,7 @@ function BookingForm({ defaults, quote, decemberOffer=false }: { defaults?: { na
       <TermsDialog
         open={reviewing}
         hasTenantDetails={hasTenantDetails}
-        pending={request.isPending}
+        pending={sending || request.isPending}
         onCancel={() => setReviewing(false)}
         onAgree={send}
       />

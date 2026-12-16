@@ -8,8 +8,8 @@
  */
 
 export const BOOKING_TERMS_VERSION = "booking-terms-2026-10-v1";
-export const PRIVACY_NOTICE_VERSION = "privacy-retention-2026-10-v1";
-export const LEGAL_UPDATED = "11 October 2026";
+export const PRIVACY_NOTICE_VERSION = "privacy-retention-2026-12-v2";
+export const LEGAL_UPDATED = "16 December 2026";
 
 /** Booking requests that never became a confirmed visit. */
 export const UNCONFIRMED_RETENTION_MONTHS = 12;
@@ -243,6 +243,7 @@ export const PRIVACY_NOTICE: LegalSection[] = [
         "Your details: name, email address and phone number, and the organisation you act for if relevant.",
         "Property and booking details: the property address, furnishing level, service type, preferred date and time, and any keys or access notes you give us.",
         "Tenant or occupier details, if you choose to give them: name, email address and phone number.",
+        "If you attach a previous check-in report to a check-out enquiry, we keep it privately with that booking so our inspection team can compare the property's condition. Only upload it if you are entitled to share it.",
         "A record of your agreement: the versions of these terms and this notice that you accepted, and the date and time you accepted them.",
         "Information created when we carry out the service: photographs and video of the property (which may incidentally show personal belongings), written condition entries, meter readings, signatures, and any comments or photographs a tenant adds through a review link.",
         "Our correspondence with you, and invoicing and payment records.",
@@ -338,8 +339,8 @@ export const PRIVACY_NOTICE: LegalSection[] = [
             `${COMPLETED_RETENTION_YEARS} years from the end of the tenancy they relate to — or from the report date, if we are not told when the tenancy ended. We review these records at least once a year and then securely delete or anonymise them.`,
           ],
           [
-            "Booking emails and correspondence",
-            "For the same period as the booking or report they relate to, then deleted.",
+            "Previous check-in reports submitted with an enquiry, booking emails and correspondence",
+            "For the same period as the booking or report they relate to, then deleted. Unsubmitted upload copies are cleared separately.",
           ],
           [
             "Invoices and accounting records",

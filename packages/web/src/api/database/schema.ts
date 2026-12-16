@@ -382,6 +382,17 @@ export const bookingRequests = pgTable(
   ],
 );
 
+/** Private PDF reservations for guest check-out enquiries. Never exposed via PostgREST. */
+export const bookingCheckInUploads = pgTable("booking_check_in_uploads", {
+  id: text("id").primaryKey(),
+  bookingId: text("booking_id").unique().references(() => bookingRequests.id, { onDelete: "set null" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  contactHash: text("contact_hash").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  expiresAt: timestamp("expires_at", { mode: "date", precision: 3 }).notNull(),
+  stagingCleanedAt: timestamp("staging_cleaned_at", { mode: "date", precision: 3 }),
+}, (t) => [index("booking_check_in_expiry_idx").on(t.expiresAt)]);
+
 /** Immutable public report snapshots. Only a SHA-256 digest of the bearer token is stored. */
 export const tenantReports = pgTable("tenant_reports", {
   id: text("id").primaryKey(),

@@ -1,6 +1,7 @@
 import { and, inArray, lt } from "drizzle-orm";
 import { db } from "../database";
 import * as schema from "../database/schema";
+import { purgeBookingCheckIns } from "./booking-check-in";
 import { COMPLETED_RETENTION_YEARS, UNCONFIRMED_RETENTION_MONTHS } from "./booking-terms";
 
 /** Statuses for requests that never turned into a visit. */
@@ -41,6 +42,7 @@ export async function purgeExpiredBookings(at: Date = new Date()) {
       ),
     )
     .returning({ id: schema.bookingRequests.id });
+  await purgeBookingCheckIns(at);
   return { unconfirmed: stale.length, completed: old.length };
 }
 

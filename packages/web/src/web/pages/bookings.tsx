@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { orpc } from "../lib/api";
+import { client, orpc } from "../lib/api";
 import { useMe } from "../queries/account";
 import { dateTimeInZone, slotInstants } from "../../api/lib/diary-time";
 import { Link } from "wouter";
-import { CalendarCheck2, CalendarClock, Check, Mail, MailCheck, MailWarning, MapPin, Phone, Send, Trash2, UserRound, X } from "lucide-react";
+import { CalendarCheck2, CalendarClock, Check, Download, Mail, MailCheck, MailWarning, MapPin, Phone, Send, Trash2, UserRound, X } from "lucide-react";
 import { AppShell } from "../components/app-shell";
 import { Button } from "../components/ui/button";
 import { Card, Input, Label } from "../components/ui/field";
@@ -340,6 +340,18 @@ function OfficeDiary() {
                   </Button>
                 </div>
               </div>
+
+              {b.checkInAttached && (
+                <div className="mt-3">
+                  <Button size="sm" variant="outline" className="h-9 rounded-[9px]" disabled={busy === b.id}
+                    onClick={() => void act(b.id, async () => {
+                      const pdf = await client.bookings.downloadCheckIn({ id: b.id });
+                      window.location.assign(pdf.url);
+                    })}>
+                    <Download className="size-4" /> Download previous check-in (PDF)
+                  </Button>
+                </div>
+              )}
 
               {panel?.id === b.id && (
                 <ActionPanel

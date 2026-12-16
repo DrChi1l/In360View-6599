@@ -16,7 +16,7 @@ import {Field,useWork} from "@/components/editor-ui";
 import {useColors} from "@/hooks/use-colors";
 type Icon=keyof typeof Ionicons.glyphMap;
 function MenuRow({label,icon,onPress,detail,danger=false,external=false}:{label:string;icon:Icon;onPress:()=>void;detail?:string;danger?:boolean;external?:boolean}){
- const c=useColors();return <Pressable accessibilityRole={external?"link":"button"} accessibilityLabel={label} onPress={onPress} style={({pressed})=>({minHeight:44,flexDirection:"row",alignItems:"center",gap:12,paddingHorizontal:12,paddingVertical:9,borderBottomWidth:1,borderBottomColor:c.border,backgroundColor:pressed?c.background:c.card})}>
+ const c=useColors();return <Pressable accessibilityRole={external?"link":"button"} accessibilityLabel={label} onPress={onPress} style={({pressed})=>({minHeight:44,flexDirection:"row",alignItems:"center",gap:10,paddingHorizontal:13,paddingVertical:9,borderBottomWidth:1,borderBottomColor:c.border,backgroundColor:pressed?c.background:c.card})}>
  <Ionicons name={icon} size={19} color={danger?c.destructive:c.primary}/><View style={{flex:1,gap:2}}><Text style={{fontSize:14,fontWeight:"500",color:danger?c.destructive:c.foreground}}>{label}</Text>{detail&&<Text style={{fontSize:12,color:c.mutedForeground}}>{detail}</Text>}</View><Ionicons name="chevron-forward" size={15} color={c.mutedForeground}/></Pressable>
 }
 export default function Account(){
@@ -30,9 +30,9 @@ export default function Account(){
  <QueryState loading={q.isPending} error={q.isError} retry={()=>void q.refetch()}/>
  {section==="menu"&&<>
   {q.data&&<Panel><ProfilePhoto key={q.data.id} userId={q.data.id} name={q.data.name} email={q.data.email} detail={[q.data.companyName,q.data.role].filter(Boolean).join(" · ")}/></Panel>}
- <Action kind="primary" icon="cloud-offline-outline" label={t("Offline workspace")} onPress={()=>router.push("/offline")}/>
+ <Action kind="secondary" icon="cloud-offline-outline" label={t("Offline workspace")} onPress={()=>router.push("/offline")}/>
  <Section title={t("Workspace")}/>
- <View style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:3,overflow:"hidden"}}>
+ <View style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:14,overflow:"hidden"}}>
  {q.data?.role==="admin"&&Platform.OS!=="web"&&<MenuRow label={t("Notifications")} icon="notifications-outline" onPress={()=>router.push("/admin-notifications")}/>}
  <MenuRow label={t("Properties")} icon="home-outline" onPress={()=>router.push("/(tabs)/explore")}/>
  <MenuRow label={t("Invoices")} icon="receipt-outline" onPress={()=>router.push("/invoices")}/>
@@ -43,7 +43,7 @@ export default function Account(){
  {q.data?.role==="admin"&&<MenuRow label={t("Website bookings")} icon="briefcase-outline" onPress={()=>router.push({pathname:"/diary",params:{mode:"bookings"}})}/>}
  </View>
  <Section title="In360View"/><LanguagePicker/>
- <View style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:3,overflow:"hidden"}}>
+ <View style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:14,overflow:"hidden"}}>
  <MenuRow label={t("Settings")} icon="settings-outline" onPress={()=>{if(!q.data)return;N(q.data.name);C(q.data.companyName??"");P(q.data.phone??"");S("settings");}}/>
  <MenuRow label={t("Sync settings")} icon="sync-outline" onPress={()=>S("sync")}/>
  <MenuRow label={t("New features")} icon="gift-outline" onPress={()=>S("features")}/>

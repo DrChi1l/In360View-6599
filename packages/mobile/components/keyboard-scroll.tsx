@@ -41,7 +41,7 @@ export function KeyboardScroll({children,...props}:ScrollViewProps){
   return()=>{subs.forEach(s=>s.remove());if(timer.current)clearTimeout(timer.current);};
  },[update]);
  useEffect(()=>{reveal();},[inset,reveal]);
- return <FocusContext.Provider value={{focus:input=>{focused.current=input;const metrics=Keyboard.metrics();if(metrics)keyboardTop.current=metrics.screenY;update();},blur:input=>{if(focused.current===input)focused.current=null;},reveal}}>
+ return <FocusContext.Provider value={{focus:input=>{focused.current=input;const metrics=Keyboard.metrics?.();if(metrics)keyboardTop.current=metrics.screenY;update();},blur:input=>{if(focused.current===input)focused.current=null;},reveal}}>
  <View ref={viewport} collapsable={false} style={{flex:1,paddingBottom:inset}} onLayout={update}>
  <ScrollView {...props} ref={scroll} style={[{flex:1},props.style]} automaticallyAdjustKeyboardInsets={false} keyboardShouldPersistTaps={props.keyboardShouldPersistTaps??"handled"} keyboardDismissMode={props.keyboardDismissMode??(Platform.OS==="ios"?"interactive":"on-drag")} scrollEventThrottle={16} onLayout={event=>{props.onLayout?.(event);reveal();}} onScroll={event=>{offset.current=event.nativeEvent.contentOffset.y;props.onScroll?.(event);}}>{children}</ScrollView>
  </View></FocusContext.Provider>;

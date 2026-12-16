@@ -65,13 +65,15 @@ export const properties = {
         .object({
           search: z.string().max(120).optional(),
           includeArchived: z.boolean().default(false),
+          archivedOnly: z.boolean().optional(),
           limit: z.number().int().min(1).max(200).default(100),
         })
         .default({ includeArchived: false, limit: 100 }),
     )
     .handler(async ({ input, context }) => {
       const where = [ownershipFilter(context.user.id, context.user.role)];
-      if (!input.includeArchived) where.push(eq(schema.properties.archived, false));
+      if (input.archivedOnly) where.push(eq(schema.properties.archived, true));
+      else if (!input.includeArchived) where.push(eq(schema.properties.archived, false));
       if (input.search?.trim()) {
         const q = `%${input.search.trim()}%`;
         where.push(
@@ -322,8 +324,9 @@ export const properties = {
       const [row] = await db
         .update(schema.properties)
         .set({ archived: input.archived, updatedAt: new Date() })
-        .where(eq(schema.properties.id, input.id))
+        .where(and(eq(schema.properties.id, input.id), eq(schema.properties.userId, context.user.id)))
         .returning();
+      if (!row) throw new ORPCError("NOT_FOUND");
       return row;
     }),
 

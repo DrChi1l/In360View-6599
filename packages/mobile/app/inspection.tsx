@@ -44,7 +44,7 @@ function ChecklistEditor({room,locked,onSaved,onNext,nextLabel,onDirty,reportId,
  const save=(advance:boolean,after?:()=>void)=>work.run(async()=>{const completed=advance||complete;const items=Object.entries(edits).map(([id,fields])=>({id,...fields}));await client.inspection.saveRoomBatch({roomId:room.id,room:{completed},items});onSaved({completed},items);setComplete(completed);setEdits({});onDirty(false);if(advance)onNext();else after?.();});
  const assessed=room.items.filter(i=>{const options=template?.rows.find(r=>r.name===i.name)?.options??[];const v=edits[i.id]?.description===undefined?i.description:edits[i.id].description;return options.length?!!v&&options.includes(v):!!(edits[i.id]?.notes??i.notes)?.trim();}).length;
  return <>
- <Panel><Progress value={assessed} total={room.items.length}/><Line muted>Record only what was actually checked or observed. Delete an unwanted point using its bin. Other unsaved section edits are retained.</Line></Panel>
+ {!locked&&<Panel><Progress value={assessed} total={room.items.length}/><Line muted>Record only what was actually checked or observed. Delete an unwanted point using its bin. Other unsaved section edits are retained.</Line></Panel>}
  {room.items.map(original=>{const item={...original,...edits[original.id]};const options=template?.rows.find(row=>row.name===item.name)?.options??[];
  const card=<Panel><View style={{flexDirection:"row",alignItems:"center",gap:8}}><Text style={{flex:1,fontSize:16,fontWeight:"600",color:c.foreground}}>{item.name}</Text>{!locked&&<Pressable accessibilityRole="button" accessibilityLabel={"Delete "+item.name} disabled={work.busy||deleting} onPress={()=>remove(original)} hitSlop={8} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",opacity:deleting?.4:1}}><Ionicons name="trash-outline" size={20} color={c.destructive}/></Pressable>}</View>
  {locked?<><Line>{item.description??"Not recorded"}</Line>{!!item.notes&&<Line muted>{item.notes}</Line>}</>:<>
@@ -59,6 +59,50 @@ function ChecklistEditor({room,locked,onSaved,onNext,nextLabel,onDirty,reportId,
  {work.error&&<Line>{work.error}</Line>}</Panel>}
  </>;
 }
+function InspectionSummary({data,locked,isChecklist,done,total,continueInspection,openDelivery,onOpenPdf}:{data:Detail;locked:boolean;isChecklist:boolean;done:number;total:number;continueInspection:()=>void;openDelivery:()=>void;onOpenPdf?:()=>void}){
+ const c=useColors();
+ const location=[data.property.city,data.property.postcode==="—"?null:data.property.postcode].filter(Boolean).join(" · ");
+ const date=new Date(data.report.inspectionDate).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+ return <View style={{padding:16,gap:13,borderRadius:16,backgroundColor:c.card,borderColor:c.border,borderWidth:1}}>
+  <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:8}}>
+   <Text style={{color:c.mutedForeground,fontSize:11,fontWeight:"700",letterSpacing:1}}>{locked?"READ-ONLY RECORD":isChecklist?"INSPECTION CHECKLIST":"INSPECTION OVERVIEW"}</Text>
+   <StatusChip status={data.report.status}/>
+  </View>
+  <View style={{gap:4}}>
+   {!!location&&<Line muted>{location}</Line>}
+   <Line>{date} · {data.report.tenantPresent?"Tenant present":"Tenant not present"}</Line>
+   {!!data.property.landlordName&&<Line muted>Landlord: {data.property.landlordName}</Line>}
+   {!!data.property.tenantName&&<Line muted>Tenant: {data.property.tenantName}</Line>}
+  </View>
+  {locked?<>
+   <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+    <View style={{paddingVertical:7,paddingHorizontal:10,borderRadius:8,backgroundColor:c.secondary,flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name={isChecklist?"list-outline":"home-outline"} size={15} color={c.foreground}/><Line>{total} {isChecklist?(total===1?"section":"sections"):(total===1?"room":"rooms")}</Line></View>
+    <View style={{paddingVertical:7,paddingHorizontal:10,borderRadius:8,backgroundColor:c.secondary,flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name="images-outline" size={15} color={c.foreground}/><Line>{data.photos.length} {data.photos.length===1?"photo":"photos"}</Line></View>
+   </View>
+   {onOpenPdf&&<Action kind="primary" icon="document-text-outline" label="Open final PDF" onPress={onOpenPdf}/>}
+   <Action kind={onOpenPdf?"quiet":"primary"} icon={onOpenPdf?"shield-checkmark-outline":"document-text-outline"} label={onOpenPdf?"Signatures & delivery":"View PDF & signatures"} onPress={openDelivery}/>
+  </>:<>
+   <Progress value={done} total={total}/>
+   {data.report.status!=="draft"&&done!==total&&<Line muted>Some sections were not marked complete. Section progress is separate from report status.</Line>}
+   <Line muted>{data.photos.length} evidence photos</Line>
+   {done<total&&<Action kind="primary" icon="arrow-forward" label="Continue inspection" onPress={continueInspection}/>}
+  </>}
+ </View>;
+}
+
+function RecordedRooms({rooms,openRoom}:{rooms:Detail["rooms"];openRoom:(id:string)=>void}){
+ const c=useColors();
+ return <View style={{borderColor:c.border,borderWidth:1,borderRadius:14,backgroundColor:c.card,overflow:"hidden"}}>
+  {rooms.map((r,i)=><Pressable key={r.id} accessibilityRole="button" onPress={()=>openRoom(r.id)}
+   style={({pressed})=>({flexDirection:"row",alignItems:"center",minHeight:64,paddingHorizontal:12,paddingVertical:10,gap:11,
+    borderTopWidth:i>0?1:0,borderColor:c.border,backgroundColor:pressed?c.secondary:c.card})}>
+   <View style={{width:36,minHeight:36,borderRadius:10,backgroundColor:c.secondary,alignItems:"center",justifyContent:"center"}}><Text style={{color:c.foreground,fontSize:12,fontWeight:"700",fontVariant:["tabular-nums"]}}>{String(i+1).padStart(2,"0")}</Text></View>
+   <View style={{flex:1,minWidth:0,gap:2}}><Text style={{color:c.foreground,fontSize:15,fontWeight:"700"}}>{r.name}</Text><Text style={{color:c.mutedForeground,fontSize:12,lineHeight:17}}>{r.items.length} {r.items.length===1?"item":"items"} · {r.photoCount} {r.photoCount===1?"photo":"photos"}</Text></View>
+   <Ionicons name="chevron-forward" size={16} color={c.mutedForeground}/>
+  </Pressable>)}
+ </View>;
+}
+
 export default function Inspection(){
  const {id,roomId:initialRoom,itemId:initialItem}=useLocalSearchParams<{id:string;roomId?:string;itemId?:string}>();const router=useRouter();const cache=useQueryClient();const work=useWork();const c=useColors();
  const network=useNetworkState(),offline=network.isConnected===false||network.isInternetReachable===false;
@@ -94,6 +138,7 @@ export default function Inspection(){
    })}]);
  };
  const openOffline=()=>router.push({pathname:"/offline",params:{reportId:id,openSaved:"1",...(room?{roomId:room.id}:{}),...(item?{itemId:item.id}:{})}});
+ const openDelivery=()=>router.push({pathname:"/delivery",params:{id}});
  const nextRoomLabel=nextRoom?"Complete & next section":"Complete & review report";
  const nextItemLabel=nextItem?"Save & next item":"Save & review room";
  return <Screen key={item?.id??room?.id??"overview"} compact title={item?.name??room?.name??d?.property.addressLine1??"Inspection"} subtitle={d?room?`Section ${d.rooms.findIndex(r=>r.id===room.id)+1} of ${d.rooms.length}${item?` · Item ${room.items.findIndex(i=>i.id===item.id)+1} of ${room.items.length}`:""}`:reportType(d.report.type)+" · "+(d.report.reference??d.report.status):undefined}>
@@ -101,9 +146,9 @@ export default function Inspection(){
  {offline&&<Panel><Line>No internet connection. You can keep this screen open or continue a downloaded draft. Unsaved changes from the online editor don’t move to the offline draft.</Line>{id&&<Action kind="secondary" icon="cloud-offline-outline" label="Open offline copy" disabled={checklistDirty} onPress={openOffline}/>}</Panel>}
  {!offline&&room&&!locked&&d?.report.status==="draft"&&<Action kind="quiet" icon="cloud-offline-outline" label="Work offline" disabled={checklistDirty} onPress={openOffline}/>}
  <QueryState loading={q.isPending&&!offline} error={q.isError&&!offline} retry={()=>void q.refetch()}/>{work.error&&<Line>{work.error}</Line>}{room&&!item&&nextRoom&&<Line muted>Next section: {nextRoom.name}</Line>}
- {d&&<>{locked&&<Panel><Line>Signed report — read only</Line></Panel>}
+ {d&&<>
  {room&&checklist?<>{!locked&&<Action icon="sparkles-outline" label="Guru – sort section photos" disabled={checklistDirty} onPress={openGuru}/>}<ChecklistEditor key={room.id} room={room} locked={locked} onSaved={saved} onNext={advanceRoom} nextLabel={nextRoomLabel} onDirty={setChecklistDirty} reportId={id} photos={d.photos} onDelete={deleteItem} deleting={work.busy} onRemoveSection={deleteSection}/>{!locked&&<PhotoActions reportId={id} roomId={room.id} count={photos.length} disabled={checklistDirty}/> }</>:item&&room?<>{!locked&&<PhotoActions reportId={id} roomId={room.id} itemId={item.id} count={photos.length}/>} {!locked&&<Action kind="secondary" icon="sparkles-outline" label="Guru – sort photos across this room" onPress={openGuru}/>}<Section title="Item assessment"/><Editor key={item.id} reportId={id} room={room} item={item} locked={locked} refresh={refresh} onSaved={saved} onNext={advanceItem} nextLabel={nextItemLabel}/></>:room?<>
- <Panel><Progress value={room.items.filter(i=>i.condition&&i.cleanliness).length} total={room.items.length}/><Line muted>{room.completed?"Room marked complete":"Assess items, review the room and save its completion status."}</Line></Panel>
+ {!locked&&<Panel><Progress value={room.items.filter(i=>i.condition&&i.cleanliness).length} total={room.items.length}/><Line muted>{room.completed?"Room marked complete":"Assess items, review the room and save its completion status."}</Line></Panel>}
  {!locked&&<Panel><Action icon="sparkles-outline" label="Guru – sort room photos" onPress={openGuru}/><Line muted>Import a whole room of photographs and review Guru’s item suggestions.</Line></Panel>}
  <Section title="Room items" action={!locked?<Action kind="quiet" icon="add" label={adding?"Cancel":"Add"} onPress={()=>A(!adding)}/>:undefined}/>
  {!locked&&<Line muted>Swipe left on an item to reveal Delete.</Line>}
@@ -113,25 +158,25 @@ export default function Inspection(){
  {overview&&<Editor key={room.id} reportId={id} room={room} locked={locked} refresh={refresh} onSaved={saved} onNext={advanceRoom} nextLabel={nextRoomLabel}/>}
  {!locked&&<Action kind="secondary" icon="camera-outline" label="Take or upload room photographs" onPress={()=>router.push({pathname:"/capture",params:{reportId:id,roomId:room.id}})}/>}
  </>:<>
- <Panel><View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}><Text style={{flex:1,fontWeight:"700",fontSize:18,color:c.foreground}}>{d.property.addressLine1}</Text><StatusChip status={d.report.status}/></View><Line muted>{[d.property.city,d.property.postcode==="—"?null:d.property.postcode].filter(Boolean).join(" · ")}</Line><Line muted>{new Date(d.report.inspectionDate).toLocaleDateString("en-GB")} · {d.report.tenantPresent?"Tenant present":"Tenant not present"}</Line>{!!d.property.landlordName&&<Line muted>Landlord: {d.property.landlordName}</Line>}{!!d.property.tenantName&&<Line muted>Tenant: {d.property.tenantName}</Line>}<Section title={isChecklist?"Checklist progress":"Inspection progress"}/><Progress value={done} total={total}/>{d.report.status!=="draft"&&done!==total&&<Line muted>Report status and recorded section completion are separate. Some sections were not marked complete in the original report.</Line>}<Line muted>{d.photos.length} evidence photos</Line>{!locked&&done<total&&<Action kind="primary" icon="arrow-forward" label="Continue inspection" onPress={()=>{const next=d.rooms.find(r=>!r.completed);if(next)openRoom(next.id);}}/>}</Panel>
+ <InspectionSummary data={d} locked={locked} isChecklist={isChecklist} done={done} total={total} continueInspection={()=>{const next=d.rooms.find(r=>!r.completed);if(next)openRoom(next.id);}} openDelivery={openDelivery} onOpenPdf={d.pdfUrl?()=>void Linking.openURL(d.pdfUrl!):undefined}/>
  {d.report.type==="mid_term"&&!locked&&<MidTermCover d={d} refresh={refresh}/>}
  {!locked&&<Panel><Action icon="sparkles-outline" label="Open Guru assistant" onPress={()=>router.push({pathname:"/(tabs)/guru",params:{reportId:id}})}/><Line muted>Choose a room for photo sorting or review this report.</Line></Panel>}
- <Section title={isChecklist?"01   Inspection checklist":"01   Rooms & contents"} action={!locked&&!isChecklist?<Action kind="quiet" icon="add" label={adding?"Cancel":"Add"} onPress={()=>A(!adding)}/>:undefined}/>
- {d.rooms.map(r=><NavRow key={r.id} title={r.name} detail={r.items.length+" items · "+r.photoCount+" photos"} icon={r.completed?"checkmark-circle-outline":"home-outline"} onPress={()=>openRoom(r.id)}/>)}
+ <Section title={isChecklist?"Inspection checklist":"Rooms & contents"} action={!locked&&!isChecklist?<Action kind="quiet" icon="add" label={adding?"Cancel":"Add"} onPress={()=>A(!adding)}/>:undefined}/>
+ {locked&&d.rooms.length>0?<RecordedRooms rooms={d.rooms} openRoom={openRoom}/>:d.rooms.map(r=><NavRow key={r.id} title={r.name} detail={r.items.length+" items · "+r.photoCount+" photos"} icon={r.completed?"checkmark-circle-outline":"home-outline"} onPress={()=>openRoom(r.id)}/>)}
  {adding&&!locked&&!isChecklist&&<Panel><Field label="Room name" value={newRoom} onChange={R}/><Action kind="primary" label="Add room" disabled={work.busy||!newRoom.trim()} onPress={()=>work.run(async()=>{await client.inspection.addRoom({reportId:id,name:newRoom.trim(),roomType:"custom",withTemplateItems:true});R("");A(false);await refresh();})}/></Panel>}
- <Section title="02   Property checks"/>
+ <Section title="Property checks"/>
  {d.report.type==="mid_term"&&<NavRow title="Report cover & branding" detail="Front photograph, prepared by and logo" icon="image-outline" onPress={()=>router.push({pathname:"/report-details",params:{id}})}/>}
  <NavRow title="Inspection details" detail="Tenant presence, summary, meters, keys and alarms" icon="key-outline" onPress={()=>router.push({pathname:"/report-details",params:{id}})}/>
- <Section title="03   Evidence"/>
+ <Section title="Evidence"/>
  {!locked&&d.report.status==="draft"&&<NavRow title="Work offline" detail="Download this draft before the visit. Photos and notes save on this phone." icon="cloud-offline-outline" onPress={openOffline}/>}
  {!locked&&<Action kind="secondary" icon="camera-outline" label="Take or upload report photographs" onPress={()=>router.push({pathname:"/capture",params:{reportId:id}})}/>}
  <NavRow title={evidence?"Hide evidence gallery":"Evidence gallery"} detail={photos.length+" photographs"} icon="images-outline" onPress={()=>E(!evidence)}/>
  {evidence&&<View style={{gap:10}}>{photos.map(p=><Panel key={p.id}><Image source={{uri:p.thumbUrl}} style={{width:"100%",height:180,borderRadius:6}} resizeMode="contain"/><Line muted>{p.caption??"Inspection evidence"}</Line>{!locked&&<Action kind="danger" label="Remove photograph" onPress={()=>confirm("Remove photograph?",()=>work.run(async()=>{await client.photos.remove({id:p.id});await refresh();}))}/>}</Panel>)}</View>}
- <Section title="04   Review & delivery"/>
+ <Section title={locked?"Report options":"Review & delivery"}/>
  {!locked&&d.report.status==="draft"&&<Action kind="primary" icon="checkmark-circle-outline" label="Mark report completed" disabled={work.busy||!total||done!==total} onPress={()=>work.run(async()=>{await client.reports.complete({id});await refresh();})}/>}
  {!locked&&d.report.status==="draft"&&done!==total&&<Line muted>Complete every room before finalising the inspection.</Line>}
- <NavRow title={d.report.type==="mid_term"?"Preview, PDF & delivery":"Signatures, PDF & delivery"} detail={d.report.type==="mid_term"?"Tenant signature optional · preview and email":"Preview, collect signatures and issue report"} icon="document-text-outline" onPress={()=>router.push({pathname:"/delivery",params:{id}})}/>
- {d.pdfUrl&&<Action kind="secondary" icon="document-outline" label="Open existing PDF" onPress={()=>void Linking.openURL(d.pdfUrl!)}/>}
+ {!locked&&<NavRow title={d.report.type==="mid_term"?"Preview, PDF & delivery":"Signatures, PDF & delivery"} detail={d.report.type==="mid_term"?"Tenant signature optional · preview and email":"Preview, collect signatures and issue report"} icon="document-text-outline" onPress={openDelivery}/>}
+ {!locked&&d.pdfUrl&&<Action kind="secondary" icon="document-outline" label="Open existing PDF" onPress={()=>void Linking.openURL(d.pdfUrl!)}/>}
  <Action kind="quiet" icon="open-outline" label="Open on website" onPress={()=>void Linking.openURL("https://www.in360view.co.uk/view/"+encodeURIComponent(id))}/>
  {removal.isSuccess&&(removal.data.archived
   ?<Action kind="secondary" icon="arrow-undo-outline" label="Restore archived report" disabled={work.busy} onPress={()=>void work.run(async()=>{

@@ -94,7 +94,18 @@ for(const type of ["check_in","check_out","inventory_only","mid_term"]){
  }
  assert(urls.includes(galleryUrl),"Missing cover/gallery link "+type);
  for(const p of photos.slice(0,3))assert(urls.includes(galleryUrl+"?photo="+p.id),"Missing image link "+type);
- assert(urls.includes(galleryUrl+"?photo=cover"));
+ const photoAnchors=(result.getPage(0).node.Annots()?.asArray()??[])
+   .map(ref=>result.context.lookup(ref,PDFDict))
+   .filter(annot=>annot.lookupMaybe(PDFName.of("A"),PDFDict)?.lookupMaybe(PDFName.of("URI"),PDFString)?.decodeText()===galleryUrl+"?photo=cover");
+ assert.equal(photoAnchors.length,1,"Exactly one link must cover the property photograph: "+type);
+ const rect=photoAnchors[0].lookup(PDFName.of("Rect"),PDFArray);
+ const [left,bottom,right,top]=[0,1,2,3].map(i=>rect.lookup(i,PDFNumber).asNumber());
+ const width=right-left,height=top-bottom;
+ if(type==="mid_term") {
+  assert(width<result.getPage(0).getWidth()*.53&&bottom>=290,"Mid-Term must use a left column");
+ } else {
+  assert(width>result.getPage(0).getWidth()*.8&&width>height&&top<=540,"Inventory must place a wide photo below the address");
+ }
  console.log("Gallery URI smoke passed",type,urls.length);
 }
 

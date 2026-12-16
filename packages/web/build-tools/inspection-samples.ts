@@ -146,21 +146,24 @@ export async function writePublicInspectionSamples(out: URL, logo: Uint8Array) {
     const images = await artwork(slug);
     const cover=images.get(3);
     assert(cover, "Missing approved cover illustration for "+slug);
-    if (type === "mid_term") {
-      // Preserve the existing public cover treatment; this change is to body fixtures.
-      const {width,height}=await sharp(cover).metadata();
-      if(width&&height) images.set(3,await sharp(cover).extract({left:0,top:0,width,height:Math.round(height*.59)}).jpeg({quality:92}).toBuffer());
-    }
+    // The old illustrative artwork has a baked white fade. Extract the original
+    // elevation from it for the cover without touching any of the evidence photos.
+    const {width,height}=await sharp(cover).metadata();
+    assert(width&&height,"Missing cover dimensions for "+slug);
+    const top=type==="mid_term"?0:Math.round(height*.065);
+    const bottom=Math.round(height*(type==="mid_term"?.59:.56));
+    images.set(3,await sharp(cover).extract({left:0,top,width,height:bottom-top}).jpeg({quality:92}).toBuffer());
     const inspectionDate=new Date(type==="check_in"?"2026-01-12T10:00:00Z":type==="mid_term"?"2026-06-16T10:00:00Z":"2026-12-11T10:00:00Z");
     const {summary,...body}=sampleBody(type);
     const objectMap=new Map([...images].map(([id,image])=>["sample/"+id+".jpg",image]));
     for(const photo of body.photos) assert(objectMap.has(photo.storageKey), slug+" missing approved illustration "+photo.storageKey);
     const data: PdfReportData = {
+      illustratedSample:true,
       report:{id:"example-" + slug,type,status:"draft",reference:prefix+"-SAMPLE-001",inspectionDate,
         clerkName:"Example Inventories",clerkEmail:null,tenantPresent:false,weather:null,
         generalCondition:"good",generalCleanliness:"generally_clean",maintenanceIssues:type==="mid_term"?"Monitor the living-room skirting rub and kitchen tap base.":type==="check_in"?"Existing light scuff to the lower entrance frame.":null,
         tenantObservations:null,summaryNotes:summary,completedAt:null,lockedAt:null},
-      property:{addressLine1:"Flat 2, Example Court",addressLine2:"Fictional sample address",postcode:"",city:null,reference:null,propertyType:"Flat",furnishing:"Unfurnished",bedrooms:1,bathrooms:1,frontPhotoKey:"sample/3.jpg",landlordName:null,landlordEmail:null,tenantName:null,tenantEmail:null,notes:null},
+      property:{addressLine1:"Flat 2, Example Court",addressLine2:null,postcode:"",city:null,reference:null,propertyType:"Flat",furnishing:"Unfurnished",bedrooms:1,bathrooms:1,frontPhotoKey:"sample/3.jpg",landlordName:null,landlordEmail:null,tenantName:null,tenantEmail:null,notes:null},
       ...body, signatures:[],
       logoBytes:logo,brandLogoBytes:logo,galleryUrl:null,
       keyFindings:type==="check_in"?[{roomId:"hall",text:"Existing light scuff to the lower entrance door frame."},{roomId:"kitchen",text:"Faint mark beside the sink noted at check-in."}]:undefined,

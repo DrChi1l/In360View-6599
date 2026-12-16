@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { decodePDFRawStream, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream } from "pdf-lib";
+import sharp from "sharp";
 import { buildReportPdf, type PdfReportData } from "../src/api/lib/pdf";
 
 const approvedAssets = new URL("./samples/", import.meta.url);
@@ -51,6 +52,12 @@ const formats = [
 export async function writePublicInspectionSamples(out: URL, logo: Uint8Array) {
   for (const {slug,type,prefix,title} of formats) {
     const images = await artwork(slug);
+    if (type === "mid_term") {
+      // The approved fictional artwork has a white fade baked into its lower
+      // third. Trim that old graphic treatment for the new photo column only.
+      const {width,height}=await sharp(images[0]).metadata();
+      if(width&&height) images[0]=await sharp(images[0]).extract({left:0,top:0,width,height:Math.round(height*.59)}).jpeg({quality:92}).toBuffer();
+    }
     const objectMap = new Map(images.map((image,index)=>["sample/" + index + ".jpg", image]));
     const rooms: PdfReportData["rooms"] = [
       {id:"hall", name:"Entrance hall", ...(type==="mid_term" ? {roomType:"mid_term_checklist"} : {}), condition:"good", cleanliness:"clean",

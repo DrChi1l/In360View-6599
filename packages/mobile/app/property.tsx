@@ -7,6 +7,7 @@ import {Alert,Image,Text,View} from "react-native";
 import {useLocalSearchParams,useRouter} from "expo-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {client,orpc} from "@/lib/api";
+import {assertNoPendingOfflineProperty} from "@/lib/offline";
 import {Screen,Panel,Line,Action,QueryState,reportType,NavRow,Section,StatusChip} from "@/components/mobile-ui";
 import {UkPostcodePicker} from "@/components/uk-postcode-picker";
 import {ukPostcode} from "../../web/src/api/lib/uk-postcode";
@@ -59,6 +60,21 @@ export default function Property(){
      })},
    ]);
  };
+ const deleteEmpty=()=>{
+   if(!d||d.canDeleteEmpty!==true||work.busy)return;
+   Alert.alert("Delete property","Permanently delete "+d.property.addressLine1+"? This cannot be undone. Sync any drafts on your other devices first.",[
+     {text:"Cancel",style:"cancel"},
+     {text:"Delete property",style:"destructive",onPress:()=>void work.run(async()=>{
+       const account=await client.account.me();
+       if(!account)throw Error("Sign in again before deleting this property.");
+       await assertNoPendingOfflineProperty(account.id,id);
+       await client.properties.deleteEmpty({id});
+       router.replace("/(tabs)/explore");
+       await cache.invalidateQueries({queryKey:orpc.properties.list.key()});
+       cache.removeQueries({queryKey:["property",id],exact:true,type:"inactive"});
+     })},
+   ]);
+ };
  return <Screen compact title={id==="new"?"New property":edit?"Edit property":d?.property.addressLine1??"Property"} subtitle={d&&!edit?[d.property.city,d.property.postcode==="—"?null:d.property.postcode].filter(Boolean).join(" · "):undefined}
  topAction={start&&!edit&&d&&!d.property.archived&&["clerk","admin"].includes(me.data?.role??"")?<OfflineStartAction propertyId={id} disabled={work.busy}/>:undefined}>
  <Action kind="quiet" icon="chevron-back" label={edit&&id!=="new"?"Cancel editing":start?"Cancel new inspection":"Back to properties"} onPress={()=>{if(edit&&id!=="new")setEdit(false);else if(start){K(null);Start(false);Present(null);setAddTenancy(false);}else router.back();}}/>
@@ -89,7 +105,8 @@ export default function Property(){
  {!d.reports.length&&<Panel><Line muted>No reports yet.</Line></Panel>}
  <PropertyReportArchive reports={d.archivedReports} open={open}/>
  <Section title="Upcoming inspections"/>{d.upcoming.map(r=><Panel key={r.id}><Line>{reportType(r.type)}</Line><Line muted>{new Date(r.scheduledFor).toLocaleString("en-GB")}</Line></Panel>)}{!d.upcoming.length&&<Line muted>No upcoming inspections.</Line>}
- {!d.property.archived&&<Panel><Section title="Manage property" detail="Archive this property without removing its history."/><Action kind="quiet" icon="archive-outline" label="Archive property" disabled={work.busy} onPress={toggleArchive}/></Panel>}
+ {(!d.property.archived||d.canDeleteEmpty===true)&&<Panel><Section title="Manage property" detail={d.property.archived?undefined:"Archive this property without removing its history."}/>{!d.property.archived&&<Action kind="quiet" icon="archive-outline" label="Archive property" disabled={work.busy} onPress={toggleArchive}/>}
+ {d.canDeleteEmpty===true&&<Action kind="danger" icon="trash-outline" label="Delete property" disabled={work.busy} onPress={deleteEmpty}/>}</Panel>}
  </>}</>}
  </Screen>;
 }

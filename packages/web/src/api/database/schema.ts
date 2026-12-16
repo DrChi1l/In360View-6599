@@ -104,6 +104,7 @@ export const reports = pgTable(
     updatedAt: timestamp("updated_at", { mode: "date", precision: 3 }).$defaultFn(now).notNull(),
   },
   (t) => [
+    foreignKey({ name:"reports_property_guard_fk", columns:[t.propertyId], foreignColumns:[properties.id] }).onDelete("restrict"),
     index("reports_property_idx").on(t.propertyId),
     index("reports_user_idx").on(t.userId),
     index("reports_status_idx").on(t.status),
@@ -191,6 +192,7 @@ export const photos = pgTable(
     index("photos_report_idx").on(t.reportId),
     index("photos_room_idx").on(t.roomId),
     index("photos_item_idx").on(t.itemId),
+    foreignKey({ name:"photos_property_guard_fk", columns:[t.propertyId], foreignColumns:[properties.id] }).onDelete("restrict"),
     index("photos_property_idx").on(t.propertyId),
   ],
 );
@@ -277,7 +279,10 @@ export const scheduledInspections = pgTable(
     reportId: text("report_id"),
     createdAt: timestamp("created_at", { mode: "date", precision: 3 }).$defaultFn(now).notNull(),
   },
-  (t) => [index("scheduled_user_idx").on(t.userId), index("scheduled_date_idx").on(t.scheduledFor)],
+  (t) => [
+    foreignKey({ name:"scheduled_property_guard_fk", columns:[t.propertyId], foreignColumns:[properties.id] }).onDelete("restrict"),
+    index("scheduled_user_idx").on(t.userId), index("scheduled_date_idx").on(t.scheduledFor),
+  ],
 );
 
 /** Subscription state — Stripe-ready, no pricing hard-coded. */

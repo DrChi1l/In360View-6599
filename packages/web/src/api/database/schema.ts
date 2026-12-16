@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, real, text, timestamp, unique, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { profiles } from "./auth-schema";
+import type { ReportTemplateConfig, ReportTemplateType } from "../../shared/report-template";
 import type { SpanishAddress } from "../lib/spain-address";
 
 export * from "./auth-schema";
@@ -116,6 +118,37 @@ export const reports = pgTable(
     }),
   ],
 );
+
+/** Owner-only template drafts. Application never embeds the original uploaded file. */
+export const reportTemplates=pgTable("report_templates",{
+  id:text("id").primaryKey(),
+  ownerId:uuid("owner_id").notNull().references(()=>profiles.id,{onDelete:"cascade"}),
+  name:text("name").notNull(),
+  reportType:text("report_type").notNull().$type<ReportTemplateType>(),
+  config:jsonb("config").notNull().$type<ReportTemplateConfig>(),
+  version:integer("version").notNull().default(1),
+  referenceKey:text("reference_key"),
+  referenceName:text("reference_name"),
+  referenceType:text("reference_type"),
+  referenceBytes:integer("reference_bytes"),
+  archivedAt:timestamp("archived_at",{mode:"date",withTimezone:true}),
+  updatedAt:timestamp("updated_at",{mode:"date",withTimezone:true}).notNull().defaultNow(),
+}, t=>[index("report_templates_owner_idx").on(t.ownerId,t.archivedAt)]);
+
+export const reportTemplateReferenceObjects=pgTable("report_template_reference_objects",{
+  storageKey:text("storage_key").primaryKey(),
+  ownerId:uuid("owner_id").notNull(),
+  sizeBytes:integer("size_bytes").notNull(),
+  cleanupAfter:timestamp("cleanup_after",{mode:"date",withTimezone:true}),
+},t=>[index("report_template_objects_cleanup_idx").on(t.cleanupAfter),index("report_template_objects_owner_idx").on(t.ownerId)]);
+
+export const reportTemplateSnapshots=pgTable("report_template_snapshots",{
+  reportId:text("report_id").primaryKey().references(()=>reports.id,{onDelete:"cascade"}),
+  sourceTemplateId:text("source_template_id").notNull(),
+  templateName:text("template_name").notNull(),
+  templateVersion:integer("template_version").notNull(),
+  config:jsonb("config").notNull().$type<ReportTemplateConfig>(),
+});
 
 /** Rooms/areas within a report. */
 export const rooms = pgTable(

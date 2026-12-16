@@ -1,3 +1,4 @@
+import { canManageReportTemplates } from "../../shared/report-template";
 import { Link } from "wouter";
 import { ReportLogo } from "../components/report-logo";
 import { midTermOnlyRole, canSelfChangeRole } from "../../api/lib/domain";
@@ -69,6 +70,10 @@ export default function Account() {
             <a className="underline" href="/terms">Booking terms</a>
           </div>
         </Card>
+        {import.meta.env.VITE_REPORT_TEMPLATE_STUDIO==="1"&&canManageReportTemplates(profile.role)&&<Card className="p-4">
+          <Link href="/account/report-templates" className="font-semibold text-brand-800 underline">Report template studio</Link>
+          <p className="mt-1 text-xs text-ink-600">Build and preview your own branded PDF covers.</p>
+        </Card>}
         <Card className="p-4">
           <ProfilePhoto key={profile.id} userId={profile.id} name={profile.name} email={profile.email} />
         </Card>

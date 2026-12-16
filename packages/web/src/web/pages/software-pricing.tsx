@@ -109,7 +109,7 @@ export default function SoftwarePricing() {
         </article>)}
       </section>
       <aside aria-label="Founding 50 offer" className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand-200 bg-brand-50 p-5">
-        <div className="max-w-xl"><h2 className="text-lg font-bold text-brand-900">Founding 50</h2><p className="mt-1 text-sm text-ink-700">For new sign-ups: 14 days free from activation, then £19 for your first paid month and £29/month from your second paid month if you subscribe. Founding 50 includes 50 active properties and the Academy. No card to join and no automatic charge.</p></div>
+        <div className="max-w-xl"><h2 className="text-lg font-bold text-brand-900">Founding 50</h2><p className="mt-1 text-sm text-ink-700">For new sign-ups: 14 days free from activation, then £19 for your first paid month and £29/month from your second paid month if you subscribe. Founding 50 includes 50 active properties and the Academy.{import.meta.env.VITE_REPORT_TEMPLATE_STUDIO==="1"?" The Report Template Studio is included, with five cover designs and no separate charge.":""} No card to join and no automatic charge.</p></div>
         <a className={primary} href={softwarePricing.waitlistHref}>Join the Founding 50 waitlist <ArrowRight size={16} aria-hidden="true"/></a>
       </aside>
       <p className="mt-5 max-w-3xl text-sm leading-relaxed text-ink-700">These are planned prices. Joining the waitlist doesn’t start a subscription. We’ll confirm the total price, including any applicable VAT, and the terms before you decide whether to pay.</p>

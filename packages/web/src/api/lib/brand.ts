@@ -44,3 +44,6 @@ export const loadLogoBytes = () => loadImage("logo-wordmark.png");
 
 /** White wordmark, for the dark band on the cover. */
 export const loadLogoLightBytes = () => loadImage("logo-wordmark-light.png");
+
+/** Only the repository’s fictional preview artwork. */
+export const loadTemplateHouseBytes = () => loadImage("template-studio-fictional-house.jpg");

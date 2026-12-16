@@ -1,3 +1,5 @@
+import { canManageReportTemplates } from "../../shared/report-template";
+import { ReportTemplatePicker } from "../components/report-template-picker";
 import { CircularReportLogo } from "../components/circular-report-logo";
 import { GuruReview } from "../components/guru-review";
 import { useMe } from "../queries/account";
@@ -157,6 +159,7 @@ export default function ReportDetail({ id }: { id?: string }) {
             </div>}
           </Card>
 
+          {import.meta.env.VITE_REPORT_TEMPLATE_STUDIO==="1"&&canManageReportTemplates(me.data?.role)&&report.status==="draft"&&!locked&&!signatures.length&&<ReportTemplatePicker key={report.id} id={report.id} type={report.type} />}
           {report.type !== "mid_term" && <Card className="space-y-2 p-4"><SectionTitle>Document branding</SectionTitle><CircularReportLogo url={query.data.logoUrl} /><p className="text-xs text-ink-700">{locked ? "Branding is fixed for this signed report." : "This inventory uses its owner’s saved account logo. Generate a fresh PDF after changing branding."}</p></Card>}
            {report.type === "mid_term" && <MidTermCover key={report.id} reportId={report.id} preparedBy={report.clerkName} photoUrl={query.data.frontPhoto?.fullUrl} locked={locked||signatures.length>0} />}
            {report.type === "mid_term" && !locked && !signatures.length && <ReportLogo key={report.id+ "-logo"} reportId={report.id} currentUrl={query.data.logoUrl} />}

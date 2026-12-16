@@ -16,6 +16,7 @@ import { adminOnly, authed } from "../middleware/auth";
 import { loadReport } from "./reports";
 import { tenantReviewRecord } from "../lib/tenant-review";
 import {prepareReportGallery,persistReportGallery} from "../lib/report-gallery";
+import { appliedReportTemplate } from "../lib/report-template-studio";
 import { deliveryProblem } from "../lib/delivery-policy";
 
 /** Collects everything the PDF builder needs for one report. */
@@ -81,6 +82,7 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
   return {
     report,
     resolvedLogoKey,
+    reportTemplate: await appliedReportTemplate(report.id),
     property: { ...property, ...reportTenantContacts(report, property), ...(cover ? { frontPhotoKey: cover.storageKey, frontPhotoThumbKey: cover.thumbKey } : {}) },
     rooms: roomRows.map((room) => ({
       id: room.id,

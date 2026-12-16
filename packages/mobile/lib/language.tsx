@@ -4,6 +4,8 @@ import * as SecureStore from "expo-secure-store";
 export type Language="en"|"ro"|"es";
 export type Preference=Language|"system";
 export const options=[{id:"system",flag:"",label:"System language"},{id:"en",flag:"🇬🇧",label:"English"},{id:"ro",flag:"🇷🇴",label:"Română"},{id:"es",flag:"🇪🇸",label:"Español"}] as const;
+// Temporarily disabled for the UK launch; retain translation and preference data.
+export const MOBILE_LANGUAGE_SWITCHING: boolean = false;
 const KEY="in360view.language.v1";
 const copy:Record<string,[string,string]>={
   "Your profile photo": ["Fotografia ta de profil","Tu foto de perfil"],
@@ -534,10 +536,10 @@ const Context=createContext<{language:Language;ready:boolean;preference:Preferen
 async function load(){return Platform.OS==="web"?globalThis.localStorage?.getItem(KEY):SecureStore.getItemAsync(KEY);}
 async function save(p:Preference){if(Platform.OS==="web")globalThis.localStorage?.setItem(KEY,p);else await SecureStore.setItemAsync(KEY,p);}
 export function LanguageProvider({children}:{children:ReactNode}){
- const [preference,P]=useState<Preference>("system"),[system,S]=useState(systemLanguage),[ready,setReady]=useState(false);const changed=useRef(false),writes=useRef(Promise.resolve());
- useEffect(()=>{let alive=true;void load().then(v=>{if(alive&&!changed.current&&valid(v))P(v);}).catch(()=>{}).finally(()=>{if(alive)setReady(true);});const sub=AppState.addEventListener("change",s=>{if(s==="active")S(systemLanguage());});return()=>{alive=false;sub.remove();};},[]);
- const setPreference=useCallback((p:Preference)=>{changed.current=true;P(p);if(p==="system")S(systemLanguage());writes.current=writes.current.then(()=>save(p)).catch(()=>{});},[]);
- const language=preference==="system"?system:preference;
+ const [preference,P]=useState<Preference>("system"),[system,S]=useState<Language>(()=>MOBILE_LANGUAGE_SWITCHING?systemLanguage():"en"),[ready,setReady]=useState(false);const changed=useRef(false),writes=useRef(Promise.resolve());
+ useEffect(()=>{if(!MOBILE_LANGUAGE_SWITCHING){setReady(true);return;}let alive=true;void load().then(v=>{if(alive&&!changed.current&&valid(v))P(v);}).catch(()=>{}).finally(()=>{if(alive)setReady(true);});const sub=AppState.addEventListener("change",s=>{if(s==="active")S(systemLanguage());});return()=>{alive=false;sub.remove();};},[]);
+ const setPreference=useCallback((p:Preference)=>{if(!MOBILE_LANGUAGE_SWITCHING)return;changed.current=true;P(p);if(p==="system")S(systemLanguage());writes.current=writes.current.then(()=>save(p)).catch(()=>{});},[]);
+ const language=MOBILE_LANGUAGE_SWITCHING?(preference==="system"?system:preference):"en";
  const t=useCallback((s:string)=>language==="en"?s:copy[s]?.[language==="ro"?0:1]??s,[language]);
  return <Context.Provider value={{language,ready,preference,setPreference,t}}>{children}</Context.Provider>;
 }

@@ -21,6 +21,7 @@ export function BrowserIdleSignOut() {
   const [notice, setNotice] = useState(() => read<boolean>(sessionStorage, NOTICE) === true);
   const [warning, setWarning] = useState(false);
   const [ending, setEnding] = useState(false);
+  const [locked, setLocked] = useState(false);
 
   useEffect(() => {
     if (!authConfigured) return;
@@ -46,6 +47,13 @@ export function BrowserIdleSignOut() {
         write(sessionStorage, NOTICE, true);
         // Scope revocation to this browser session, not other devices.
         void (async () => {
+          const storedAtStart = read<Session>(localStorage, browserAuthStorageKey);
+          // A simultaneous login in this browser may already have replaced the expired session.
+          // Do not start a logout if storage already associates the browser with someone else.
+          if (storedAtStart && browserSessionId(storedAtStart) !== locked) {
+            if (!disposed) adopt(storedAtStart);
+            return;
+          }
           let revoked = false;
           try {
             const result = await Promise.race([
@@ -57,7 +65,10 @@ export function BrowserIdleSignOut() {
           if (!revoked) {
             const saved = read<Session>(localStorage, browserAuthStorageKey);
             if (saved && browserSessionId(saved) === locked) {
-              try { localStorage.removeItem(browserAuthStorageKey); } catch { return; }
+              try { localStorage.removeItem(browserAuthStorageKey); } catch {
+                if (!disposed && sessionId === locked) setLocked(true);
+                return; // Keep the workspace covered when this browser refuses to clear credentials.
+              }
             }
           }
           if (!disposed && (sessionId === locked || sessionId === null)) {
@@ -93,6 +104,7 @@ export function BrowserIdleSignOut() {
       setWarning(false);
       if (!next) return;
       setEnding(false);
+      setLocked(false);
       setNotice(false);
       try { sessionStorage.removeItem(NOTICE); } catch { /* No writable storage. */ }
       const now = Date.now();
@@ -128,7 +140,7 @@ export function BrowserIdleSignOut() {
     };
   }, []);
 
-  if (ending) return <div role="alert" className="fixed inset-0 z-[9999] grid place-items-center bg-canvas p-6 text-ink-900"><p>Signing you out after five minutes of inactivity…</p></div>;
+  if (ending) return <div role="alert" className="fixed inset-0 z-[9999] grid place-items-center bg-canvas p-6 text-ink-900"><p>{locked ? "The workspace is locked. This browser couldn’t clear your sign-in. Close all In360View tabs or clear this site’s browser data before leaving a shared device." : "Signing you out after five minutes of inactivity…"}</p></div>;
   if (!warning && !notice) return null;
   return <aside role="status" className="fixed inset-x-4 bottom-5 z-[9998] mx-auto flex max-w-xl items-center justify-between gap-4 rounded-xl bg-brand-900 px-4 py-3 text-sm text-white shadow-lg">
     <span>{warning ? "You’ll be signed out soon. Save any unfinished changes to keep them." : "You were signed out after five minutes of inactivity. Sign in to continue."}</span>

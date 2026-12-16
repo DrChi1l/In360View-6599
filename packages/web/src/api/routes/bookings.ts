@@ -1,6 +1,6 @@
 import { sendAdminMobilePush, sendAppleEnquiryPush, sendGoogleEnquiryPush } from "../lib/mobile-push";
 import { ORPCError } from "@orpc/server";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { base } from "../__core/app";
 import { db } from "../database";
@@ -23,6 +23,9 @@ import { assertDiaryFree, checkedBookingSlot, inDiary, officeDiary } from "../li
 import { bookingTimeZone, slotInstants } from "../lib/diary-time";
 import { adminOnly } from "../middleware/auth";
 import { type BookingRow, sendConfirmedEmail, sendDeclinedEmail, sendReceivedEmail, siteOrigin } from "../lib/booking-customer";
+
+import { CHECK_IN_PDF_MAX_BYTES, CHECK_OUT_INSPECTION } from "../../shared/booking-check-in";
+import { attachBookingCheckIn, bookingCheckInDownload, checkInTokenPattern, removeStagedCheckIn, reserveBookingCheckIn } from "../lib/booking-check-in";
 
 import { decemberOfferNotes } from "../lib/december-offer";
 
@@ -48,6 +51,7 @@ const createInput = z
   tenantEmail: z.string().max(200).optional().nullable(),
   tenantPhone: z.string().max(40).optional().nullable(),
   accessNotes: z.string().max(2000).optional().nullable(),
+  checkInUploadToken: z.string().regex(checkInTokenPattern).optional(),
   decemberOffer: z.boolean().optional().default(false),
   /** Explicit agreement captured in the booking pop-up — checked here, not just in the browser. */
   acceptTerms: z.literal(true, { message: "Please agree to the booking terms to continue." }),
@@ -60,6 +64,9 @@ const createInput = z
   locale: z.enum(["en", "es"]).optional().default("en"),
 })
   .superRefine((v, ctx) => {
+    if (v.checkInUploadToken && v.inspectionType !== CHECK_OUT_INSPECTION) {
+      ctx.addIssue({ code: "custom", path: ["checkInUploadToken"], message: "Previous check-in reports are for Check-Out enquiries." });
+    }
     if (v.propertyCountry === "ES" && !v.propertyAddressEs) {
       ctx.addIssue({ code: "custom", path: ["propertyAddressEs"], message: "The property address is required" });
     }
@@ -196,9 +203,21 @@ function bookingReference() {
 }
 
 export const bookings = {
+  reserveCheckInUpload: base.input(z.object({
+    email: z.string().email().max(200),
+    sizeBytes: z.number().int().min(16).max(CHECK_IN_PDF_MAX_BYTES),
+    inspectionType: z.literal(CHECK_OUT_INSPECTION),
+  })).handler(({ input, context }) => {
+    purgeExpiredBookingsSoon();
+    return reserveBookingCheckIn(input.email, input.sizeBytes, context.headers);
+  }),
+
+  downloadCheckIn: adminOnly.input(z.object({ id: z.string().max(100) }))
+    .handler(({ input }) => bookingCheckInDownload(input.id)),
+
   /** Public — submitted from the landing page by people without an account. */
   request: base.input(createInput).handler(async ({ input, context }) => {
-    const { acceptTerms: _t, acceptPrivacy: _p, termsVersion, privacyNoticeVersion, decemberOffer, ...fields } = input;
+    const { acceptTerms: _t, acceptPrivacy: _p, termsVersion, privacyNoticeVersion, decemberOffer, checkInUploadToken, ...fields } = input;
     if (termsVersion !== BOOKING_TERMS_VERSION || privacyNoticeVersion !== PRIVACY_NOTICE_VERSION) {
       throw new ORPCError("CONFLICT", {
         message: "Our booking terms have been updated. Please reload the page and review them before booking.",
@@ -223,7 +242,15 @@ export const bookings = {
       privacyNoticeVersion,
       termsAcceptedAt: new Date(),
     };
-    const [saved] = await db.insert(schema.bookingRequests).values(row).returning();
+    const { saved, uploadId } = checkInUploadToken
+      ? await db.transaction(async tx => {
+          const [saved] = await tx.insert(schema.bookingRequests).values(row).returning();
+          const uploadId = await attachBookingCheckIn(tx, checkInUploadToken, row.contactEmail, saved.id);
+          return { saved, uploadId };
+        })
+      : { saved: (await db.insert(schema.bookingRequests).values(row).returning())[0], uploadId: null };
+
+    if (uploadId) await removeStagedCheckIn(uploadId);
 
     const push = Promise.all([sendAdminMobilePush(), sendAppleEnquiryPush(), sendGoogleEnquiryPush()]);
 
@@ -261,6 +288,7 @@ export const bookings = {
             : []),
           ["Rooms", roomsSummary(row)],
           ["Furnishing", row.furnishing],
+          ["Previous check-in report", uploadId ? "Available in Bookings" : null],
           ["Contact", row.contactName],
           ["Email", row.contactEmail],
           ["Phone", row.contactPhone],
@@ -283,6 +311,7 @@ export const bookings = {
         `Property: ${row.propertyAddress}`,
         `Contact: ${row.contactName} · ${row.contactEmail} · ${row.contactPhone}`,
         row.accessNotes ? `Access: ${row.accessNotes}` : null,
+        uploadId ? "Previous check-in report: Available in Bookings" : null,
       ]
         .filter(Boolean)
         .join("\n"),
@@ -292,7 +321,7 @@ export const bookings = {
     const ack = await sendReceivedEmail(saved, siteOrigin(context.headers));
 
     await push;
-    return { id: row.id, reference: row.reference, emailed: ack.sent };
+    return { id: row.id, reference: row.reference, emailed: ack.sent, checkInAttached: Boolean(uploadId) };
   }),
 
   list: adminOnly
@@ -329,7 +358,13 @@ export const bookings = {
         byStatus[c.status] = Number(c.n);
         byStatus.all += Number(c.n);
       }
-      return { bookings: rows, counts: byStatus };
+      const ids = rows.map(b => b.id);
+      const attached = ids.length ? await db
+        .select({ bookingId: schema.bookingCheckInUploads.bookingId })
+        .from(schema.bookingCheckInUploads)
+        .where(inArray(schema.bookingCheckInUploads.bookingId, ids)) : [];
+      const withCheckIn = new Set(attached.map(a => a.bookingId));
+      return { bookings: rows.map(row => ({ ...row, checkInAttached: withCheckIn.has(row.id) })), counts: byStatus };
     }),
 
   /** Confirmed office visits only, scoped by actual appointment dates (not enquiry creation). */

@@ -21,6 +21,7 @@ import { portal } from "./routes/portal";
 import { mobileNotifications, revokeMobileNotificationDevice } from "./routes/mobile-notifications";
 import { ping } from "./routes/ping";
 import { properties } from "./routes/properties";
+import { reportTemplates } from "./routes/report-templates";
 import { reportAudit } from "./routes/report-audit";
 import { reports } from "./routes/reports";
 import { search } from "./routes/search";
@@ -52,6 +53,7 @@ export const router = {
   properties,
   reports,
   reportAudit,
+  reportTemplates,
   inspection,
   photos,
   signatures,

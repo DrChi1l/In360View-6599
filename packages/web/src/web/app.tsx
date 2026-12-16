@@ -29,6 +29,7 @@ const RoomDetail=lazy(()=>import("./pages/room-detail"));
 const ReportSign=lazy(()=>import("./pages/report-sign"));
 const ReportView=lazy(()=>import("./pages/report-view"));
 const SearchPage=lazy(()=>import("./pages/search"));
+const ReportTemplates=lazy(()=>import("./pages/report-templates"));
 const Account=lazy(()=>import("./pages/account"));
 const ReportProperty=lazy(()=>import("./pages/report-property"));
 const NewReport=lazy(()=>import("./pages/new-report"));
@@ -264,6 +265,8 @@ function App() {
         <Route path="/guru-management">
           <Protected><GuruManagement /></Protected>
         </Route>
+
+        {import.meta.env.VITE_REPORT_TEMPLATE_STUDIO==="1"&&<Route path="/account/report-templates"><Protected><ReportTemplates /></Protected></Route>}
 
         <Route path="/account">
           <Protected>

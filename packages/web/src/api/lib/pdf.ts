@@ -1,3 +1,4 @@
+import type { ReportTemplateConfig } from "../../shared/report-template";
 import { recordedCheckInFindings } from "./check-in-findings";
 import { CHECK_IN_TITLE_PATH, CHECK_IN_TITLE_UNITS } from "./check-in-title";
 import { mapPdfWork } from "./pdf-work-queue";
@@ -107,6 +108,7 @@ export type PdfPhoto = {
 export type PdfReportData = {
   /** Set only by the public fictional fixtures, never from a report record. */
   illustratedSample?: boolean;
+  reportTemplate?: ReportTemplateConfig;
   report: {
     id: string;
     type: string;
@@ -268,6 +270,7 @@ class Doc {
   italic: PDFFont;
   display?: PDFFont;
   compactCheckIn = false;
+  templateInk?:ReturnType<typeof rgb>;
   measuring = false;
   deepest = 0;
   onContinuation?: () => void;
@@ -275,6 +278,7 @@ class Doc {
   measure(draw: (target: Doc) => void) {
     const metric=new Doc(this.doc,{regular:this.regular,bold:this.bold,italic:this.italic});
     metric.compactCheckIn=this.compactCheckIn;
+    metric.templateInk=this.templateInk;
     metric.display=this.display;
     metric.measuring=true;
     const noop=()=>{};
@@ -486,8 +490,8 @@ function sectionHeading(d: Doc, title: string, opts: { outline?: boolean; right?
   d.ensure(opts.space ?? 60);
   if (opts.outline !== false) d.outline.push({ title, page: d.pageNumber, roomId:opts.roomId });
   if(d.display) {
-    if(d.compactCheckIn) d.page.drawRectangle({x:M.left,y:d.y-21,width:3,height:18,color:rgb(.05,.60,.67)});
-    d.text(title,{x:d.compactCheckIn?M.left+11:M.left,width:d.compactCheckIn?CONTENT_W-11:CONTENT_W,size:d.compactCheckIn?17:19,font:d.display,colour:BRAND_900,gapAfter:5});
+    if(d.compactCheckIn) d.page.drawRectangle({x:M.left,y:d.y-21,width:3,height:18,color:d.templateInk??rgb(.05,.60,.67)});
+    d.text(title,{x:d.compactCheckIn?M.left+11:M.left,width:d.compactCheckIn?CONTENT_W-11:CONTENT_W,size:d.compactCheckIn?17:19,font:d.display,colour:d.templateInk??BRAND_900,gapAfter:5});
     d.page.drawLine({start:{x:M.left,y:d.y},end:{x:A4.w-M.right,y:d.y},thickness:0.65,color:RULE});
     d.y-=11;
     return;
@@ -641,6 +645,139 @@ async function drawWideInventoryCover(d: Doc, data: PdfReportData, cover: PDFIma
   p.drawText(status,{x:M.left,y:34,size:8,font:d.bold,color:INK_SOFT});
 }
 
+async function drawConfiguredCover(d:Doc,data:PdfReportData,images:{cover:PDFImage|null;logo:PDFImage|null;brand:PDFImage|null},cfg:ReportTemplateConfig) {
+  const {page:p}=d, L=M.left, R=A4.w-M.right, W=CONTENT_W;
+  const r=data.report;
+  const hex=/^#[0-9a-f]{6}$/i.test(cfg.accent)?cfg.accent:"#12065C";
+  const n=parseInt(hex.slice(1),16), parts=[(n>>16)&255,(n>>8)&255,n&255].map(v=>v/255);
+  const accent=rgb(parts[0],parts[1],parts[2]);
+  const tint=rgb(...parts.map(x=>.94+x*.06) as [number,number,number]);
+  const dark=rgb(...parts.map(x=>.018+x*.21) as [number,number,number]);
+  const display=cfg.font==="serif"?await d.doc.embedFont(StandardFonts.TimesRomanBold):cfg.font==="mono"?await d.doc.embedFont(StandardFonts.CourierBold):d.bold;
+  const rect=(x:number,y:number,w:number,h:number,color:ReturnType<typeof rgb>)=>p.drawRectangle({x,y,width:w,height:h,color});
+  function text(value:string,x:number,y:number,size:number,font=d.bold,color=BRAND_900){p.drawText(pdfText(font,value),{x,y,size,font,color});}
+  function stack(value:string,x:number,y:number,width:number,max:number,min:number,rows:number,font=d.bold,color=BRAND_900){
+    let size=max;while(size>min&&d.wrap(value,font,size,width).length>rows) size--;
+    const lines=d.wrap(value,font,size,width);
+    const visible=lines.slice(0,rows);
+    if(lines.length>rows){
+      let last=visible[rows-1];
+      while(last&&font.widthOfTextAtSize(last+"…",size)>width) last=last.slice(0,-1).trimEnd();
+      visible[rows-1]=last+"…";
+    }
+    visible.forEach((line,i)=>text(line,x,y-i*(size+4),size,font,color));
+    return y-visible.length*(size+4);
+  }
+  function photo(x:number,y:number,w:number,h:number,background=tint){
+    const image=cfg.showCoverPhoto?images.cover:null;
+    rect(x,y,w,h,background);
+    if(image){
+      if(cfg.photoFit==="cover")drawImageFill(p,image,{x,y,w,h});
+      else {const fit=image.scaleToFit(w,h);p.drawImage(image,{x:x+(w-fit.width)/2,y:y+(h-fit.height)/2,...fit});}
+    }else{
+      const label=cfg.showCoverPhoto?"No cover photograph recorded":"PROPERTY CONDITION RECORD";
+      text(label,x+16,y+19,9,d.bold,INK_SOFT);
+    }
+    const url=cfg.showCoverPhoto&&data.galleryUrl&&data.property.frontPhotoKey&&galleryImageLink(data.galleryUrl,"cover");
+    if(url)drawLink(d,url,{x,y,width:w,height:h});
+  }
+  const defaultTitle=r.type==="check_in"?"Inventory & Check-In":r.type==="check_out"?"Check-Out Inspection":r.type==="mid_term"?"Mid-Term Inspection":"Inventory Report";
+  const title=cfg.title.trim()||defaultTitle;
+  const address=cleanAddress([data.property.addressLine1,data.property.addressLine2,data.property.city,data.property.postcode]);
+  const primary=images.logo??images.brand;
+  rect(0,A4.h-7,A4.w,7,accent);
+  if(primary){const size=primary.scaleToFit(144,30);p.drawImage(primary,{x:L,y:763-size.height/2,...size});}
+  else text("In360View",L,762,17);
+  const ref=pdfText(d.bold,"REF  "+(r.reference??r.id.slice(0,8).toUpperCase()));
+  const refSize=Math.min(9,170/Math.max(1,d.bold.widthOfTextAtSize(ref,1)));
+  text(ref,R-d.bold.widthOfTextAtSize(ref,refSize),762,refSize);
+  rect(L,730,W,.65,RULE);
+  const strap=r.type==="mid_term"?"ROUTINE PROPERTY VISIT":r.type==="check_out"?"END OF TENANCY":r.type==="check_in"?"START OF TENANCY":"PROPERTY CONDITION RECORD";
+  const polygon=(points:Array<[number,number]>,colour:ReturnType<typeof rgb>)=>{
+    p.drawSvgPath("M "+points.map(([x,y])=>x+" "+(A4.h-y)).join(" L ")+" Z",{x:0,y:A4.h,color:colour});
+  };
+  const centered=(value:string,y:number,size:number,font=d.bold,color=BRAND_900)=>text(value,(A4.w-font.widthOfTextAtSize(pdfText(font,value),size))/2,y,size,font,color);
+  switch(cfg.preset){
+    // Atelier: folio frame, warm paper, and a traditional estate-book composition.
+    default: {
+      const paper=rgb(.987,.979,.962);
+      rect(L-12,183,W+24,529,paper);
+      p.drawRectangle({x:L-3,y:192,width:W+6,height:511,borderColor:accent,borderWidth:.6});
+      const cx=A4.w/2;
+      polygon([[cx-5,665],[cx,670],[cx+5,665],[cx,660]],accent);
+      centered(strap,638,10);
+      let size=52;while(size>22&&display.widthOfTextAtSize(pdfText(display,title),size)>W-48)size--;
+      if(!cfg.title.trim()&&r.type==="check_in"){
+        centered("Inventory",588,60,display);
+        centered("& Check-In",541,42,display);
+      }else if(display.widthOfTextAtSize(pdfText(display,title),size)<=W-48)centered(title,571,size,display);
+      else stack(title,L+24,598,W-48,36,22,2,display);
+      stack(address,L+24,502,W-48,16,12,2,d.regular,INK_MID);
+      photo(L+24,214,W-48,253,paper);
+      break;
+    }
+    // Gallery: oversized off-grid image, vertical detail and low-set headline.
+    case "editorial": {
+      photo(L,379,W-56,322,tint);
+      const edge=R-34;
+      rect(edge,379,.85,322,accent);
+      p.drawCircle({x:edge,y:679,size:11,color:WHITE,borderColor:accent,borderWidth:1.3});
+      p.drawCircle({x:edge,y:679,size:3,color:accent});
+      polygon([[edge-6,379],[edge,385],[edge+6,379],[edge,373]],accent);
+      text(strap,L,343,10);
+      const end=stack(title,L,304,W,33,20,2,display);
+      stack(address,L,end-4,W,16,11,2,d.regular,INK_MID);
+      break;
+    }
+    // Forma: offset columns with a tall image and structural corner marks.
+    case "split": {
+      const x=L+222, bottom=212, wide=R-x;
+      polygon([[L-14,201],[R+13,201],[R+13,692],[R-75,692],[R-75,262],[L-14,262]],tint);
+      rect(x-11,678,50,2,accent);rect(x-11,635,2,45,accent);
+      photo(x,bottom,wide,451,dark);
+      rect(R-40,199,48,2,accent);rect(R+6,199,2,40,accent);
+      text(strap,L,630,10);
+      const end=stack(title,L,580,199,34,24,4,display);
+      stack(address,L,end-11,189,17,11,5,d.regular,INK_MID);
+      break;
+    }
+    // Obsidian: dark diagonal volume; photograph floats against the lower edge.
+    case "ledger": {
+      polygon([[0,340],[A4.w,290],[A4.w,711],[0,711]],dark);
+      polygon([[0,711],[64,711],[0,648]],accent);
+      text(strap,L,639,10,d.bold,WHITE);
+      const end=stack(title,L,576,W,53,22,2,display,WHITE);
+      stack(address,L,end-6,W,16,11,3,d.regular,WHITE);
+      photo(L+68,186,W-68,203,tint);
+      rect(L,237,43,1,accent);
+      break;
+    }
+    // Horizon: edge-to-edge panoramic photograph with a geometric horizon line.
+    case "panorama": {
+      photo(0,392,A4.w,316,tint);
+      polygon([[0,392],[A4.w,414],[A4.w,383],[0,383]],WHITE);
+      polygon([[0,383],[A4.w,405],[A4.w,401],[0,379]],accent);
+      text(strap,L,359,10);
+      const end=stack(title,L,309,W,54,22,2,display);
+      stack(address,L,end-4,W,16,11,2,d.regular,INK_MID);
+      break;
+    }
+  }
+  const factLeft=cfg.preset==="editorial"?L+47:L;
+  const factWidth=cfg.preset==="split"?W-80:cfg.preset==="editorial"?W-47:W;
+  const factTop=cfg.preset==="panorama"?151:160;
+  rect(factLeft,factTop,factWidth,.75,accent);
+  const issued=r.lockedAt??(data.clerkCopy?new Date():null);
+  const facts=[["INSPECTION DATE",coverDate(r.inspectionDate)],["PREPARED BY",r.clerkName?.trim()||"In360View"],[data.illustratedSample?"REPORT STATUS":"ISSUED DATE",data.illustratedSample?"Illustrated sample":issued?coverDate(issued):"Not yet issued"]];
+  facts.forEach(([k,v],i)=>{
+    const x=factLeft+12+(factWidth/3)*i;text(k,x,factTop-18,8,d.bold,INK_SOFT);
+    stack(v,x,factTop-36,factWidth/3-24,11,9,3);
+  });
+  if(data.galleryUrl){text("Open photo gallery",L,72,10);drawLink(d,data.galleryUrl,{x:L,y:65,width:106,height:16});}
+  rect(L,57,W,.65,RULE);
+  text(data.illustratedSample?"ILLUSTRATED SAMPLE / NOT AN ISSUED REPORT":!issued?"DRAFT / NOT YET ISSUED":r.lockedAt?"FINALISED REPORT":"CLERK-SIGNED COPY",L,34,8,d.bold,INK_SOFT);
+}
+
 async function drawCover(
   d: Doc,
   data: PdfReportData,
@@ -651,6 +788,7 @@ async function drawCover(
     const printable=pdfText(font,text);page.drawText(printable, { x: (A4.w - font.widthOfTextAtSize(printable, size)) / 2, y, size, font, color: colour });
   };
   page.drawRectangle({ x: 0, y: 0, width: A4.w, height: A4.h, color: WHITE });
+  if(data.reportTemplate) return drawConfiguredCover(d,data,images,data.reportTemplate);
   if(hasWideCover(data.report.type)) return drawWideInventoryCover(d,data,images.cover,images.logo,images.brand);
   if (data.report.type === "mid_term") {
     const report=data.report;
@@ -1139,11 +1277,12 @@ function drawPhotoPairs(d: Doc, images: GridImage[]) {
     const top=d.y;
     pair.forEach((p,n)=>{
       const left=M.left+n*(cellW+gap),x=left+(cellW-p.width)/2,y=top-6-p.height;
-      if(d.compactCheckIn) d.page.drawRectangle({x:left,y:top-rowH+3,width:cellW,height:rowH-3,color:TINT});
+      if(d.compactCheckIn) d.page.drawRectangle({x:left,y:top-rowH+3,width:cellW,height:rowH-3,color:d.templateInk?rgb(.986,.983,.975):TINT});
+      if(d.templateInk) d.page.drawRectangle({x:left+6,y:top-2,width:23,height:.75,color:d.templateInk});
       drawEvidenceImage(d,p.image,x,y,p.width,p.height);
       if(p.url)drawLink(d,p.url,{x:left,y:y-14-p.captions.length*12,width:cellW,height:p.height+14+p.captions.length*12});
       let cy=y-13;
-      for(const line of p.captions){d.page.drawText(line,{x:left+6,y:cy,size:9,font:d.bold,color:BRAND_900});cy-=12;}
+      for(const line of p.captions){d.page.drawText(line,{x:left+6,y:cy,size:9,font:d.bold,color:d.templateInk??BRAND_900});cy-=12;}
       for(const line of p.sub){d.page.drawText(line,{x:left+6,y:cy,size:8,font:d.regular,color:INK_SOFT});cy-=11;}
     });
     d.y=top-rowH-4;
@@ -1199,7 +1338,11 @@ function drawCompactItem(d: Doc, number: string, item: PdfReportData["rooms"][nu
   if(height>230)return false;
   d.ensure(height+9);
   const top=d.y;
-  d.page.drawRectangle({x:M.left,y:top-height,width:CONTENT_W,height,color:TINT,borderColor:RULE,borderWidth:.5});
+  d.page.drawRectangle({x:M.left,y:top-height,width:CONTENT_W,height,color:d.templateInk?rgb(.986,.983,.975):TINT,borderColor:RULE,borderWidth:.5});
+  if(d.templateInk){
+    d.page.drawRectangle({x:M.left,y:top-height,width:2,height,color:d.templateInk});
+    d.page.drawLine({start:{x:right-6,y:top-11},end:{x:right-6,y:top-height+11},color:RULE,thickness:.5});
+  }
   let y=top-12;
   for(const f of fields){
     for(const line of f.lines){d.page.drawText(line,{x:left,y:y-f.size,size:f.size,font:f.f,color:f.c});y-=f.size*1.38;}
@@ -1208,7 +1351,7 @@ function drawCompactItem(d: Doc, number: string, item: PdfReportData["rooms"][nu
   const ix=right+(rightWidth-img.width)/2,iy=top-9-img.height;
   d.page.drawImage(photo.image,{x:ix,y:iy,...img});
   y=iy-14;
-  for(const line of cap){d.page.drawText(line,{x:right,y,size:9,font:d.bold,color:BRAND_900});y-=12;}
+  for(const line of cap){d.page.drawText(line,{x:right,y,size:9,font:d.bold,color:d.templateInk??BRAND_900});y-=12;}
   if(photo.url) drawLink(d,photo.url,{x:right,y:y+8,width:rightWidth,height:top-6-(y+8)});
   for(const line of detail){d.page.drawText(line,{x:right,y,size:8,font:d.regular,color:INK_SOFT});y-=11;}
   d.y=top-height-9;
@@ -1416,6 +1559,10 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   });
 
   d.compactCheckIn=usesInventoryLayout(data);
+  if(data.reportTemplate && /^#[0-9a-f]{6}$/i.test(data.reportTemplate.accent)){
+    const n=parseInt(data.reportTemplate.accent.slice(1),16);
+    d.templateInk=rgb(...([(n>>16)&255,(n>>8)&255,n&255].map(v=>.035+v/255*.30) as [number,number,number]));
+  }
   const logo = data.logoBytes ? await embedPhoto(doc, data.logoBytes, "image/png") : null;
   const midTerm = data.report.type === "mid_term";
   const inventoryLayout = usesInventoryLayout(data);
@@ -1477,7 +1624,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
 
   /* Cover photograph: the uploaded front elevation wins over a guess. */
   const roomNameById = (roomId: string) => data.rooms.find((r) => r.id === roomId)?.name;
-  const coverChoice = data.property.frontPhotoKey
+  const coverChoice = data.reportTemplate?.showCoverPhoto === false ? null : data.property.frontPhotoKey
     ? { storageKey: data.property.frontPhotoKey, thumbKey: data.property.frontPhotoThumbKey }
     : midTerm || hasWideCover(data.report.type) ? null : pickCoverPhoto(data.photos, roomNameById);
   const cover = coverChoice ? await renderStoredPhoto(coverChoice,midTerm?250_000:photoBudget) : null;

@@ -17,6 +17,7 @@ const faq=[
  ["Can I try it before using it with a client?","Yes. The included Academy takes you through a fictional practice inspection, from booking to finished report."],
  ["What does Solo cost?",`The planned Solo price is £${standard}/month or £${softwarePricing.soloAnnual}/year for up to ${softwarePricing.includedProperties} active properties. We’ll confirm any applicable VAT and terms before you pay.`],
  ["Can landlords and agents join?","Yes. Available report types depend on your role. The Academy includes a shorter mid-term inspection route for landlords."],
+ ...(import.meta.env.VITE_REPORT_TEMPLATE_STUDIO==="1"?[["Is the Report Template Studio included?","Yes. Activated Founding 50 clerks can choose from five covers or customise the title, font, colour and photo layout. There’s no separate Template Studio charge."]]:[]),
  ["Is the Academy available outside Founding 50?","Standalone Academy access is planned but not on sale yet. It’s included for Founding 50 members."],
 ];
 async function post(path:string,body:unknown) {

@@ -19,7 +19,7 @@ const result = await build({
     __IN360VIEW_LINKED_AREAS__: JSON.stringify(loadLinkedAreas()),
     __IN360VIEW_CODEPOINT__: JSON.stringify(await buildCodePointIndex()),
     __IN360VIEW_PDF_LOGOS__: JSON.stringify(Object.fromEntries(
-      ["logo-wordmark.png", "logo-wordmark-light.png"].map(file =>
+      ["logo-wordmark.png", "logo-wordmark-light.png", "template-studio-fictional-house.jpg"].map(file =>
         [file, readFileSync(new URL("../public/images/" + file, import.meta.url)).toString("base64")]
       )
     )),

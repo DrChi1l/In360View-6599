@@ -1,3 +1,5 @@
+import {useStartupScreen} from "@/lib/startup-screen";
+import type {LaunchDestination,LaunchScreenState} from "@/lib/startup-readiness";
 import {useLanguage} from "@/lib/language";
 import type { ReactNode } from "react";
 import { ActivityIndicator,Image,Pressable,RefreshControl,StyleSheet,Text,View } from "react-native";
@@ -7,12 +9,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { useColors } from "@/hooks/use-colors";
 import {KeyboardScroll} from "@/components/keyboard-scroll";
 export const brand="#12065C";
-export function Screen({title,subtitle,children,header,refreshing,onRefresh,topAction,compact=false,scrollEnabled=true}:{title:string;subtitle?:string;children:ReactNode;header?:ReactNode;refreshing?:boolean;onRefresh?:()=>void;topAction?:ReactNode;compact?:boolean;scrollEnabled?:boolean}){
+export function Screen({title,subtitle,children,header,refreshing,onRefresh,topAction,compact=false,scrollEnabled=true,startup}:{title:string;subtitle?:string;children:ReactNode;header?:ReactNode;refreshing?:boolean;onRefresh?:()=>void;topAction?:ReactNode;compact?:boolean;scrollEnabled?:boolean;startup?:{screen:LaunchDestination;state?:LaunchScreenState}}){
  const c=useColors();const {t}=useLanguage();
- return <SafeAreaView edges={compact?["top","left","right","bottom"]:["top","left","right"]} style={{flex:1,backgroundColor:"#FFFFFF"}}>
+ const launch=useStartupScreen(startup?.screen,startup?.state);
+ return <SafeAreaView onLayout={launch?.onLayout} edges={compact?["top","left","right","bottom"]:["top","left","right"]} style={{flex:1,backgroundColor:"#FFFFFF"}}>
  <StatusBar style="dark"/>
  <View style={{height:40,backgroundColor:"#FFFFFF",borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:"#E5E7EB",paddingHorizontal:14,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
-  <Image accessibilityLabel="In360View" source={require("../../web/public/images/logo-wordmark.png")} style={{width:134,height:28}} resizeMode="contain"/>
+  <Image accessibilityLabel="In360View" onLoadEnd={launch?.onLogoLoadEnd} source={require("../../web/public/images/logo-wordmark.png")} style={{width:134,height:28}} resizeMode="contain"/>
   <Text style={{fontSize:11,fontWeight:"600",color:"#626878",letterSpacing:.4}}>{t("WORKSPACE")}</Text>
  </View>
  <KeyboardScroll style={{flex:1,backgroundColor:c.background}} scrollEnabled={scrollEnabled} keyboardShouldPersistTaps="handled" refreshControl={onRefresh?<RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.primary}/>:undefined} contentContainerStyle={{paddingBottom:40,flexGrow:1}} showsVerticalScrollIndicator={false}>

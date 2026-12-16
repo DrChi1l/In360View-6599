@@ -1,3 +1,4 @@
+import {useStartupScreen} from "@/lib/startup-screen";
 import {useLanguage} from "@/lib/language";
 import {LanguagePicker} from "@/components/language-picker";
 import {useRouter} from "expo-router";
@@ -16,6 +17,7 @@ const roles=[{id:"clerk",label:"Inventory clerk"},{id:"agency",label:"Estate age
 type Role=typeof roles[number]["id"];
 export default function SignIn(){
  const router=useRouter();const {t,language}=useLanguage();
+ const launch=useStartupScreen("sign-in","ready");
  const [register,S]=useState(false),[email,E]=useState(""),[password,P]=useState(""),[name,N]=useState(""),[company,C]=useState(""),[role,R]=useState<Role>("clerk"),[visible,V]=useState(false),[busy,B]=useState(""),[error,X]=useState(""),[notice,M]=useState(""),[social,showSocial]=useState(false);
  const guard=useRef(false);
  const openingGuest=useRef(false);
@@ -49,10 +51,10 @@ export default function SignIn(){
  const down=useRef(PanResponder.create({onMoveShouldSetPanResponder:(_,g)=>g.dy>9&&Math.abs(g.dy)>Math.abs(g.dx),onPanResponderRelease:(_,g)=>{if(g.dy>24||g.vy>.4)closeSocial();}})).current;
  useEffect(()=>{if(!social)return;const sub=BackHandler.addEventListener("hardwareBackPress",()=>{closeSocial();return true;});return()=>sub.remove();},[social]);
  const provider=(p:"google"|"apple")=>{closeSocial();void run(p==="google"?"Connecting to Google…":"Connecting to Apple…",async()=>{await signInWithProvider(p);});};
- return <SafeAreaView style={s.root} edges={["top","left","right","bottom"]}><StatusBar style="dark"/>
+ return <SafeAreaView onLayout={launch?.onLayout} style={s.root} edges={["top","left","right","bottom"]}><StatusBar style="dark"/>
  <View style={{flex:1}} importantForAccessibility={social?"no-hide-descendants":"auto"} accessibilityElementsHidden={social}>
  <KeyboardScroll style={{flex:1}} contentContainerStyle={s.scroll}>
- <View style={s.hero}><Image accessibilityLabel="In360View" source={require("../../web/public/images/logo-wordmark.png")} resizeMode="contain" style={s.logo}/><Text style={s.strap}>{t("INVENTORIES · INSPECTIONS · REPORTS")}</Text></View>
+ <View style={s.hero}><Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={require("../../web/public/images/logo-wordmark.png")} resizeMode="contain" style={s.logo}/><Text style={s.strap}>{t("INVENTORIES · INSPECTIONS · REPORTS")}</Text></View>
  <View style={s.form}><LanguagePicker light/>
  <View style={s.guestCard}>
   <Text style={s.guestHeading}>{t("Need a one-off inventory?")}</Text>

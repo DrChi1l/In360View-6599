@@ -35,7 +35,7 @@ export function AppLaunchScreen({ready,onFinish,onRetry,onOffline}:{ready:boolea
   return ()=>{clearTimeout(timer);animation?.stop();};
  },[onFinish,opacity,ready,reduced,started]);
  return <Animated.View onLayout={onLayout} testID="in360view-launch-orbits-refined" accessibilityViewIsModal accessible={!onRetry} accessibilityRole={onRetry?undefined:"progressbar"}
-  accessibilityLabel="Opening In360View" style={[styles.cover,{backgroundColor:theme.background,opacity}]}>
+  accessibilityLabel="Opening In360View" style={[styles.cover,{backgroundColor:dark?"#121212":"#F7F8FA",opacity}]}>
   <StatusBar style={dark?"light":"dark"}/>
   <BrandOrbitMark variant="report" size={112} foreground={dark?"#F5F4FF":"#12065C"}/>
  {onRetry&&<View testID="in360view-launch-recovery" style={styles.recovery}>

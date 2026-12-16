@@ -52,16 +52,18 @@ export function ProfilePhoto({ userId, name, email, detail }: {
           : <Ionicons name="person-outline" size={23} color={c.primary} />}
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={{ color: c.foreground, fontWeight: "600" }}>{name}</Text>
+        <Text style={{ color: c.foreground, fontSize: 17, fontWeight: "700" }}>{name}</Text>
         <Line muted>{email}</Line>
         {!!detail && <Line muted>{detail}</Line>}
       </View>
     </View>
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:3}}>
+      <View style={{flexGrow:1}}><Action kind="secondary" icon="camera-outline" label={t(save.isPending ? "Saving photo…" : png ? "Change photo" : "Add profile photo")} disabled={busy}
+        onPress={() => { remove.reset(); save.mutate(); }}/></View>
+      {!!png && <Action kind="quiet" label={t(remove.isPending ? "Removing…" : "Remove photo")} disabled={busy}
+        onPress={() => { save.reset(); remove.mutate(); }}/>}
+    </View>
     <Line muted>{t("Your profile photo is visible only in your account. It won’t appear on reports or invoices.")}</Line>
-    <Action kind="secondary" icon="camera-outline" label={t(save.isPending ? "Saving photo…" : png ? "Change photo" : "Add profile photo")} disabled={busy}
-      onPress={() => { remove.reset(); save.mutate(); }}/>
-    {!!png && <Action kind="quiet" label={t(remove.isPending ? "Removing…" : "Remove photo")} disabled={busy}
-      onPress={() => { save.reset(); remove.mutate(); }}/>}
     {!!error && <Text accessibilityRole="alert" style={{ color: c.destructive }}>{error.message}</Text>}
   </>;
 }

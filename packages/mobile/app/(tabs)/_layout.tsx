@@ -1,11 +1,19 @@
 import {useLanguage} from "@/lib/language";
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { useColors } from "@/hooks/use-colors";
-import { View } from "react-native";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { workspaceChrome } from "@/constants/color-tokens";
+import { StyleSheet, View } from "react-native";
 type IconName = keyof typeof Ionicons.glyphMap;
-function TabIcon({name,active,focused,color}:{name:IconName;active:IconName;focused:boolean;color:string}){return <View style={{height:28,width:48,borderRadius:3,alignItems:"center",justifyContent:"center",backgroundColor:"transparent",borderTopWidth:focused?2:0,borderTopColor:color}}><Ionicons name={focused?active:name} color={color} size={22}/></View>;}
-export default function TabLayout(){const c=useColors();const {t}=useLanguage();return <Tabs screenOptions={{headerShown:false,tabBarActiveTintColor:c.primary,tabBarInactiveTintColor:c.mutedForeground,tabBarLabelStyle:{fontSize:11,fontWeight:"600"},tabBarStyle:{backgroundColor:c.card,borderTopColor:c.border,paddingTop:5},tabBarHideOnKeyboard:true}}>
+function TabIcon({name,active,focused,color}:{name:IconName;active:IconName;focused:boolean;color:string}){
+ const c=workspaceChrome(useColorScheme()??"light");
+ return <View style={{height:28,width:44,borderRadius:14,alignItems:"center",justifyContent:"center",backgroundColor:focused?c.activeSurface:"transparent"}}>
+  <Ionicons name={focused?active:name} color={color} size={20}/>
+ </View>;
+}
+export default function TabLayout(){
+ const c=workspaceChrome(useColorScheme()??"light");const {t}=useLanguage();
+ return <Tabs screenOptions={{headerShown:false,tabBarActiveTintColor:c.active,tabBarInactiveTintColor:c.label,tabBarLabelStyle:{fontSize:10,fontWeight:"600"},tabBarStyle:{backgroundColor:c.surface,borderTopColor:c.rule,borderTopWidth:StyleSheet.hairlineWidth,paddingTop:3},tabBarHideOnKeyboard:true}}>
 <Tabs.Screen name="index" options={{title:t("Home"),tabBarIcon:({color,focused})=><TabIcon name="home-outline" active="home" color={color} focused={focused}/>}}/>
 <Tabs.Screen name="explore" options={{title:t("Properties"),tabBarIcon:({color,focused})=><TabIcon name="business-outline" active="business" color={color} focused={focused}/>}}/>
 <Tabs.Screen name="reports" options={{title:t("Reports"),tabBarIcon:({color,focused})=><TabIcon name="document-text-outline" active="document-text" color={color} focused={focused}/>}}/>

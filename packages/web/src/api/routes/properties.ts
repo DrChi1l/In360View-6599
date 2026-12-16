@@ -1,6 +1,7 @@
 import { isReportArchived } from "../lib/report-archive";
+import { canDeleteEmptyProperty } from "../lib/empty-property-deletion";
 import { ORPCError } from "@orpc/server";
-import { and, asc, desc, eq, gte, lt, ilike, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt, ilike, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
@@ -31,7 +32,7 @@ const propertyInput = z.object({
 });
 
 /** Properties the signed-in user may see: their own, or everything for an admin. */
-function ownershipFilter(userId: string, role?: string | null) {
+function ownershipFilter(userId: string, _role?: string | null) {
   return eq(schema.properties.userId, userId);
 }
 
@@ -65,13 +66,15 @@ export const properties = {
         .object({
           search: z.string().max(120).optional(),
           includeArchived: z.boolean().default(false),
+          archivedOnly: z.boolean().optional(),
           limit: z.number().int().min(1).max(200).default(100),
         })
         .default({ includeArchived: false, limit: 100 }),
     )
     .handler(async ({ input, context }) => {
-      const where = [ownershipFilter(context.user.id, context.user.role)];
-      if (!input.includeArchived) where.push(eq(schema.properties.archived, false));
+      const where: (SQL|undefined)[] = [ownershipFilter(context.user.id, context.user.role)];
+      if (input.archivedOnly) where.push(eq(schema.properties.archived, true));
+      else if (!input.includeArchived) where.push(eq(schema.properties.archived, false));
       if (input.search?.trim()) {
         const q = `%${input.search.trim()}%`;
         where.push(
@@ -151,6 +154,7 @@ export const properties = {
       .from(t).where(eq(t.propertyId, property.id)).orderBy(desc(t.createdAt), asc(t.id));
 
     return {
+      canDeleteEmpty: input.mobileWorkspace ? await canDeleteEmptyProperty(db,property) : false,
       tenancies,
       property: { ...property, ...(await frontPhotoUrls(property)) },
       reports: reports.filter(r => !input.mobileWorkspace || !r.archived).map((r) => ({ ...r, roomCount: Number(r.roomCount ?? 0), photoCount: Number(r.photoCount ?? 0) })),
@@ -322,10 +326,26 @@ export const properties = {
       const [row] = await db
         .update(schema.properties)
         .set({ archived: input.archived, updatedAt: new Date() })
-        .where(eq(schema.properties.id, input.id))
+        .where(and(eq(schema.properties.id, input.id), eq(schema.properties.userId, context.user.id)))
         .returning();
+      if (!row) throw new ORPCError("NOT_FOUND");
       return row;
     }),
+
+  deleteEmpty: authed.input(z.object({id:z.string().min(1).max(100)})).handler(async({input,context})=>{
+    return db.transaction(async tx=>{
+      const [property]=await tx.select().from(schema.properties)
+        .where(and(eq(schema.properties.id,input.id),eq(schema.properties.userId,context.user.id)))
+        .for("update");
+      if(!property)throw new ORPCError("NOT_FOUND",{message:"Property not found."});
+      // The parent row lock coordinates with FK locks. The empty check runs
+      // only after the lock; a concurrent writer cannot orphan its evidence.
+      if(!await canDeleteEmptyProperty(tx,property))throw new ORPCError("CONFLICT",{message:"This property cannot be deleted safely. Archive it to keep its records."});
+      const [deleted]=await tx.delete(schema.properties).where(and(eq(schema.properties.id,input.id),eq(schema.properties.userId,context.user.id))).returning({id:schema.properties.id});
+      if(!deleted)throw new ORPCError("CONFLICT",{message:"The property changed. Refresh and try again."});
+      return {ok:true};
+    });
+  }),
 
   remove: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
     const property = await assertPropertyAccess(input.id, context.user.id, context.user.role);

@@ -126,6 +126,25 @@ export async function downloadDraft(v:Vault,id:string){
 }
 
 
+// An offline-created inspection may not yet have any corresponding server row.
+export async function assertNoPendingOfflineProperty(owner:string, propertyId:string){
+ if(Platform.OS!=="android"&&Platform.OS!=="ios")return;
+ if(await SecureStore.getItemAsync(OWNER)!==owner)return;
+ const key=await SecureStore.getItemAsync(KEY,options);
+ if(!key)throw Error("Unlock your offline workspace before deleting this property.");
+ const vault=await open(key,owner);
+ try{
+  const pending=await vault.db.getFirstAsync<{pending:number}>(`SELECT EXISTS (
+   SELECT 1 FROM drafts WHERE owner=?
+     AND json_extract(payload,'$.localNew.propertyId')=?
+     AND (dirty=1 OR COALESCE(json_extract(payload,'$.synced'),0)=0 OR EXISTS (
+       SELECT 1 FROM offline_photos WHERE owner=drafts.owner AND reportId=drafts.id AND synced=0
+     ))
+  ) AS pending`,owner,propertyId);
+  if(pending?.pending)throw Error("This property has unsynced work on this phone. Open Offline workspace and sync it before deleting.");
+ }finally{await vault.db.closeAsync();}
+}
+
 // A server deletion cannot recover photos or edits still saved only on this device.
 export async function assertNoPendingOfflineReport(owner:string, reportId:string){
  if(Platform.OS!=="android"&&Platform.OS!=="ios")return;

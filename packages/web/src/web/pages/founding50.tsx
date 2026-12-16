@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, CheckCircle2, Mail, Smartphone } from "lucide-react";
 import { Link } from "wouter";
 import { Logo } from "../components/logo";
-import { softwarePrice, softwarePricing } from "../lib/software-pricing";
+import { softwarePricing } from "../lib/software-pricing";
 import { usePublicSeo } from "../lib/public-seo";
 
 const roles = [["clerk","Working inventory clerk"],["aspiring","Starting out as a clerk"],["landlord","Landlord"],["agent","Letting agent"],["other","Other"]];
@@ -15,7 +15,7 @@ const faq=[
  ["How do Founding 50 places work?",`The first 50 people to confirm their email on the waitlist qualify for the UK beta offer. Invitations go out in groups from ${openingDate}. Everyone else can join the standard waitlist.`],
  ["When do my 14 free days start?","When you activate your invitation. There’s no card to join and no automatic charge at the end of the trial."],
  ["Can I try it before using it with a client?","Yes. The included Academy takes you through a fictional practice inspection, from booking to finished report."],
- ["What does Solo cost?",`The planned Solo price is £${standard}/month or £${softwarePrice(standard, "yearly")}/year for up to ${softwarePricing.includedProperties} active properties. We’ll confirm any applicable VAT and terms before you pay.`],
+ ["What does Solo cost?",`The planned Solo price is £${standard}/month or £${softwarePricing.soloAnnual}/year for up to ${softwarePricing.includedProperties} active properties. We’ll confirm any applicable VAT and terms before you pay.`],
  ["Can landlords and agents join?","Yes. Available report types depend on your role. The Academy includes a shorter mid-term inspection route for landlords."],
  ["Is the Academy available outside Founding 50?","Standalone Academy access is planned but not on sale yet. It’s included for Founding 50 members."],
 ];

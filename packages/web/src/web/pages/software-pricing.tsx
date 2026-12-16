@@ -68,7 +68,7 @@ export default function SoftwarePricing() {
   const [billing, setBilling] = useState<"monthly" | "yearly">("monthly");
   const yearly = billing === "yearly";
   const period = yearly ? "year" : "month";
-  const amount = (monthly: number) => softwarePrice(monthly, billing);
+  const annualAmount = (plan: (typeof plans)[number]) => plan.name === "Solo" ? softwarePricing.soloAnnual : softwarePrice(plan.price, "yearly");
   usePublicSeo(
     "Inventory software pricing for UK clerks | In360View",
     "Explore the planned In360View monthly subscription for independent inventory clerks and the Founding 50 early-access offer. No per-report fees or commission.",
@@ -95,14 +95,14 @@ export default function SoftwarePricing() {
             <span className="inline-flex min-h-11 items-center rounded-lg px-4 text-sm font-semibold capitalize text-brand-800 peer-checked:bg-brand-800 peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-800">{option}</span>
           </label>)}
         </fieldset>
-        <p className="text-sm text-ink-700">Planned pricing. Save two months when you pay yearly.</p>
+        <p className="text-sm text-ink-700">Planned pricing. Annual pricing is shown separately.</p>
       </div>
       <section aria-label="Software plans" className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {plans.map(plan=><article key={plan.name} className="flex min-w-0 flex-col rounded-2xl border border-ink-200 bg-white px-5 pb-5 pt-4 shadow-sm" style={{borderTop:`4px solid ${plan.accent}`}}>
           <h2 className="text-xl font-extrabold" style={{color:plan.ink}}>{plan.name}</h2>
           <p className="mt-1 text-xs leading-relaxed text-ink-700">{plan.description}</p>
-          <p className="mt-4 text-3xl font-extrabold text-brand-900">£{amount(plan.price)}<span className="text-sm font-semibold"> / {period}</span></p>
-          <p className="mt-1 text-xs text-ink-700">{yearly?`or £${plan.price} monthly`:`or £${softwarePrice(plan.price,"yearly")} annually upfront`}</p>
+          <p className="mt-4 text-3xl font-extrabold text-brand-900">£{yearly ? annualAmount(plan) : plan.price}<span className="text-sm font-semibold"> / {period}</span></p>
+          <p className="mt-1 text-xs text-ink-700">{yearly?`or £${plan.price} monthly`:`or £${annualAmount(plan)} annually upfront`}</p>
           {plan.name==="Solo" && !yearly && <p className="mt-2 text-xs font-semibold text-ink-700">New sign-ups: 14 days free, then £19 for your first paid month if you subscribe.</p>}
           <div className="mt-4 flex-1 rounded-xl px-3 pb-4 pt-px" style={{background:plan.tint}}><Benefits items={[plan.people===1?"1 clerk account":`Up to ${plan.people} people, including the owner`,`Up to ${plan.properties} active properties`,...plan.features]}/></div>
           <a className={`${plan.name==="Solo"?primary:secondary} mt-4`} href={plan.name==="Solo"?softwarePricing.waitlistHref:`mailto:in360view@outlook.com?subject=In360View%20${plan.name}`}>{plan.cta}</a>

@@ -1,11 +1,12 @@
 import {createContext,useContext,useRef,useState,useEffect,useCallback} from "react";
 import {Keyboard,Platform,ScrollView,TextInput,View,type ScrollViewProps,type TextInputProps,type KeyboardEvent} from "react-native";
+import {recordNativeInteraction} from "@/lib/native-idle";
 import {keyboardOverlap,revealOffset} from "@/lib/keyboard-layout";
 type FocusApi={focus:(input:TextInput|null)=>void;blur:(input:TextInput|null)=>void;reveal:()=>void};
 const FocusContext=createContext<FocusApi|null>(null);
 export function FocusInput(props:TextInputProps){
  const ref=useRef<TextInput>(null),focus=useContext(FocusContext);
- return <TextInput {...props} ref={ref} onFocus={e=>{focus?.focus(ref.current);props.onFocus?.(e);}} onBlur={e=>{focus?.blur(ref.current);props.onBlur?.(e);}} onContentSizeChange={e=>{props.onContentSizeChange?.(e);if(ref.current?.isFocused())focus?.reveal();}}/>;
+ return <TextInput {...props} ref={ref} onChangeText={text=>{if(Platform.OS!=="web")recordNativeInteraction();props.onChangeText?.(text);}} onFocus={e=>{focus?.focus(ref.current);props.onFocus?.(e);}} onBlur={e=>{focus?.blur(ref.current);props.onBlur?.(e);}} onContentSizeChange={e=>{props.onContentSizeChange?.(e);if(ref.current?.isFocused())focus?.reveal();}}/>;
 }
 export function KeyboardScroll({children,...props}:ScrollViewProps){
  const scroll=useRef<ScrollView>(null),viewport=useRef<View>(null),focused=useRef<TextInput|null>(null);

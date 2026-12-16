@@ -17,6 +17,7 @@ import { QueryClient,QueryClientProvider } from "@tanstack/react-query";
 import { ErrorBoundary } from "../components/__ErrorBoundary";
 import { isWeb,startWebSafeArea } from "../lib/web-preview-safe-area";
 import { expireSession,useSession } from "../lib/session";
+import {recordNativeInteraction,verifyNativeResume} from "../lib/native-idle";
 import { useAdminNotificationDelivery } from "../lib/admin-notifications";
 if(!isWeb){void SplashScreen.preventAutoHideAsync().catch(()=>{});}
 const queryClient=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:15000,gcTime:60000}}});
@@ -31,6 +32,9 @@ function Navigation(){
  </Stack>;
 }
 function Startup(){
+ const [active,setActive]=useState(isWeb||AppState.currentState==="active");
+ useEffect(()=>{if(isWeb)return;const update=(state:string)=>{if(state==="active"){expireSession();verifyNativeResume();}setActive(state==="active");};
+ const sub=AppState.addEventListener("change",update);update(AppState.currentState);return()=>sub.remove();},[]);
  const [launching,setLaunching]=useState(!isWeb);
  const [screens,setScreens]=useState<Partial<Record<LaunchDestination,LaunchScreenState>>>({});
  const [attempt,setAttempt]=useState(0),[overdue,setOverdue]=useState(false),[retrying,setRetrying]=useState(false);
@@ -62,16 +66,18 @@ function Startup(){
  function openOffline(){
   setOverdue(false);setAttempt(n=>n+1);router.replace("/offline");
  }
- return <View style={{flex:1}}>
-  <View style={{flex:1}} pointerEvents={launching?"none":"auto"} accessibilityElementsHidden={launching} importantForAccessibility={launching?"no-hide-descendants":"auto"}>
+ const covered=launching||!active;
+ return <View style={{flex:1}} onTouchStart={active&&!isWeb?recordNativeInteraction:undefined} onTouchMove={active&&!isWeb?recordNativeInteraction:undefined}>
+  <View style={{flex:1}} pointerEvents={covered?"none":"auto"} accessibilityElementsHidden={covered} importantForAccessibility={covered?"no-hide-descendants":"auto"}>
    <StartupScreenContext.Provider value={launching?report:null}><StatusBar style="auto"/><Navigation/></StartupScreenContext.Provider>
   </View>
+  {!active&&<View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:"absolute",top:0,right:0,bottom:0,left:0,backgroundColor:"#15152d",zIndex:10}}/>}
   {launching&&<AppLaunchScreen ready={state==="ready"} onFinish={finish}
    onRetry={state==="recovery"?()=>void retry():undefined} onOffline={state==="recovery"&&navigation&&destination!=="offline"?openOffline:undefined}/>}
  </View>;
 }
 
 export default function RootLayout(){
- useEffect(()=>{if(isWeb)startWebSafeArea();const sub=AppState.addEventListener("change",s=>{if(s==="active")expireSession();});return()=>sub.remove();},[]);
+ useEffect(()=>{if(!isWeb)return;startWebSafeArea();const sub=AppState.addEventListener("change",s=>{if(s==="active")expireSession();});return()=>sub.remove();},[]);
  return <ErrorBoundary><SafeAreaProvider><QueryClientProvider client={queryClient}><LanguageProvider><Startup/></LanguageProvider></QueryClientProvider></SafeAreaProvider></ErrorBoundary>;
 }

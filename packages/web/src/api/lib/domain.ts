@@ -325,10 +325,12 @@ export const COMPLETE_MID_TERM_PDF_FOLDER = "mid-term-fade/branding-v10/complete
 export const LEGACY_MID_TERM_SIGNATURE_WHITE_PDF_FOLDER = "mid-term-inspection-v2/branding-v10/complete-evidence-v1/";
 export const PREVIOUS_MID_TERM_SIGNATURE_WHITE_PDF_FOLDER = "mid-term-inspection-v3/branding-v10/complete-evidence-v1/";
 export const MID_TERM_SIGNATURE_WHITE_PDF_FOLDER = "mid-term-inspection-v4/branding-v10/complete-evidence-v1/";
-export const CHECK_IN_PDF_FOLDER = "check-in-signature-white-v3/";
-export const INVENTORY_ONLY_PDF_FOLDER = "inventory-signature-white-v1/";
+export const CHECK_IN_PDF_FOLDER = "check-in-signature-white-v4/";
+export const CHECK_OUT_PDF_FOLDER = "check-out-signature-white-v1/";
+export const INVENTORY_ONLY_PDF_FOLDER = "inventory-signature-white-v2/";
 export function reportPdfLayoutFolder(type:string | undefined) {
   if(type==="check_in")return CHECK_IN_PDF_FOLDER;
+  if(type==="check_out")return CHECK_OUT_PDF_FOLDER;
   if(type==="inventory_only")return INVENTORY_ONLY_PDF_FOLDER;
   if(type==="mid_term")return MID_TERM_SIGNATURE_WHITE_PDF_FOLDER;
   return "branding-v10/";

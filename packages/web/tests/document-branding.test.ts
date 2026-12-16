@@ -66,13 +66,16 @@ test("invoice PDF supports approved rates and long multi-page invoices",async()=
 
 test("enlarged invoice branding and manual billing details fit a short invoice",async()=>{const bytes=await buildInvoicePdf({number:"MANUAL",clientName:"Example Independent Property Management Limited",clientAddress:"123 Example Street\nSuite 12\nHigh Wycombe\nHP00 0AA",issueDate:new Date("2026-12-06"),lines:[{description:"Inspection",rate:125,qty:1}],total:125,paymentInfo:["Example payment details"],logoBytes:await loadLogoBytes()});const doc=await PDFDocument.load(bytes);expect(doc.getPageCount()).toBe(1);expect(doc.getTitle()).toBe("Invoice MANUAL");});
 
-import { CHECK_IN_PDF_FOLDER, INVENTORY_ONLY_PDF_FOLDER, MID_TERM_SIGNATURE_WHITE_PDF_FOLDER, LEGACY_MID_TERM_SIGNATURE_WHITE_PDF_FOLDER, PREVIOUS_MID_TERM_SIGNATURE_WHITE_PDF_FOLDER, COMPLETE_MID_TERM_PDF_FOLDER, reportPdfLayoutFolder } from "../src/api/lib/domain";
+import { CHECK_IN_PDF_FOLDER, CHECK_OUT_PDF_FOLDER, INVENTORY_ONLY_PDF_FOLDER, MID_TERM_SIGNATURE_WHITE_PDF_FOLDER, LEGACY_MID_TERM_SIGNATURE_WHITE_PDF_FOLDER, PREVIOUS_MID_TERM_SIGNATURE_WHITE_PDF_FOLDER, COMPLETE_MID_TERM_PDF_FOLDER, reportPdfLayoutFolder } from "../src/api/lib/domain";
 import { recordedCheckInFindings } from "../src/api/lib/check-in-findings";
-test("only unsigned exports adopt the new check-in and mid-term cache folders",()=>{
+test("only unsigned exports adopt new layout cache folders",()=>{
  const key=(folder:string)=>"properties/demo/reports/demo/"+folder+"example.pdf";
  for(const [type,legacy,fresh] of [
   ["check_in","branding-v10/",CHECK_IN_PDF_FOLDER],
   ["check_in","check-in-signature-white-v2/",CHECK_IN_PDF_FOLDER],
+  ["check_in","check-in-signature-white-v3/",CHECK_IN_PDF_FOLDER],
+  ["check_out","branding-v10/",CHECK_OUT_PDF_FOLDER],
+  ["inventory_only","inventory-signature-white-v1/",INVENTORY_ONLY_PDF_FOLDER],
   ["inventory_only","branding-v10/",INVENTORY_ONLY_PDF_FOLDER],
   ["mid_term",COMPLETE_MID_TERM_PDF_FOLDER,MID_TERM_SIGNATURE_WHITE_PDF_FOLDER],
   ["mid_term",LEGACY_MID_TERM_SIGNATURE_WHITE_PDF_FOLDER,MID_TERM_SIGNATURE_WHITE_PDF_FOLDER],
@@ -84,7 +87,6 @@ test("only unsigned exports adopt the new check-in and mid-term cache folders",(
   expect(reportPdfBrandingCurrent({...report,lockedAt:new Date()},DEFAULT_REPORT_LOGO)).toBe(true);
   expect(reportPdfBrandingCurrent({...report,pdfKey:key(fresh)},DEFAULT_REPORT_LOGO)).toBe(true);
  }
- expect(reportPdfLayoutFolder("check_out")).toBe("branding-v10/");
  expect(reportPdfLayoutFolder("inventory_only")).toBe(INVENTORY_ONLY_PDF_FOLDER);
 });
 test("check-in findings are short, explicitly rated inspection notes only",()=>{

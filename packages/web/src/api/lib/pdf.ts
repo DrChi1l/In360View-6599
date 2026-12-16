@@ -105,6 +105,8 @@ export type PdfPhoto = {
 };
 
 export type PdfReportData = {
+  /** Set only by the public fictional fixtures, never from a report record. */
+  illustratedSample?: boolean;
   report: {
     id: string;
     type: string;
@@ -580,8 +582,9 @@ async function drawFadedCoverPhoto(d: Doc, image: PDFImage, height = 535, fadeHe
   d.page.drawImage(overlay, { x: 0, y, width: A4.w, height: fadeHeight });
 }
 
-const CHECK_IN_COVER_PHOTO={x:M.left,y:238,w:CONTENT_W,h:292};
-async function drawCheckInCover(d: Doc, data: PdfReportData, cover: PDFImage | null, logo: PDFImage | null, brand: PDFImage | null) {
+const WIDE_COVER_PHOTO={x:M.left,y:174,w:CONTENT_W,h:356};
+const hasWideCover = (type: string) => type === "check_in" || type === "check_out" || type === "inventory_only";
+async function drawWideInventoryCover(d: Doc, data: PdfReportData, cover: PDFImage | null, logo: PDFImage | null, brand: PDFImage | null) {
   const p=d.page,r=data.report;
   p.drawRectangle({x:0,y:A4.h-7,width:A4.w,height:7,color:BRAND_900});
   const ref=pdfText(d.bold,"REF  "+(r.reference??r.id.slice(0,8).toUpperCase()));
@@ -592,88 +595,50 @@ async function drawCheckInCover(d: Doc, data: PdfReportData, cover: PDFImage | n
   else p.drawText("In360View",{x:M.left,y:763,size:16,font:d.bold,color:BRAND_900});
   p.drawLine({start:{x:M.left,y:729},end:{x:A4.w-M.right,y:729},thickness:.65,color:RULE});
   [rgb(.071,.675,.776),rgb(.933,.725,.224),rgb(.808,.129,.400)].forEach((color,i)=>p.drawRectangle({x:M.left+i*21,y:697,width:15,height:2.3,color}));
-  p.drawText("PROPERTY CONDITION RECORD",{x:M.left,y:671,size:9,font:d.bold,color:INK_SOFT});
-  if(r.type==="inventory_only") {
-    p.drawText("Inventory Report",{x:M.left,y:614,size:38,font:d.bold,color:BRAND_900});
+  p.drawText(r.type==="check_out"?"END OF TENANCY  /  PROPERTY CONDITION RECORD":"PROPERTY CONDITION RECORD",{x:M.left,y:671,size:9,font:d.bold,color:INK_SOFT});
+  if(r.type!=="check_in") {
+    p.drawText(r.type==="check_out"?"Check-Out Inspection":"Inventory Report",{x:M.left,y:614,size:38,font:d.bold,color:BRAND_900});
   } else {
     const title="Inventory & Check-In";
     p.drawSvgPath(CHECK_IN_TITLE_PATH,{x:M.left,y:614,scale:38/CHECK_IN_TITLE_UNITS,color:BRAND_900});
     p.drawText(title,{x:M.left,y:614,size:38,font:d.bold,opacity:0});
   }
   const address=cleanAddress([data.property.addressLine1,data.property.addressLine2,data.property.city,data.property.postcode]);
-  d.wrap(address,d.regular,17,CONTENT_W).slice(0,3).forEach((line,i)=>p.drawText(line,{x:M.left,y:578-i*19,size:17,font:d.regular,color:INK_SOFT}));
+  const addressSize=[17,15,13,11].find(size=>d.wrap(address,d.regular,size,CONTENT_W).length<=3)??10;
+  d.wrap(address,d.regular,addressSize,CONTENT_W).slice(0,3)
+    .forEach((line,i)=>p.drawText(line,{x:M.left,y:578-i*19,size:addressSize,font:d.regular,color:INK_SOFT}));
+  const box=WIDE_COVER_PHOTO;
+  p.drawRectangle({x:box.x,y:box.y,width:box.w,height:box.h,color:TINT});
   if(cover){
-    // Preserve the architectural composition of a dedicated front photo;
-    // a portrait photo is letterboxed rather than cropping away the entrance.
-    if(cover.width/cover.height < 1.05){
-      const size=cover.scaleToFit(CONTENT_W,CHECK_IN_COVER_PHOTO.h);
-      p.drawRectangle({x:M.left,y:238,width:CONTENT_W,height:292,color:TINT});
-      p.drawImage(cover,{x:M.left+(CONTENT_W-size.width)/2,y:238+(292-size.height)/2,...size});
-    }else drawImageFill(p,cover,CHECK_IN_COVER_PHOTO);
+    // Keep the complete elevation, including portrait and unusually wide uploads.
+    const size=cover.scaleToFit(box.w,box.h);
+    p.drawImage(cover,{x:box.x+(box.w-size.width)/2,y:box.y+(box.h-size.height)/2,...size});
   }else{
-    p.drawRectangle({x:M.left,y:238,width:CONTENT_W,height:292,color:TINT});
-    p.drawText("No cover photograph recorded",{x:M.left+20,y:264,size:10,font:d.regular,color:INK_SOFT});
+    const label=data.property.frontPhotoKey&&data.galleryUrl?"View property photograph":"No cover photograph recorded";
+    p.drawText(label,{x:box.x+(box.w-d.regular.widthOfTextAtSize(label,10))/2,y:box.y+box.h/2,size:10,font:d.regular,color:INK_SOFT});
+  }
+  if(data.galleryUrl&&data.property.frontPhotoKey){
+    const uri=galleryImageLink(data.galleryUrl,"cover");
+    if(uri)drawLink(d,uri,{x:box.x,y:box.y,width:box.w,height:box.h});
   }
   const issued=r.lockedAt ?? (data.clerkCopy?new Date():null);
-  const row=[["INSPECTION DATE",coverDate(r.inspectionDate)],["ISSUED DATE",issued?coverDate(issued):"Not yet issued"],["PREPARED BY",r.clerkName??"In360View"]];
-  p.drawRectangle({x:M.left,y:127,width:CONTENT_W,height:74,color:TINT});
+  const row=[["INSPECTION DATE",coverDate(r.inspectionDate)],[data.illustratedSample?"REPORT STATUS":"ISSUED DATE",
+    data.illustratedSample?"Illustrated sample":issued?coverDate(issued):"Not yet issued"],["PREPARED BY",r.clerkName??"In360View"]];
+  p.drawRectangle({x:M.left,y:92,width:CONTENT_W,height:69,color:TINT});
   const col=CONTENT_W/3;
   row.forEach(([key,value],i)=>{
     const x=M.left+14+col*i;
-    p.drawText(key,{x,y:176,size:8.5,font:d.bold,color:INK_SOFT});
-    d.wrap(value,d.bold,11,col-28).slice(0,3).forEach((line,j)=>p.drawText(line,{x,y:157-j*13,size:11,font:d.bold,color:BRAND_900}));
+    p.drawText(key,{x,y:141,size:8.5,font:d.bold,color:INK_SOFT});
+    d.wrap(value,d.bold,11,col-28).slice(0,3).forEach((line,j)=>p.drawText(line,{x,y:122-j*13,size:11,font:d.bold,color:BRAND_900}));
   });
   if(data.galleryUrl){
     const caption="Open photo gallery";
-    p.drawText(caption,{x:M.left,y:83,size:10,font:d.bold,color:BRAND});
-    drawLink(d,data.galleryUrl,{x:M.left,y:77,width:d.bold.widthOfTextAtSize(caption,10)+8,height:16});
+    p.drawText(caption,{x:M.left,y:72,size:10,font:d.bold,color:BRAND});
+    drawLink(d,data.galleryUrl,{x:M.left,y:65,width:d.bold.widthOfTextAtSize(caption,10)+8,height:16});
   }
   p.drawLine({start:{x:M.left,y:57},end:{x:A4.w-M.right,y:57},thickness:.65,color:RULE});
-  const status=!issued?"DRAFT / NOT YET ISSUED":r.lockedAt?"FINALISED REPORT":"CLERK-SIGNED COPY";
+  const status=data.illustratedSample?"ILLUSTRATED SAMPLE / NOT AN ISSUED REPORT":!issued?"DRAFT / NOT YET ISSUED":r.lockedAt?"FINALISED REPORT":"CLERK-SIGNED COPY";
   p.drawText(status,{x:M.left,y:34,size:8,font:d.bold,color:INK_SOFT});
-}
-
-async function drawInventoryCover(d: Doc, data: PdfReportData, cover: PDFImage | null, logo: PDFImage | null, brand: PDFImage | null) {
-  const page=d.page;
-  if(cover) await drawFadedCoverPhoto(d,cover,540,170);
-  const serif=d.display??await d.doc.embedFont(StandardFonts.TimesRoman);
-  const primary=brand??logo;
-  const ref=pdfText(d.bold,"REF "+(data.report.reference??data.report.id.slice(0,8).toUpperCase()));
-  const refSize=Math.min(9.5,156/Math.max(1,d.bold.widthOfTextAtSize(ref,1)));
-  const refWidth=d.bold.widthOfTextAtSize(ref,refSize)+20;
-  const refY=A4.h-64;
-  page.drawRectangle({x:M.left,y:refY,width:refWidth,height:25,color:BRAND_900});
-  page.drawText(ref,{x:M.left+10,y:refY+9,size:refSize,font:d.bold,color:WHITE});
-  if(primary){
-    const size=primary.scaleToFit(99,21);
-    page.drawImage(primary,{x:M.left,y:365,...size});
-  }else page.drawText("In360View",{x:M.left,y:369,size:14,font:d.bold,color:BRAND_900});
-  const standalone=data.report.type==="inventory_only";
-  const overline=standalone?"STANDALONE INVENTORY  /  PROPERTY CONDITION RECORD":"START OF TENANCY  /  PROPERTY CONDITION RECORD";
-  page.drawText(overline,{x:M.left,y:311,size:8.8,font:d.bold,color:BRAND});
-  page.drawText(standalone?"Inventory Only":"Inventory & Check-In",{x:M.left,y:265,size:41,font:serif,color:BRAND_900});
-  const address=cleanAddress([data.property.addressLine1,data.property.addressLine2,data.property.city,data.property.postcode]);
-  const addressLines=d.wrap(address,d.regular,16,CONTENT_W).slice(0,3);
-  for (const [i,line] of addressLines.entries()) page.drawText(line,{x:M.left,y:232-i*19,size:16,font:d.regular,color:INK});
-  const r=data.report;
-  const issued=r.lockedAt ?? (data.clerkCopy?new Date():null);
-  const details=[
-    ["INSPECTION DATE",coverDate(r.inspectionDate)],
-    ["ISSUED DATE",issued?coverDate(issued):"Not yet issued"],
-  ];
-  page.drawLine({start:{x:M.left,y:174},end:{x:A4.w-M.right,y:174},thickness:0.65,color:RULE});
-  const col=CONTENT_W/details.length;
-  details.forEach(([label,value],i)=>{
-    const x=M.left+i*col;
-    page.drawText(label,{x,y:155,size:8,font:d.bold,color:INK_SOFT});
-    for(const [j,line] of d.wrap(value,d.bold,13,col-14).slice(0,2).entries()) page.drawText(line,{x,y:130-j*15,size:13,font:d.bold,color:BRAND_900});
-  });
-  if(data.galleryUrl){
-    const title="Open the photo gallery";
-    page.drawText(title,{x:M.left,y:72,size:10,font:d.bold,color:BRAND});
-    drawLink(d,data.galleryUrl,{x:M.left,y:67,width:d.bold.widthOfTextAtSize(title,10)+6,height:15});
-  }
-  if(!issued) page.drawText("DRAFT  /  NOT YET ISSUED",{x:M.left,y:43,size:8,font:d.bold,color:INK_SOFT});
 }
 
 async function drawCover(
@@ -686,8 +651,7 @@ async function drawCover(
     const printable=pdfText(font,text);page.drawText(printable, { x: (A4.w - font.widthOfTextAtSize(printable, size)) / 2, y, size, font, color: colour });
   };
   page.drawRectangle({ x: 0, y: 0, width: A4.w, height: A4.h, color: WHITE });
-  if(d.compactCheckIn) return drawCheckInCover(d,data,images.cover,images.logo,images.brand);
-  if(usesInventoryLayout(data)) return drawInventoryCover(d,data,images.cover,images.logo,images.brand);
+  if(hasWideCover(data.report.type)) return drawWideInventoryCover(d,data,images.cover,images.logo,images.brand);
   if (data.report.type === "mid_term") {
     const report=data.report;
     const line=(text:string,x:number,y:number,size:number,font=d.bold,color=BRAND_900)=>{
@@ -751,7 +715,7 @@ async function drawCover(
     d.wrap(report.clerkName?.trim()||"In360View",d.bold,11,CONTENT_W-198).slice(0,3)
       .forEach((value,i)=>line(value,preparedX,details-43-i*11,11));
     rule(61);
-    line("MID-TERM INSPECTION",M.left,39,8,d.bold,INK_SOFT);
+    line(data.illustratedSample?"ILLUSTRATED SAMPLE / NOT AN ISSUED REPORT":"MID-TERM INSPECTION",M.left,39,8,d.bold,INK_SOFT);
     if(data.galleryUrl){
       const caption="VIEW PHOTO GALLERY", width=d.bold.widthOfTextAtSize(caption,8.5), x=A4.w-M.right-width;
       line(caption,x,39,8.5,d.bold,BRAND);
@@ -1515,13 +1479,13 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   const roomNameById = (roomId: string) => data.rooms.find((r) => r.id === roomId)?.name;
   const coverChoice = data.property.frontPhotoKey
     ? { storageKey: data.property.frontPhotoKey, thumbKey: data.property.frontPhotoThumbKey }
-    : midTerm || d.compactCheckIn ? null : pickCoverPhoto(data.photos, roomNameById);
+    : midTerm || hasWideCover(data.report.type) ? null : pickCoverPhoto(data.photos, roomNameById);
   const cover = coverChoice ? await renderStoredPhoto(coverChoice,midTerm?250_000:photoBudget) : null;
   if (coverChoice && !cover) missing.add("cover");
 
   d.newPage();
   await drawCover(d, data, { cover, logo, brand });
-  if(!midTerm&&data.galleryUrl&&data.property.frontPhotoKey){const link=galleryImageLink(data.galleryUrl,"cover")!;if(cover){const height=inventoryLayout?540:535;drawLink(d,link,d.compactCheckIn?{x:CHECK_IN_COVER_PHOTO.x,y:CHECK_IN_COVER_PHOTO.y,width:CHECK_IN_COVER_PHOTO.w,height:CHECK_IN_COVER_PHOTO.h}:{x:0,y:A4.h-height,width:A4.w,height});}else {const y=inventoryLayout?96:A4.h-65;d.page.drawText("View cover photograph",{x:M.left,y,size:10,font:d.bold,color:BRAND});drawLink(d,link,{x:M.left,y:y-5,width:160,height:18});}}
+  if(!midTerm&&!hasWideCover(data.report.type)&&data.galleryUrl&&data.property.frontPhotoKey){const link=galleryImageLink(data.galleryUrl,"cover")!;if(cover){const height=inventoryLayout?540:535;drawLink(d,link,{x:0,y:A4.h-height,width:A4.w,height});}else {const y=inventoryLayout?96:A4.h-65;d.page.drawText("View cover photograph",{x:M.left,y,size:10,font:d.bold,color:BRAND});drawLink(d,link,{x:M.left,y:y-5,width:160,height:18});}}
   // Every report type has a dedicated cover; content starts on page two.
   d.newPage();
 

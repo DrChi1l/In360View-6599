@@ -4,18 +4,13 @@ import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { UK_RATES, AREA_LABELS } from "../src/api/lib/pricing";
 import assert from "node:assert/strict";
 import sharp from "sharp";
+import { writePublicInspectionSamples } from "./inspection-samples";
 
-// Public demos are approved fictional assets, separate from the live report generator.
+// Build the public downloads through the same renderer as inspection reports.
 const out=new URL("../public/samples/",import.meta.url);
 await mkdir(out,{recursive:true});
 const logo=await readFile(new URL("../public/images/logo-wordmark.png",import.meta.url));
-for(const [file,pages] of [["check-in",11],["mid-term",17],["check-out",9]] as const){
- const bytes=await readFile(new URL("./samples/approved-"+file+".pdf",import.meta.url));
- const pdf=await PDFDocument.load(bytes);
- assert.equal(pdf.getPageCount(),pages);
- await writeFile(new URL(file+".pdf",out),bytes);
- console.log("Approved illustrated sample copied:",file,pages,"pages",bytes.length,"bytes");
-}
+await writePublicInspectionSamples(out,logo);
 
 // Regenerate the downloadable tariff from the same source used by booking and invoicing.
 const tariff=await PDFDocument.create();const page=tariff.addPage([595.28,841.89]);const regular=await tariff.embedFont(StandardFonts.Helvetica),bold=await tariff.embedFont(StandardFonts.HelveticaBold);const ink=rgb(.07,.024,.361),grey=rgb(.28,.30,.34);const brandImage=await tariff.embedPng(logo);const brandSize=brandImage.scaleToFit(155,50);page.drawImage(brandImage,{x:44,y:800-brandSize.height,...brandSize});const write=(s:string,x:number,y:number,size=11,b=false,colour=grey)=>page.drawText(s,{x,y,size,font:b?bold:regular,color:colour});write("UK PRICE LIST",44,725,29,true,ink);write("Inventories • Inspections • Reports",44,701,11);if(PUBLIC_UK_ONLY){

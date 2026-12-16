@@ -226,6 +226,25 @@ export function SoftwareShowcase() {
           </div>
         </div>
       </div>
+      {import.meta.env.VITE_REPORT_TEMPLATE_STUDIO === "1" && (
+        <div className="border-t border-slate-200 bg-white px-5 py-5 sm:px-8 lg:px-9">
+          <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+            <div className="flex min-w-0 items-start gap-3.5">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-800">
+                <FileText size={19} aria-hidden="true" />
+              </span>
+              <div>
+                <h3 className="text-lg font-bold leading-snug text-brand-900">Report Template Studio</h3>
+                <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-700">Choose from five cover designs, then make the title, font, colours and photo placement your own.</p>
+                <p className="mt-1 text-xs font-semibold text-brand-800">Included with Founding 50</p>
+              </div>
+            </div>
+            <Link href="/account/report-templates" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-brand-200 px-3.5 text-sm font-semibold text-brand-800 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2">
+              Open Template Studio <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-t border-slate-200 px-5 py-4 sm:px-8 lg:px-9">
         <p className="text-xs text-slate-600">Interactive demo · Fictional data</p>
         <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold text-brand-800">

@@ -213,6 +213,7 @@ export async function sendReceivedEmail(b: BookingRow, origin: string) {
     html: emailShell(
       lang === "es" ? "Consulta recibida" : "Enquiry received",
       para(intro) + bookingTable(b, lang, "requested") + para(pending) + button(link, t.view) + small(t.linkNote) + small(escapeHtml(contactLine(lang))),
+      "logo",
     ),
     text: [
       subject,

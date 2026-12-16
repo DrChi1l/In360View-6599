@@ -8,7 +8,7 @@ import {useColors} from "@/hooks/use-colors";
 import {Screen,Panel,Line,ListCard,QueryState,StatusChip,reportType,brand,Action} from "@/components/mobile-ui";
 export default function Home(){
  const {t,language}=useLanguage();const router=useRouter();const c=useColors();const q=useQuery(orpc.dashboard.summary.queryOptions({input:{mobileWorkspace:true}}));const d=q.data;
- return <Screen title={t("Dashboard")} subtitle={t("Your inspections at a glance")} refreshing={q.isRefetching} onRefresh={()=>void q.refetch()}>
+ return <Screen startup={{screen:"dashboard",state:q.isError?"unavailable":d?"ready":undefined}} title={t("Dashboard")} subtitle={t("Your inspections at a glance")} refreshing={q.isRefetching} onRefresh={()=>void q.refetch()}>
  <Pressable accessibilityRole="button" onPress={()=>router.push("/(tabs)/explore")} style={{backgroundColor:c.primary,minHeight:44,borderRadius:3,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:10}}><Ionicons name="add-outline" color={c.primaryForeground} size={19}/><Text style={{color:c.primaryForeground,fontSize:14,fontWeight:"700"}}>{t("Start an inspection")}</Text></Pressable>
 
  <Pressable accessibilityRole="button" onPress={()=>router.push("/(tabs)/guru")} style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,minHeight:54,borderRadius:5,flexDirection:"row",alignItems:"center",padding:12,gap:10}}><Ionicons name="sparkles" color={c.primary} size={23}/><View style={{flex:1}}><Text style={{color:c.primary,fontSize:15,fontWeight:"700"}}>{t("Open Guru assistant")}</Text><Text style={{color:c.mutedForeground,fontSize:12}}>{t("Sort room photos, review reports and get help")}</Text></View><Ionicons name="chevron-forward" size={18} color={c.primary}/></Pressable>

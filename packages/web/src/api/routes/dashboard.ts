@@ -7,9 +7,16 @@ import { authed } from "../middleware/auth";
 
 /** Everything the home screen shows, in one round trip. */
 export const dashboard = {
-  summary: authed.input(z.object({ mobileWorkspace: z.boolean().optional() }).optional()).handler(async ({ context, input }) => {
+  summary: authed.input(z.object({ mobileWorkspace: z.boolean().optional() }).optional()).handler(async ({ context }) => {
     const mineProperties = eq(schema.properties.userId, context.user.id);
-    const mineReports = and(eq(schema.reports.userId, context.user.id), input?.mobileWorkspace ? activeReport : undefined);
+    // The workload is active work, even for older clients that omit mobileWorkspace.
+    // Archiving a property preserves its reports but takes them out of this view.
+    const mineActiveReports = and(
+      eq(schema.reports.userId, context.user.id),
+      activeReport,
+      eq(schema.properties.archived, false),
+    );
+    const reportProperty = eq(schema.properties.id, schema.reports.propertyId);
 
     const [[propertyCounts], [reportCounts]] = await Promise.all([
       db
@@ -27,7 +34,8 @@ export const dashboard = {
           signed: sql<number>`sum(case when ${schema.reports.status} = 'signed' then 1 else 0 end)`,
         })
         .from(schema.reports)
-        .where(mineReports),
+        .innerJoin(schema.properties, reportProperty)
+        .where(mineActiveReports),
     ]);
 
     const recentReports = await db
@@ -46,8 +54,8 @@ export const dashboard = {
         photoCount: sql<number>`(select count(*) from photos where photos.report_id = reports.id)`,
       })
       .from(schema.reports)
-      .innerJoin(schema.properties, eq(schema.properties.id, schema.reports.propertyId))
-      .where(mineReports)
+      .innerJoin(schema.properties, reportProperty)
+      .where(mineActiveReports)
       .orderBy(desc(schema.reports.updatedAt))
       .limit(6);
 

@@ -55,6 +55,7 @@ export default function Property(){
        cache.setQueryData<typeof d>(["property",id],prev=>prev?{...prev,property:{...prev.property,...row}}:prev);
        await Promise.all([
          cache.invalidateQueries({queryKey:orpc.properties.list.key()}),
+         cache.invalidateQueries({queryKey:orpc.dashboard.summary.key()}),
          cache.invalidateQueries({queryKey:["property",id]}),
        ]);
      })},

@@ -8,7 +8,7 @@ import {requestPasswordSession} from "../lib/password-login.ts";
 const source=readFileSync(new URL("../lib/session.ts",import.meta.url),"utf8");
 const evaluate=new Function("deviceSignIn","createDeviceGrant","parseDeviceGrant","rotateDeviceGrant","requestPasswordSession","SecureStore","Platform","createIdleWindow","onNativeInteraction","fetch","setTimeout","clearTimeout",
  stripTypeScriptTypes(source,{mode:"strip"}).replace(/^import .*;$/gm,"").replace(/^export /gm,"")+
- "\nreturn {signIn,signInWithDevice,signOut,sessionUserId};");
+ "\nreturn {signIn,signInWithDevice,signOut,sessionUserId,lockWorkspace};");
 function fixture(initial=null){
  let raw=initial, idle;
  const f={requests:[],canSave:true,rejected:false,networkDown:false,user:"clerk",readFails:false};
@@ -79,4 +79,35 @@ test("grants expire and refresh rotation never extends the original window",()=>
  assert.equal(parseDeviceGrant("not-json",10000),null);
  assert.equal(rotateDeviceGrant(g,"different","next",10001),null);
  assert.equal(rotateDeviceGrant(g,"clerk","next",10001)?.until,g.until);
+});
+
+test("saved grant works immediately in a new process, without a five minute wait",async()=>{
+ const issued=fixture();
+ await issued.s.signIn("clerk@example.test","fixture",true);
+ const reopened=fixture(issued.getRaw());
+ assert.equal(reopened.s.sessionUserId(),null);
+ await reopened.s.signInWithDevice();
+ assert.equal(reopened.s.sessionUserId(),"clerk");
+ assert.equal(reopened.s.lockWorkspace(),true);
+ assert.equal(reopened.s.sessionUserId(),null);
+ assert.ok(reopened.getRaw());
+ await reopened.s.signInWithDevice();
+ assert.equal(reopened.s.sessionUserId(),"clerk");
+});
+test("30-day deadline is fixed; old seven-day grants stay seven-day grants",()=>{
+ const day=864e5, start=Date.now(),g=createDeviceGrant("clerk","fixture",start);
+ assert.equal(g.until,start+30*day);
+ assert.equal(parseDeviceGrant(JSON.stringify(g),start+29*day)?.userId,"clerk");
+ assert.equal(parseDeviceGrant(JSON.stringify(g),start+30*day),null);
+ assert.equal(parseDeviceGrant(JSON.stringify(g),start-1),null);
+ assert.equal(rotateDeviceGrant(g,"clerk","next",start+29*day)?.until,g.until);
+ const old={userId:"clerk",refreshToken:"old",until:start+7*day};
+ assert.equal(parseDeviceGrant(JSON.stringify(old),start+6*day)?.until,old.until);
+ assert.equal(parseDeviceGrant(JSON.stringify(old),start+8*day),null);
+});
+test("expired device grant cannot reach the refresh endpoint",async()=>{
+ const g=createDeviceGrant("clerk","fixture",Date.now()-31*864e5);
+ const {s,f,getRaw}=fixture(JSON.stringify(g));
+ await assert.rejects(s.signInWithDevice(),/expired/);
+ assert.equal(f.requests.length,0);assert.equal(getRaw(),null);
 });

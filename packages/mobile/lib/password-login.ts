@@ -4,8 +4,8 @@ export function passwordSubmission(latest:{email:string;password:string},nativeP
  if(signupName!==undefined&&(!signupName.trim()||password.length<8))return {error:"Enter your name and a password of at least 8 characters."};
  return {email,password};
 }
-type AuthBody = { error_code?: unknown; code?: unknown; access_token?: unknown; user?: {id?: unknown}; expires_in?: unknown };
-type PasswordSession = { access_token: string; user: {id: string}; expires_in: number };
+type AuthBody = { error_code?: unknown; code?: unknown; access_token?: unknown; user?: {id?: unknown}; expires_in?: unknown; refresh_token?: unknown };
+type PasswordSession = { access_token: string; user: {id: string}; expires_in: number; refresh_token?: string };
 export async function requestPasswordSession(request:(signal:AbortSignal)=>Promise<Response>, timeout=15000):Promise<PasswordSession> {
  const abort=new AbortController();
  let timer:ReturnType<typeof setTimeout>|undefined;
@@ -26,7 +26,7 @@ export async function requestPasswordSession(request:(signal:AbortSignal)=>Promi
     throw Error("The sign-in service declined the request. (LOGIN-REJECTED)");
    }
    if(typeof body?.access_token!=="string"||!body.access_token||typeof body.user?.id!=="string"||!body.user.id||typeof body.expires_in!=="number"||!Number.isFinite(body.expires_in)||body.expires_in<=30)throw Error("Sign-in did not return a usable session. (LOGIN-SESSION)");
-   return {access_token:body.access_token,user:{id:body.user.id},expires_in:body.expires_in};
+   return {access_token:body.access_token,user:{id:body.user.id},expires_in:body.expires_in,...(typeof body.refresh_token==="string"&&body.refresh_token?{refresh_token:body.refresh_token}:{})};
   })()]);
  } finally { if(timer!==undefined)clearTimeout(timer); }
 }

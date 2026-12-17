@@ -1,25 +1,28 @@
 import * as SecureStore from "expo-secure-store";
+import {deviceSignIn} from "./device-signin";
+import {createDeviceGrant,parseDeviceGrant,rotateDeviceGrant} from "./device-grant";
 import {requestPasswordSession} from "./password-login";
 import {createIdleWindow,onNativeInteraction} from "./native-idle";
 import { Platform } from "react-native";
 import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import { createPkceCallback, mobileRedirect, base64Url } from "./mobile-auth-flow";
-// First mobile milestone: memory-only session, no persisted customer data or credentials.
+// Access tokens stay memory-only; iOS can opt in to a device-protected refresh grant.
 import { useSyncExternalStore } from "react";
 // Supabase publishable client credentials are public by design. Never embed service-role keys.
 // Keep these static in the native bundle: Xcode may not inherit Expo environment variables.
 const url="https://gnlfrpxzggvxwlycjigh.supabase.co";
 const key="sb_publishable_VFRhtxkfn8FA6aHFInhtCw_6AtSFkLm";
 export const authConfigured=/^https:\/\/[a-z0-9.-]+(?::443)?$/i.test(url)&&Boolean(key)&&!key.startsWith("sb_secret_");
-type Session={token:string;expiresAt:number;userId:string};
+type Session={token:string;expiresAt:number;userId:string;deviceUnlock:boolean};
 let current:Session|null=null;
 let expiry:ReturnType<typeof setTimeout>|undefined;
 const listeners=new Set<()=>void>();
 const native=Platform.OS==="ios"||Platform.OS==="android";
 const idle=createIdleWindow(()=>{
- const token=current?.token;publish(null);
- if(token)void revoke(token);
+ const session=current;publish(null);
+ // An opted-in device locks locally at five minutes. Explicit sign-out still revokes.
+ if(session&&!session.deviceUnlock)void revoke(session.token);
 });
 if(native)onNativeInteraction(()=>idle.touch());
 function publish(s:Session|null){
@@ -37,9 +40,9 @@ type SignUpDetails={email:string;password:string;name:string;role:"clerk"|"agenc
 type Provider="google"|"apple";
 const authHeaders={apikey:key,"Content-Type":"application/json"};
 function requireConfig(){if(!authConfigured)throw Error("Mobile sign-in is not configured.");}
-function adopt(body:any){
+function adopt(body:any,deviceUnlock=false){
  if(typeof body.access_token!=="string"||typeof body.user?.id!=="string"||!Number.isFinite(body.expires_in)||body.expires_in<=30)throw Error("Invalid sign-in response.");
- publish({token:body.access_token,userId:body.user.id,expiresAt:Date.now()+(body.expires_in-15)*1000});
+ publish({token:body.access_token,userId:body.user.id,deviceUnlock,expiresAt:Date.now()+(body.expires_in-15)*1000});
 }
 function errorMessage(body:any,status:number,action:string){
  const code=String(body?.error_code??body?.code??"");
@@ -58,14 +61,62 @@ async function authRequest(path:string,data:unknown,action:string){
  if(!result.ok||!body)throw Error(errorMessage(body,result.status,action));
  return body;
 }
-export async function signIn(email:string,password:string){
+async function dropDeviceGrant(){
+ try{await deviceSignIn?.remove();}catch{/* Native removal clears the install marker before touching Keychain. */}
+}
+export async function signIn(email:string,password:string,rememberDevice=false){
  requireConfig();
  const body=await requestPasswordSession(signal=>fetch(url+"/auth/v1/token?grant_type=password",{method:"POST",headers:authHeaders,body:JSON.stringify({email:email.trim(),password}),signal}));
- adopt(body);
+ // A successful new password login always replaces any previous device enrolment.
+ await dropDeviceGrant();
+ let enrolled=false;
+ if(rememberDevice&&deviceSignIn&&body.refresh_token){
+  try{await deviceSignIn.save(JSON.stringify(createDeviceGrant(body.user.id,body.refresh_token)));enrolled=true;}catch{/* Password sign-in still works if Keychain setup is unavailable. */}
+ }
+ adopt(body,enrolled);
+ return enrolled;
+}
+export async function signInWithDevice(){
+ requireConfig();
+ const device=deviceSignIn;
+ if(!device||current)throw Error("Use your email and password to sign in.");
+ let raw:string|null;
+ try{raw=await device.read();}catch{throw Error("iPhone verification didn’t finish. Try again or use your password.");}
+ const grant=parseDeviceGrant(raw);
+ if(!grant){
+  await dropDeviceGrant();
+  throw Error("Device sign-in has expired or been removed. Sign in with your password to set it up again.");
+ }
+ let declined=false;
+ let body:Awaited<ReturnType<typeof requestPasswordSession>>;
+ try{
+  body=await requestPasswordSession(async signal=>{
+   const response=await fetch(url+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:authHeaders,body:JSON.stringify({refresh_token:grant.refreshToken}),signal});
+   declined=response.status===400||response.status===401||response.status===403;
+   return response;
+  });
+ }catch(error){
+  if(!declined)throw error;
+  await dropDeviceGrant();
+  throw Error("Your saved session is no longer valid. Sign in with your password to set it up again.");
+ }
+ const next=rotateDeviceGrant(grant,body.user.id,body.refresh_token);
+ if(!next){
+  await dropDeviceGrant();
+  void revoke(body.access_token);
+  throw Error("Your saved session could not be renewed. Sign in with your password.");
+ }
+ try{await device.save(JSON.stringify(next));}
+ catch{
+  await dropDeviceGrant();
+  void revoke(body.access_token);
+  throw Error("Your iPhone couldn’t securely save the renewed session. Sign in with your password.");
+ }
+ adopt(body,true);
 }
 export async function signUp(details:SignUpDetails){
  const body=await authRequest("signup",{email:details.email.trim(),password:details.password,data:{name:details.name.trim(),role:details.role,company_name:details.companyName.trim()}},"signup");
- if(body.access_token){adopt(body);return {needsEmailConfirmation:false};}
+ if(body.access_token){await dropDeviceGrant();adopt(body);return {needsEmailConfirmation:false};}
  return {needsEmailConfirmation:true};
 }
 // Provider credentials stay in Supabase. The short-lived verifier lives only in memory.
@@ -84,14 +135,15 @@ export async function signInWithProvider(provider:Provider){
   if(result.type!=="success")return false;
   const code=createPkceCallback(result.url);
   const body=await authRequest("token?grant_type=pkce",{auth_code:code,code_verifier:verifier},"oauth");
-  adopt(body);return true;
+  await dropDeviceGrant();adopt(body);return true;
  }finally{oauthBusy=false;}
 }
 async function revoke(token:string){
  try{await fetch(url+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+token}});}catch{/* Also works offline. */}
 }
 export async function signOut(){
- if(Platform.OS==="android"||Platform.OS==="ios")await SecureStore.deleteItemAsync("in360view.offline.enabled.v1");
- const token=accessToken();publish(null);
- if(token)await revoke(token);
+ const token=current?.token;publish(null);
+ await dropDeviceGrant();
+ try {if(native)await SecureStore.deleteItemAsync("in360view.offline.enabled.v1");}
+ finally {if(token)await revoke(token);}
 }

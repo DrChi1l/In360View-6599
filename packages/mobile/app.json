@@ -30,7 +30,7 @@
     },
     "name": "In360View",
     "slug": "in360view",
-    "version": "1.0.58",
+    "version": "1.0.59",
     "scheme": "in360view",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
@@ -63,7 +63,7 @@
       [
         "expo-secure-store",
         {
-          "faceIDPermission": "Allow In360View to unlock your encrypted offline inspections."
+          "faceIDPermission": "Allow In360View to sign you in or unlock your encrypted offline inspections."
         }
       ],
       "expo-font",

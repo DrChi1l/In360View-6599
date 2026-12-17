@@ -4,7 +4,7 @@ import {requestPasswordSession,passwordSubmission} from "../lib/password-login.t
 const reply=(body,status=200)=>async()=>Response.json(body,{status});
 test("passes through only the valid session fields", async()=>{
  const session={access_token:"fictional",user:{id:"clerk-test"},expires_in:3600};
- assert.deepEqual(await requestPasswordSession(reply({...session,refresh_token:"unused"})),session);
+ assert.deepEqual(await requestPasswordSession(reply({...session,refresh_token:"fictional-refresh",user:{...session.user,email:"private@example.test"},extra:"ignored"})),{...session,refresh_token:"fictional-refresh"});
 });
 test("distinguishes rejection, service failure and invalid session", async()=>{
  await assert.rejects(requestPasswordSession(reply({error_code:"invalid_credentials"},400)),/LOGIN-CREDENTIALS/);

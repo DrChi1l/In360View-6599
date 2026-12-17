@@ -3,18 +3,20 @@ import {useLanguage} from "@/lib/language";
 import {Colors,type ThemeColors} from "@/constants/theme";
 import {useColorScheme} from "@/hooks/use-color-scheme";
 import {useRouter} from "expo-router";
-import {useState,useRef} from "react";
+import {useEffect,useState,useRef} from "react";
 import {Alert,Image,Pressable,ScrollView,Text,TextInput,View,StyleSheet,Keyboard,Linking,Platform} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {StatusBar} from "expo-status-bar";
 import {Ionicons} from "@expo/vector-icons";
 import Constants from "expo-constants";
 import {openBrowserAsync} from "expo-web-browser";
-import {authConfigured,signIn,signUp,signInWithProvider} from "@/lib/session";
+import {authConfigured,signIn,signInWithDevice,signUp,signInWithProvider} from "@/lib/session";
 import {LegalLinks} from "@/components/legal-links";
 import {FocusInput,KeyboardScroll} from "@/components/keyboard-scroll";
+import {deviceSignIn} from "@/lib/device-signin";
 import {passwordSubmission} from "@/lib/password-login";
-// Use the iOS native credential fields and keyboard insets on this entry screen.
+// Keep the iOS credential fields uncontrolled: JS rerenders must not write old text
+// back into UIKit while Password AutoFill fills both fields.
 const AuthField=Platform.OS==="ios"?TextInput:FocusInput;
 const AuthScroll=Platform.OS==="ios"?ScrollView:KeyboardScroll;
 const logo={light:require("../../web/public/images/logo-wordmark.png"),dark:require("../../web/public/images/logo-wordmark-light.png")};
@@ -28,6 +30,24 @@ export default function SignIn(){
  const launch=useStartupScreen("sign-in","ready");
  const [register,S]=useState(false),[email,E]=useState(""),[password,P]=useState(""),[name,N]=useState(""),[company,C]=useState(""),[role,R]=useState<Role>("clerk"),[visible,V]=useState(false),[busy,B]=useState(""),[error,X]=useState(""),[notice,M]=useState("");
  const guard=useRef(false);
+ const [canEnroll,setCanEnroll]=useState(false),[hasDeviceGrant,setHasDeviceGrant]=useState(false),[enroll,setEnroll]=useState(false),[passwordField,setPasswordField]=useState(0);
+ useEffect(()=>{
+  if(!deviceSignIn)return;
+  let alive=true;
+  void Promise.all([deviceSignIn.canEnroll(),deviceSignIn.hasGrant()]).then(([eligible,saved])=>{if(alive){setCanEnroll(eligible);setHasDeviceGrant(saved);}}).catch(()=>{});
+  return ()=>{alive=false;};
+ },[]);
+ const deviceLogin=()=>{
+  Keyboard.dismiss();
+  void run("Verifying iPhone…",async()=>{
+   try{await signInWithDevice();}
+   finally{if(deviceSignIn)setHasDeviceGrant(await deviceSignIn.hasGrant().catch(()=>false));}
+  });
+ };
+ const forgetDeviceLogin=()=>void run("Removing saved sign-in…",async()=>{
+  try{await deviceSignIn?.remove();}
+  finally{setHasDeviceGrant(false);setEnroll(false);}
+ });
  const credentials=useRef({email:"",password:""});
  const enterEmail=(value:string)=>{credentials.current.email=value;E(value);};
  const enterPassword=(value:string)=>{credentials.current.password=value;P(value);};
@@ -60,11 +80,14 @@ export default function SignIn(){
   if("error" in input){X(input.error);return;}
   void run(register?"Creating account…":"Signing in…",async()=>{
    if(register){const result=await signUp({...input,name,companyName:company,role});if(result.needsEmailConfirmation){S(false);M("Check your inbox and confirm your email address, then sign in.");}}
-   else await signIn(input.email,input.password);
-   enterPassword("");Keyboard.dismiss();
+   else {
+    const enabled=await signIn(input.email,input.password,enroll);
+    if(enroll&&!enabled)Alert.alert("You’re signed in","Device sign-in couldn’t be enabled. Set an iPhone passcode and try again next time you sign in.");
+   }
+   enterPassword("");setPasswordField(n=>n+1);Keyboard.dismiss();
   });
  };
- const switchMode=()=>{S(v=>!v);X("");M("");enterPassword("");};
+ const switchMode=()=>{S(v=>!v);X("");M("");enterPassword("");setPasswordField(n=>n+1);setEnroll(false);};
  const provider=(p:"google"|"apple")=>{if(guard.current)return;Keyboard.dismiss();void run(p==="google"?"Connecting to Google…":"Connecting to Apple…",async()=>{await signInWithProvider(p);});};
  return <SafeAreaView onLayout={launch?.onLayout} style={s.root} edges={["top","left","right","bottom"]}><StatusBar style={dark?"light":"dark"}/>
  <AuthScroll style={{flex:1}} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="always" automaticallyAdjustKeyboardInsets={Platform.OS==="ios"}>
@@ -73,10 +96,18 @@ export default function SignIn(){
  <Text accessibilityRole="header" style={s.title}>{register?t("Create your account"):t("Welcome back")}</Text><Text style={s.subtitle}>{register?t("Start your In360View workspace."):t("Sign in to your In360View workspace.")}</Text>
  <View style={s.toggle}>{[false,true].map(v=><Pressable key={String(v)} accessibilityRole="button" accessibilityState={{selected:register===v}} disabled={!!busy} onPress={()=>{if(register!==v)switchMode();}} style={[s.tab,register===v&&s.activeTab]}><Text style={{fontWeight:"600",color:register===v?(dark?colors.primaryForeground:ink):muted}}>{v?t("Sign up"):t("Log in")}</Text></Pressable>)}</View>
  {register&&<><Text style={s.label}>{t("Full name")}</Text><AuthField accessibilityLabel={t("Full name")} autoComplete="name" value={name} onChangeText={N} maxLength={160} placeholder={t("Your name")} placeholderTextColor={muted} style={s.single} keyboardAppearance={scheme}/><Text style={s.label}>{t("Account type")}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:5}}>{roles.map(r=><Pressable key={r.id} accessibilityRole="button" accessibilityState={{selected:role===r.id}} onPress={()=>R(r.id)} style={[s.role,role===r.id&&{borderColor:navy,backgroundColor:colors.accent}]}><Text style={{fontSize:12,fontWeight:"600",color:role===r.id?navy:ink}}>{t(r.label)}</Text></Pressable>)}</View><Text style={s.label}>{t("Company (optional)")}</Text><AuthField accessibilityLabel={t("Company")} value={company} onChangeText={C} maxLength={160} placeholder={t("Company name")} placeholderTextColor={muted} style={s.single} keyboardAppearance={scheme}/></>}
- <Text style={s.label}>{t("Email address")}</Text><View style={s.field}><Ionicons name="mail-outline" size={20} color={muted}/><AuthField accessibilityLabel={t("Email address")} placeholder="name@example.com" placeholderTextColor={muted} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete={Platform.OS==="ios"?undefined:"email"} textContentType={Platform.OS==="ios"?"username":undefined} value={email} onChangeText={enterEmail} style={s.input} keyboardAppearance={scheme}/></View>
- <Text style={s.label}>{t("Password")}</Text><View style={s.field}><Ionicons name="lock-closed-outline" size={20} color={muted}/><AuthField accessibilityLabel={t("Password")} placeholder={register?t("At least 8 characters"):t("Enter password")} placeholderTextColor={muted} secureTextEntry={!visible} autoCapitalize="none" autoCorrect={false} autoComplete={Platform.OS==="ios"?undefined:register?"new-password":"current-password"} textContentType={Platform.OS==="ios"?(register?"newPassword":"password"):undefined} value={password} onChangeText={enterPassword} style={s.input} returnKeyType="go" submitBehavior="submit" onSubmitEditing={e=>submit(e.nativeEvent.text)} keyboardAppearance={scheme}/><Pressable accessibilityRole="button" accessibilityLabel={visible?t("Hide password"):t("Show password")} hitSlop={10} onPress={()=>V(v=>!v)}><Ionicons name={visible?"eye-off-outline":"eye-outline"} size={22} color={muted}/></Pressable></View>
+ <Text style={s.label}>{t("Email address")}</Text><View style={s.field}><Ionicons name="mail-outline" size={20} color={muted}/><AuthField accessibilityLabel={t("Email address")} placeholder="name@example.com" placeholderTextColor={muted} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete={Platform.OS==="ios"?undefined:"email"} textContentType={Platform.OS==="ios"?"username":undefined} value={Platform.OS==="ios"?undefined:email} onChangeText={enterEmail} style={s.input} keyboardAppearance={scheme}/></View>
+ <Text style={s.label}>{t("Password")}</Text><View style={s.field}><Ionicons name="lock-closed-outline" size={20} color={muted}/><AuthField key={passwordField} accessibilityLabel={t("Password")} placeholder={register?t("At least 8 characters"):t("Enter password")} placeholderTextColor={muted} secureTextEntry={!visible} autoCapitalize="none" autoCorrect={false} autoComplete={Platform.OS==="ios"?undefined:register?"new-password":"current-password"} textContentType={Platform.OS==="ios"?(register?"newPassword":"password"):undefined} value={Platform.OS==="ios"?undefined:password} onChangeText={enterPassword} style={s.input} returnKeyType="go" submitBehavior="submit" onSubmitEditing={e=>submit(e.nativeEvent.text)} keyboardAppearance={scheme}/><Pressable accessibilityRole="button" accessibilityLabel={visible?t("Hide password"):t("Show password")} hitSlop={10} onPress={()=>V(v=>!v)}><Ionicons name={visible?"eye-off-outline":"eye-outline"} size={22} color={muted}/></Pressable></View>
+ {!register&&canEnroll&&<Pressable accessibilityRole="checkbox" accessibilityState={{checked:enroll,disabled}} disabled={disabled} onPress={()=>setEnroll(v=>!v)} style={s.deviceOption}>
+  <Ionicons name={enroll?"checkbox":"square-outline"} size={21} color={navy}/>
+  <View style={{flex:1}}><Text style={s.deviceText}>Enable Face ID or iPhone passcode</Text><Text style={s.deviceHint}>Only on a phone you control. After 5 minutes idle, unlock again. Sign out to turn it off.</Text></View>
+ </Pressable>}
  {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}{!!notice&&<Text accessibilityRole="alert" style={s.notice}>{notice}</Text>}{!authConfigured&&<Text style={s.error}>Mobile sign-in configuration is unavailable.</Text>}
  <Pressable accessibilityRole="button" disabled={disabled} onPress={()=>submit()} style={[s.button,{opacity:disabled?.5:1}]}><Text style={s.buttonText}>{busy||(register?t("Create account"):t("Log in"))}</Text></Pressable>
+ {!register&&hasDeviceGrant&&<>
+ <Pressable accessibilityRole="button" disabled={disabled} onPress={deviceLogin} style={s.deviceButton}><Ionicons name="finger-print-outline" size={20} color={navy}/><Text style={s.deviceText}>Sign in with Face ID or passcode</Text></Pressable>
+ <Pressable accessibilityRole="button" disabled={!!busy} onPress={forgetDeviceLogin} style={s.forgetDevice}><Text style={s.deviceHint}>Forget saved sign-in on this iPhone</Text></Pressable>
+ </>}
  {Platform.OS!=="web"&&<>
  <Text style={s.divider}>{t("Continue with")}</Text>
  <View style={s.providers}>
@@ -94,6 +125,11 @@ export default function SignIn(){
  </View></AuthScroll></SafeAreaView>;
 }
 const styles=(c:ThemeColors,dark:boolean)=>StyleSheet.create({
+ deviceOption:{flexDirection:"row",alignItems:"center",gap:9,minHeight:44,paddingVertical:5},
+ deviceButton:{borderWidth:1,borderColor:c.border,borderRadius:12,alignItems:"center",justifyContent:"center",flexDirection:"row",minHeight:46,gap:8},
+ deviceText:{color:c.foreground,fontWeight:"600",fontSize:14},
+ deviceHint:{color:c.mutedForeground,fontSize:12,marginTop:2},
+ forgetDevice:{minHeight:44,alignItems:"center",justifyContent:"center"},
  root:{flex:1,backgroundColor:dark?c.background:c.card},scroll:{flexGrow:1,paddingBottom:22},
  form:{width:"100%",maxWidth:520,alignSelf:"center",paddingHorizontal:24,paddingTop:18,gap:8},
  logo:{width:116,height:24,marginBottom:24},title:{fontSize:28,fontWeight:"700",letterSpacing:-.7,color:c.foreground},

@@ -67,6 +67,7 @@ export default function Account() {
           <SectionTitle>Privacy &amp; legal</SectionTitle>
           <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium text-brand-800">
             <a className="underline" href="/privacy">Privacy notice</a>
+            <Link className="underline" href="/delete-account">Delete account</Link>
             <a className="underline" href="/terms">Booking terms</a>
           </div>
         </Card>

@@ -31,6 +31,8 @@ const ReportSign=lazy(()=>import("./pages/report-sign"));
 const ReportView=lazy(()=>import("./pages/report-view"));
 const SearchPage=lazy(()=>import("./pages/search"));
 const ReportTemplates=lazy(()=>import("./pages/report-templates"));
+const AccountDeletion=lazy(()=>import("./pages/account-deletion"));
+const AccountDeletionRequests=lazy(()=>import("./pages/account-deletion-requests"));
 const Account=lazy(()=>import("./pages/account"));
 const ReportProperty=lazy(()=>import("./pages/report-property"));
 const NewReport=lazy(()=>import("./pages/new-report"));
@@ -130,6 +132,8 @@ function App() {
         <Route path="/signup"><Redirect to="/sign-up" replace /></Route>
         <Route path="/workspace-sign-up"><GuestOnly><Landing /></GuestOnly></Route>
         <Route path="/support"><Redirect to="/help" replace /></Route>
+        <Route path="/delete-account"><AccountDeletion /></Route>
+        <Route path="/account/deletion-requests"><Protected><AccountDeletionRequests /></Protected></Route>
         <Route path="/privacy">
           <Privacy />
         </Route>

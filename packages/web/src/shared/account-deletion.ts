@@ -1,0 +1,3 @@
+export const deletionNotice = "Save any reports or invoices you need, and sync or export offline drafts first. Requesting deletion does not erase local files or copies already downloaded by someone else.";
+export const deletionRetention = "We’ll delete your account and associated personal data, except where we must retain records. If any records must be kept, we’ll explain why. Check and cancel any separately billed subscription to avoid further charges.";
+export const deletionTiming = "We aim to complete requests within 30 days and will email you when it’s complete or if more time is needed.";

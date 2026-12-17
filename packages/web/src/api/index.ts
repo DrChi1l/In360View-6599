@@ -6,6 +6,7 @@ import { createApp } from "./__core/app";
 import { guruPcChat } from "./routes/guru-pc-chat";
 import { claimGuruPcFixture, completeGuruPcFixture, guruPc } from "./routes/guru-pc";
 import { guruTraining } from "./routes/guru-training";
+import { accountDeletion } from "./routes/account-deletion";
 import { account } from "./routes/account";
 import { addresses } from "./routes/addresses";
 import { bookings } from "./routes/bookings";
@@ -43,6 +44,7 @@ export const router = {
   founding50Admin,
   mobileNotifications,
   account,
+  accountDeletion,
   guruTraining,
   guruPc,
   guruPcChat,

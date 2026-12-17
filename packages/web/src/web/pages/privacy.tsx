@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link } from "wouter";
 import { LanguageSwitch } from "../components/language-switch";
+import { PublicHomeLink } from "../components/public-home-link";
 import { Logo } from "../components/logo";
 import { useCopy, useDocumentTitle } from "../lib/i18n";
 import { CONTACT_EMAIL } from "../../api/lib/booking-terms";
@@ -96,7 +97,7 @@ export default function Privacy() {
     <div className="min-h-screen bg-white">
       <header className="border-b border-ink-100">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">
-          <Link href="/"><Logo size={26} withTagline /></Link>
+          <PublicHomeLink><Logo size={26} withTagline /></PublicHomeLink>
           <LanguageSwitch />
         </div>
       </header>

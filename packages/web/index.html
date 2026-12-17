@@ -25,7 +25,13 @@
 		<title>In360View — Inventories, Inspections, Reports</title>
 	</head>
 	<body>
-		<div id="root"></div>
+		<div id="root">
+			<div role="status" style="min-height:100vh;display:grid;place-content:center;text-align:center;background:#f7f7fb;color:#18104a;font:500 15px system-ui,sans-serif">
+				<span style="font-size:28px;font-weight:800">In360View</span>
+				<p>Opening In360View…</p>
+			</div>
+		</div>
+		<noscript><style>#root{display:none}</style>In360View needs JavaScript to open. Enable it and reload this page.</noscript>
 		<script type="module" src="/src/web/main.tsx"></script>
 	</body>
 </html>

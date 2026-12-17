@@ -574,3 +574,11 @@ export const founding50Attempts = pgTable("founding50_send_attempts", {
 }, t=>[index("founding50_attempts_time_idx").on(t.requestedAt)]).enableRLS();
 
 export * from "./tenancy-signing-schema";
+
+export const accountDeletionRequests = pgTable("account_deletion_requests", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").unique(),
+  contactEmail: text("contact_email"),
+  requestedAt: timestamp("requested_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true, mode: "date" }),
+});

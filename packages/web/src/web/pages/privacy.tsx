@@ -108,6 +108,7 @@ export default function Privacy() {
           <p className="leading-relaxed text-ink-700">{c.intro}</p>
           <p className="leading-relaxed text-ink-700">{c.controller}</p>
           <a className={linkClass} href="/terms#privacy">{c.booking}</a>
+          <a className={linkClass} href="/delete-account">Delete your In360View account</a>
         </div>
         {sections.map(({ id, title, paragraphs }) => (
           <section id={id} key={id} className="grid scroll-mt-6 gap-2">

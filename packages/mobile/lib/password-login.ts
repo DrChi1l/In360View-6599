@@ -1,0 +1,32 @@
+export function passwordSubmission(latest:{email:string;password:string},nativePassword?:string,signupName?:string):{email:string;password:string}|{error:string}{
+ const email=latest.email.trim(),password=nativePassword??latest.password;
+ if(!/^\S+@\S+\.\S+$/.test(email)||!password)return {error:"Enter your email address and password."};
+ if(signupName!==undefined&&(!signupName.trim()||password.length<8))return {error:"Enter your name and a password of at least 8 characters."};
+ return {email,password};
+}
+type AuthBody = { error_code?: unknown; code?: unknown; access_token?: unknown; user?: {id?: unknown}; expires_in?: unknown };
+type PasswordSession = { access_token: string; user: {id: string}; expires_in: number };
+export async function requestPasswordSession(request:(signal:AbortSignal)=>Promise<Response>, timeout=15000):Promise<PasswordSession> {
+ const abort=new AbortController();
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ try {
+  return await Promise.race([new Promise<never>((_,reject)=>{
+   timer=setTimeout(()=>{reject(Error("Sign-in timed out. Check your connection and try again. (LOGIN-TIMEOUT)"));abort.abort();},timeout);
+  }), (async()=>{
+   let response:Response;
+   try { response=await request(abort.signal); }
+   catch { throw Error("Couldn’t connect to sign in. Check your connection and try again. (LOGIN-NETWORK)"); }
+   const body:AuthBody|null=await response.json().catch(()=>null);
+   const code=body?.error_code??body?.code;
+   if(response.status===429)throw Error("Too many attempts. Wait a minute and try again. (LOGIN-LIMIT)");
+   if(response.status>=500)throw Error("Sign-in is temporarily unavailable. Try again shortly. (LOGIN-SERVICE)");
+   if(!response.ok){
+    if(code==="invalid_credentials")throw Error("The email or password wasn’t accepted. (LOGIN-CREDENTIALS)");
+    if(code==="email_not_confirmed")throw Error("Confirm your email address first, then sign in. (LOGIN-CONFIRM)");
+    throw Error("The sign-in service declined the request. (LOGIN-REJECTED)");
+   }
+   if(typeof body?.access_token!=="string"||!body.access_token||typeof body.user?.id!=="string"||!body.user.id||typeof body.expires_in!=="number"||!Number.isFinite(body.expires_in)||body.expires_in<=30)throw Error("Sign-in did not return a usable session. (LOGIN-SESSION)");
+   return {access_token:body.access_token,user:{id:body.user.id},expires_in:body.expires_in};
+  })()]);
+ } finally { if(timer!==undefined)clearTimeout(timer); }
+}

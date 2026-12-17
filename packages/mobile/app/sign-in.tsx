@@ -4,7 +4,7 @@ import {Colors,type ThemeColors} from "@/constants/theme";
 import {useColorScheme} from "@/hooks/use-color-scheme";
 import {useRouter} from "expo-router";
 import {useState,useRef} from "react";
-import {Image,Pressable,Text,View,StyleSheet,Keyboard,Linking,Platform} from "react-native";
+import {Alert,Image,Pressable,ScrollView,Text,TextInput,View,StyleSheet,Keyboard,Linking,Platform} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {StatusBar} from "expo-status-bar";
 import {Ionicons} from "@expo/vector-icons";
@@ -13,6 +13,10 @@ import {openBrowserAsync} from "expo-web-browser";
 import {authConfigured,signIn,signUp,signInWithProvider} from "@/lib/session";
 import {LegalLinks} from "@/components/legal-links";
 import {FocusInput,KeyboardScroll} from "@/components/keyboard-scroll";
+import {passwordSubmission} from "@/lib/password-login";
+// Use the iOS native credential fields and keyboard insets on this entry screen.
+const AuthField=Platform.OS==="ios"?TextInput:FocusInput;
+const AuthScroll=Platform.OS==="ios"?ScrollView:KeyboardScroll;
 const logo={light:require("../../web/public/images/logo-wordmark.png"),dark:require("../../web/public/images/logo-wordmark-light.png")};
 const roles=[{id:"clerk",label:"Inventory clerk"},{id:"agency",label:"Estate agent"},{id:"landlord",label:"Landlord"}] as const;
 type Role=typeof roles[number]["id"];
@@ -24,6 +28,9 @@ export default function SignIn(){
  const launch=useStartupScreen("sign-in","ready");
  const [register,S]=useState(false),[email,E]=useState(""),[password,P]=useState(""),[name,N]=useState(""),[company,C]=useState(""),[role,R]=useState<Role>("clerk"),[visible,V]=useState(false),[busy,B]=useState(""),[error,X]=useState(""),[notice,M]=useState("");
  const guard=useRef(false);
+ const credentials=useRef({email:"",password:""});
+ const enterEmail=(value:string)=>{credentials.current.email=value;E(value);};
+ const enterPassword=(value:string)=>{credentials.current.password=value;P(value);};
  const openingGuest=useRef(false);
  const [guestBusy,setGuestBusy]=useState(false),[guestError,setGuestError]=useState("");
  const openGuestEnquiry=async()=>{
@@ -45,22 +52,31 @@ export default function SignIn(){
    setGuestBusy(false);
   }
  };
- const run=async(label:string,fn:()=>Promise<void>)=>{if(guard.current)return;guard.current=true;B(label);X("");M("");try{await fn();}catch(e){X(e instanceof Error?e.message:"Unable to continue. Try again.");}finally{guard.current=false;B("");}};
- const disabled=!!busy||!authConfigured||!/^\S+@\S+\.\S+$/.test(email.trim())||!password||(register&&(!name.trim()||password.length<8));
- const submit=()=>{if(disabled)return;Keyboard.dismiss();void run(register?"Creating account…":"Signing in…",async()=>{if(register){const result=await signUp({email,password,name,companyName:company,role});if(result.needsEmailConfirmation){S(false);M("Check your inbox and confirm your email address, then sign in.");}}else await signIn(email,password);P("");});};
- const switchMode=()=>{S(v=>!v);X("");M("");P("");};
+ const run=async(label:string,fn:()=>Promise<void>)=>{if(guard.current)return;guard.current=true;B(label);X("");M("");try{await fn();}catch(e){const message=e instanceof Error?e.message:"Unable to continue. Try again.";X(message);if(label==="Signing in…"&&Platform.OS!=="web")Alert.alert("Couldn’t sign in",message);}finally{guard.current=false;B("");}};
+ const disabled=!!busy||!authConfigured;
+ const submit=(nativePassword?:string)=>{
+  if(disabled||guard.current)return;
+  const input=passwordSubmission(credentials.current,nativePassword,register?name:undefined);
+  if("error" in input){X(input.error);return;}
+  void run(register?"Creating account…":"Signing in…",async()=>{
+   if(register){const result=await signUp({...input,name,companyName:company,role});if(result.needsEmailConfirmation){S(false);M("Check your inbox and confirm your email address, then sign in.");}}
+   else await signIn(input.email,input.password);
+   enterPassword("");Keyboard.dismiss();
+  });
+ };
+ const switchMode=()=>{S(v=>!v);X("");M("");enterPassword("");};
  const provider=(p:"google"|"apple")=>{if(guard.current)return;Keyboard.dismiss();void run(p==="google"?"Connecting to Google…":"Connecting to Apple…",async()=>{await signInWithProvider(p);});};
  return <SafeAreaView onLayout={launch?.onLayout} style={s.root} edges={["top","left","right","bottom"]}><StatusBar style={dark?"light":"dark"}/>
- <KeyboardScroll style={{flex:1}} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+ <AuthScroll style={{flex:1}} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="always" automaticallyAdjustKeyboardInsets={Platform.OS==="ios"}>
  <View style={s.form}><Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={logo[scheme]} resizeMode="contain" style={s.logo}/>
  {dark&&<Text style={s.eyebrow}>{t("Workspace access").toUpperCase()}</Text>}
  <Text accessibilityRole="header" style={s.title}>{register?t("Create your account"):t("Welcome back")}</Text><Text style={s.subtitle}>{register?t("Start your In360View workspace."):t("Sign in to your In360View workspace.")}</Text>
  <View style={s.toggle}>{[false,true].map(v=><Pressable key={String(v)} accessibilityRole="button" accessibilityState={{selected:register===v}} disabled={!!busy} onPress={()=>{if(register!==v)switchMode();}} style={[s.tab,register===v&&s.activeTab]}><Text style={{fontWeight:"600",color:register===v?(dark?colors.primaryForeground:ink):muted}}>{v?t("Sign up"):t("Log in")}</Text></Pressable>)}</View>
- {register&&<><Text style={s.label}>{t("Full name")}</Text><FocusInput accessibilityLabel={t("Full name")} autoComplete="name" value={name} onChangeText={N} maxLength={160} placeholder={t("Your name")} placeholderTextColor={muted} style={s.single} keyboardAppearance={scheme}/><Text style={s.label}>{t("Account type")}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:5}}>{roles.map(r=><Pressable key={r.id} accessibilityRole="button" accessibilityState={{selected:role===r.id}} onPress={()=>R(r.id)} style={[s.role,role===r.id&&{borderColor:navy,backgroundColor:colors.accent}]}><Text style={{fontSize:12,fontWeight:"600",color:role===r.id?navy:ink}}>{t(r.label)}</Text></Pressable>)}</View><Text style={s.label}>{t("Company (optional)")}</Text><FocusInput accessibilityLabel={t("Company")} value={company} onChangeText={C} maxLength={160} placeholder={t("Company name")} placeholderTextColor={muted} style={s.single} keyboardAppearance={scheme}/></>}
- <Text style={s.label}>{t("Email address")}</Text><View style={s.field}><Ionicons name="mail-outline" size={20} color={muted}/><FocusInput accessibilityLabel={t("Email address")} placeholder="name@example.com" placeholderTextColor={muted} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" value={email} onChangeText={E} style={s.input} keyboardAppearance={scheme}/></View>
- <Text style={s.label}>{t("Password")}</Text><View style={s.field}><Ionicons name="lock-closed-outline" size={20} color={muted}/><FocusInput accessibilityLabel={t("Password")} placeholder={register?t("At least 8 characters"):t("Enter password")} placeholderTextColor={muted} secureTextEntry={!visible} autoCapitalize="none" autoCorrect={false} autoComplete={register?"new-password":"current-password"} value={password} onChangeText={P} style={s.input} onSubmitEditing={submit} keyboardAppearance={scheme}/><Pressable accessibilityRole="button" accessibilityLabel={visible?t("Hide password"):t("Show password")} hitSlop={10} onPress={()=>V(v=>!v)}><Ionicons name={visible?"eye-off-outline":"eye-outline"} size={22} color={muted}/></Pressable></View>
+ {register&&<><Text style={s.label}>{t("Full name")}</Text><AuthField accessibilityLabel={t("Full name")} autoComplete="name" value={name} onChangeText={N} maxLength={160} placeholder={t("Your name")} placeholderTextColor={muted} style={s.single} keyboardAppearance={scheme}/><Text style={s.label}>{t("Account type")}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:5}}>{roles.map(r=><Pressable key={r.id} accessibilityRole="button" accessibilityState={{selected:role===r.id}} onPress={()=>R(r.id)} style={[s.role,role===r.id&&{borderColor:navy,backgroundColor:colors.accent}]}><Text style={{fontSize:12,fontWeight:"600",color:role===r.id?navy:ink}}>{t(r.label)}</Text></Pressable>)}</View><Text style={s.label}>{t("Company (optional)")}</Text><AuthField accessibilityLabel={t("Company")} value={company} onChangeText={C} maxLength={160} placeholder={t("Company name")} placeholderTextColor={muted} style={s.single} keyboardAppearance={scheme}/></>}
+ <Text style={s.label}>{t("Email address")}</Text><View style={s.field}><Ionicons name="mail-outline" size={20} color={muted}/><AuthField accessibilityLabel={t("Email address")} placeholder="name@example.com" placeholderTextColor={muted} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete={Platform.OS==="ios"?undefined:"email"} textContentType={Platform.OS==="ios"?"username":undefined} value={email} onChangeText={enterEmail} style={s.input} keyboardAppearance={scheme}/></View>
+ <Text style={s.label}>{t("Password")}</Text><View style={s.field}><Ionicons name="lock-closed-outline" size={20} color={muted}/><AuthField accessibilityLabel={t("Password")} placeholder={register?t("At least 8 characters"):t("Enter password")} placeholderTextColor={muted} secureTextEntry={!visible} autoCapitalize="none" autoCorrect={false} autoComplete={Platform.OS==="ios"?undefined:register?"new-password":"current-password"} textContentType={Platform.OS==="ios"?(register?"newPassword":"password"):undefined} value={password} onChangeText={enterPassword} style={s.input} returnKeyType="go" submitBehavior="submit" onSubmitEditing={e=>submit(e.nativeEvent.text)} keyboardAppearance={scheme}/><Pressable accessibilityRole="button" accessibilityLabel={visible?t("Hide password"):t("Show password")} hitSlop={10} onPress={()=>V(v=>!v)}><Ionicons name={visible?"eye-off-outline":"eye-outline"} size={22} color={muted}/></Pressable></View>
  {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}{!!notice&&<Text accessibilityRole="alert" style={s.notice}>{notice}</Text>}{!authConfigured&&<Text style={s.error}>Mobile sign-in configuration is unavailable.</Text>}
- <Pressable accessibilityRole="button" disabled={disabled} onPress={submit} style={[s.button,{opacity:disabled?.5:1}]}><Text style={s.buttonText}>{busy||(register?t("Create account"):t("Log in"))}</Text></Pressable>
+ <Pressable accessibilityRole="button" disabled={disabled} onPress={()=>submit()} style={[s.button,{opacity:disabled?.5:1}]}><Text style={s.buttonText}>{busy||(register?t("Create account"):t("Log in"))}</Text></Pressable>
  {Platform.OS!=="web"&&<>
  <Text style={s.divider}>{t("Continue with")}</Text>
  <View style={s.providers}>
@@ -75,7 +91,7 @@ export default function SignIn(){
   {!!guestError&&<Text accessibilityRole="alert" style={s.error}>{guestError}</Text>}
  <LegalLinks color={navy}/>
  {__DEV__&&<Text style={s.fine}>Version {Constants.nativeAppVersion??"development"} · Build {Constants.nativeBuildVersion??"development"}</Text>}
- </View></KeyboardScroll></SafeAreaView>;
+ </View></AuthScroll></SafeAreaView>;
 }
 const styles=(c:ThemeColors,dark:boolean)=>StyleSheet.create({
  root:{flex:1,backgroundColor:dark?c.background:c.card},scroll:{flexGrow:1,paddingBottom:22},

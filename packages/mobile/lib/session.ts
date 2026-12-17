@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import {requestPasswordSession} from "./password-login";
 import {createIdleWindow,onNativeInteraction} from "./native-idle";
 import { Platform } from "react-native";
 import * as Crypto from "expo-crypto";
@@ -58,7 +59,9 @@ async function authRequest(path:string,data:unknown,action:string){
  return body;
 }
 export async function signIn(email:string,password:string){
- adopt(await authRequest("token?grant_type=password",{email:email.trim(),password},"signin"));
+ requireConfig();
+ const body=await requestPasswordSession(signal=>fetch(url+"/auth/v1/token?grant_type=password",{method:"POST",headers:authHeaders,body:JSON.stringify({email:email.trim(),password}),signal}));
+ adopt(body);
 }
 export async function signUp(details:SignUpDetails){
  const body=await authRequest("signup",{email:details.email.trim(),password:details.password,data:{name:details.name.trim(),role:details.role,company_name:details.companyName.trim()}},"signup");

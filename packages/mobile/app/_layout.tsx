@@ -16,7 +16,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient,QueryClientProvider } from "@tanstack/react-query";
 import { ErrorBoundary } from "../components/__ErrorBoundary";
 import { isWeb,startWebSafeArea } from "../lib/web-preview-safe-area";
-import { expireSession,useSession } from "../lib/session";
+import { expireSession,sessionUserId,useSession } from "../lib/session";
+import {armDeviceUnlockOnReturn} from "../lib/device-launch";
 import {recordNativeInteraction,verifyNativeResume} from "../lib/native-idle";
 import { useAdminNotificationDelivery } from "../lib/admin-notifications";
 if(!isWeb){void SplashScreen.preventAutoHideAsync().catch(()=>{});}
@@ -33,7 +34,16 @@ function Navigation(){
 }
 function Startup(){
  const [active,setActive]=useState(isWeb||AppState.currentState==="active");
- useEffect(()=>{if(isWeb)return;const update=(state:string)=>{if(state==="active"){expireSession();verifyNativeResume();}setActive(state==="active");};
+ useEffect(()=>{if(isWeb)return;let wasBackground=false;
+  const update=(state:string|null)=>{
+   if(state==="background")wasBackground=true;
+   if(state==="active"){
+    expireSession();verifyNativeResume();
+    if(wasBackground&&!sessionUserId())armDeviceUnlockOnReturn();
+    wasBackground=false;
+   }
+   setActive(state==="active");
+  };
  const sub=AppState.addEventListener("change",update);update(AppState.currentState);return()=>sub.remove();},[]);
  const [launching,setLaunching]=useState(!isWeb);
  const [screens,setScreens]=useState<Partial<Record<LaunchDestination,LaunchScreenState>>>({});

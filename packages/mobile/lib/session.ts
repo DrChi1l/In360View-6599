@@ -16,6 +16,7 @@ const key="sb_publishable_VFRhtxkfn8FA6aHFInhtCw_6AtSFkLm";
 export const authConfigured=/^https:\/\/[a-z0-9.-]+(?::443)?$/i.test(url)&&Boolean(key)&&!key.startsWith("sb_secret_");
 type Session={token:string;expiresAt:number;userId:string;deviceUnlock:boolean};
 let current:Session|null=null;
+let clearingLocalSignIn=false;
 let expiry:ReturnType<typeof setTimeout>|undefined;
 const listeners=new Set<()=>void>();
 const native=Platform.OS==="ios"||Platform.OS==="android";
@@ -40,9 +41,9 @@ type SignUpDetails={email:string;password:string;name:string;role:"clerk"|"agenc
 type Provider="google"|"apple";
 const authHeaders={apikey:key,"Content-Type":"application/json"};
 function requireConfig(){if(!authConfigured)throw Error("Mobile sign-in is not configured.");}
-function adopt(body:any,deviceUnlock=false){
+function adopt(body:any,deviceUnlock=false,deviceDeadline=Infinity){
  if(typeof body.access_token!=="string"||typeof body.user?.id!=="string"||!Number.isFinite(body.expires_in)||body.expires_in<=30)throw Error("Invalid sign-in response.");
- publish({token:body.access_token,userId:body.user.id,deviceUnlock,expiresAt:Date.now()+(body.expires_in-15)*1000});
+ publish({token:body.access_token,userId:body.user.id,deviceUnlock,expiresAt:Math.min(Date.now()+(body.expires_in-15)*1000,deviceDeadline)});
 }
 function errorMessage(body:any,status:number,action:string){
  const code=String(body?.error_code??body?.code??"");
@@ -66,20 +67,21 @@ async function dropDeviceGrant(){
 }
 export async function signIn(email:string,password:string,rememberDevice=false){
  requireConfig();
+ if(clearingLocalSignIn)throw Error("Sign-out is still finishing. Try again in a moment.");
  const body=await requestPasswordSession(signal=>fetch(url+"/auth/v1/token?grant_type=password",{method:"POST",headers:authHeaders,body:JSON.stringify({email:email.trim(),password}),signal}));
  // A successful new password login always replaces any previous device enrolment.
  await dropDeviceGrant();
- let enrolled=false;
+ let enrolledUntil=0;
  if(rememberDevice&&deviceSignIn&&body.refresh_token){
-  try{await deviceSignIn.save(JSON.stringify(createDeviceGrant(body.user.id,body.refresh_token)));enrolled=true;}catch{/* Password sign-in still works if Keychain setup is unavailable. */}
+  try{const grant=createDeviceGrant(body.user.id,body.refresh_token);await deviceSignIn.save(JSON.stringify(grant));enrolledUntil=grant.until;}catch{/* Password sign-in still works if Keychain setup is unavailable. */}
  }
- adopt(body,enrolled);
- return enrolled;
+ adopt(body,Boolean(enrolledUntil),enrolledUntil||Infinity);
+ return Boolean(enrolledUntil);
 }
 export async function signInWithDevice(){
  requireConfig();
  const device=deviceSignIn;
- if(!device||current)throw Error("Use your email and password to sign in.");
+ if(!device||current||clearingLocalSignIn)throw Error("Use your email and password to sign in.");
  let raw:string|null;
  try{raw=await device.read();}catch{throw Error("iPhone verification didn’t finish. Try again or use your password.");}
  const grant=parseDeviceGrant(raw);
@@ -112,7 +114,7 @@ export async function signInWithDevice(){
   void revoke(body.access_token);
   throw Error("Your iPhone couldn’t securely save the renewed session. Sign in with your password.");
  }
- adopt(body,true);
+ adopt(body,true,next.until);
 }
 export async function signUp(details:SignUpDetails){
  const body=await authRequest("signup",{email:details.email.trim(),password:details.password,data:{name:details.name.trim(),role:details.role,company_name:details.companyName.trim()}},"signup");
@@ -141,9 +143,14 @@ export async function signInWithProvider(provider:Provider){
 async function revoke(token:string){
  try{await fetch(url+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+token}});}catch{/* Also works offline. */}
 }
+export function lockWorkspace(){
+ if(!current?.deviceUnlock)return false;
+ publish(null);return true;
+}
 export async function signOut(){
+ if(clearingLocalSignIn)return;
+ clearingLocalSignIn=true;
  const token=current?.token;publish(null);
- await dropDeviceGrant();
- try {if(native)await SecureStore.deleteItemAsync("in360view.offline.enabled.v1");}
- finally {if(token)await revoke(token);}
+ try {await dropDeviceGrant();if(native)await SecureStore.deleteItemAsync("in360view.offline.enabled.v1");}
+ finally {clearingLocalSignIn=false;if(token)await revoke(token);}
 }

@@ -10,7 +10,7 @@ import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {Ionicons} from "@expo/vector-icons";
 import {client,orpc} from "@/lib/api";
 import {disableAdminNotifications} from "@/lib/admin-notifications";
-import {signOut} from "@/lib/session";
+import {lockWorkspace,signOut,useSession} from "@/lib/session";
 import {Screen,Panel,Line,Action,QueryState,Section} from "@/components/mobile-ui";
 import {legalUrls,openLegalUrl} from "@/components/legal-links";
 import {Field,useWork} from "@/components/editor-ui";
@@ -21,7 +21,7 @@ function MenuRow({label,icon,onPress,detail,danger=false,external=false}:{label:
  <Ionicons name={icon} size={19} color={danger?c.destructive:c.primary}/><View style={{flex:1,gap:2}}><Text style={{fontSize:14,fontWeight:"500",color:danger?c.destructive:c.foreground}}>{label}</Text>{detail&&<Text style={{fontSize:12,color:c.mutedForeground}}>{detail}</Text>}</View><Ionicons name="chevron-forward" size={15} color={c.mutedForeground}/></Pressable>
 }
 export default function Account(){
- const {t}=useLanguage();const router=useRouter(),cache=useQueryClient(),work=useWork();const q=useQuery(orpc.account.me.queryOptions());const c=useColors();
+ const {t}=useLanguage();const session=useSession();const router=useRouter(),cache=useQueryClient(),work=useWork();const q=useQuery(orpc.account.me.queryOptions());const c=useColors();
  const [section,S]=useState<"menu"|"settings"|"sync"|"features"|"legal"|"delete">("menu");const [name,N]=useState(""),[company,C]=useState(""),[phone,P]=useState("");
  const version=Constants.nativeAppVersion??Constants.expoConfig?.version??"Unknown";const build=Constants.nativeBuildVersion??"Development";
  const website=(url:string)=>void Linking.openURL(url).catch(()=>Alert.alert("Unable to open website","Please visit in360view.co.uk in your browser."));
@@ -49,7 +49,8 @@ export default function Account(){
  <MenuRow label={t("Support")} icon="help-buoy-outline" onPress={()=>website("https://www.in360view.co.uk/contact")}/>
  </View>
  {q.data&&<MenuRow label="Delete account" icon="trash-outline" danger onPress={()=>S("delete")}/>}
- <MenuRow label={t("Log out")} icon="log-out-outline" danger onPress={()=>Alert.alert(t("Sign out?"),t("Saved offline drafts remain on this device."),[{text:t("Cancel"),style:"cancel"},{text:t("Sign out"),style:"destructive",onPress:()=>void (async()=>{await disableAdminNotifications().catch(()=>null);await signOut();})()}])}/>
+ {session?.deviceUnlock&&<MenuRow label="Lock workspace" icon="lock-closed-outline" detail="Return to Face ID or iPhone passcode" onPress={()=>{lockWorkspace();}}/>}
+ <MenuRow label={t("Log out")} icon="log-out-outline" danger onPress={()=>Alert.alert(t("Sign out?"),session?.deviceUnlock?"This forgets Face ID sign-in on this phone. Your saved offline drafts remain.":t("Saved offline drafts remain on this device."),[{text:t("Cancel"),style:"cancel"},{text:t("Sign out"),style:"destructive",onPress:()=>void (async()=>{await disableAdminNotifications().catch(()=>null);await signOut();})()}])}/>
  <Text style={{textAlign:"center",fontSize:11,color:c.mutedForeground,paddingVertical:8}}>In360View {version} · Build {build}</Text>
  </>}
  {section==="settings"&&<Panel><Section title={t("Profile")}/><Field label={t("Name")} value={name} onChange={N}/><Line muted>{q.data?.email}</Line><Field label={t("Company")} value={company} onChange={C}/><Field label={t("Telephone")} value={phone} onChange={P}/>{work.error&&<Line>{work.error}</Line>}<Action label={work.busy?t("Saving…"):t("Save changes")} disabled={work.busy||!name.trim()||name.trim().length>160||company.length>160||phone.length>40} onPress={()=>work.run(async()=>{await client.account.updateProfile({name:name.trim(),companyName:company.trim()||null,phone:phone.trim()||null});await cache.invalidateQueries();back();})}/></Panel>}

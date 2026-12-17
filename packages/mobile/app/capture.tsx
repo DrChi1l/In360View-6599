@@ -19,7 +19,7 @@ import {client} from "@/lib/api";
 import {Screen,Action,Line,Panel,Progress} from "@/components/mobile-ui";
 import {Field,useWork} from "@/components/editor-ui";
 import {useColors} from "@/hooks/use-colors";
-import {uploadWithRetry,orderedPhotoPipeline} from "@/lib/photo-upload";
+import {uploadWithRetry,orderedPhotoPipeline,transferPhotoAndBackup} from "@/lib/photo-upload";
 import {classifyPhoto,guruVisionAvailable,compareWithConfirmed,rankReferences,referenceStatus,learnReference} from "@/lib/guru-vision";
 import {sessionUserId,useSession} from "@/lib/session";
 import {sortRoomPhoto,referenceKeys,referenceClassNames,visualChoices,chooseReference,type ReferenceChoice,type RankedPhotoItem,type VisionLabel} from "@/lib/guru-photo-match";
@@ -128,7 +128,8 @@ export default function Capture(){
   else openSaved();
  });
  const confirmPhoneSave=()=>Alert.alert("Keep photos on this phone?","Photos will be saved in the encrypted Offline workspace. If you turned on camera roll copies, they will also be copied to this report’s album. They won't appear on the online report until you tap Sync photos. Use this only on a phone you control.",[{text:"Cancel",style:"cancel"},{text:"Save on phone",onPress:saveOnPhone}]);
- const put=async(url:string,uri:string)=>{const file=new File(uri);await uploadWithRetry(()=>nativeFetch(url,{method:"PUT",headers:{"Content-Type":"image/jpeg"},body:file}));};
+ const guardUpload=()=>{if(!scope||sessionUserId()!==scope)throw Error("Sign in to the account that started this upload, then retry the remaining photographs.");};
+ const put=async(url:string,uri:string)=>{const file=new File(uri);await uploadWithRetry(()=>{guardUpload();return nativeFetch(url,{method:"PUT",headers:{"Content-Type":"image/jpeg"},body:file});});};
  const save=()=>void work.run(async()=>{if(!propertyId&&!reportId)throw Error("No photograph destination selected.");if(!pending.length)return;if(guru&&unresolved)throw Error("Review all unassigned photos before uploading.");B(true);R(false);M("review");
  try{
   const batch=[...pending];setUploadProgress({done:0,total:batch.length});
@@ -136,21 +137,25 @@ export default function Capture(){
   let failures=0,galleryFailures=0;
   const removeTemp=(uri:string,original:string)=>{if(uri!==original)try{new File(uri).delete();}catch{}};
   for(let offset=0;offset<batch.length;offset+=20){
+   guardUpload();
    const group=batch.slice(offset,offset+20);
    const destinations=propertyId?[await client.properties.frontPhotoPresign({propertyId,contentType:"image/jpeg"})]:await client.photos.presign({reportId:reportId!,count:group.length,contentType:"image/jpeg"});
    const results=await orderedPhotoPipeline(group,async(photo,index)=>{
+     guardUpload();
      const p=destinations[index];if(!p)throw Error("No upload destination returned.");
      let full:Awaited<ReturnType<typeof manipulateAsync>>|undefined,thumb:Awaited<ReturnType<typeof manipulateAsync>>|undefined;
      try{
       // Preserve the existing evidence resolution and JPEG settings.
       full=await manipulateAsync(photo.uri,[{resize:{width:Math.min(photo.width||1600,1600)}}],{compress:.82,format:SaveFormat.JPEG});
       thumb=await manipulateAsync(full.uri,[{resize:{width:Math.min(full.width,400)}}],{compress:.70,format:SaveFormat.JPEG});
-      if(reportId&&!propertyId&&scope&&sessionUserId()===scope&&(await copyReportPhotoToGallery(scope,reportId,photo.id,full.uri))==="failed")galleryFailures++;
-      const transferred=await Promise.allSettled([put(p.uploadUrl,full.uri),put(p.thumbUploadUrl,thumb.uri)]);
-      const failure=transferred.find(r=>r.status==="rejected");if(failure?.status==="rejected")throw failure.reason;
+      const fullUri=full.uri,thumbUri=thumb.uri;
+      await transferPhotoAndBackup(()=>put(p.uploadUrl,fullUri),()=>put(p.thumbUploadUrl,thumbUri),async()=>{
+       if(reportId&&!propertyId&&scope&&sessionUserId()===scope&&(await copyReportPhotoToGallery(scope,reportId,photo.id,fullUri))==="failed")galleryFailures++;
+      });
       return {photo,p,width:full.width,height:full.height};
      }finally{if(full)removeTemp(full.uri,photo.uri);if(thumb)removeTemp(thumb.uri,photo.uri);}
     },async({photo,p,width,height})=>{
+      guardUpload();
       if(propertyId)await client.properties.frontPhotoSet({propertyId,storageKey:p.storageKey,thumbKey:p.thumbKey,width,height});
       else await client.photos.register({reportId:reportId!,roomId,itemId:guru?photo.assignment??null:itemId,meterId,keyId,alarmId,storageKey:p.storageKey,thumbKey:p.thumbKey,contentType:"image/jpeg",width,height,caption:photo.caption,clientId:photo.id});
       P(old=>old.filter(x=>x.id!==photo.id));U(v=>v+1);setUploadProgress(v=>({...v,done:v.done+1}));

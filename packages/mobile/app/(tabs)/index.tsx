@@ -3,11 +3,11 @@ import {useRouter} from "expo-router";
 import {useQuery} from "@tanstack/react-query";
 import {View,Text,Pressable} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
-import {orpc} from "@/lib/api";
+import {dashboardOptions} from "@/lib/workspace-warmup";
 import {useColors} from "@/hooks/use-colors";
 import {Screen,Panel,Line,QueryState,reportType} from "@/components/mobile-ui";
 export default function Home(){
- const {t,language}=useLanguage();const router=useRouter();const c=useColors();const q=useQuery(orpc.dashboard.summary.queryOptions({input:{mobileWorkspace:true}}));const d=q.data;
+ const {t,language}=useLanguage();const router=useRouter();const c=useColors();const q=useQuery(dashboardOptions());const d=q.data;
  return <Screen startup={{screen:"dashboard",state:q.isError?"unavailable":d?"ready":undefined}} title={t("Dashboard")} subtitle={t("Your inspections at a glance")} refreshing={q.isRefetching} onRefresh={()=>void q.refetch()}>
  <View style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:16,padding:15,gap:12}}>
   <Pressable accessibilityRole="button" onPress={()=>router.push("/(tabs)/explore")} style={({pressed})=>({backgroundColor:c.primary,minHeight:49,borderRadius:11,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,opacity:pressed?.82:1})}>

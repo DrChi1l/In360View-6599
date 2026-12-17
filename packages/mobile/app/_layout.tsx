@@ -1,12 +1,13 @@
 import {LanguageProvider,useLanguage} from "@/lib/language";
-import { useCallback,useEffect,useState } from "react";
+import { useCallback,useEffect,useMemo,useState } from "react";
 import { Stack,usePathname,useRootNavigationState,useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useFonts } from "expo-font";
 import { reloadAppAsync } from "expo";
 import { StartupScreenContext } from "../lib/startup-screen";
 import { launchDestination,launchState,type LaunchDestination,type LaunchScreenState } from "../lib/startup-readiness";
-import { orpc } from "../lib/api";
+import { accountOptions,dashboardOptions,propertiesOptions,warmWorkspace } from "../lib/workspace-warmup";
+import { workspaceOpeningState } from "../lib/workspace-opening";
 import { AppState,View } from "react-native";
 import {useColors} from "@/hooks/use-colors";
 import * as SplashScreen from "expo-splash-screen";
@@ -46,44 +47,71 @@ function Startup(){
   };
  const sub=AppState.addEventListener("change",update);update(AppState.currentState);return()=>sub.remove();},[]);
  const [launching,setLaunching]=useState(!isWeb);
- const [screens,setScreens]=useState<Partial<Record<LaunchDestination,LaunchScreenState>>>({});
- const [attempt,setAttempt]=useState(0),[overdue,setOverdue]=useState(false),[retrying,setRetrying]=useState(false);
+ const [attempt,setAttempt]=useState(0),[retrying,setRetrying]=useState(false);
  const router=useRouter(),path=usePathname(),navigation=!!useRootNavigationState()?.key,session=useSession();
  const {ready:language}=useLanguage(),[icons,fontError]=useFonts(Ionicons.font);
+ const opening=useMemo(()=>({}),[session]); // Opaque identity; never retain a previous access token in UI state.
+ const [screens,setScreens]=useState<Partial<Record<LaunchDestination,{opening:object;value:LaunchScreenState}>>>({});
+ const [revealed,setRevealed]=useState<object|null>(null);
+ const [warm,setWarm]=useState<{opening:object;attempt:number;status:"ready"|"unavailable"}|null>(null);
+ const [overdue,setOverdue]=useState<{opening:object;attempt:number}|null>(null);
+ // A password, provider or device unlock all start a new workspace opening.
+ // Native offline entry and the web preview retain their existing behaviour.
+ const warming=!isWeb&&!!session&&revealed!==opening&&path!=="/offline";
+ const showing=launching||warming;
  const destination=launchDestination(path,!!session);
- const state=launchState({navigation,language,icons:icons||!!fontError,destination,screen:retrying&&screens[destination]==="unavailable"?undefined:screens[destination],overdue});
- const report=useCallback((screen:LaunchDestination,value:LaunchScreenState)=>setScreens(old=>old[screen]===value?old:{...old,[screen]:value}),[]);
- const finish=useCallback(()=>setLaunching(false),[]);
+ const report=useCallback((screen:LaunchDestination,value:LaunchScreenState)=>setScreens(old=>old[screen]?.opening===opening&&old[screen]?.value===value?old:{...old,[screen]:{opening,value}}),[opening]);
+ const screen=screens[destination]?.opening===opening?screens[destination]?.value:undefined;
+ const timedOut=overdue?.opening===opening&&overdue.attempt===attempt;
+ const warmStatus=warm?.opening===opening&&warm.attempt===attempt?warm.status:undefined;
+ const waitingForRoute=warming&&(destination==="sign-in"||path==="/auth/callback");
+ const entryState=launchState({navigation,language,icons:icons||!!fontError,destination,screen:retrying&&screen==="unavailable"?undefined:screen,overdue:timedOut});
+ const state=warming?workspaceOpeningState({entry:entryState,warm:warmStatus,routeReady:!waitingForRoute,timedOut,retrying}):entryState;
+ const finish=useCallback(()=>{setLaunching(false);setRevealed(opening);},[opening]);
  useEffect(()=>{
-  if(!launching||state==="ready")return;
-  const timer=setTimeout(()=>setOverdue(true),8000);
+  if(!warming||!session||retrying||!active)return;
+  let cancelled=false;
+  const current=()=>!cancelled&&sessionUserId()===session.userId;
+  void warmWorkspace(queryClient,session.userId,current).then(
+   ()=>{if(current())setWarm({opening,attempt,status:"ready"});},
+   ()=>{if(current())setWarm({opening,attempt,status:"unavailable"});},
+  );
+  return()=>{cancelled=true;};
+ },[session,opening,attempt,warming,retrying,active]);
+ useEffect(()=>{
+  if(!showing||state==="ready"||retrying)return;
+  const timer=setTimeout(()=>setOverdue({opening,attempt}),8000);
   return ()=>clearTimeout(timer);
- },[attempt,launching,state==="ready"]);
+ },[opening,attempt,showing,state==="ready",retrying]);
  async function retry(){
-  if(retrying){try{await reloadAppAsync("Retry app startup");}catch{setOverdue(true);}return;}
-  setOverdue(false);setAttempt(n=>n+1);
-  if(navigation&&destination==="dashboard"&&language){
+  if(retrying)return;
+  setOverdue(null);setAttempt(n=>n+1);
+  if(navigation&&session&&language){
    setRetrying(true);
-   const key=orpc.dashboard.summary.queryOptions({input:{mobileWorkspace:true}}).queryKey;
    try{
-    await queryClient.cancelQueries({queryKey:key,exact:true});
-    await queryClient.refetchQueries({queryKey:key,exact:true,type:"active"},{cancelRefetch:true});
+    await Promise.all([
+     queryClient.cancelQueries({queryKey:dashboardOptions().queryKey,exact:true}),
+     queryClient.cancelQueries({queryKey:accountOptions().queryKey,exact:true}),
+     queryClient.cancelQueries({queryKey:propertiesOptions().queryKey,exact:true}),
+     queryClient.cancelQueries({queryKey:["diary",session.userId]}),
+    ]);
    }finally{setRetrying(false);}
   }else{
-   try{await reloadAppAsync("Retry app startup");}catch{setOverdue(true);}
+   try{await reloadAppAsync("Retry app startup");}catch{setOverdue({opening,attempt:attempt+1});}
   }
  }
  function openOffline(){
-  setOverdue(false);setAttempt(n=>n+1);router.replace("/offline");
+  setOverdue(null);setAttempt(n=>n+1);setRevealed(opening);router.replace("/offline");
  }
- const covered=launching||!active;
+ const covered=showing||!active;
  return <View style={{flex:1}} onTouchStart={active&&!isWeb?recordNativeInteraction:undefined} onTouchMove={active&&!isWeb?recordNativeInteraction:undefined}>
   <View style={{flex:1}} pointerEvents={covered?"none":"auto"} accessibilityElementsHidden={covered} importantForAccessibility={covered?"no-hide-descendants":"auto"}>
-   <StartupScreenContext.Provider value={launching?report:null}><StatusBar style="auto"/><Navigation/></StartupScreenContext.Provider>
+   <StartupScreenContext.Provider value={showing?report:null}><StatusBar style="auto"/><Navigation/></StartupScreenContext.Provider>
   </View>
   {!active&&<View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:"absolute",top:0,right:0,bottom:0,left:0,backgroundColor:"#15152d",zIndex:10}}/>}
-  {launching&&<AppLaunchScreen ready={state==="ready"} onFinish={finish}
-   onRetry={state==="recovery"?()=>void retry():undefined} onOffline={state==="recovery"&&navigation&&destination!=="offline"?openOffline:undefined}/>}
+  {showing&&<AppLaunchScreen key={warming?"workspace-opening":"cold-opening"} ready={state==="ready"} onFinish={finish}
+   onRetry={state==="recovery"?()=>void retry():undefined} onOffline={state==="recovery"&&navigation&&destination!=="offline"?openOffline:undefined}
+   onContinue={warming&&state==="recovery"&&navigation&&!waitingForRoute?finish:undefined}/>}
  </View>;
 }
 

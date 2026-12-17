@@ -8,6 +8,7 @@ import {useLocalSearchParams,useRouter} from "expo-router";
 import {Ionicons} from "@expo/vector-icons";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {client,orpc} from "@/lib/api";
+import {accountOptions} from "@/lib/workspace-warmup";
 import {guruVisionAvailable,referenceStatus,importReferencePack,clearReferences} from "@/lib/guru-vision";
 import {useColors} from "@/hooks/use-colors";
 import {Action,Line,NavRow,Panel,QueryState,Screen,Section,reportType,brand} from "@/components/mobile-ui";
@@ -38,7 +39,7 @@ function reply(question:string){
 }
 export default function Guru(){
  const router=useRouter(),c=useColors();const scope=useSession()?.userId;const work=useWork();const cache=useQueryClient();
- const profile=useQuery({queryKey:["guru-profile",scope],queryFn:()=>client.account.me(),enabled:!!scope});
+ const profile=useQuery({...accountOptions(),enabled:!!scope});
  const library=useQuery({queryKey:["guru-reference-library",scope],queryFn:()=>referenceStatus(scope!),enabled:!!scope&&guruVisionAvailable,staleTime:0});
  const refreshLibrary=()=>void cache.invalidateQueries({queryKey:["guru-reference-library",scope]});
  const importLibrary=()=>void work.run(async()=>{if(!scope)throw Error("Sign in first.");const selection=await File.pickFileAsync(undefined,"application/json");const file=Array.isArray(selection)?selection[0]:selection;if(!file)return;await importReferencePack(file.uri,scope);refreshLibrary();});

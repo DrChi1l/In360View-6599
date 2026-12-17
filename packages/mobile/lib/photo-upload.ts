@@ -13,18 +13,41 @@ export async function uploadWithRetry(send:()=>Promise<{ok:boolean;status:number
  }
 }
 
-/** Keep a bounded window of photo preparation/transfers running while registering in
- * capture order. A failed upload or registration never discards another photo. */
+/** Send the main image and thumbnail while the optional phone-album copy runs.
+ * Wait for all three before the caller removes its temporary JPEGs, even if
+ * a transfer fails. The album-copy function is responsible for warning about
+ * optional copy failure; it cannot turn an uploaded evidence photo into failure. */
+export async function transferPhotoAndBackup(full:()=>Promise<void>,thumb:()=>Promise<void>,backup:()=>Promise<void>){
+ const [main,preview]=await Promise.allSettled([Promise.resolve().then(full),Promise.resolve().then(thumb),Promise.resolve().then(backup)]);
+ if(main.status==="rejected")throw main.reason;
+ if(preview.status==="rejected")throw preview.reason;
+}
+
+/** Keep transfer workers busy independently of ordered registration.
+ * Callers supply bounded groups (at most 20 photos). Transfer outputs contain
+ * only receipt/metadata; temporary JPEGs and image bytes are released by the
+ * caller before transfer resolves. Only registration changes report order. */
 export async function orderedPhotoPipeline<T,R>(items:readonly T[],transfer:(item:T,index:number)=>Promise<R>,register:(result:R,index:number)=>Promise<void>,concurrency=3):Promise<PromiseSettledResult<void>[]>{
  if(!Number.isInteger(concurrency)||concurrency<1||concurrency>3)throw Error("Invalid photo concurrency");
- const jobs=new Map<number,Promise<PromiseSettledResult<R>>>();
- const start=(i:number)=>{if(i<items.length)jobs.set(i,(async()=>transfer(items[i],i))().then(value=>({status:"fulfilled" as const,value}),reason=>({status:"rejected" as const,reason})));};
- for(let i=0;i<concurrency;i++)start(i);
+ const slots=items.map(()=>{
+  let finish!:(result:PromiseSettledResult<R>)=>void;
+  const result=new Promise<PromiseSettledResult<R>>(resolve=>{finish=resolve;});
+  return {result,finish};
+ });
+ let next=0;
+ const workers=Array.from({length:Math.min(concurrency,items.length)},async()=>{
+  while(next<items.length){
+   const i=next++;
+   try{slots[i].finish({status:"fulfilled",value:await transfer(items[i],i)});}
+   catch(reason){slots[i].finish({status:"rejected",reason});}
+  }
+ });
  const results:PromiseSettledResult<void>[]=[];
  for(let i=0;i<items.length;i++){
-  const uploaded=await jobs.get(i)!;jobs.delete(i);start(i+concurrency);
+  const uploaded=await slots[i].result;
   if(uploaded.status==="rejected"){results.push(uploaded);continue;}
   try{await register(uploaded.value,i);results.push({status:"fulfilled",value:undefined});}catch(reason){results.push({status:"rejected",reason});}
  }
+ await Promise.all(workers);
  return results;
 }

@@ -16,3 +16,53 @@ test("rolling photo pipeline overlaps transfers and registration, preserves orde
  const result=await orderedPhotoPipeline([0,1,2,3,4,5],async n=>{active++;peak=Math.max(peak,active);started.push(n);await new Promise(r=>setTimeout(r,n===0?10:1));active--;if(n===2)throw Error("transfer");return n;},async n=>{registered.push(n);if(n===0)expect(started).toContain(3);if(n===4)throw Error("register");});
  expect(peak).toBeLessThanOrEqual(3);expect(registered).toEqual([0,1,3,4,5]);expect(result.map(r=>r.status)).toEqual(["fulfilled","fulfilled","rejected","fulfilled","rejected","fulfilled"]);
 });
+
+function deferred(){
+ let release!:()=>void;
+ const promise=new Promise<void>(resolve=>{release=resolve;});
+ return {promise,release};
+}
+async function drainMicrotasks(){for(let i=0;i<30;i++)await Promise.resolve();}
+test("slow first transfer no longer idles the other transfer workers",async()=>{
+ const first=deferred(),started:number[]=[],registered:number[]=[];
+ const run=orderedPhotoPipeline([0,1,2,3,4,5],async n=>{
+  started.push(n);
+  if(n===0)await first.promise;
+  return n;
+ },async n=>{registered.push(n);});
+ await drainMicrotasks();
+ const beforeRelease={started:[...started],registered:[...registered]};
+ first.release();
+ await run;
+ expect(beforeRelease.started).toEqual([0,1,2,3,4,5]);
+ expect(beforeRelease.registered).toEqual([]);
+ expect(registered).toEqual([0,1,2,3,4,5]);
+});
+test("slow registration no longer stalls transfers and later registration remains ordered",async()=>{
+ const gate=deferred(),started:number[]=[],registered:number[]=[];
+ const run=orderedPhotoPipeline([0,1,2,3,4,5],async n=>{started.push(n);return n;},async n=>{
+  registered.push(n);
+  if(n===0)await gate.promise;
+ });
+ await drainMicrotasks();
+ const beforeRelease={started:[...started],registered:[...registered]};
+ gate.release();
+ expect((await run).every(r=>r.status==="fulfilled")).toBe(true);
+ expect(beforeRelease.started).toEqual([0,1,2,3,4,5]);
+ expect(beforeRelease.registered).toEqual([0]);
+ expect(registered).toEqual([0,1,2,3,4,5]);
+});
+import {transferPhotoAndBackup} from "../lib/photo-upload";
+test("uploads start while phone album backup runs; failure waits for backup to release temp files",async()=>{
+ const gate=deferred(),started:string[]=[];
+ let done=false;
+ const run=transferPhotoAndBackup(async()=>{started.push("full");throw Error("transfer");},async()=>{started.push("thumb");},async()=>{started.push("backup");await gate.promise;})
+  .then(()=>{done=true;return "unexpected success";},error=>{done=true;return error.message;});
+ await drainMicrotasks();
+ const beforeRelease={started:[...started],done};
+ gate.release();
+ expect(await run).toBe("transfer");
+ expect(beforeRelease.started).toEqual(["full","thumb","backup"]);
+ expect(beforeRelease.done).toBe(false);
+ await expect(transferPhotoAndBackup(async()=>{},async()=>{},async()=>{throw Error("album denied");})).resolves.toBeUndefined();
+});

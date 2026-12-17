@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "wouter";
 import { ArrowRight, BookOpen, Camera, CircleHelp, ClipboardCheck, Search, ShieldCheck } from "lucide-react";
+import { PublicHomeLink } from "../components/public-home-link";
 import { Logo } from "../components/logo";
 import { useDocumentTitle } from "../lib/i18n";
 import { CONTACT_EMAIL } from "../../api/lib/booking-terms";
@@ -72,7 +73,7 @@ export default function SoftwareHelp({view,article}:{view:View;article?:string})
  return <div className="min-h-screen bg-canvas text-ink-900">
   <header className="border-b border-ink-100 bg-white">
    <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4">
-    <Link href="/welcome" aria-label="In360View home"><Logo size={26} withTagline/></Link>
+    <PublicHomeLink><Logo size={26} withTagline/></PublicHomeLink>
     <nav aria-label="Software navigation" className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm font-semibold text-brand-800">
      <Link href="/getting-started">Getting started</Link><Link href="/help">Help</Link><Link href="/sign-in">Sign in</Link>
     </nav>

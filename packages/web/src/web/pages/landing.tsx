@@ -28,6 +28,7 @@ import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/field";
 import { BookingDialog, useBookingDialog } from "../components/booking-dialog";
 import { AuthDialog } from "../components/auth-dialog";
+import { PublicHomeLink } from "../components/public-home-link";
 import { PublicHeader } from "../components/public-header";
 import { useCopy } from "../lib/i18n";
 
@@ -290,6 +291,10 @@ export default function Landing() {
   }
   useEffect(() => {
     const hash = window.location.hash;
+    if (hash === "#top") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
     if (!["#services", "#faq", "#coming-next", "#software"].includes(hash)) return;
     const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }));
     return () => cancelAnimationFrame(frame);
@@ -320,6 +325,7 @@ export default function Landing() {
       <section id="top" className={`relative isolate overflow-hidden bg-brand-900 ${isChristmasSeason()?"christmas-night":""}`}>
         <img
           src="/images/hero-street.jpg"
+          fetchPriority="high"
           alt=""
           aria-hidden
           className="absolute inset-0 size-full object-cover opacity-90 christmas-night-photo"
@@ -370,40 +376,6 @@ export default function Landing() {
         </div>
       </section>
 
-      {showSoftware && <SoftwareShowcase />}
-
-      {showSoftware && (
-        <section id="coming-next" className="mx-auto max-w-6xl scroll-mt-24 px-5 pt-7 sm:pt-10" aria-labelledby="coming-next-title">
-          <div className="rounded-2xl border border-brand-100 bg-brand-50 p-6 sm:p-8">
-            <p className="text-xs font-bold uppercase tracking-widest text-brand-800">Coming Next at In360View</p>
-            <h2 id="coming-next-title" className="mt-2 text-2xl font-bold tracking-tight text-brand-900 sm:text-3xl">Less admin between the visit and the report.</h2>
-            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-700 sm:text-base">We’re starting with check-ins, check-outs and mid-term inspections. Here’s what we’re working on next.</p>
-            <ul className="mt-5 grid gap-3 sm:grid-cols-3">
-              {[
-                ["Better offline inspections", "More of the visit on your phone, even when the signal drops."],
-                ["Smarter photo organisation", "Help sorting room photos, with the clerk in control."],
-                ["Simpler tenancy admin", "An easier way to organise and share the paperwork around a tenancy."],
-              ].map(([title, description])=>(
-                <li key={title} className="rounded-xl border border-brand-100 bg-white p-4">
-                  <h3 className="font-semibold text-brand-900">{title}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-ink-700">{description}</p>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <Link href="/founding-50" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-900">
-                Join the Founding 50 waitlist <ArrowRight aria-hidden="true" className="size-4" />
-              </Link>
-              <Link href="/tenancy-onboarding" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-900 hover:bg-brand-100">
-                Try the tenancy demo <ArrowRight aria-hidden="true" className="size-4" />
-              </Link>
-              <p className="w-full text-xs leading-relaxed text-ink-700">Planned upgrades. Availability and timings will be confirmed. No payment to join.</p>
-            </div>
-          </div>
-        </section>
-      )}
-
-      <MarketingHomeSections />
       <section id="services" className="scroll-mt-24 border-b border-ink-100 bg-white px-5 py-20">
         <div className="mx-auto max-w-6xl">
           <h2 className="text-center text-[32px] font-bold text-ink-900 sm:text-[38px]">{c.servicesTitle}</h2>
@@ -425,6 +397,43 @@ export default function Landing() {
         </div>
       </section>
 
+      {showSoftware && <SoftwareShowcase />}
+
+      {showSoftware && (
+        <section id="coming-next" className="mx-auto max-w-6xl scroll-mt-24 px-5 pt-7 sm:pt-10" aria-labelledby="coming-next-title">
+          <div className="rounded-2xl border border-brand-100 bg-brand-50 p-6 sm:p-8">
+            <p className="text-xs font-bold uppercase tracking-widest text-brand-800">Coming Next at In360View</p>
+            <h2 id="coming-next-title" className="mt-2 text-2xl font-bold tracking-tight text-brand-900 sm:text-3xl">Less admin between the visit and the report.</h2>
+            <details className="mt-4 border-t border-brand-100 pt-2">
+              <summary className="min-h-11 cursor-pointer rounded py-3 text-sm font-semibold text-brand-900 focus-visible:outline-2 focus-visible:outline-brand-800">See what’s coming next</summary>
+              <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink-700 sm:text-base">We’re starting with check-ins, check-outs and mid-term inspections. Here’s what we’re working on next.</p>
+            <ul className="mt-5 grid gap-3 sm:grid-cols-3">
+              {[
+                ["Better offline inspections", "More of the visit on your phone, even when the signal drops."],
+                ["Smarter photo organisation", "Help sorting room photos, with the clerk in control."],
+                ["Simpler tenancy admin", "An easier way to organise and share the paperwork around a tenancy."],
+              ].map(([title, description])=>(
+                <li key={title} className="rounded-xl border border-brand-100 bg-white p-4">
+                  <h3 className="font-semibold text-brand-900">{title}</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-ink-700">{description}</p>
+                </li>
+              ))}
+            </ul>
+            </details>
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <Link href="/founding-50" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-900">
+                Join the Founding 50 waitlist <ArrowRight aria-hidden="true" className="size-4" />
+              </Link>
+              <Link href="/tenancy-onboarding" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-900 hover:bg-brand-100">
+                Try the tenancy demo <ArrowRight aria-hidden="true" className="size-4" />
+              </Link>
+              <p className="w-full text-xs leading-relaxed text-ink-700">Planned upgrades. Availability and timings will be confirmed. No payment to join.</p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <MarketingHomeSections />
       <section id="why" className="border-b border-ink-100 bg-canvas px-5 py-20">
         <div className="mx-auto max-w-6xl">
           <h2 className="text-center text-[32px] font-bold text-ink-900 sm:text-[38px]">
@@ -474,7 +483,7 @@ export default function Landing() {
       <footer className="bg-brand-900 px-5 py-14 text-white">
         <div className="mx-auto grid max-w-6xl gap-10 sm:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1fr]">
           <div>
-            <Logo size={24} tone="light" withTagline />
+            <PublicHomeLink className="inline-flex rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"><Logo size={24} tone="light" withTagline /></PublicHomeLink>
             <p className="mt-4 max-w-sm text-[14px] leading-relaxed text-white/65">
               {c.footerBody}
             </p>

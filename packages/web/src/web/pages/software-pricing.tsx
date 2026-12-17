@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowRight, Check, X } from "lucide-react";
 import { Link } from "wouter";
+import { PublicHomeLink } from "../components/public-home-link";
 import { Logo } from "../components/logo";
 import { usePublicSeo } from "../lib/public-seo";
 import { softwarePrice, softwarePricing } from "../lib/software-pricing";
@@ -77,7 +78,7 @@ export default function SoftwarePricing() {
   return <div className="min-h-screen bg-white text-ink-900">
     <header className="border-b border-ink-100 bg-white">
       <div className="mx-auto flex min-h-[74px] max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3">
-        <Link href="/" aria-label="In360View home"><Logo size={25}/></Link>
+        <PublicHomeLink><Logo size={25}/></PublicHomeLink>
         <Link href="/prices" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-800 underline decoration-brand-200 underline-offset-4">Inspection prices</Link>
       </div>
     </header>
@@ -122,7 +123,7 @@ export default function SoftwarePricing() {
           <li className="inline-flex items-center gap-1.5"><FeatureMark status="planned"/><span>Not available yet</span></li>
         </ul>
         <p id="compare-plans-scroll-help" className="mt-3 text-sm text-ink-700 md:hidden">Swipe across to compare plans. Feature names stay in place.</p>
-        <div tabIndex={0} role="region" aria-label="Feature comparison table" aria-describedby="compare-plans-scroll-help" className="mt-4 overflow-x-auto rounded-2xl border border-ink-200 bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800">
+        <div tabIndex={0} role="region" aria-label="Feature comparison table" aria-describedby="compare-plans-scroll-help" className="relative mt-4 overflow-x-auto rounded-2xl border border-ink-200 bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800">
           <table className="w-full min-w-[39rem] table-fixed border-separate border-spacing-0 text-left text-sm leading-snug">
             <caption className="sr-only">In360View software features by plan</caption>
             <colgroup><col className="w-[9rem] sm:w-[15rem] lg:w-[36%]"/>{plans.map(plan=><col key={plan.name}/>)}</colgroup>

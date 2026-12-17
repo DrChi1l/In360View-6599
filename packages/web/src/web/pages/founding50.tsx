@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, CheckCircle2, Mail, Smartphone } from "lucide-react";
 import { Link } from "wouter";
+import { PublicHomeLink } from "../components/public-home-link";
 import { Logo } from "../components/logo";
 import { softwarePricing } from "../lib/software-pricing";
 import { usePublicSeo } from "../lib/public-seo";
@@ -56,7 +57,7 @@ export default function Founding50(){
  };
  return <div className="min-h-screen bg-white">
   <header className="border-b border-ink-100"><div className="mx-auto flex min-h-[74px] max-w-6xl items-center justify-between gap-3 px-5">
-   <Link href="/" aria-label="In360View home"><Logo size={26} withTagline/></Link><a className="rounded-lg border border-brand-100 bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-800 sm:text-sm" href="#waitlist">UK beta waitlist</a>
+   <PublicHomeLink><Logo size={26} withTagline/></PublicHomeLink><a className="rounded-lg border border-brand-100 bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-800 sm:text-sm" href="#waitlist">UK beta waitlist</a>
   </div></header>
   <main>
    <section className="border-b border-slate-200 bg-[#f6f7fa]">

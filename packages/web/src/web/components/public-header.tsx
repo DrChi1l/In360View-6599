@@ -1,6 +1,7 @@
 import { useCallback,useEffect,useRef,useState } from "react";
 import { Link,useLocation } from "wouter";
 import { ChevronDown,Menu,X,ArrowRight,ClipboardList,FileText,MapPin,Building2,House,UserRound,Search,Laptop } from "lucide-react";
+import { PublicHomeLink } from "./public-home-link";
 import { Logo } from "./logo";
 import { LanguageSwitch } from "./language-switch";
 import { useLang } from "../lib/i18n";
@@ -93,7 +94,7 @@ export function PublicHeader({onBook,onSignIn}:{onBook:()=>void;onSignIn?:()=>vo
  const mobileLink=(href:string,label:string)=><a href={href} onClick={close} className={menuRow}>{label}</a>;
  return <header ref={ref} className="sticky top-0 z-40 border-b border-ink-100 bg-white">
  <div className="relative mx-auto flex min-h-[76px] max-w-7xl items-center justify-between gap-4 px-5">
- <Link href="/" onClick={close} className="shrink-0" aria-label={ro?"In360View — Acasă":es?"In360View — Inicio":"In360View — Home"}><Logo size={26} withTagline/></Link>
+ <PublicHomeLink onNavigate={close} className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800"><Logo size={26} withTagline/></PublicHomeLink>
  <nav aria-label={ro?"Navigare principală":es?"Navegación principal":"Main navigation"} className="hidden items-center gap-1 xl:flex">
  {groups.map(g=><div className="relative" key={g.id}><button type="button" aria-expanded={open===g.id} aria-controls={"public-nav-"+g.id} onClick={()=>setOpen(open===g.id?null:g.id)} className="flex items-center gap-1 rounded-lg px-2.5 py-2.5 text-sm font-medium text-ink-700 hover:bg-brand-50 hover:text-brand-800">{g.label}<ChevronDown className={"size-3.5 transition-transform "+(open===g.id?"rotate-180":"")}/></button>
  {open===g.id&&<div id={"public-nav-"+g.id} className="absolute left-0 top-full z-50 mt-3 w-64 rounded-2xl border border-ink-100 bg-white p-2 shadow-xl">{g.items.map(i=><a key={i.href} href={i.href} onClick={close} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-ink-700 hover:bg-brand-50 hover:text-brand-800"><i.icon className="size-4 shrink-0 text-brand-800"/>{i.label}</a>)}</div>}</div>)}
@@ -107,7 +108,7 @@ export function PublicHeader({onBook,onSignIn}:{onBook:()=>void;onSignIn?:()=>vo
   className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-white p-0 text-ink-900 backdrop:bg-white xl:hidden">
   <div data-in360-mobile-menu="grouped" className="mx-auto max-w-xl pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] sm:px-8">
    <div className="flex items-center justify-between gap-3 border-b border-ink-100 py-3.5">
-    <Link href="/" onClick={close} aria-label="In360View — Home" className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800"><Logo size={25}/></Link>
+    <PublicHomeLink onNavigate={close} className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800"><Logo size={25}/></PublicHomeLink>
     <div className="flex items-center gap-2">
      <LanguageSwitch/>
      <button ref={closeButton} type="button" aria-label={closeLabel} onClick={()=>{closeMobile();trigger.current?.focus({preventScroll:true});}} className="grid size-11 place-items-center rounded-xl bg-brand-50 text-brand-900 hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-800"><X size={21} aria-hidden="true"/></button>

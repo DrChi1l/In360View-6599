@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, CalendarCheck2, CalendarClock, CheckCircle2, Clock, Home, KeyRound, Mail, MapPin, Phone, XCircle } from "lucide-react";
+import { PublicHomeLink } from "../components/public-home-link";
 import { Logo } from "../components/logo";
 import { LanguageSwitch } from "../components/language-switch";
 import { Button } from "../components/ui/button";
@@ -135,9 +136,9 @@ export default function MyBookings({ token }: { token?: string }) {
     <div className="min-h-screen bg-canvas">
       <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 py-3">
-          <Link href="/" className="min-w-0 shrink">
+          <PublicHomeLink className="min-w-0 shrink">
             <Logo size={26} withTagline />
-          </Link>
+          </PublicHomeLink>
           <LanguageSwitch />
         </div>
       </header>

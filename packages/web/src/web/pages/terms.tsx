@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link } from "wouter";
 import { ArrowLeft } from "lucide-react";
+import { PublicHomeLink } from "../components/public-home-link";
 import { Logo } from "../components/logo";
 import { LegalText } from "../components/legal-text";
 import { LanguageSwitch } from "../components/language-switch";
@@ -50,9 +51,9 @@ export default function Terms() {
     <div className="min-h-screen bg-white">
       <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 py-3">
-          <Link href="/" className="min-w-0 shrink">
+          <PublicHomeLink className="min-w-0 shrink">
             <Logo size={26} withTagline />
-          </Link>
+          </PublicHomeLink>
           <div className="flex shrink-0 items-center gap-3 sm:gap-5">
             <nav className="hidden items-center gap-5 text-[14px] font-medium text-ink-700 sm:flex">
               <a href="#terms" className="hover:text-brand-800">

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "wouter";
 import { Sparkles, ShieldCheck, ArrowLeft } from "lucide-react";
+import { PublicHomeLink } from "../components/public-home-link";
 import { Logo } from "../components/logo";
 import { Button } from "../components/ui/button";
 import { Card, Input } from "../components/ui/field";
@@ -17,7 +18,7 @@ export default function GuruDemo() {
   function reset() { setItem("Kitchen worktop"); setCondition("fair"); setCleanliness("generally_clean"); setNotes(""); setVersion(v=>v+1); }
   return <div className="min-h-screen bg-canvas">
     <header className="border-b border-ink-100 bg-white"><div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
-      <Link href="/"><Logo size={26} withTagline /></Link>
+      <PublicHomeLink><Logo size={26} withTagline /></PublicHomeLink>
       <Link href="/" className="flex items-center gap-1 text-sm text-brand-800"><ArrowLeft className="size-4"/>Home</Link>
     </div></header>
     <main className="mx-auto max-w-3xl space-y-5 px-4 py-8">

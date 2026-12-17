@@ -11,7 +11,8 @@ import { Provider } from "./components/provider";
 import { GuestOnly, Protected } from "./components/protected";
 import { authClient } from "./lib/auth";
 
-const Landing=lazy(()=>import("./pages/landing"));
+const loadLanding=()=>import("./pages/landing");
+const Landing=lazy(loadLanding);
 const Prices=lazy(()=>import("./pages/prices"));
 const SoftwarePricing=lazy(()=>import("./pages/software-pricing"));
 const Terms=lazy(()=>import("./pages/terms"));
@@ -46,9 +47,17 @@ const TenancyAgreementWorkspace = lazy(() => import("./pages/tenancy-agreement-w
 const TenancyAgreementExample = lazy(() => import("./pages/tenancy-agreement-workspace").then(m => ({default: m.TenancyAgreementExample})));
 const TenancyOnboardingDemo = lazy(() => import("./pages/move-in-packs-preview"));
 
+function OpeningPage({label}: {label: string}) {
+  return <div role="status" className="grid min-h-screen content-center justify-items-center bg-canvas text-center"><Logo size={28}/><Loading label={label} className="py-4"/></div>;
+}
+
 function HomeRoute() {
   const session = authClient.useSession();
-  if (session.isPending) return <div className="min-h-screen grid place-items-center"><Loading label="Opening In360View…"/></div>;
+  useEffect(() => {
+    // Don’t wait for the signed-out session check to start fetching the homepage.
+    if (session.isPending) void loadLanding().catch(() => {});
+  }, [session.isPending]);
+  if (session.isPending) return <OpeningPage label="Opening In360View…"/>;
   if (session.data?.user) {
     return (
       <Protected>
@@ -84,7 +93,7 @@ function MissingPage() {
 function App() {
   return (
     <Provider>
-      <Suspense fallback={<div className="min-h-screen grid place-items-center"><Loading label="Opening page…"/></div>}>
+      <Suspense fallback={<OpeningPage label="Opening page…"/>}>
       <Switch>
         <Route path="/t/:token">
           {(params) => <TenantReport token={params.token} />}

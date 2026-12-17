@@ -1,0 +1,39 @@
+name: In360View - Prepare reusable iOS signing
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: in360view-ios-signing-bootstrap
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Create matching distribution certificate and App Store profile
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node .github/scripts/create-ios-signing-assets.mjs .github/signing/in360view-ci.csr .github/signing/transport.crt "$RUNNER_TEMP/ios-signing"
+      - name: Save encrypted certificate and profile for secure secret setup
+        uses: actions/upload-artifact@v4
+        with:
+          name: in360view-encrypted-signing-assets
+          path: ${{ runner.temp }}/ios-signing/signing-assets.enc
+          if-no-files-found: error
+          retention-days: 1
+      - name: Remove temporary files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ios-signing"

@@ -8,7 +8,7 @@ import {StatusBar} from "expo-status-bar";
 import {useLanguage} from "@/lib/language";
 import {BrandOrbitMark} from "./brand-orbit-mark";
 
-export function AppLaunchScreen({ready,onFinish,onRetry,onOffline}:{ready:boolean;onFinish:()=>void;onRetry?:()=>void;onOffline?:()=>void}){
+export function AppLaunchScreen({ready,onFinish,onRetry,onOffline,onContinue}:{ready:boolean;onFinish:()=>void;onRetry?:()=>void;onOffline?:()=>void;onContinue?:()=>void}){
  const theme=useColors(),dark=useColorScheme()==="dark",reduced=useReducedMotion();
  const {t}=useLanguage();
  const opacity=useRef(new Animated.Value(1)).current;
@@ -25,7 +25,7 @@ export function AppLaunchScreen({ready,onFinish,onRetry,onOffline}:{ready:boolea
  },[]);
  useEffect(()=>()=>{if(frame.current!==undefined)cancelAnimationFrame(frame.current);},[]);
  useEffect(()=>{
-  if(started===null||!ready)return;
+  if(started===null||!ready){opacity.setValue(1);return;}
   let animation:Animated.CompositeAnimation|undefined;
   const timer=setTimeout(()=>{
    if(reduced!==false){onFinish();return;}
@@ -41,6 +41,7 @@ export function AppLaunchScreen({ready,onFinish,onRetry,onOffline}:{ready:boolea
  {onRetry&&<View testID="in360view-launch-recovery" style={styles.recovery}>
    <Text accessibilityRole="alert" style={{color:theme.foreground,textAlign:"center",fontSize:17,fontWeight:"600"}}>{t("In360View isn’t ready yet")}</Text>
    <Pressable accessibilityRole="button" onPress={onRetry} style={[styles.button,{backgroundColor:theme.primary}]}><Text style={{color:theme.primaryForeground,fontWeight:"700"}}>{t("Try again")}</Text></Pressable>
+   {onContinue&&<Pressable accessibilityRole="button" onPress={onContinue} style={styles.button}><Text style={{color:theme.primary,fontWeight:"700"}}>Continue to workspace</Text></Pressable>}
    {onOffline&&<Pressable accessibilityRole="button" onPress={onOffline} style={styles.button}><Text style={{color:theme.primary,fontWeight:"700"}}>{t("Open offline inspections")}</Text></Pressable>}
   </View>}
  </Animated.View>;

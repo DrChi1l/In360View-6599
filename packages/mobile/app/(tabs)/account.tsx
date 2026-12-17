@@ -9,6 +9,7 @@ import {useRouter} from "expo-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {Ionicons} from "@expo/vector-icons";
 import {client,orpc} from "@/lib/api";
+import {accountOptions} from "@/lib/workspace-warmup";
 import {disableAdminNotifications} from "@/lib/admin-notifications";
 import {lockWorkspace,signOut,useSession} from "@/lib/session";
 import {Screen,Panel,Line,Action,QueryState,Section} from "@/components/mobile-ui";
@@ -21,7 +22,7 @@ function MenuRow({label,icon,onPress,detail,danger=false,external=false}:{label:
  <Ionicons name={icon} size={19} color={danger?c.destructive:c.primary}/><View style={{flex:1,gap:2}}><Text style={{fontSize:14,fontWeight:"500",color:danger?c.destructive:c.foreground}}>{label}</Text>{detail&&<Text style={{fontSize:12,color:c.mutedForeground}}>{detail}</Text>}</View><Ionicons name="chevron-forward" size={15} color={c.mutedForeground}/></Pressable>
 }
 export default function Account(){
- const {t}=useLanguage();const session=useSession();const router=useRouter(),cache=useQueryClient(),work=useWork();const q=useQuery(orpc.account.me.queryOptions());const c=useColors();
+ const {t}=useLanguage();const session=useSession();const router=useRouter(),cache=useQueryClient(),work=useWork();const q=useQuery(accountOptions());const c=useColors();
  const [section,S]=useState<"menu"|"settings"|"sync"|"features"|"legal"|"delete">("menu");const [name,N]=useState(""),[company,C]=useState(""),[phone,P]=useState("");
  const version=Constants.nativeAppVersion??Constants.expoConfig?.version??"Unknown";const build=Constants.nativeBuildVersion??"Development";
  const website=(url:string)=>void Linking.openURL(url).catch(()=>Alert.alert("Unable to open website","Please visit in360view.co.uk in your browser."));

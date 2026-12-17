@@ -4,6 +4,7 @@ import {useLocalSearchParams,useRouter} from "expo-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {Ionicons} from "@expo/vector-icons";
 import {client,orpc} from "@/lib/api";
+import {accountOptions,diaryMonth,diaryOptions,officeVisitsOptions,pendingBookingsOptions} from "@/lib/workspace-warmup";
 import {Action,Line,Panel,QueryState,Screen,Section,StatusChip,reportType} from "@/components/mobile-ui";
 import {Choices,Field,useWork} from "@/components/editor-ui";
 import {useColors} from "@/hooks/use-colors";
@@ -16,7 +17,6 @@ const pad=(n:number)=>String(n).padStart(2,"0");
 const dayKey=(d:Date)=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 const timeKey=(d:Date)=>pad(d.getHours())+":"+pad(d.getMinutes());
 function shift(d:Date,n:number){const x=new Date(d);x.setDate(x.getDate()+n);return x;}
-function monday(d:Date){const x=new Date(d);x.setHours(0,0,0,0);return shift(x,-((x.getDay()+6)%7));}
 function validDate(date:string,time:string){if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:\d{2}$/.test(time))return null;const d=new Date(date+"T"+time+":00");return Number.isFinite(d.getTime())&&dayKey(d)===date&&timeKey(d)===time?d:null;}
 function BookingCard({booking:b,focused=false,onChange}:{booking:Booking;focused?:boolean;onChange:()=>Promise<unknown>}){
  const work=useWork();
@@ -108,19 +108,16 @@ function OfficeVisitCard({visit,time,onChange,scope}:{visit:OfficeVisit;time:str
 }
 export default function Diary(){
  const router=useRouter(),cache=useQueryClient(),c=useColors(),work=useWork();const params=useLocalSearchParams<{mode?:string;bookingId?:string}>();
- const me=useQuery(orpc.account.me.queryOptions());const admin=me.data?.role==="admin";
+ const me=useQuery(accountOptions());const admin=me.data?.role==="admin";
  const [showRequests,setShowRequests]=useState(params.mode==="bookings");
  useEffect(()=>{if(params.mode==="bookings"&& !params.bookingId)setShowRequests(true);},[params.mode,params.bookingId]);
  const [selected,D]=useState(()=>new Date());const [form,F]=useState(false),[editing,E]=useState<Appointment|null>(null);
  const [propertyId,P]=useState(""),[search,S]=useState(""),[kind,K]=useState<Kind|null>(null),[date,DateSet]=useState(dayKey(new Date())),[time,T]=useState("09:00"),[notes,N]=useState("");
- const month=new Date(selected.getFullYear(),selected.getMonth(),1);
- const weekCount=Math.ceil(((month.getDay()+6)%7+new Date(month.getFullYear(),month.getMonth()+1,0).getDate())/7);
- const first=monday(month),end=shift(first,weekCount*7),today=dayKey(new Date()),selectedKey=dayKey(selected);
- const range={from:first.getTime(),to:end.getTime()};
- const diary=useQuery({queryKey:["diary",me.data?.id,range.from,range.to],queryFn:()=>client.properties.listSchedules(range),enabled:!!me.data});
+ const {month,weekCount,first,range}=diaryMonth(selected),today=dayKey(new Date()),selectedKey=dayKey(selected);
+ const diary=useQuery({...diaryOptions(me.data?.id,range),enabled:!!me.data});
  const properties=useQuery({...orpc.properties.list.queryOptions({input:{includeArchived:false,limit:200}}),enabled:form});
- const visits=useQuery({queryKey:["diary",me.data?.id,"office-visits",range.from,range.to],queryFn:()=>client.bookings.diary(range),enabled:admin});
- const bookings=useQuery({queryKey:["diary",me.data?.id,"website-bookings"],queryFn:()=>client.bookings.list({status:"new",limit:200}),enabled:admin});
+ const visits=useQuery({...officeVisitsOptions(me.data?.id,range),enabled:admin});
+ const bookings=useQuery({...pendingBookingsOptions(me.data?.id),enabled:admin});
  const focus=useQuery({...orpc.bookings.get.queryOptions({input:{id:params.bookingId??""}}),queryKey:["diary",me.data?.id,"focus",params.bookingId],enabled:admin&&!!params.bookingId});
  const calendarBookings=bookings.data?.bookings??[];
  const pending=calendarBookings.filter(b=>b.status==="new"&&b.id!==focus.data?.id).sort((a,b)=>a.requestedDate.localeCompare(b.requestedDate)||a.requestedTime.padStart(5,"0").localeCompare(b.requestedTime.padStart(5,"0")));

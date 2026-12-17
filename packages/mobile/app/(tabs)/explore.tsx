@@ -7,6 +7,7 @@ import {Ionicons} from "@expo/vector-icons";
 import {useQuery} from "@tanstack/react-query";
 import {useColors} from "@/hooks/use-colors";
 import {orpc} from "@/lib/api";
+import {propertiesOptions} from "@/lib/workspace-warmup";
 import {Screen,Line,ListCard,QueryState} from "@/components/mobile-ui";
 export default function Properties(){
  const {t}=useLanguage();const router=useRouter();const c=useColors();const [search,setSearch]=useState("");
@@ -14,7 +15,7 @@ export default function Properties(){
  const archived=params.archived==="1";
  const [archiveSearch,setArchiveSearch]=useState("");
  useEffect(()=>{const timer=setTimeout(()=>setArchiveSearch(search.trim()),240);return()=>clearTimeout(timer);},[search]);
- const q=useQuery(orpc.properties.list.queryOptions({input:archived?{archivedOnly:true,includeArchived:true,limit:100,search:archiveSearch||undefined}:{includeArchived:false,limit:100}}));
+ const q=useQuery(archived?orpc.properties.list.queryOptions({input:{archivedOnly:true,includeArchived:true,limit:100,search:archiveSearch||undefined}}):propertiesOptions());
  const rows=archived?q.data:q.data?.filter(p=>[p.addressLine1,p.addressLine2,p.postcode,p.city,p.reference,p.tenantName].filter(Boolean).join(" ").toLowerCase().includes(search.toLowerCase().trim()));
  const add=()=>router.push({pathname:"/property",params:{id:"new"}});
  return <Screen title={t(archived?"Archived properties":"Properties")} subtitle={t(archived?"Open a property to see its records or restore it.":"Manage your property portfolio")} refreshing={q.isRefetching} onRefresh={()=>void q.refetch()} header={<View style={{flexDirection:"row",alignItems:"center",backgroundColor:c.background,borderWidth:1,borderColor:c.border,borderRadius:11,paddingHorizontal:12,gap:9,marginTop:4}}><Ionicons name="search-outline" color={c.mutedForeground} size={21}/><FocusInput accessibilityLabel={t("Search properties")} placeholder={t("Address, postcode, tenant")} placeholderTextColor={c.mutedForeground} value={search} onChangeText={setSearch} style={{color:c.foreground,flex:1,minHeight:44,fontSize:14}}/>{!!search&&<Pressable accessibilityLabel={t("Clear search")} onPress={()=>setSearch("")}><Ionicons name="close-circle" size={20} color={c.mutedForeground}/></Pressable>}</View>}>

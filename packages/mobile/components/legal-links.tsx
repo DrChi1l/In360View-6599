@@ -1,4 +1,4 @@
-import { Alert, Linking, Pressable, Text, View } from "react-native";
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
 export const legalUrls = {
   platformPrivacy: "https://www.in360view.co.uk/privacy",
@@ -14,12 +14,44 @@ export function openLegalUrl(url: typeof legalUrls[keyof typeof legalUrls]) {
 }
 
 export function LegalLinks({ color }: { color: string }) {
-  return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
-    <Pressable accessibilityRole="link" onPress={() => openLegalUrl(legalUrls.platformPrivacy)} style={{ minHeight: 44, justifyContent: "center" }}>
-      <Text style={{ color, fontSize: 13, fontWeight: "600", textDecorationLine: "underline" }}>Platform privacy</Text>
+  return <View style={styles.footer}>
+    <Pressable accessibilityRole="link" onPress={() => openLegalUrl(legalUrls.platformPrivacy)} style={styles.link}>
+      <Text style={[styles.label, { color }]}>Platform privacy</Text>
     </Pressable>
-    <Pressable accessibilityRole="link" onPress={() => openLegalUrl(legalUrls.bookingTerms)} style={{ minHeight: 44, justifyContent: "center" }}>
-      <Text style={{ color, fontSize: 13, fontWeight: "600", textDecorationLine: "underline" }}>Inspection booking terms</Text>
+    <Pressable accessibilityRole="link" onPress={() => openLegalUrl(legalUrls.bookingTerms)} style={styles.link}>
+      <Text style={[styles.label, { color }]}>Inspection booking terms</Text>
     </Pressable>
   </View>;
 }
+
+const styles = StyleSheet.create({
+  footer: {
+    alignSelf: "center",
+    width: "100%",
+    maxWidth: 396,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "stretch",
+    justifyContent: "center",
+    columnGap: 12,
+    rowGap: 0,
+    marginTop: 12,
+  },
+  link: {
+    flexBasis: 128,
+    flexGrow: 1,
+    maxWidth: 192,
+    minHeight: 44,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  label: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600",
+    textAlign: "center",
+    textDecorationLine: "underline",
+  },
+});

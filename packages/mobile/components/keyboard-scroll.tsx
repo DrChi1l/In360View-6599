@@ -1,7 +1,7 @@
 import {createContext,useContext,useRef,useState,useEffect,useCallback} from "react";
 import {Keyboard,Platform,ScrollView,TextInput,View,type ScrollViewProps,type TextInputProps,type KeyboardEvent} from "react-native";
 import {recordNativeInteraction} from "@/lib/native-idle";
-import {keyboardOverlap,revealOffset} from "@/lib/keyboard-layout";
+import {keyboardOverlap,revealFocusedInput} from "@/lib/keyboard-layout";
 type FocusApi={focus:(input:TextInput|null)=>void;blur:(input:TextInput|null)=>void;reveal:()=>void};
 const FocusContext=createContext<FocusApi|null>(null);
 export function FocusInput(props:TextInputProps){
@@ -15,17 +15,12 @@ export function KeyboardScroll({children,...props}:ScrollViewProps){
  const reveal=useCallback(()=>{
   if(timer.current)clearTimeout(timer.current);
   timer.current=setTimeout(()=>{
-   const field=focused.current,view=scroll.current;
-   if(!field?.isFocused()||!view)return;
-   view.measureInWindow((_x,y,_w,h)=>{
-    if(!field.isFocused()||focused.current!==field||h<=0)return;
-    field.measureInWindow((_fx,fy,_fw,fh)=>{
-     if(!field.isFocused()||focused.current!==field||fh<=0)return;
-     const bottom=Math.min(y+h,keyboardTop.current??Infinity);
-     const target=revealOffset(offset.current,fy,fh,y,bottom);
-     if(Math.abs(target-offset.current)>5)view.scrollTo({y:target,animated:false});
-    });
-   });
+   const field=focused.current,view=viewport.current,scroller=scroll.current;
+   if(!field?.isFocused()||!view||!scroller)return;
+   // React Native's ScrollView ref scrolls, but the host View owns window measurement.
+   revealFocusedInput(view,field,()=>focused.current===field&&field.isFocused(),()=>({
+    offset:offset.current,keyboardTop:keyboardTop.current,
+   }),target=>scroller.scrollTo({y:target,animated:false}));
   },70);
  },[]);
  const update=useCallback(()=>{

@@ -1,1 +1,1 @@
-{"platforms":["apple"],"apple":{"modules":["DeviceSignInModule"]}}
+{"platforms":["apple","android"],"apple":{"modules":["DeviceSignInModule","CredentialFieldModule"]},"android":{"modules":["expo.modules.devicesignin.DeviceSignInModule"]}}

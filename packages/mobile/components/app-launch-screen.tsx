@@ -8,7 +8,7 @@ import {StatusBar} from "expo-status-bar";
 import {useLanguage} from "@/lib/language";
 import {BrandOrbitMark} from "./brand-orbit-mark";
 
-export function AppLaunchScreen({ready,onFinish,onRetry,onOffline,onContinue}:{ready:boolean;onFinish:()=>void;onRetry?:()=>void;onOffline?:()=>void;onContinue?:()=>void}){
+export function AppLaunchScreen({ready,onFinish,onRetry,onOffline,onContinue,minimumMs=450}:{ready:boolean;onFinish:()=>void;onRetry?:()=>void;onOffline?:()=>void;onContinue?:()=>void;minimumMs?:number}){
  const theme=useColors(),dark=useColorScheme()==="dark",reduced=useReducedMotion();
  const {t}=useLanguage();
  const opacity=useRef(new Animated.Value(1)).current;
@@ -31,9 +31,9 @@ export function AppLaunchScreen({ready,onFinish,onRetry,onOffline,onContinue}:{r
    if(reduced!==false){onFinish();return;}
    animation=Animated.timing(opacity,{toValue:0,duration:170,useNativeDriver:true,isInteraction:false});
    animation.start(({finished})=>{if(finished)onFinish();});
-  },reduced===true?0:Math.max(0,450-(Date.now()-started)));
+  },reduced===true?0:Math.max(0,minimumMs-(Date.now()-started)));
   return ()=>{clearTimeout(timer);animation?.stop();};
- },[onFinish,opacity,ready,reduced,started]);
+ },[onFinish,opacity,ready,reduced,started,minimumMs]);
  return <Animated.View onLayout={onLayout} testID="in360view-launch-orbits-refined" accessibilityViewIsModal accessible={!onRetry} accessibilityRole={onRetry?undefined:"progressbar"}
   accessibilityLabel="Opening In360View" style={[styles.cover,{backgroundColor:dark?"#121212":"#F7F8FA",opacity}]}>
   <StatusBar style={dark?"light":"dark"}/>
@@ -47,3 +47,4 @@ export function AppLaunchScreen({ready,onFinish,onRetry,onOffline,onContinue}:{r
  </Animated.View>;
 }
 const styles=StyleSheet.create({cover:{...StyleSheet.absoluteFillObject,zIndex:1000,alignItems:"center",justifyContent:"center"},recovery:{width:"85%",maxWidth:300,gap:10,marginTop:20},button:{minHeight:48,alignItems:"center",justifyContent:"center",borderRadius:8}});
+

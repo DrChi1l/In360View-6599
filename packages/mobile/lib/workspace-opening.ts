@@ -12,15 +12,18 @@ export type WarmupReaders={
 export async function loadWorkspaceTabs(read:WarmupReaders,userId:string,isCurrent:()=>boolean){
  const check=()=>{if(!isCurrent())throw Error("Workspace changed.");};
  check();
- const dashboard=read.dashboard(),properties=read.properties();
+ // The authenticated session already provides the owner ID. The normal diary
+ // can load in parallel instead of waiting for the account endpoint. Admin
+ // booking requests remain gated by verified account role.
+ const dashboard=read.dashboard(),properties=read.properties(),diary=read.diary(userId);
  const calendar=read.account().then(async account=>{
   check();
   if(!account||account.id!==userId)throw Error("Workspace changed.");
-  await Promise.all([read.diary(account.id),...(account.role==="admin"?[
+  await Promise.all([...(account.role==="admin"?[
    read.officeVisits(account.id),read.pendingBookings(account.id),
   ]:[])]);
  });
- await Promise.all([dashboard,properties,calendar]);
+ await Promise.all([dashboard,properties,diary,calendar]);
  check();
 }
 export function workspaceOpeningState({entry,warm,routeReady,timedOut,retrying}:{entry:EntryState;warm:LaunchScreenState|undefined;routeReady:boolean;timedOut:boolean;retrying:boolean}):EntryState{
@@ -28,3 +31,4 @@ export function workspaceOpeningState({entry,warm,routeReady,timedOut,retrying}:
  if(timedOut||(!retrying&&(warm==="unavailable"||entry==="recovery")))return "recovery";
  return "loading";
 }
+

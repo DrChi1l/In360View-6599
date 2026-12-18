@@ -1,10 +1,17 @@
 import {requireOptionalNativeModule} from "expo";
 import {Platform} from "react-native";
+export type DeviceReadResult=
+ |{status:"ok";grant:string}
+ |{status:"incorrect";remaining:number}
+ |{status:"expired"|"locked"|"invalid"|"unavailable"};
 type DeviceSignInModule={
  canEnroll():Promise<boolean>;
  hasGrant():Promise<boolean>;
- read():Promise<string|null>;
- save(grant:string):Promise<void>;
+ hasBiometrics():Promise<boolean>;
+ readWithPIN(pin:string):Promise<DeviceReadResult>;
+ readWithBiometrics():Promise<DeviceReadResult>;
+ saveWithPIN(grant:string,pin:string):Promise<void>;
+ rotate(grant:string):Promise<void>;
  remove():Promise<void>;
 };
-export const deviceSignIn=Platform.OS==="ios"?requireOptionalNativeModule<DeviceSignInModule>("In360DeviceSignIn"):null;
+export const deviceSignIn=(Platform.OS==="ios"||Platform.OS==="android")?requireOptionalNativeModule<DeviceSignInModule>("In360DeviceSignIn"):null;

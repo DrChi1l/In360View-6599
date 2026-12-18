@@ -116,7 +116,7 @@ export default function SignIn(){
  };
  const run=async(label:string,fn:()=>Promise<void>)=>{if(guard.current)return;guard.current=true;B(label);X("");M("");try{await fn();}catch(e){const message=e instanceof Error?e.message:"Unable to continue. Try again.";X(message);if(label==="Signing in…"&&Platform.OS!=="web")Alert.alert("Couldn’t sign in",message);}finally{guard.current=false;B("");}};
  const disabled=!!busy||!authConfigured;
- const launchReady=!launch;
+ const launchReady=!launch?.covered;
  useEffect(()=>{
   if(!deviceSignIn||path!=="/sign-in"||!authConfigured)return;
   if(claimInitialDeviceUnlock({ready:launchReady&&deviceChecked,active,saved:hasDeviceGrant,manual:manualRef.current||guard.current})){if(hasBiometrics)biometricLogin();else openPIN();}
@@ -236,4 +236,5 @@ const styles=(c:ThemeColors,dark:boolean)=>StyleSheet.create({
  provider:{flex:1,minHeight:46,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:9,borderWidth:1,borderColor:c.border,backgroundColor:c.card},
  providerText:{color:c.foreground,fontSize:14,fontWeight:"600"}
 });
+
 

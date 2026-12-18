@@ -3,6 +3,7 @@ import Foundation
 import LocalAuthentication
 import Security
 import CommonCrypto
+import UIKit
 
 private enum VaultError: Error {
   case unavailable, invalidPin, storage
@@ -24,6 +25,10 @@ public class DeviceSignInModule: Module {
   private let biometricMarker = "in360view.device-signin.biometric.v2"
   private let deadline = "in360view.device-signin.deadline.v2"
   private let legacyMarker = "in360view.device-signin.enrolled.v1"
+  // Keychain authentication is synchronous and can wait for system UI.
+  // Expo otherwise shares one serial AsyncFunctionQueue across modules.
+  // Keep it isolated so splash, storage and other native features can continue.
+  private let signInQueue = DispatchQueue(label: "uk.co.in360view.device-signin", qos: .userInitiated)
   private let mutex = NSLock()
   private var authenticatedBinding: String?
 
@@ -162,22 +167,22 @@ public class DeviceSignInModule: Module {
 
     AsyncFunction("canEnroll") { () -> Bool in
       LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
-    }
+    }.runOnQueue(signInQueue)
 
     AsyncFunction("hasBiometrics") { () -> Bool in
       self.locked {
         self.hasGrantLocked() && UserDefaults.standard.bool(forKey: self.biometricMarker)
           && LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
       }
-    }
+    }.runOnQueue(signInQueue)
 
     AsyncFunction("hasGrant") { () -> Bool in
       self.locked { self.hasGrantLocked() }
-    }
+    }.runOnQueue(signInQueue)
 
     AsyncFunction("remove") { () in
       self.locked { self.clearLocked() }
-    }
+    }.runOnQueue(signInQueue)
 
     AsyncFunction("saveWithPIN") { (grant: String, pin: String) in
       try self.locked {
@@ -199,7 +204,7 @@ public class DeviceSignInModule: Module {
           throw error
         }
       }
-    }
+    }.runOnQueue(signInQueue)
 
     AsyncFunction("readWithPIN") { (pin: String) -> [String: Any] in
       self.locked {
@@ -228,7 +233,7 @@ public class DeviceSignInModule: Module {
           return ["status": "expired"]
         }
       }
-    }
+    }.runOnQueue(signInQueue)
 
     AsyncFunction("readWithBiometrics") { () -> [String: Any] in
       let eligible = self.locked {
@@ -239,7 +244,15 @@ public class DeviceSignInModule: Module {
       let context = LAContext()
       context.localizedReason = "Unlock your In360View workspace"
       context.localizedFallbackTitle = ""
-      defer { context.invalidate() }
+      // A real background transition cancels any in-progress authentication.
+      // Face ID itself may briefly make the app inactive; do not cancel that.
+      let background = NotificationCenter.default.addObserver(
+        forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+      ) { _ in context.invalidate() }
+      defer {
+        NotificationCenter.default.removeObserver(background)
+        context.invalidate()
+      }
       var item = self.bioQuery
       item[kSecUseAuthenticationContext as String] = context
       item[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -265,7 +278,7 @@ public class DeviceSignInModule: Module {
           return ["status": "expired"]
         }
       }
-    }
+    }.runOnQueue(signInQueue)
 
     AsyncFunction("rotate") { (grant: String) in
       try self.locked {
@@ -279,6 +292,7 @@ public class DeviceSignInModule: Module {
         record.grant = grant
         try self.writeLocked(record)
       }
-    }
+    }.runOnQueue(signInQueue)
   }
 }
+

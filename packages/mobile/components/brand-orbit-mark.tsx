@@ -6,12 +6,12 @@ import {orbitDigits} from "@/lib/brand-orbit-digits";
 import {useReducedMotion} from "@/hooks/use-reduced-motion";
 
 const MovingPath=Animated.createAnimatedComponent(Path);
-export function BrandOrbitMark({size,foreground,variant="launch"}:{size:number;foreground:string;variant?:"launch"|"report"}){
+export function BrandOrbitMark({size,foreground,variant="launch",animate=true}:{size:number;foreground:string;variant?:"launch"|"report";animate?:boolean}){
  const reduced=useReducedMotion();
  const report=variant==="report";
  const [positions]=useState(()=>brandOrbits.map(()=>new Animated.Value(0)));
  useEffect(()=>{
-  if(reduced!==false)return;
+  if(!animate||reduced!==false)return;
   const loops=positions.map((position,i)=>{
    position.setValue(0);
    return Animated.loop(Animated.timing(position,{toValue:-brandOrbits[i]!.length,duration:brandOrbits[i]!.period,
@@ -19,7 +19,7 @@ export function BrandOrbitMark({size,foreground,variant="launch"}:{size:number;f
   });
   loops.forEach(loop=>loop.start());
   return ()=>{loops.forEach(loop=>loop.stop());positions.forEach(p=>p.setValue(0));};
- },[positions,reduced]);
+ },[positions,reduced,animate]);
  return <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
   <Svg width={size} height={size} viewBox="0 0 104 104">
    {report&&<Defs>{brandOrbits.map(orbit=>{
@@ -32,9 +32,13 @@ export function BrandOrbitMark({size,foreground,variant="launch"}:{size:number;f
     </LinearGradient>;
    })}</Defs>}
    {!report&&brandOrbits.map(orbit=><Path key={orbit.name+"-track"} d={orbit.path} fill="none" stroke={orbit.color} strokeWidth={1.8} opacity={0.22}/>)}
-   {brandOrbits.map((orbit,i)=><MovingPath key={orbit.name} d={orbit.path} fill="none" stroke={report?"url(#report-orbit-"+orbit.name+")":orbit.color}
-    strokeWidth={report?2.15:2.8} strokeLinecap="round" strokeDasharray={[(report ? 0.48 : 0.54)*orbit.length,(report ? 0.52 : 0.46)*orbit.length]} strokeDashoffset={positions[i]!}/>)}
+   {brandOrbits.map((orbit,i)=>{
+    const props={d:orbit.path,fill:"none",stroke:report?"url(#report-orbit-"+orbit.name+")":orbit.color,
+     strokeWidth:report?2.15:2.8,strokeLinecap:"round" as const,strokeDasharray:[(report?0.48:0.54)*orbit.length,(report?0.52:0.46)*orbit.length]};
+    return animate?<MovingPath key={orbit.name} {...props} strokeDashoffset={positions[i]!}/>:<Path key={orbit.name} {...props} strokeDashoffset={0}/>;
+   })}
    <G transform={report?"translate(52 52) scale(.86) translate(-52 -52)":undefined}><Path d={orbitDigits} fill={foreground}/></G>
   </Svg>
  </View>;
 }
+

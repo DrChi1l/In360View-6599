@@ -1,4 +1,4 @@
-# Native sign-in acceptance checks — 1.0.62
+# Native sign-in acceptance checks — 1.0.63
 Use fictional accounts and an actual physical iPhone/Android device. Upgrade in place, and do not uninstall if there are unsynchronised reports or photos.
 
 ## Password AutoFill and normal login
@@ -19,3 +19,10 @@ Use fictional accounts and an actual physical iPhone/Android device. Upgrade in 
 ## Performance and visual checks
 - Verify startup dashboard, Properties, Diary and Account are preloaded; only admin booking endpoints run after verified admin role. The branded cover must exit immediately when the core pages are ready, with recovery on network stalls. No photo transfers or offline sync block initial entry.
 - Test all screens in light/dark mode, small phone sizes, keyboard navigation, VoiceOver/TalkBack, and font scaling. Both login actions must remain usable.
+
+
+## Resume and screenshot regression
+- On a signed-in actual iPhone, take a screenshot on Dashboard and on a property, then dismiss the screenshot preview. Repeat during the initial branded loading screen. The app must remain responsive and preserve the same route, report edits and session.
+- Go to Home or switch apps for 10–30 seconds. Reopen from the app switcher; no new login, loading cover or network reload should be required for an already-revealed workspace.
+- Repeat while the branded cover is fading and while core requests are in flight. Recovery actions should appear by the eight-second opening deadline if the connection stalls; the cover must never wait for an animation completion or logo-image callback.
+- Force close and reopen with quick access configured; verify automatic Face ID or app PIN, then the dashboard. Repeat with Face ID canceled, a screenshot, and a background duration longer than five minutes. The device lock must still protect the workspace and no report data should appear in the background snapshot.

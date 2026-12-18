@@ -5,12 +5,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFonts } from "expo-font";
 import { reloadAppAsync } from "expo";
 import { StartupScreenContext } from "../lib/startup-screen";
-import { launchDestination,launchState,type LaunchDestination,type LaunchScreenState } from "../lib/startup-readiness";
+import { launchDestination,launchState,launchForegroundState,type LaunchDestination,type LaunchScreenState } from "../lib/startup-readiness";
 import { accountOptions,dashboardOptions,propertiesOptions,warmWorkspace } from "../lib/workspace-warmup";
 import { workspaceOpeningState } from "../lib/workspace-opening";
 import { AppState,View } from "react-native";
 import {useColors} from "@/hooks/use-colors";
-import * as SplashScreen from "expo-splash-screen";
 import {AppLaunchScreen} from "../components/app-launch-screen";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -21,7 +20,8 @@ import { expireSession,sessionUserId,useSession } from "../lib/session";
 import {armDeviceUnlockOnReturn} from "../lib/device-launch";
 import {recordNativeInteraction,verifyNativeResume} from "../lib/native-idle";
 import { useAdminNotificationDelivery } from "../lib/admin-notifications";
-if(!isWeb){void SplashScreen.preventAutoHideAsync().catch(()=>{});}
+// The native launch screen auto-hides when the React root mounts.
+// The React cover owns workspace readiness; never hold a second native cover.
 const queryClient=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:15000,gcTime:60000}}});
 function Navigation(){
  useAdminNotificationDelivery();
@@ -34,7 +34,9 @@ function Navigation(){
  </Stack>;
 }
 function Startup(){
- const [active,setActive]=useState(isWeb||AppState.currentState==="active");
+ const [appState,setAppState]=useState<string|null>(isWeb?"active":AppState.currentState);
+ // A brief iOS inactive transition (Face ID, system UI) is not a new workspace.
+ const {active,foregroundWork}=launchForegroundState(appState);
  useEffect(()=>{if(isWeb)return;let wasBackground=false;
   const update=(state:string|null)=>{
    if(state==="background")wasBackground=true;
@@ -43,7 +45,7 @@ function Startup(){
     if(wasBackground&&!sessionUserId())armDeviceUnlockOnReturn();
     wasBackground=false;
    }
-   setActive(state==="active");
+   setAppState(state);
   };
  const sub=AppState.addEventListener("change",update);update(AppState.currentState);return()=>sub.remove();},[]);
  const [launching,setLaunching]=useState(!isWeb);
@@ -69,7 +71,7 @@ function Startup(){
  const state=warming?workspaceOpeningState({entry:entryState,warm:warmStatus,routeReady:!waitingForRoute,timedOut,retrying}):entryState;
  const finish=useCallback(()=>{setLaunching(false);setRevealed(opening);},[opening]);
  useEffect(()=>{
-  if(!warming||!session||retrying||!active)return;
+  if(!warming||!session||retrying||!foregroundWork)return;
   let cancelled=false;
   const current=()=>!cancelled&&sessionUserId()===session.userId;
   void warmWorkspace(queryClient,session.userId,current).then(
@@ -77,24 +79,26 @@ function Startup(){
    ()=>{if(current())setWarm({opening,attempt,status:"unavailable"});},
   );
   return()=>{cancelled=true;};
- },[session,opening,attempt,warming,retrying,active]);
+ },[session,opening,attempt,warming,retrying,foregroundWork]);
  useEffect(()=>{
-  if(!showing||state==="ready"||retrying)return;
+  if(!showing)return;
+  // One wall-clock deadline per opening/explicit retry, not per animation or
+  // AppState change. A suspend/resume cannot restart the recovery clock.
   const timer=setTimeout(()=>setOverdue({opening,attempt}),8000);
   return ()=>clearTimeout(timer);
- },[opening,attempt,showing,state==="ready",retrying]);
+ },[opening,attempt,showing]);
  async function retry(){
   if(retrying)return;
   setOverdue(null);setAttempt(n=>n+1);
   if(navigation&&session&&language){
    setRetrying(true);
    try{
-    await Promise.all([
+    await Promise.race([Promise.all([
      queryClient.cancelQueries({queryKey:dashboardOptions().queryKey,exact:true}),
      queryClient.cancelQueries({queryKey:accountOptions().queryKey,exact:true}),
      queryClient.cancelQueries({queryKey:propertiesOptions().queryKey,exact:true}),
      queryClient.cancelQueries({queryKey:["diary",session.userId]}),
-    ]);
+    ]),new Promise<void>(resolve=>setTimeout(resolve,1500))]);
    }finally{setRetrying(false);}
   }else{
    try{await reloadAppAsync("Retry app startup");}catch{setOverdue({opening,attempt:attempt+1});}
@@ -109,8 +113,8 @@ function Startup(){
    <StartupScreenContext.Provider value={showing?report:null}><StatusBar style="auto"/><Navigation/></StartupScreenContext.Provider>
   </View>
   {!active&&<View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:"absolute",top:0,right:0,bottom:0,left:0,backgroundColor:"#15152d",zIndex:10}}/>}
-  {showing&&<AppLaunchScreen key={warming?"workspace-opening":"cold-opening"} ready={state==="ready"} minimumMs={warming?0:450} onFinish={finish}
-   onRetry={state==="recovery"?()=>void retry():undefined} onOffline={state==="recovery"&&navigation&&destination!=="offline"?openOffline:undefined}
+  {showing&&<AppLaunchScreen key={warming?"workspace-opening":"cold-opening"} ready={active&&state==="ready"} active={active} minimumMs={warming?0:450} onFinish={finish}
+   onRetry={state==="recovery"&&!retrying?()=>void retry():undefined} onOffline={state==="recovery"&&navigation&&destination!=="offline"?openOffline:undefined}
    onContinue={warming&&state==="recovery"&&navigation&&!waitingForRoute?finish:undefined}/>}
  </View>;
 }
@@ -119,4 +123,5 @@ export default function RootLayout(){
  useEffect(()=>{if(!isWeb)return;startWebSafeArea();const sub=AppState.addEventListener("change",s=>{if(s==="active")expireSession();});return()=>sub.remove();},[]);
  return <ErrorBoundary><SafeAreaProvider><QueryClientProvider client={queryClient}><LanguageProvider><Startup/></LanguageProvider></QueryClientProvider></SafeAreaProvider></ErrorBoundary>;
 }
+
 

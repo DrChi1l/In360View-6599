@@ -7,7 +7,7 @@ describe("native app opening cover",()=>{
   expect(launchDestination("/",false)).toBe("sign-in");
   expect(launchState({...base,destination:"sign-in",screen:"ready"})).toBe("ready");
  });
- test("a dashboard does not reveal while it still needs data, layout or its wordmark",()=>{
+ test("a dashboard does not reveal while it still needs data or layout",()=>{
   const destination=launchDestination("/",true);
   expect(launchState({...base,destination})).toBe("loading");
   expect(launchState({...base,destination,screen:"ready"})).toBe("ready");

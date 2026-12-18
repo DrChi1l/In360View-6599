@@ -1,5 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 import {deviceSignIn} from "./device-signin";
+import {armDeviceUnlockOnReturn} from "./device-launch";
 import {createDeviceGrant,parseDeviceGrant,rotateDeviceGrant} from "./device-grant";
 import {requestPasswordSession} from "./password-login";
 import {createIdleWindow,onNativeInteraction} from "./native-idle";
@@ -21,7 +22,7 @@ let expiry:ReturnType<typeof setTimeout>|undefined;
 const listeners=new Set<()=>void>();
 const native=Platform.OS==="ios"||Platform.OS==="android";
 const idle=createIdleWindow(()=>{
- const session=current;publish(null);
+ const session=current;if(session?.deviceUnlock)armDeviceUnlockOnReturn();publish(null);
  // An opted-in device locks locally at five minutes. Explicit sign-out still revokes.
  if(session&&!session.deviceUnlock)void revoke(session.token);
 });
@@ -30,7 +31,7 @@ function publish(s:Session|null){
  if(expiry)clearTimeout(expiry);
  current=s;
  if(native){if(s)idle.start();else idle.stop();}
- if(s)expiry=setTimeout(()=>publish(null),Math.max(0,s.expiresAt-Date.now()));
+ if(s)expiry=setTimeout(()=>{if(s.deviceUnlock)armDeviceUnlockOnReturn();publish(null);},Math.max(0,s.expiresAt-Date.now()));
  listeners.forEach(fn=>fn());
 }
 export function useSession(){return useSyncExternalStore(fn=>{listeners.add(fn);return()=>{listeners.delete(fn);};},()=>current,()=>null);}
@@ -41,9 +42,11 @@ type SignUpDetails={email:string;password:string;name:string;role:"clerk"|"agenc
 type Provider="google"|"apple";
 const authHeaders={apikey:key,"Content-Type":"application/json"};
 function requireConfig(){if(!authConfigured)throw Error("Mobile sign-in is not configured.");}
-function adopt(body:any,deviceUnlock=false,deviceDeadline=Infinity){
+function adopt(body:any,deviceUnlock=false,deviceDeadline=Infinity,receivedAt=Date.now()){
  if(typeof body.access_token!=="string"||typeof body.user?.id!=="string"||!Number.isFinite(body.expires_in)||body.expires_in<=30)throw Error("Invalid sign-in response.");
- publish({token:body.access_token,userId:body.user.id,deviceUnlock,expiresAt:Math.min(Date.now()+(body.expires_in-15)*1000,deviceDeadline)});
+ const expiresAt=Math.min(receivedAt+(body.expires_in-15)*1000,deviceDeadline);
+ if(expiresAt<=Date.now())throw Error("Your sign-in expired. Please sign in again.");
+ publish({token:body.access_token,userId:body.user.id,deviceUnlock,expiresAt});
 }
 function errorMessage(body:any,status:number,action:string){
  const code=String(body?.error_code??body?.code??"");
@@ -65,26 +68,43 @@ async function authRequest(path:string,data:unknown,action:string){
 async function dropDeviceGrant(){
  try{await deviceSignIn?.remove();}catch{/* Native removal clears the install marker before touching Keychain. */}
 }
-export async function signIn(email:string,password:string,rememberDevice=false){
+export async function signIn(email:string,password:string,setupPasscode?:()=>Promise<string|null>){
  requireConfig();
  if(clearingLocalSignIn)throw Error("Sign-out is still finishing. Try again in a moment.");
  const body=await requestPasswordSession(signal=>fetch(url+"/auth/v1/token?grant_type=password",{method:"POST",headers:authHeaders,body:JSON.stringify({email:email.trim(),password}),signal}));
- // A successful new password login always replaces any previous device enrolment.
+ const receivedAt=Date.now();
+ // A successfully verified new account replaces any previous enrolment.
  await dropDeviceGrant();
- let enrolledUntil=0;
- if(rememberDevice&&deviceSignIn&&body.refresh_token){
-  try{const grant=createDeviceGrant(body.user.id,body.refresh_token);await deviceSignIn.save(JSON.stringify(grant));enrolledUntil=grant.until;}catch{/* Password sign-in still works if Keychain setup is unavailable. */}
+ let enrolledUntil=0,setupFailed=false;
+ if(setupPasscode&&deviceSignIn&&body.refresh_token){
+  let pin:string|null=null;
+  try{
+   if(await deviceSignIn.canEnroll()){
+    pin=await setupPasscode();
+    if(pin){
+     const grant=createDeviceGrant(body.user.id,body.refresh_token,receivedAt);
+     await deviceSignIn.saveWithPIN(JSON.stringify(grant),pin);
+     enrolledUntil=grant.until;
+    }
+   }
+  }catch{setupFailed=true;await dropDeviceGrant();}
+  finally{pin=null;}
  }
- adopt(body,Boolean(enrolledUntil),enrolledUntil||Infinity);
- return Boolean(enrolledUntil);
+ try{adopt(body,Boolean(enrolledUntil),enrolledUntil||Infinity,receivedAt);}
+ catch(error){await dropDeviceGrant();void revoke(body.access_token);throw error;}
+ return {enrolled:Boolean(enrolledUntil),setupFailed};
 }
-export async function signInWithDevice(){
+export async function signInWithDevice(pin?:string){
  requireConfig();
  const device=deviceSignIn;
  if(!device||current||clearingLocalSignIn)throw Error("Use your email and password to sign in.");
- let raw:string|null;
- try{raw=await device.read();}catch{throw Error("iPhone verification didn’t finish. Try again or use your password.");}
- const grant=parseDeviceGrant(raw);
+ const result=await (pin===undefined?device.readWithBiometrics():device.readWithPIN(pin)).catch(()=>({status:"unavailable"} as const));
+ if(result.status==="incorrect")throw Error("Incorrect passcode. "+result.remaining+" attempts remaining.");
+ if(result.status==="locked")throw Error("Too many incorrect passcodes. Sign in with your email and password to set up quick access again.");
+ if(result.status==="invalid")throw Error("Enter your six-digit In360View passcode.");
+ if(result.status==="expired")throw Error("Quick sign-in has expired. Sign in with your email and password again.");
+ if(result.status!=="ok")throw Error(pin===undefined?"Biometric verification didn’t finish. Use your In360View passcode or password.":"Quick access isn’t available. Sign in with your email and password.");
+ const grant=parseDeviceGrant(result.grant);
  if(!grant){
   await dropDeviceGrant();
   throw Error("Device sign-in has expired or been removed. Sign in with your password to set it up again.");
@@ -108,11 +128,11 @@ export async function signInWithDevice(){
   void revoke(body.access_token);
   throw Error("Your saved session could not be renewed. Sign in with your password.");
  }
- try{await device.save(JSON.stringify(next));}
+ try{await device.rotate(JSON.stringify(next));}
  catch{
   await dropDeviceGrant();
   void revoke(body.access_token);
-  throw Error("Your iPhone couldn’t securely save the renewed session. Sign in with your password.");
+  throw Error("The app couldn’t securely renew quick access. Sign in with your password.");
  }
  adopt(body,true,next.until);
 }
@@ -145,7 +165,7 @@ async function revoke(token:string){
 }
 export function lockWorkspace(){
  if(!current?.deviceUnlock)return false;
- publish(null);return true;
+ armDeviceUnlockOnReturn();publish(null);return true;
 }
 export async function signOut(){
  if(clearingLocalSignIn)return;
@@ -154,3 +174,4 @@ export async function signOut(){
  try {await dropDeviceGrant();if(native)await SecureStore.deleteItemAsync("in360view.offline.enabled.v1");}
  finally {clearingLocalSignIn=false;if(token)await revoke(token);}
 }
+

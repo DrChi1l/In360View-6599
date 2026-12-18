@@ -109,7 +109,7 @@ function Startup(){
    <StartupScreenContext.Provider value={showing?report:null}><StatusBar style="auto"/><Navigation/></StartupScreenContext.Provider>
   </View>
   {!active&&<View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:"absolute",top:0,right:0,bottom:0,left:0,backgroundColor:"#15152d",zIndex:10}}/>}
-  {showing&&<AppLaunchScreen key={warming?"workspace-opening":"cold-opening"} ready={state==="ready"} onFinish={finish}
+  {showing&&<AppLaunchScreen key={warming?"workspace-opening":"cold-opening"} ready={state==="ready"} minimumMs={warming?0:450} onFinish={finish}
    onRetry={state==="recovery"?()=>void retry():undefined} onOffline={state==="recovery"&&navigation&&destination!=="offline"?openOffline:undefined}
    onContinue={warming&&state==="recovery"&&navigation&&!waitingForRoute?finish:undefined}/>}
  </View>;
@@ -119,3 +119,4 @@ export default function RootLayout(){
  useEffect(()=>{if(!isWeb)return;startWebSafeArea();const sub=AppState.addEventListener("change",s=>{if(s==="active")expireSession();});return()=>sub.remove();},[]);
  return <ErrorBoundary><SafeAreaProvider><QueryClientProvider client={queryClient}><LanguageProvider><Startup/></LanguageProvider></QueryClientProvider></SafeAreaProvider></ErrorBoundary>;
 }
+

@@ -30,3 +30,11 @@ export async function requestPasswordSession(request:(signal:AbortSignal)=>Promi
   })()]);
  } finally { if(timer!==undefined)clearTimeout(timer); }
 }
+
+
+// A system password picker can fill both UIKit fields even if JS never receives
+// the edit callbacks. Take the current native values exactly once at submit.
+export async function nativePasswordSubmission(email:()=>Promise<string>,password:()=>Promise<string>,signupName?:string){
+ const [nativeEmail,nativePassword]=await Promise.all([email(),password()]);
+ return passwordSubmission({email:nativeEmail,password:nativePassword},undefined,signupName);
+}

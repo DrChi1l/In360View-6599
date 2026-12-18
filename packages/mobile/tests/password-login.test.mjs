@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {requestPasswordSession,passwordSubmission} from "../lib/password-login.ts";
+import {requestPasswordSession,passwordSubmission,nativePasswordSubmission} from "../lib/password-login.ts";
 const reply=(body,status=200)=>async()=>Response.json(body,{status});
 test("passes through only the valid session fields", async()=>{
  const session={access_token:"fictional",user:{id:"clerk-test"},expires_in:3600};
@@ -26,4 +26,17 @@ test("takes the latest native password at keyboard submit and preserves password
  assert.deepEqual(passwordSubmission(field),{email:"clerk@example.test",password:"stale"});
  assert.deepEqual(passwordSubmission(field,""),{error:"Enter your email address and password."});
  assert.ok("error" in passwordSubmission(field,undefined,"Clerk"));
+});
+
+
+test("system-autofilled credentials are read directly, with no JS text events",async()=>{
+ let emailReads=0,passwordReads=0;
+ const r=await nativePasswordSubmission(async()=>{emailReads++;return " saved@example.test ";},async()=>{passwordReads++;return " saved password ";});
+ assert.deepEqual(r,{email:"saved@example.test",password:" saved password "});
+ assert.equal(emailReads,1);assert.equal(passwordReads,1);
+});
+test("native snapshot refuses empty or unavailable values and respects signup validation",async()=>{
+ assert.ok("error" in await nativePasswordSubmission(async()=>"saved@example.test",async()=>""));
+ assert.ok("error" in await nativePasswordSubmission(async()=>"saved@example.test",async()=>"short","Clerk"));
+ await assert.rejects(nativePasswordSubmission(async()=>{throw Error("native view not ready");},async()=>"fixture"),/native view not ready/);
 });

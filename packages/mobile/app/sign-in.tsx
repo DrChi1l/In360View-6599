@@ -4,7 +4,7 @@ import {Colors,type ThemeColors} from "@/constants/theme";
 import {useColorScheme} from "@/hooks/use-color-scheme";
 import {usePathname,useRouter} from "expo-router";
 import {useEffect,useState,useRef} from "react";
-import {Alert,AppState,Image,Pressable,ScrollView,Text,TextInput,View,StyleSheet,Keyboard,Linking,Platform} from "react-native";
+import {Alert,AppState,Image,Pressable,ScrollView,Text,TextInput,View,StyleSheet,Keyboard,Linking,Platform,Modal} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {StatusBar} from "expo-status-bar";
 import {Ionicons} from "@expo/vector-icons";
@@ -15,9 +15,10 @@ import {LegalLinks} from "@/components/legal-links";
 import {FocusInput,KeyboardScroll} from "@/components/keyboard-scroll";
 import {deviceSignIn} from "@/lib/device-signin";
 import {claimInitialDeviceUnlock} from "@/lib/device-launch";
-import {passwordSubmission} from "@/lib/password-login";
-// Keep the iOS credential fields uncontrolled: JS rerenders must not write old text
-// back into UIKit while Password AutoFill fills both fields.
+import {nativePasswordSubmission,passwordSubmission} from "@/lib/password-login";
+import {CredentialField,type CredentialFieldRef} from "@/components/credential-field";
+import {passcodeError} from "@/lib/app-passcode";
+// Native iOS credential fields use UIKit; other fields retain the existing layout.
 const AuthField=Platform.OS==="ios"?TextInput:FocusInput;
 const AuthScroll=Platform.OS==="ios"?ScrollView:KeyboardScroll;
 const logo={light:require("../../web/public/images/logo-wordmark.png"),dark:require("../../web/public/images/logo-wordmark-light.png")};
@@ -30,32 +31,68 @@ export default function SignIn(){
  const s=styles(colors,dark);
  const launch=useStartupScreen("sign-in","ready");
  const [register,S]=useState(false),[email,E]=useState(""),[password,P]=useState(""),[name,N]=useState(""),[company,C]=useState(""),[role,R]=useState<Role>("clerk"),[visible,V]=useState(false),[busy,B]=useState(""),[error,X]=useState(""),[notice,M]=useState("");
- const guard=useRef(false),registerMode=useRef(false);
- const [canEnroll,setCanEnroll]=useState(false),[hasDeviceGrant,setHasDeviceGrant]=useState(false),[enroll,setEnroll]=useState(false),[passwordField,setPasswordField]=useState(0);
- const [deviceChecked,setDeviceChecked]=useState(!deviceSignIn),[manual,setManual]=useState(false),[active,setActive]=useState(AppState.currentState==="active");
+ const guard=useRef(false);
+ const emailInput=useRef<CredentialFieldRef>(null),passwordInput=useRef<CredentialFieldRef>(null);
+ const [emailField,setEmailField]=useState(0);
+ const dismissCredentials=()=>{void emailInput.current?.blur().catch(()=>{});void passwordInput.current?.blur().catch(()=>{});Keyboard.dismiss();};
+ const [hasDeviceGrant,setHasDeviceGrant]=useState(false),[hasBiometrics,setHasBiometrics]=useState(false),[passwordField,setPasswordField]=useState(0);
+ const [deviceChecked,setDeviceChecked]=useState(!deviceSignIn),[active,setActive]=useState(AppState.currentState==="active");
  const manualRef=useRef(false);
+ const [pinMode,setPinMode]=useState<"setup"|"unlock"|null>(null),[pin,setPin]=useState(""),[confirmation,setConfirmation]=useState(""),[pinError,setPinError]=useState("");
+ const setupResult=useRef<((pin:string|null)=>void)|null>(null);
+ useEffect(()=>()=>{setupResult.current?.(null);setupResult.current=null;},[]);
  useEffect(()=>{if(!deviceSignIn)return;const sub=AppState.addEventListener("change",state=>setActive(state==="active"));setActive(AppState.currentState==="active");return ()=>sub.remove();},[]);
  useEffect(()=>{
   if(!deviceSignIn)return;
   let alive=true;
-  void Promise.all([deviceSignIn.canEnroll(),deviceSignIn.hasGrant()]).then(([eligible,saved])=>{if(alive){setCanEnroll(eligible);setHasDeviceGrant(saved);}}).catch(()=>{}).finally(()=>{if(alive)setDeviceChecked(true);});
+  void Promise.all([deviceSignIn.hasGrant(),deviceSignIn.hasBiometrics()]).then(([saved,biometric])=>{if(alive){setHasDeviceGrant(saved);setHasBiometrics(biometric);}}).catch(()=>{}).finally(()=>{if(alive)setDeviceChecked(true);});
   return ()=>{alive=false;};
  },[]);
- const deviceLogin=()=>{
-  Keyboard.dismiss();
-  void run("Verifying iPhone…",async()=>{
-   try{await signInWithDevice();}
-   finally{if(deviceSignIn)setHasDeviceGrant(await deviceSignIn.hasGrant().catch(()=>false));}
+ const refreshQuickAccess=async()=>{
+  if(!deviceSignIn)return false;
+  const [saved,biometric]=await Promise.all([deviceSignIn.hasGrant().catch(()=>false),deviceSignIn.hasBiometrics().catch(()=>false)]);
+  setHasDeviceGrant(saved);setHasBiometrics(biometric);return saved;
+ };
+ const clearPin=()=>{setPin("");setConfirmation("");setPinError("");};
+ const openPIN=()=>{dismissCredentials();clearPin();X("");setPinMode("unlock");};
+ const closePIN=()=>{setPinMode(null);clearPin();};
+ const finishSetup=(value:string|null)=>{const settle=setupResult.current;setupResult.current=null;closePIN();settle?.(value);};
+ const requestSetup=()=>new Promise<string|null>(resolve=>{
+  dismissCredentials();V(false);enterPassword("");setPasswordField(n=>n+1);
+  clearPin();setupResult.current=resolve;setPinMode("setup");
+ });
+ const biometricLogin=()=>{
+  dismissCredentials();
+  void run("Verifying…",async()=>{
+   try{await signInWithDevice();closePIN();}
+   catch(error){
+    if(await refreshQuickAccess()){openPIN();setPinError("Biometric verification wasn’t completed. Enter your In360View passcode.");}
+    else{closePIN();throw error;}
+   }
   });
  };
- const usePassword=()=>{manualRef.current=true;setManual(true);enterEmail("");enterPassword("");setPasswordField(n=>n+1);X("");M("");};
+ const quickLogin=()=>{manualRef.current=true;if(hasDeviceGrant)openPIN();};
+ const submitPIN=()=>{
+  const problem=passcodeError(pin,pinMode==="setup"?confirmation:undefined);
+  if(problem){setPinError(problem);return;}
+  if(pinMode==="setup"){finishSetup(pin);return;}
+  if(guard.current||pinMode!=="unlock")return;
+  const entered=pin;setPin("");setPinError("");
+  void run("Unlocking…",async()=>{
+   try{await signInWithDevice(entered);closePIN();}
+   catch(error){
+    if(await refreshQuickAccess()){setPinError(error instanceof Error?error.message:"Unable to unlock. Try again.");}
+    else{closePIN();throw error;}
+   }
+  });
+ };
  const forgetDeviceLogin=()=>void run("Removing saved sign-in…",async()=>{
   try{await deviceSignIn?.remove();}
-  finally{setHasDeviceGrant(false);setEnroll(false);usePassword();}
+  finally{setHasDeviceGrant(false);setHasBiometrics(false);manualRef.current=true;enterEmail("");enterPassword("");setEmailField(n=>n+1);setPasswordField(n=>n+1);X("");M("");}
  });
  const credentials=useRef({email:"",password:""});
- const enterEmail=(value:string)=>{credentials.current.email=value;if(Platform.OS!=="ios")E(value);};
- const enterPassword=(value:string)=>{credentials.current.password=value;if(Platform.OS!=="ios")P(value);};
+ const enterEmail=(value:string)=>{credentials.current.email=value;E(value);};
+ const enterPassword=(value:string)=>{credentials.current.password=value;P(value);};
  const openingGuest=useRef(false);
  const [guestBusy,setGuestBusy]=useState(false),[guestError,setGuestError]=useState("");
  const openGuestEnquiry=async()=>{
@@ -63,7 +100,7 @@ export default function SignIn(){
   openingGuest.current=true;
   setGuestBusy(true);
   setGuestError("");
-  Keyboard.dismiss();
+  dismissCredentials();
   try{
    // Use the live public form for terms, address lookup and the enquiry receipt.
    // This link includes language only, never a session, address or email.
@@ -82,57 +119,52 @@ export default function SignIn(){
  const launchReady=!launch;
  useEffect(()=>{
   if(!deviceSignIn||path!=="/sign-in"||!authConfigured)return;
-  if(claimInitialDeviceUnlock({ready:launchReady&&deviceChecked,active,saved:hasDeviceGrant,manual:manualRef.current||guard.current}))deviceLogin();
- },[launchReady,deviceChecked,active,hasDeviceGrant,path]);
- const quick=hasDeviceGrant&&!manual&&!register;
- const checking=!deviceChecked&&!manual;
+  if(claimInitialDeviceUnlock({ready:launchReady&&deviceChecked,active,saved:hasDeviceGrant,manual:manualRef.current||guard.current})){if(hasBiometrics)biometricLogin();else openPIN();}
+ },[launchReady,deviceChecked,active,hasDeviceGrant,hasBiometrics,path]);
  const submit=(nativePassword?:string)=>{
   if(disabled||guard.current)return;
-  const input=passwordSubmission(credentials.current,nativePassword,register?name:undefined);
-  if("error" in input){X(input.error);return;}
+  manualRef.current=true;
   void run(register?"Creating account…":"Signing in…",async()=>{
-   if(register){const result=await signUp({...input,name,companyName:company,role});if(result.needsEmailConfirmation){registerMode.current=false;S(false);M("Check your inbox and confirm your email address, then sign in.");}}
+   // Claim the submit guard BEFORE awaiting native input, so keyboard Go and the button cannot send twice.
+   const input=CredentialField
+    ? await nativePasswordSubmission(
+     ()=>emailInput.current?.readText()??Promise.reject(Error("Email field is not ready. Try again.")),
+     ()=>passwordInput.current?.readText()??Promise.reject(Error("Password field is not ready. Try again.")),
+     register?name:undefined)
+    : passwordSubmission(credentials.current,nativePassword,register?name:undefined);
+   if("error" in input){X(input.error);return;}
+   if(register){const result=await signUp({...input,name,companyName:company,role});if(result.needsEmailConfirmation){S(false);M("Check your inbox and confirm your email address, then sign in.");}}
    else {
-    const enabled=await signIn(input.email,input.password,enroll);
-    if(enroll&&!enabled)Alert.alert("You’re signed in","Device sign-in couldn’t be enabled. Set an iPhone passcode and try again next time you sign in.");
+    const result=await signIn(input.email,input.password,deviceSignIn?requestSetup:undefined);
+    if(result.setupFailed)Alert.alert("You’re signed in","Quick access couldn’t be saved securely. Sign in again to set it up.");
    }
-   enterPassword("");setPasswordField(n=>n+1);Keyboard.dismiss();
+   enterPassword("");setPasswordField(n=>n+1);dismissCredentials();
   });
  };
- const switchMode=()=>{registerMode.current=!register;S(v=>!v);X("");M("");enterPassword("");setPasswordField(n=>n+1);setEnroll(false);};
- const provider=(p:"google"|"apple")=>{if(guard.current)return;Keyboard.dismiss();void run(p==="google"?"Connecting to Google…":"Connecting to Apple…",async()=>{await signInWithProvider(p);});};
+ const switchMode=()=>{S(v=>!v);X("");M("");enterPassword("");setPasswordField(n=>n+1);manualRef.current=true;};
+ const provider=(p:"google"|"apple")=>{if(guard.current)return;dismissCredentials();void run(p==="google"?"Connecting to Google…":"Connecting to Apple…",async()=>{await signInWithProvider(p);});};
  return <SafeAreaView onLayout={launch?.onLayout} style={s.root} edges={["top","left","right","bottom"]}><StatusBar style={dark?"light":"dark"}/>
  <AuthScroll style={{flex:1}} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="always" automaticallyAdjustKeyboardInsets={Platform.OS==="ios"}>
  <View style={s.form}><Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={logo[scheme]} resizeMode="contain" style={s.logo}/>
  {dark&&<Text style={s.eyebrow}>{t("Workspace access").toUpperCase()}</Text>}
- <Text accessibilityRole="header" style={s.title}>{register?t("Create your account"):t("Welcome back")}</Text><Text style={s.subtitle}>{register?t("Start your In360View workspace."):quick?"Unlock your saved workspace securely.":t("Sign in to your In360View workspace.")}</Text>
- {checking?<Text accessibilityLiveRegion="polite" style={s.subtitle}>Checking saved sign-in…</Text>:quick?<View style={s.unlockCard}>
- <View style={s.unlockIcon}><Ionicons name="finger-print-outline" color={navy} size={38}/></View>
- <Text style={s.unlockTitle}>Your saved account</Text>
- <Text style={s.unlockBody}>Use Face ID or your iPhone passcode. Only the account you previously verified on this phone can be opened.</Text>
- {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
- <Pressable accessibilityRole="button" disabled={disabled} onPress={deviceLogin} style={[s.button,{opacity:disabled?.5:1}]}><Text style={s.buttonText}>{busy||"Unlock workspace"}</Text></Pressable>
- <Pressable accessibilityRole="button" disabled={!!busy} onPress={usePassword} style={s.deviceButton}><Text style={s.deviceText}>Use email & password / switch account</Text></Pressable>
- <Pressable accessibilityRole="button" disabled={!!busy} onPress={forgetDeviceLogin} style={s.forgetDevice}><Text style={s.deviceHint}>Forget saved sign-in on this iPhone</Text></Pressable>
- </View>:<>
+ <Text accessibilityRole="header" style={s.title}>{register?t("Create your account"):t("Welcome back")}</Text><Text style={s.subtitle}>{register?t("Start your In360View workspace."):t("Sign in to your In360View workspace.")}</Text>
  <View style={s.toggle}>{[false,true].map(v=><Pressable key={String(v)} accessibilityRole="button" accessibilityState={{selected:register===v}} disabled={!!busy} onPress={()=>{if(register!==v)switchMode();}} style={[s.tab,register===v&&s.activeTab]}><Text style={{fontWeight:"600",color:register===v?(dark?colors.primaryForeground:ink):muted}}>{v?t("Sign up"):t("Log in")}</Text></Pressable>)}</View>
  {register&&<><Text style={s.label}>{t("Full name")}</Text><AuthField accessibilityLabel={t("Full name")} autoComplete="name" value={name} onChangeText={N} maxLength={160} placeholder={t("Your name")} placeholderTextColor={muted} style={s.single} keyboardAppearance={scheme}/><Text style={s.label}>{t("Account type")}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:5}}>{roles.map(r=><Pressable key={r.id} accessibilityRole="button" accessibilityState={{selected:role===r.id}} onPress={()=>R(r.id)} style={[s.role,role===r.id&&{borderColor:navy,backgroundColor:colors.accent}]}><Text style={{fontSize:12,fontWeight:"600",color:role===r.id?navy:ink}}>{t(r.label)}</Text></Pressable>)}</View><Text style={s.label}>{t("Company (optional)")}</Text><AuthField accessibilityLabel={t("Company")} value={company} onChangeText={C} maxLength={160} placeholder={t("Company name")} placeholderTextColor={muted} style={s.single} keyboardAppearance={scheme}/></>}
- <Text style={s.label}>{t("Email address")}</Text><View style={s.field}><Ionicons name="mail-outline" size={20} color={muted}/><AuthField accessibilityLabel={t("Email address")} placeholder="name@example.com" placeholderTextColor={muted} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete={Platform.OS==="ios"?undefined:"email"} textContentType={Platform.OS==="ios"?"username":undefined} value={Platform.OS==="ios"?undefined:email} onChangeText={enterEmail} onEndEditing={e=>{if(Platform.OS==="ios")enterEmail(e.nativeEvent.text);}} style={s.input} keyboardAppearance={scheme}/></View>
- <Text style={s.label}>{t("Password")}</Text><View style={s.field}><Ionicons name="lock-closed-outline" size={20} color={muted}/><AuthField key={passwordField} accessibilityLabel={t("Password")} placeholder={register?t("At least 8 characters"):t("Enter password")} placeholderTextColor={muted} secureTextEntry={!visible} autoCapitalize="none" autoCorrect={false} autoComplete={Platform.OS==="ios"?undefined:register?"new-password":"current-password"} textContentType={Platform.OS==="ios"?(register?"newPassword":"password"):undefined} value={Platform.OS==="ios"?undefined:password} onChangeText={enterPassword} onEndEditing={e=>{if(Platform.OS==="ios"&&register===registerMode.current)enterPassword(e.nativeEvent.text);}} style={s.input} returnKeyType="go" submitBehavior="submit" onSubmitEditing={e=>submit(e.nativeEvent.text)} keyboardAppearance={scheme}/><Pressable accessibilityRole="button" accessibilityLabel={visible?t("Hide password"):t("Show password")} hitSlop={10} onPress={()=>V(v=>!v)}><Ionicons name={visible?"eye-off-outline":"eye-outline"} size={22} color={muted}/></Pressable></View>
- {!register&&canEnroll&&<Pressable accessibilityRole="checkbox" accessibilityState={{checked:enroll,disabled}} disabled={disabled} onPress={()=>setEnroll(v=>!v)} style={s.deviceOption}>
-  <Ionicons name={enroll?"checkbox":"square-outline"} size={21} color={navy}/>
-  <View style={{flex:1}}><Text style={s.deviceText}>Enable Face ID or iPhone passcode</Text><Text style={s.deviceHint}>Only on a phone you control. Unlock when you open the app or after 5 minutes idle. Sign in with your password every 30 days.</Text></View>
- </Pressable>}
+ <Text style={s.label}>{t("Email address")}</Text><View style={s.field}><Ionicons name="mail-outline" size={20} color={muted}/>{CredentialField?<CredentialField key={emailField} ref={emailInput} kind="email" fieldLabel={t("Email address")} placeholder="name@example.com" placeholderColor={muted} textColor={ink} darkKeyboard={dark} secure={false} style={s.nativeInput} onFieldFocus={()=>{manualRef.current=true;}} onReturn={()=>void passwordInput.current?.focus().catch(()=>{})}/>:<AuthField accessibilityLabel={t("Email address")} placeholder="name@example.com" placeholderTextColor={muted} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" value={email} onChangeText={enterEmail} onFocus={()=>{manualRef.current=true;}} style={s.input} keyboardAppearance={scheme}/>}</View>
+ <Text style={s.label}>{t("Password")}</Text><View style={s.field}><Ionicons name="lock-closed-outline" size={20} color={muted}/>{CredentialField?<CredentialField key={passwordField} ref={passwordInput} kind={register?"newPassword":"password"} fieldLabel={t("Password")} placeholder={register?t("At least 8 characters"):t("Enter password")} placeholderColor={muted} textColor={ink} darkKeyboard={dark} secure={!visible} style={s.nativeInput} onFieldFocus={()=>{manualRef.current=true;}} onReturn={()=>submit()}/>:<AuthField key={passwordField} accessibilityLabel={t("Password")} placeholder={register?t("At least 8 characters"):t("Enter password")} placeholderTextColor={muted} secureTextEntry={!visible} autoCapitalize="none" autoCorrect={false} autoComplete={register?"new-password":"current-password"} value={password} onChangeText={enterPassword} onFocus={()=>{manualRef.current=true;}} style={s.input} returnKeyType="go" submitBehavior="submit" onSubmitEditing={e=>submit(e.nativeEvent.text)} keyboardAppearance={scheme}/>}<Pressable accessibilityRole="button" accessibilityLabel={visible?t("Hide password"):t("Show password")} hitSlop={10} onPress={()=>V(v=>!v)}><Ionicons name={visible?"eye-off-outline":"eye-outline"} size={22} color={muted}/></Pressable></View>
  {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}{!!notice&&<Text accessibilityRole="alert" style={s.notice}>{notice}</Text>}{!authConfigured&&<Text style={s.error}>Mobile sign-in configuration is unavailable.</Text>}
- <Pressable accessibilityRole="button" disabled={disabled} onPress={()=>submit()} style={[s.button,{opacity:disabled?.5:1}]}><Text style={s.buttonText}>{busy||(register?t("Create account"):t("Log in"))}</Text></Pressable>
- {!register&&hasDeviceGrant&&<Pressable accessibilityRole="button" disabled={!!busy} onPress={()=>{Keyboard.dismiss();enterEmail("");enterPassword("");setPasswordField(n=>n+1);setManual(false);X("");M("");}} style={s.deviceButton}><Ionicons name="finger-print-outline" size={20} color={navy}/><Text style={s.deviceText}>Return to saved account</Text></Pressable>}
+ <View style={s.loginActions}>
+  <Pressable accessibilityRole="button" disabled={disabled} onPress={()=>submit()} style={[s.button,{flex:1,opacity:disabled?.5:1}]}><Text style={s.buttonText}>{busy||(register?t("Create account"):t("Log in"))}</Text></Pressable>
+  {!register&&deviceSignIn&&<Pressable accessibilityRole="button" accessibilityLabel="Biometric or In360View passcode login" disabled={disabled||!hasDeviceGrant} onPress={quickLogin} style={[s.quickButton,{opacity:(disabled||!hasDeviceGrant)?0.45:1}]}><Ionicons name="finger-print-outline" color={navy} size={19}/><Text style={[s.deviceText,{color:navy,flexShrink:1,textAlign:"center"}]}>{hasDeviceGrant&&!hasBiometrics?"Passcode":Platform.OS==="ios"?"Face ID / passcode":"Biometrics / passcode"}</Text></Pressable>}
+ </View>
+ {!register&&deviceSignIn&&<Text style={[s.deviceHint,{textAlign:"center"}]}>{deviceChecked?(hasDeviceGrant?"Quick access is available for your saved account.":"Sign in once to set up your In360View passcode."):"Checking quick access…"}</Text>}
+ {!register&&hasDeviceGrant&&<Pressable accessibilityRole="button" disabled={!!busy} onPress={forgetDeviceLogin} style={s.forgetDevice}><Text style={s.deviceHint}>Forget quick access</Text></Pressable>}
  {Platform.OS!=="web"&&<>
  <Text style={s.divider}>{t("Continue with")}</Text>
  <View style={s.providers}>
  <Pressable accessibilityRole="button" accessibilityLabel={t("Continue with Google")} disabled={!!busy||!authConfigured} onPress={()=>provider("google")} style={s.provider}><Ionicons name="logo-google" size={18} color={dark?ink:"#2459A9"}/><Text style={s.providerText}>Google</Text></Pressable>
  <Pressable accessibilityRole="button" accessibilityLabel={t("Sign in with Apple")} disabled={!!busy||!authConfigured} onPress={()=>provider("apple")} style={s.provider}><Ionicons name="logo-apple" size={19} color={ink}/><Text style={s.providerText}>Apple</Text></Pressable>
  </View></>}
- </>}
  <Pressable accessibilityRole="button" onPress={()=>router.push("/offline")} disabled={!!busy} style={s.offline}><Ionicons name="lock-closed-outline" color={muted} size={17}/><Text style={s.offlineText}>{t("Unlock offline inspections")}</Text></Pressable>
   <Pressable accessibilityRole="button" accessibilityState={{disabled:guestBusy||!!busy,busy:guestBusy}} disabled={guestBusy||!!busy} onPress={()=>void openGuestEnquiry()} style={({pressed})=>[s.guestButton,{opacity:(pressed||guestBusy)?0.65:1}]}>
    <Ionicons name="calendar-outline" size={18} color={navy}/>
@@ -141,14 +173,31 @@ export default function SignIn(){
   {!!guestError&&<Text accessibilityRole="alert" style={s.error}>{guestError}</Text>}
  <LegalLinks color={navy}/>
  {__DEV__&&<Text style={s.fine}>Version {Constants.nativeAppVersion??"development"} · Build {Constants.nativeBuildVersion??"development"}</Text>}
- </View></AuthScroll></SafeAreaView>;
+ </View></AuthScroll>
+ <Modal visible={pinMode!==null} animationType="fade" transparent onRequestClose={()=>{if(pinMode==="setup")finishSetup(null);else if(!busy)closePIN();}}>
+  <SafeAreaView style={s.modalBackdrop} edges={["top","bottom","left","right"]}>
+   <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={s.modalScroll}>
+    <View accessibilityViewIsModal style={s.modalCard}>
+     <Ionicons name="lock-closed-outline" color={navy} size={30} style={{alignSelf:"center"}}/>
+     <Text accessibilityRole="header" style={s.unlockTitle}>{pinMode==="setup"?"Create your passcode":"Unlock your workspace"}</Text>
+     <Text style={s.unlockBody}>{pinMode==="setup"?"Choose a six-digit In360View passcode for this account on this phone. Biometrics, when available, or your passcode will unlock the app for 30 days.":"Enter your six-digit In360View passcode. This is not your phone’s unlock code."}</Text>
+     <Text style={s.label}>{pinMode==="setup"?"New In360View passcode":"In360View passcode"}</Text>
+     <TextInput accessibilityLabel="In360View passcode" autoComplete="off" textContentType="none" secureTextEntry keyboardType="number-pad" maxLength={6} value={pin} onChangeText={value=>{setPin(value.replace(/[^0-9]/g,""));setPinError("");}} editable={pinMode==="setup"||!busy} style={s.pinInput} keyboardAppearance={scheme}/>
+     {pinMode==="setup"&&<><Text style={s.label}>Confirm passcode</Text><TextInput accessibilityLabel="Confirm passcode" autoComplete="off" textContentType="none" secureTextEntry keyboardType="number-pad" maxLength={6} value={confirmation} onChangeText={value=>{setConfirmation(value.replace(/[^0-9]/g,""));setPinError("");}} style={s.pinInput} keyboardAppearance={scheme}/></>}
+     {!!pinError&&<Text accessibilityRole="alert" style={s.error}>{pinError}</Text>}
+     <Pressable accessibilityRole="button" disabled={pinMode!=="setup"&&!!busy} onPress={submitPIN} style={s.button}><Text style={s.buttonText}>{pinMode==="setup"?"Set passcode":busy||"Unlock"}</Text></Pressable>
+     {pinMode==="unlock"&&hasBiometrics&&<Pressable accessibilityRole="button" disabled={!!busy} onPress={biometricLogin} style={s.deviceButton}><Ionicons name="finger-print-outline" color={navy} size={20}/><Text style={s.deviceText}>{Platform.OS==="ios"?"Use Face ID":"Use biometrics"}</Text></Pressable>}
+     <Pressable accessibilityRole="button" disabled={pinMode!=="setup"&&!!busy} onPress={()=>{if(pinMode==="setup")finishSetup(null);else closePIN();}} style={s.forgetDevice}><Text style={[s.deviceText,{color:navy}]}>{pinMode==="setup"?"Not now":"Use email & password"}</Text></Pressable>
+     {pinMode==="setup"&&<Text style={[s.deviceHint,{textAlign:"center"}]}>Only set up quick access on a phone you control.</Text>}
+    </View>
+   </ScrollView>
+  </SafeAreaView>
+ </Modal>
+ </SafeAreaView>;
 }
 const styles=(c:ThemeColors,dark:boolean)=>StyleSheet.create({
- unlockCard:{borderWidth:1,borderColor:c.border,backgroundColor:c.card,borderRadius:16,padding:18,gap:12,marginTop:14},
- unlockIcon:{alignSelf:"center",width:76,height:76,borderRadius:24,backgroundColor:c.accent,alignItems:"center",justifyContent:"center"},
  unlockTitle:{fontSize:21,fontWeight:"700",textAlign:"center",color:c.foreground},
  unlockBody:{fontSize:14,lineHeight:21,textAlign:"center",color:c.mutedForeground},
- deviceOption:{flexDirection:"row",alignItems:"center",gap:9,minHeight:44,paddingVertical:5},
  deviceButton:{borderWidth:1,borderColor:c.border,borderRadius:12,alignItems:"center",justifyContent:"center",flexDirection:"row",minHeight:46,gap:8},
  deviceText:{color:c.foreground,fontWeight:"600",fontSize:14},
  deviceHint:{color:c.mutedForeground,fontSize:12,marginTop:2},
@@ -164,10 +213,17 @@ const styles=(c:ThemeColors,dark:boolean)=>StyleSheet.create({
  role:{paddingHorizontal:9,minHeight:44,justifyContent:"center",borderColor:c.border,borderWidth:1,borderRadius:8},
  label:{color:c.foreground,fontSize:13,fontWeight:"600",marginTop:4},
  field:{minHeight:48,borderRadius:10,borderWidth:1,borderColor:c.border,backgroundColor:c.card,flexDirection:"row",alignItems:"center",paddingHorizontal:12,gap:8},
+ nativeInput:{flex:1,height:46},
  input:{flex:1,minHeight:46,color:c.foreground,fontSize:16,paddingVertical:7},
  single:{minHeight:48,color:c.foreground,borderColor:c.border,borderWidth:1,backgroundColor:c.card,padding:12,fontSize:16,borderRadius:10},
  error:{color:dark?"#FFB2B2":"#B42318",fontSize:13,lineHeight:19},
  notice:{color:dark?"#A6EBCB":"#08754D",fontSize:13,lineHeight:19},
+ loginActions:{flexDirection:"row",gap:8,alignItems:"stretch"},
+ quickButton:{flex:1,minHeight:48,marginTop:8,borderColor:c.primary,borderWidth:1,borderRadius:10,justifyContent:"center",alignItems:"center",flexDirection:"row",gap:5,paddingHorizontal:6},
+ modalBackdrop:{flex:1,backgroundColor:"rgba(0,0,0,0.55)"},
+ modalScroll:{flexGrow:1,justifyContent:"center",padding:22},
+ modalCard:{alignSelf:"center",width:"100%",maxWidth:440,backgroundColor:c.card,borderWidth:1,borderColor:c.border,borderRadius:18,padding:22,gap:12},
+ pinInput:{height:52,borderRadius:10,borderWidth:1,borderColor:c.border,color:c.foreground,backgroundColor:c.background,textAlign:"center",fontSize:24,letterSpacing:8},
  button:{minHeight:48,backgroundColor:c.primary,marginTop:8,justifyContent:"center",alignItems:"center",borderRadius:10},
  buttonText:{color:c.primaryForeground,fontWeight:"700",fontSize:15},
  offline:{minHeight:44,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,marginTop:5},
@@ -180,3 +236,4 @@ const styles=(c:ThemeColors,dark:boolean)=>StyleSheet.create({
  provider:{flex:1,minHeight:46,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:9,borderWidth:1,borderColor:c.border,backgroundColor:c.card},
  providerText:{color:c.foreground,fontSize:14,fontWeight:"600"}
 });
+

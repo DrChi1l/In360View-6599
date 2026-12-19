@@ -1,4 +1,4 @@
-import {useEffect,useRef} from "react";
+import {useEffect,useState} from "react";
 import {View} from "react-native";
 import Svg,{Defs,G,LinearGradient,Path,Stop} from "react-native-svg";
 import {brandOrbits,startOrbitMotion} from "@/lib/brand-orbit-motion";
@@ -8,17 +8,14 @@ import {useReducedMotion} from "@/hooks/use-reduced-motion";
 export function BrandOrbitMark({size,foreground,variant="launch",animate=true}:{size:number;foreground:string;variant?:"launch"|"report";animate?:boolean}){
  const reduced=useReducedMotion();
  const report=variant==="report";
- const paths=useRef<(Path|null)[]>([]);
- // Preserve the exact three original projected orbits. One lightweight clock
- // updates only dash offsets and never participates in app readiness.
+ const [offsets,setOffsets]=useState<number[]>([0,0,0]);
+ // Keep ordinary SVG prop updates in this small isolated component, so
+ // both native renderers receive the new offsets on every frame. This
+ // decorative clock never controls startup, navigation or input readiness.
  useEffect(()=>{
-  if(reduced===true){
-   try{paths.current.forEach(path=>path?.setNativeProps({strokeDashoffset:0}));}catch{/* Detached decorative view. */}
-  }
+  if(reduced===true)setOffsets([0,0,0]);
   if(!animate||reduced!==false)return;
-  return startOrbitMotion(offsets=>{
-   offsets.forEach((offset,i)=>paths.current[i]?.setNativeProps({strokeDashoffset:offset}));
-  });
+  return startOrbitMotion(setOffsets);
  },[animate,reduced]);
  return <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
   <Svg width={size} height={size} viewBox="0 0 104 104">
@@ -35,7 +32,7 @@ export function BrandOrbitMark({size,foreground,variant="launch",animate=true}:{
    {brandOrbits.map((orbit,i)=>{
     const props={d:orbit.path,fill:"none",stroke:report?"url(#report-orbit-"+orbit.name+")":orbit.color,
      strokeWidth:report?2.15:2.8,strokeLinecap:"round" as const,strokeDasharray:[(report?0.48:0.54)*orbit.length,(report?0.52:0.46)*orbit.length]};
-    return <Path key={orbit.name} ref={path=>{paths.current[i]=path;}} {...props} strokeDashoffset={0}/>;
+    return <Path key={orbit.name} {...props} strokeDashoffset={reduced===true?0:offsets[i]??0}/>;
    })}
    <G transform={report?"translate(52 52) scale(.86) translate(-52 -52)":undefined}><Path d={orbitDigits} fill={foreground}/></G>
   </Svg>

@@ -56,7 +56,7 @@ jobs:
   ios-simulator-smoke:
     if: github.head_ref == 'dot/restore-launch-orbits'
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 70
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
@@ -77,8 +77,9 @@ jobs:
           set -euo pipefail
           udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d,reverse=True) for x in d[k] if "iPhone" in x["name"] and x.get("isAvailable",True)))')
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
-          # Test-only: give screenshots time to capture the real launch animation.
-          python3 -c 'from pathlib import Path; p=Path("app/_layout.tsx"); s=p.read_text(); assert "minimumMs={warming?0:450}" in s; p.write_text(s.replace("minimumMs={warming?0:450}", "minimumMs={warming?0:7500}"))'
+          # Test-only: keep the genuine launch cover visible for screenshot sampling.
+          # Do not change its SVG, clock, native props or reduced-motion detection.
+          python3 -c 'from pathlib import Path; p=Path("components/app-launch-screen.tsx"); s=p.read_text(); key="const delay=launchExitDelay("; assert key in s; p.write_text(s.replace(key,"const delay=20000+launchExitDelay("))'
           npx --no-install expo prebuild --platform ios --clean --no-install
           cd ios
           pod install
@@ -113,7 +114,7 @@ jobs:
           swiftc "$RUNNER_TEMP/verify-screen.swift" -o "$RUNNER_TEMP/verify-screen"
           check_screen() {
             local success=0
-            for n in $(seq 1 12); do
+            for n in $(seq 1 20); do
               xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/iv-smoke.png" >/dev/null 2>&1
               if "$RUNNER_TEMP/verify-screen" "$RUNNER_TEMP/iv-smoke.png"; then success=1; break; fi
               sleep 2
@@ -122,15 +123,23 @@ jobs:
           }
           xcrun simctl ui "$udid" appearance light
           mkdir -p "$RUNNER_TEMP/orbit-frames"
-          command -v ffmpeg
-          xcrun simctl io "$udid" recordVideo --codec=h264 --force "$RUNNER_TEMP/orbit-launch.mp4" &
-          recorder=$!
-          sleep 2
           xcrun simctl launch "$udid" uk.co.in360view.app
-          sleep 14
-          kill -INT "$recorder"
-          wait "$recorder" || true
-          ffmpeg -hide_banner -loglevel error -i "$RUNNER_TEMP/orbit-launch.mp4" -vf 'fps=8,scale=390:-1' "$RUNNER_TEMP/orbit-frames/frame-%03d.png"
+          python3 - "$udid" "$RUNNER_TEMP/orbit-frames" <<'PY'
+          import subprocess, time, sys
+          from pathlib import Path
+          udid, folder = sys.argv[1:]
+          end = time.monotonic()+32
+          n=0
+          while time.monotonic()<end:
+              n+=1
+              path=Path(folder)/f"frame-{n:03d}.png"
+              try:
+                  subprocess.run(["xcrun","simctl","io",udid,"screenshot",str(path)],timeout=8,check=True)
+              except (subprocess.TimeoutExpired,subprocess.CalledProcessError):
+                  continue
+              time.sleep(.15)
+          print(f"Sampled {n} screenshots")
+          PY
           check_screen
           xcrun simctl launch "$udid" com.apple.Preferences
           sleep 3

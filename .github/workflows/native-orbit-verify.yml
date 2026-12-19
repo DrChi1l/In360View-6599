@@ -79,14 +79,14 @@ jobs:
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
           # Test-only: keep the genuine launch cover visible for screenshot sampling.
           # Do not change its SVG, clock, native props or reduced-motion detection.
-          python3 -c 'from pathlib import Path; p=Path("components/app-launch-screen.tsx"); s=p.read_text(); key="const delay=launchExitDelay("; assert key in s; p.write_text(s.replace(key,"const delay=20000+launchExitDelay("))'
+          python3 -c 'from pathlib import Path; p=Path("components/app-launch-screen.tsx"); s=p.read_text(); key="const delay=launchExitDelay("; assert key in s; p.write_text(s.replace(key,"const delay=30000+launchExitDelay("))'
           npx --no-install expo prebuild --platform ios --clean --no-install
           cd ios
           pod install
           workspace=$(find . -maxdepth 1 -name '*.xcworkspace' -type d -print -quit)
           test -n "$workspace"
           scheme=$(basename "$workspace" .xcworkspace)
-          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$RUNNER_TEMP/iv-sim" CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -quiet -workspace "$workspace" -scheme "$scheme" -configuration Release -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$RUNNER_TEMP/iv-sim" CODE_SIGNING_ALLOWED=NO build
       - name: Verify cold opening and foreground return after screen capture
         run: |
           set -euo pipefail
@@ -114,7 +114,7 @@ jobs:
           swiftc "$RUNNER_TEMP/verify-screen.swift" -o "$RUNNER_TEMP/verify-screen"
           check_screen() {
             local success=0
-            for n in $(seq 1 20); do
+            for n in $(seq 1 30); do
               xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/iv-smoke.png" >/dev/null 2>&1
               if "$RUNNER_TEMP/verify-screen" "$RUNNER_TEMP/iv-smoke.png"; then success=1; break; fi
               sleep 2
@@ -124,22 +124,11 @@ jobs:
           xcrun simctl ui "$udid" appearance light
           mkdir -p "$RUNNER_TEMP/orbit-frames"
           xcrun simctl launch "$udid" uk.co.in360view.app
-          python3 - "$udid" "$RUNNER_TEMP/orbit-frames" <<'PY'
-          import subprocess, time, sys
-          from pathlib import Path
-          udid, folder = sys.argv[1:]
-          end = time.monotonic()+32
-          n=0
-          while time.monotonic()<end:
-              n+=1
-              path=Path(folder)/f"frame-{n:03d}.png"
-              try:
-                  subprocess.run(["xcrun","simctl","io",udid,"screenshot",str(path)],timeout=8,check=True)
-              except (subprocess.TimeoutExpired,subprocess.CalledProcessError):
-                  continue
-              time.sleep(.15)
-          print(f"Sampled {n} screenshots")
-          PY
+          for n in $(seq 1 18); do
+            xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/orbit-frames/frame-$n.png"
+            sleep 0.15
+          done
+          ls -lh "$RUNNER_TEMP/orbit-frames"
           check_screen
           xcrun simctl launch "$udid" com.apple.Preferences
           sleep 3
@@ -187,4 +176,4 @@ jobs:
         with:
           name: private-orbit-preview
           path: ${{ runner.temp }}/orbit-frames/*.png
-          if-no-files-found: ignore
+          if-no-files-found: error

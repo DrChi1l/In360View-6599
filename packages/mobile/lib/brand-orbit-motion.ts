@@ -17,3 +17,28 @@ export const brandOrbits = orbitTracks.map(track=>{
  const length=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p[0]-points[i]![0],p[1]-points[i]![1]),0);
  return {...track, length,path:points.slice(0,-1).map(([x,y],i)=>(i?"L":"M")+x.toFixed(3)+" "+y.toFixed(3)).join(" ")+"Z"};
 });
+
+
+// Unlike three per-frame Animated loops, this clock makes no interaction
+// handles. Only the small logo component updates; missed frames are skipped.
+export function orbitOffsets(elapsedMs:number){
+ return brandOrbits.map(orbit=>-orbit.length*((Math.max(0,elapsedMs)%orbit.period)/orbit.period));
+}
+type OrbitClock={now:()=>number;schedule:(fn:()=>void,delay:number)=>ReturnType<typeof setTimeout>;cancel:(id:ReturnType<typeof setTimeout>)=>void};
+const defaultClock:OrbitClock={now:Date.now,schedule:setTimeout,cancel:clearTimeout};
+export function startOrbitMotion(render:(offsets:number[])=>void,clock:OrbitClock=defaultClock){
+ const started=clock.now();
+ let live=true;
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ const tick=()=>{
+  if(!live)return;
+  try{render(orbitOffsets(clock.now()-started));}catch{
+   // A detached or unavailable native SVG is decorative, never a launch blocker.
+   live=false;
+   return;
+  }
+  if(live)timer=clock.schedule(tick,1000/30);
+ };
+ tick();
+ return ()=>{live=false;if(timer!==undefined)clock.cancel(timer);};
+}

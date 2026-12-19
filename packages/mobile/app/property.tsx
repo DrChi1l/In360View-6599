@@ -26,12 +26,12 @@ export default function Property(){
  const [streetOnly,ST]=useState("");
  const [address2,A2]=useState("");const [propertyType,PT]=useState("");const [furnishing,FU]=useState("");const [landlord,L]=useState("");const [landlordEmail,LE]=useState("");const [tenant,TN]=useState("");const [tenantEmail,TE]=useState("");
  const [tenancyId,selectTenancy]=useState<string|null|undefined>();
- const [addTenancy,setAddTenancy]=useState(false);
+ const [addTenancy,setAddTenancy]=useState<false|"saved"|"new">(false);
  const [tenancyMessage,setTenancyMessage]=useState("");
  const tenancies=d?.tenancies??[];
  const selected=tenancies.find(t=>t.id===tenancyId);
  const tenancyLabel=(t:{tenantName:string;startDate:string|null})=>t.tenantName+(t.startDate?" · "+t.startDate:"");
- const openTenancy=()=>{setTenancyMessage("");setAddTenancy(true);};
+ const openTenancy=(mode:"saved"|"new")=>{setTenancyMessage("");setAddTenancy(mode);};
  const tenancySaved=(result:SavedTenancy)=>{
    // Select the server-returned tenancy immediately, including a reused one,
    // even if the background refetch is temporarily slow.
@@ -82,7 +82,7 @@ export default function Property(){
  // A separate keyboard-aware screen prevents the form opening off-screen
  // above the tapped control. Remount the scroll area instead of scrolling to
  // an estimated position; report type, attendance and previous selection live here.
- if(addTenancy&&d&&!edit&&!d.property.archived)return <TenancyForm propertyId={id} propertyLabel={d.property.addressLine1} onCancel={()=>setAddTenancy(false)} onSaved={tenancySaved}/>;
+ if(addTenancy&&d&&!edit&&!d.property.archived)return <TenancyForm propertyId={id} propertyLabel={d.property.addressLine1} savedTenantName={addTenancy==="saved"?d.property.tenantName:null} savedTenantEmail={addTenancy==="saved"?d.property.tenantEmail:null} onCancel={()=>setAddTenancy(false)} onSaved={tenancySaved}/>;
  return <Screen compact title={id==="new"?"New property":edit?"Edit property":d?.property.addressLine1??"Property"} subtitle={d&&!edit?[d.property.city,d.property.postcode==="—"?null:d.property.postcode].filter(Boolean).join(" · "):undefined}
  topAction={start&&!edit&&d&&!d.property.archived&&["clerk","admin"].includes(me.data?.role??"")?<OfflineStartAction propertyId={id} disabled={work.busy}/>:undefined}>
  <Action kind="quiet" icon="chevron-back" label={edit&&id!=="new"?"Cancel editing":start?"Cancel new inspection":"Back to properties"} onPress={()=>{if(edit&&id!=="new")setEdit(false);else if(start){K(null);Start(false);Present(null);setAddTenancy(false);}else router.back();}}/>
@@ -93,16 +93,16 @@ export default function Property(){
 
  {tenancyMessage&&<Line muted>{tenancyMessage}</Line>}
  {start&&!d.property.archived?<Panel><Section title="Start a report" detail="Select the report type."/><PhotoStorageAdvice/>
- <Section title="Tenancy" detail={selected?"Selected: "+tenancyLabel(selected):tenancies.length?"Choose a tenancy for this report.":"Add a tenancy, or continue without linking one."}/>
+ <Section title="Tenancy" detail={selected?"Selected: "+tenancyLabel(selected):tenancyId===null?"No tenancy selected for this report.":"Select an existing tenancy, use saved tenant details, or add a new tenancy."}/>
  {tenancies.map(t=><Action key={t.id} kind={tenancyId===t.id?"primary":"secondary"} icon={tenancyId===t.id?"checkmark-circle":"people-outline"} label={tenancyLabel(t)} onPress={()=>{selectTenancy(t.id);S(undefined);}}/>)}
  <Action kind={tenancyId===null?"primary":"secondary"} icon={tenancyId===null?"checkmark-circle":"document-outline"} label="No tenancy for this report" onPress={()=>{selectTenancy(null);S(undefined);}}/>
- {!addTenancy&&<Action kind="quiet" icon="add" label="Add tenancy" disabled={d.property.archived} onPress={openTenancy}/>}
-<Choices values={permitted} value={kind} onChange={v=>{K(v);S(undefined);}}/><Section title="Tenant present?"/><Choices values={["yes","no"] as const} value={present} onChange={Present}/>{kind==="check_out"&&<><Line muted>Previous inventory or check-in (optional)</Line>{d.reports.filter(r=>(r.type==="check_in"||r.type==="inventory_only")&&(!r.tenancyId||r.tenancyId===tenancyId)).map(r=><Action key={r.id} kind={base===r.id?"primary":"secondary"} icon={base===r.id?"checkmark-circle":"document-outline"} label={(r.reference??"Check-in")+" · "+new Date(r.inspectionDate).toLocaleDateString("en-GB")} onPress={()=>S(base===r.id?undefined:r.id)}/>)}</>}<Action label={work.busy?"Creating…":kind?"Create "+reportType(kind):"Create report"} kind="primary" disabled={work.busy||!me.data||!kind||!permitted.includes(kind)||!present||tenancyId===undefined||addTenancy} icon="arrow-forward" onPress={create}/></Panel>:<>
+ {!d.property.archived&&<>{(d.property.tenantName||d.property.tenantEmail)&&<Action kind="secondary" icon="person-outline" label="Use saved tenant details" disabled={work.busy} onPress={()=>openTenancy("saved")}/>}<Action kind="quiet" icon="add" label="Add new tenancy" disabled={work.busy} onPress={()=>openTenancy("new")}/></>}
+<Choices values={permitted} value={kind} onChange={v=>{K(v);S(undefined);}}/><Section title="Tenant present?"/><Choices values={["yes","no"] as const} value={present} onChange={Present}/>{kind==="check_out"&&<><Line muted>Previous inventory or check-in (optional)</Line>{d.reports.filter(r=>(r.type==="check_in"||r.type==="inventory_only")&&(!r.tenancyId||r.tenancyId===tenancyId)).map(r=><Action key={r.id} kind={base===r.id?"primary":"secondary"} icon={base===r.id?"checkmark-circle":"document-outline"} label={(r.reference??"Check-in")+" · "+new Date(r.inspectionDate).toLocaleDateString("en-GB")} onPress={()=>S(base===r.id?undefined:r.id)}/>)}</>}<Action label={work.busy?"Creating…":kind?"Create "+reportType(kind):"Create report"} kind="primary" disabled={work.busy||!me.data||!kind||!permitted.includes(kind)||!present||tenancyId===undefined||!!addTenancy} icon="arrow-forward" onPress={create}/></Panel>:<>
  <Panel>{d.property.frontPhotoUrl&&<Image source={{uri:d.property.frontPhotoUrl}} style={{height:180,width:"100%",borderRadius:4}}/>}<View style={{flexDirection:"row",alignItems:"center",gap:12}}><View style={{flex:1,gap:5}}><Text style={{fontSize:17,fontWeight:"700",color:c.foreground}}>Property overview</Text><Line muted>{d.property.bedrooms} bedrooms · {d.property.bathrooms} bathrooms</Line></View><Action kind="quiet" icon="create-outline" label="Edit property" disabled={work.busy} onPress={beginEdit}/></View><Line muted>{[d.property.propertyType,d.property.furnishing].filter(Boolean).join(" · ")}</Line>{(d.property.landlordName||d.property.landlordEmail)&&<><Section title="Landlord / agency"/><Line>{d.property.landlordName??""}</Line>{!!d.property.landlordEmail&&<Line muted>{d.property.landlordEmail}</Line>}</>}{(d.property.tenantName||d.property.tenantEmail)&&<><Section title="Tenant"/><Line>{d.property.tenantName??""}</Line>{!!d.property.tenantEmail&&<Line muted>{d.property.tenantEmail}</Line>}</>}<Action kind="quiet" icon="camera-outline" label="Cover photograph" onPress={()=>router.push({pathname:"/capture",params:{propertyId:id}})}/></Panel>
  {d.property.archived?<Panel><Section title="Archived property" detail="Your reports, photos and tenancies are still available. Restore this property to start a new report."/><Action kind="secondary" icon="arrow-undo-outline" label="Restore property" disabled={work.busy} onPress={toggleArchive}/></Panel>:<Action kind="primary" icon="add" label="Start a report" onPress={()=>startFor()}/>}
  {!d.property.archived&&<Action kind="secondary" icon="cloud-offline-outline" label="Prepare property for offline reports" onPress={()=>router.push({pathname:"/offline",params:{prepareProperty:id}})}/> }
  <Section title="Tenancies" detail="Group inspections for the same tenants under one tenancy."/>
- {!addTenancy&&<Action kind="secondary" icon="people-outline" label="Add tenancy" disabled={d.property.archived} onPress={openTenancy}/>}
+ {!d.property.archived&&<>{(d.property.tenantName||d.property.tenantEmail)&&<Action kind="secondary" icon="person-outline" label="Use saved tenant details" disabled={work.busy} onPress={()=>openTenancy("saved")}/>}<Action kind="secondary" icon="people-outline" label="Add new tenancy" disabled={work.busy} onPress={()=>openTenancy("new")}/></>}
  {tenancies.map(t=>{const linked=d.reports.filter(r=>r.tenancyId===t.id);return <Panel key={t.id}>
    <Section title={tenancyLabel(t)} detail={linked.length+" reports"}/>
    {!d.property.archived&&<Action kind="quiet" icon="add" label="Start a report for this tenancy" onPress={()=>startFor(t.id)}/>}

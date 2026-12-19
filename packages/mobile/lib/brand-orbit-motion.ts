@@ -20,7 +20,7 @@ export const brandOrbits = orbitTracks.map(track=>{
 
 
 // Unlike three per-frame Animated loops, this clock makes no interaction
-// handles or React commits. Missed frames are skipped, not replayed.
+// handles. Only the small logo component updates; missed frames are skipped.
 export function orbitOffsets(elapsedMs:number){
  return brandOrbits.map(orbit=>-orbit.length*((Math.max(0,elapsedMs)%orbit.period)/orbit.period));
 }

@@ -36,7 +36,7 @@ jobs:
       - name: Install dependencies and test auth regressions
         run: |
           bun install --frozen-lockfile
-          node --test packages/mobile/tests/password-login.test.mjs packages/mobile/tests/device-signin.test.mjs packages/mobile/tests/app-passcode.test.mjs packages/mobile/tests/startup-resume.test.mjs packages/mobile/tests/brand-orbit-motion.test.mjs
+          node --test packages/mobile/tests/password-login.test.mjs packages/mobile/tests/device-signin.test.mjs packages/mobile/tests/app-passcode.test.mjs packages/mobile/tests/startup-resume.test.mjs packages/mobile/tests/brand-orbit-motion.test.mjs packages/mobile/tests/tenancy-form.test.mjs
           bun test packages/mobile/tests/workspace-opening.test.ts packages/mobile/tests/mobile-auth-upload.test.ts packages/mobile/tests/keyboard-layout.test.ts packages/mobile/tests/startup-readiness.test.ts packages/mobile/tests/native-idle.test.ts
       - name: Prepare existing Guru model
         run: |

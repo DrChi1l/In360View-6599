@@ -34,7 +34,7 @@ async function open(key:string,owner:string):Promise<Vault>{
   await db.execAsync("CREATE TABLE IF NOT EXISTS drafts (id TEXT PRIMARY KEY, owner TEXT NOT NULL, payload TEXT NOT NULL, dirty INTEGER NOT NULL DEFAULT 0, savedAt INTEGER NOT NULL);");
   await db.execAsync(`CREATE TABLE IF NOT EXISTS offline_photos (
     id TEXT PRIMARY KEY, owner TEXT NOT NULL, reportId TEXT NOT NULL, roomId TEXT, itemId TEXT,
-    width INTEGER NOT NULL, height INTEGER NOT NULL, caption TEXT NOT NULL, capturedAt INTEGER NOT NULL,
+    width INTEGER NOT NULL, height INTEGER NOT NULL, caption TEXT NOT NULL, capturedAt INTEGER NOT NULL, captureTime TEXT,
     byteSize INTEGER NOT NULL, image BLOB NOT NULL, thumbnail BLOB NOT NULL, storageKey TEXT, thumbKey TEXT, synced INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS offline_photos_owner_report ON offline_photos(owner,reportId);`);
@@ -42,6 +42,11 @@ async function open(key:string,owner:string):Promise<Vault>{
   if(!await hasSyncedColumn()){
    try{await db.execAsync("ALTER TABLE offline_photos ADD COLUMN synced INTEGER NOT NULL DEFAULT 0");}
    catch(error){if(!await hasSyncedColumn())throw error;}
+  }
+  const hasCaptureTime=async()=> (await db.getAllAsync<{name:string}>("PRAGMA table_info(offline_photos)")).some(c=>c.name==="captureTime");
+  if(!await hasCaptureTime()){
+   try{await db.execAsync("ALTER TABLE offline_photos ADD COLUMN captureTime TEXT");}
+   catch(error){if(!await hasCaptureTime())throw error;}
   }
   return {owner,db};
  }catch(e){await db.closeAsync().catch(()=>{});throw e;}

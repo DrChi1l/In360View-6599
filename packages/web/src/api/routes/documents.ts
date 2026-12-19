@@ -101,7 +101,7 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
       keyId: p.keyId,
       alarmId: p.alarmId,
       caption: p.caption,
-      createdAt: p.createdAt,
+      captureTime: p.captureTime,
       storageKey: p.storageKey,
       thumbKey: p.thumbKey,
     })),

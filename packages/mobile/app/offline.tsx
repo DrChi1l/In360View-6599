@@ -1,3 +1,4 @@
+import {captureTimeFromExif,photoCaptureLabel} from "../../web/src/shared/photo-capture-time";
 import {offlineStartProperties} from "@/lib/offline-start";
 import {syncNewInspection} from "@/lib/offline-new-sync";
 import * as Crypto from "expo-crypto";
@@ -198,9 +199,10 @@ export default function Offline(){
   if(draft?.ready||draft?.syncStarted||draft?.synced)return;
   if(!cameraReady||!vault||!draft||itemRemaining===0)return;
   assertPhotoWriteSpace();
-  const photo=await camera.current?.takePictureAsync({quality:.9});
+  const shutterTime=new Date().toISOString();
+  const photo=await camera.current?.takePictureAsync({quality:.9,exif:true});
   if(!photo)throw Error("No photograph was saved. Please retake it.");
-  const gallery=await queueOfflinePhoto(vault,draft,target,{uri:photo.uri,width:photo.width,owned:true},"");
+  const gallery=await queueOfflinePhoto(vault,draft,target,{uri:photo.uri,width:photo.width,owned:true,captureTime:captureTimeFromExif(photo.exif)??shutterTime},"");
   await refresh(vault,draft.id);setMessage("Photo saved in the Offline workspace. Not uploaded."+(gallery==="failed"?" Camera roll copy failed; check Photos permission and storage.":""));
  }
  async function addPhotos(){
@@ -209,10 +211,10 @@ export default function Offline(){
   assertPhotoWriteSpace();
   const limit=itemRemaining??30;
   if(!limit)throw Error(`This item has reached its ${ITEM_PHOTO_LIMIT}-photo limit.`);
-  const pick=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:limit>1,selectionLimit:limit,quality:1});
+  const pick=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:limit>1,selectionLimit:limit,quality:1,exif:true});
   if(pick.canceled)return;
   let saved=0,galleryFailures=0;try{
-   for(const image of pick.assets.slice(0,limit)){if((await queueOfflinePhoto(vault,draft,target,image,""))==="failed")galleryFailures++;saved++;}
+   for(const image of pick.assets.slice(0,limit)){if((await queueOfflinePhoto(vault,draft,target,{uri:image.uri,width:image.width,captureTime:captureTimeFromExif(image.exif)},""))==="failed")galleryFailures++;saved++;}
   }finally{
    await refresh(vault,draft.id);
    if(saved)setMessage(saved+" photo"+(saved===1?"":"s")+" saved in the Offline workspace. Not uploaded."+(galleryFailures?" Some camera roll copies could not be saved.":""));
@@ -241,7 +243,7 @@ export default function Offline(){
  <Line muted>Pinch with two fingers to zoom in or out.</Line>
  <Action label="Take and save photo" disabled={busy||changed||!cameraReady||itemRemaining===0} onPress={()=>void run(takePhoto)}/></>:<Action label="Allow camera access" disabled={busy} onPress={()=>void requestPermission()}/>)}
  {targetPhotos.length>0&&<Action kind="quiet" label={reviewPhotos?"Hide saved photos":"Review saved photos"} disabled={busy} onPress={()=>{setReviewPhotos(!reviewPhotos);setPreview(null);}}/>}
- {reviewPhotos&&[...targetPhotos].reverse().map(p=><View key={p.id} style={{gap:6}}><Line muted>{new Date(p.capturedAt).toLocaleString()} · {p.synced?"Synced · on this phone":"On this phone · waiting to sync"}</Line>
+ {reviewPhotos&&[...targetPhotos].reverse().map(p=><View key={p.id} style={{gap:6}}><Line muted>{photoCaptureLabel(p.captureTime)} · {p.synced?"Synced · on this phone":"On this phone · waiting to sync"}</Line>
   {preview?.id===p.id?<><Image source={{uri:preview.uri}} style={{width:"100%",height:180,borderRadius:6}} resizeMode="contain"/>
   <Action kind="quiet" label={p.synced?"Remove local copy":"Remove from queue"} disabled={busy} onPress={()=>Alert.alert("Remove this local photo?",p.synced?"The synced report photo will not be changed.":"It will not be included in the next sync.",[{text:"Keep photo",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void run(async()=>{if(vault&&draft){await removeOfflinePhoto(vault,draft.id,p.id);setPreview(null);await refresh(vault,draft.id);}})}])}/></>:<Action kind="quiet" label="Preview saved photo" disabled={busy} onPress={()=>void run(async()=>{if(vault&&draft)setPreview({id:p.id,uri:await offlinePhotoPreview(vault,draft.id,p.id)});})}/>}</View>)}</Panel>;
  const field={color:c.foreground,borderWidth:1,borderColor:c.border,borderRadius:6,padding:12,minHeight:64,fontSize:15};

@@ -11,9 +11,9 @@ import { photoStorageLevel } from "./photo-storage-budget";
 import { orderedPhotoPipeline, uploadWithRetry } from "./photo-upload";
 
 type Receipt={storageKey:string;thumbKey:string};
-export type OfflinePhoto=PhotoTarget & {id:string;reportId:string;width:number;height:number;caption:string;capturedAt:number;storageKey:string|null;thumbKey:string|null;synced:number};
+export type OfflinePhoto=PhotoTarget & {id:string;reportId:string;width:number;height:number;caption:string;capturedAt:number;captureTime:string|null;storageKey:string|null;thumbKey:string|null;synced:number};
 const PHOTO_BYTES=3*1024*1024, THUMB_BYTES=300*1024, VAULT_BYTES=250*1024*1024;
-const FIELDS="id,reportId,roomId,itemId,width,height,caption,capturedAt,storageKey,thumbKey,synced";
+const FIELDS="id,reportId,roomId,itemId,width,height,caption,capturedAt,captureTime,storageKey,thumbKey,synced";
 
 export function listOfflinePhotos(v:Vault,reportId:string){
  return v.db.getAllAsync<OfflinePhoto>("SELECT "+FIELDS+" FROM offline_photos WHERE owner=? AND reportId=? ORDER BY capturedAt,rowid",v.owner,reportId);
@@ -29,7 +29,7 @@ function allowedTarget(draft:LocalDraft,target:PhotoTarget){
 function removeTemp(uri:string|undefined,source:string){
  if(uri&&uri!==source)try{new File(uri).delete();}catch{/* Native cache is also evictable. */}
 }
-export async function queueOfflinePhoto(v:Vault,draft:LocalDraft,target:PhotoTarget,source:{uri:string;width?:number;owned?:boolean},caption:string,clientId="offline-"+Crypto.randomUUID()){
+export async function queueOfflinePhoto(v:Vault,draft:LocalDraft,target:PhotoTarget,source:{uri:string;width?:number;owned?:boolean;captureTime?:string|null},caption:string,clientId="offline-"+Crypto.randomUUID()){
  let full:Awaited<ReturnType<typeof manipulateAsync>>|undefined, thumb:Awaited<ReturnType<typeof manipulateAsync>>|undefined;
  try{
   const previous=await v.db.getFirstAsync("SELECT id FROM offline_photos WHERE owner=? AND reportId=? AND id=?",v.owner,draft.id,clientId);
@@ -46,12 +46,12 @@ export async function queueOfflinePhoto(v:Vault,draft:LocalDraft,target:PhotoTar
   if(photoStorageLevel(available,size)==="critical")throw Error("Not enough space to save the photo. Free up space and try again.");
   // One statement on the keyed SQLCipher connection: the rows and their limits
   // are evaluated atomically without opening a second, unkeyed connection.
-  const saved=await v.db.runAsync(`INSERT INTO offline_photos(id,owner,reportId,roomId,itemId,width,height,caption,capturedAt,byteSize,image,thumbnail)
-   SELECT ?,?,?,?,?,?,?,?,?,?,?,?
+  const saved=await v.db.runAsync(`INSERT INTO offline_photos(id,owner,reportId,roomId,itemId,width,height,caption,capturedAt,captureTime,byteSize,image,thumbnail)
+   SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?
    WHERE EXISTS(SELECT 1 FROM drafts WHERE id=? AND owner=?)
    AND ((SELECT coalesce(sum(byteSize),0) FROM offline_photos WHERE owner=? AND synced=0)+?)<=?
    AND (? IS NULL OR ((SELECT count(*) FROM offline_photos WHERE owner=? AND reportId=? AND itemId=? AND id NOT IN (SELECT value FROM json_each(?)))+?)<?)`,
-   clientId,v.owner,draft.id,target.roomId,target.itemId,full.width,full.height,caption.slice(0,300),Date.now(),size,image,thumbnail,
+   clientId,v.owner,draft.id,target.roomId,target.itemId,full.width,full.height,caption.slice(0,300),Date.now(),source.captureTime??null,size,image,thumbnail,
    draft.id,v.owner,v.owner,size,VAULT_BYTES,target.itemId,v.owner,draft.id,target.itemId,JSON.stringify(draft.uploadedPhotoIds??[]),prior,ITEM_PHOTO_LIMIT);
   if(saved.changes!==1)throw Error(`Photo not saved. Check the downloaded report, the ${ITEM_PHOTO_LIMIT}-photo item limit and available offline storage.`);
   return await copyReportPhotoToGallery(v.owner,draft.id,clientId,full.uri);
@@ -133,7 +133,7 @@ export async function syncOfflinePhotos(v:Vault,reportId:string,onProgress:(done
    });
   },async(receipt,index)=>{
    const p=batch[index];guard();
-   await registerThenRemove(async()=>{await client.photos.register({reportId,roomId:p.roomId,itemId:p.itemId,...receipt,width:p.width,height:p.height,caption:p.caption,clientId:p.id,contentType:"image/jpeg"});},()=>finish(p));
+   await registerThenRemove(async()=>{await client.photos.register({reportId,roomId:p.roomId,itemId:p.itemId,...receipt,width:p.width,height:p.height,caption:p.caption,captureTime:p.captureTime,clientId:p.id,contentType:"image/jpeg"});},()=>finish(p));
   });
   failed+=results.filter(r=>r.status==="rejected").length;
   // Don't start another group if connectivity failed. Previously confirmed rows stay confirmed.

@@ -1,25 +1,25 @@
-import {useEffect,useState} from "react";
-import {Animated,Easing,View} from "react-native";
+import {useEffect,useRef} from "react";
+import {View} from "react-native";
 import Svg,{Defs,G,LinearGradient,Path,Stop} from "react-native-svg";
-import {brandOrbits} from "@/lib/brand-orbit-motion";
+import {brandOrbits,startOrbitMotion} from "@/lib/brand-orbit-motion";
 import {orbitDigits} from "@/lib/brand-orbit-digits";
 import {useReducedMotion} from "@/hooks/use-reduced-motion";
 
-const MovingPath=Animated.createAnimatedComponent(Path);
 export function BrandOrbitMark({size,foreground,variant="launch",animate=true}:{size:number;foreground:string;variant?:"launch"|"report";animate?:boolean}){
  const reduced=useReducedMotion();
  const report=variant==="report";
- const [positions]=useState(()=>brandOrbits.map(()=>new Animated.Value(0)));
+ const paths=useRef<(Path|null)[]>([]);
+ // Preserve the exact three original projected orbits. One lightweight clock
+ // updates only dash offsets and never participates in app readiness.
  useEffect(()=>{
+  if(reduced===true){
+   try{paths.current.forEach(path=>path?.setNativeProps({strokeDashoffset:0}));}catch{/* Detached decorative view. */}
+  }
   if(!animate||reduced!==false)return;
-  const loops=positions.map((position,i)=>{
-   position.setValue(0);
-   return Animated.loop(Animated.timing(position,{toValue:-brandOrbits[i]!.length,duration:brandOrbits[i]!.period,
-    easing:Easing.linear,useNativeDriver:false,isInteraction:false}));
+  return startOrbitMotion(offsets=>{
+   offsets.forEach((offset,i)=>paths.current[i]?.setNativeProps({strokeDashoffset:offset}));
   });
-  loops.forEach(loop=>loop.start());
-  return ()=>{loops.forEach(loop=>loop.stop());positions.forEach(p=>p.setValue(0));};
- },[positions,reduced,animate]);
+ },[animate,reduced]);
  return <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
   <Svg width={size} height={size} viewBox="0 0 104 104">
    {report&&<Defs>{brandOrbits.map(orbit=>{
@@ -35,7 +35,7 @@ export function BrandOrbitMark({size,foreground,variant="launch",animate=true}:{
    {brandOrbits.map((orbit,i)=>{
     const props={d:orbit.path,fill:"none",stroke:report?"url(#report-orbit-"+orbit.name+")":orbit.color,
      strokeWidth:report?2.15:2.8,strokeLinecap:"round" as const,strokeDasharray:[(report?0.48:0.54)*orbit.length,(report?0.52:0.46)*orbit.length]};
-    return animate?<MovingPath key={orbit.name} {...props} strokeDashoffset={positions[i]!}/>:<Path key={orbit.name} {...props} strokeDashoffset={0}/>;
+    return <Path key={orbit.name} ref={path=>{paths.current[i]=path;}} {...props} strokeDashoffset={0}/>;
    })}
    <G transform={report?"translate(52 52) scale(.86) translate(-52 -52)":undefined}><Path d={orbitDigits} fill={foreground}/></G>
   </Svg>

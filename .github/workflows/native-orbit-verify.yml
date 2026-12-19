@@ -84,9 +84,15 @@ jobs:
           p=Path("app/_layout.tsx")
           s=p.read_text()
           assert "<LanguageProvider><Startup/></LanguageProvider>" in s
+          s='import {documentDirectory,getInfoAsync} from "expo-file-system/legacy";\n'+s
           fixture="""function MotionFixture(){
-           const [live,setLive]=useState(true);
-           useEffect(()=>{const timer=setTimeout(()=>setLive(false),45000);return()=>clearTimeout(timer);},[]);
+           const [live,setLive]=useState<boolean|null>(null);
+           useEffect(()=>{
+            let mounted=true;
+            void getInfoAsync(documentDirectory+"orbit-simulator-test").then(result=>{if(mounted)setLive(result.exists);},()=>{if(mounted)setLive(false);});
+            return ()=>{mounted=false;};
+           },[]);
+           if(live===null)return null;
            if(!live)return <Startup/>;
            return <View style={{flex:1}}><AppLaunchScreen active={true} ready={false} onFinish={()=>{}}/></View>;
           }
@@ -137,12 +143,18 @@ jobs:
           }
           xcrun simctl ui "$udid" appearance light
           mkdir -p "$RUNNER_TEMP/orbit-frames"
+          data_dir=$(xcrun simctl get_app_container "$udid" uk.co.in360view.app data)
+          mkdir -p "$data_dir/Documents"
+          touch "$data_dir/Documents/orbit-simulator-test"
           xcrun simctl launch "$udid" uk.co.in360view.app
           for n in $(seq 1 24); do
             xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/orbit-frames/frame-$n.png"
             sleep 0.15
           done
           ls -lh "$RUNNER_TEMP/orbit-frames"
+          xcrun simctl terminate "$udid" uk.co.in360view.app
+          rm "$data_dir/Documents/orbit-simulator-test"
+          xcrun simctl launch "$udid" uk.co.in360view.app
           check_screen
           xcrun simctl launch "$udid" com.apple.Preferences
           sleep 3

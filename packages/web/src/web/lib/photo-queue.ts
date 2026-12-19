@@ -9,7 +9,8 @@
  */
 
 import { client } from "./api";
-import { prepareImage, type PreparedImage } from "./images";
+import type { PreparedImage } from "./images";
+import { prepareReportImage } from "./report-image";
 import { supabase } from "./auth";
 
 const DB_NAME = "in360view-photos";
@@ -32,6 +33,7 @@ export type QueuedPhoto = {
   height: number;
   size: number;
   createdAt: number;
+  captureTime?: string | null;
   attempts: number;
   nextAttemptAt: number;
   lastError: string | null;
@@ -163,11 +165,11 @@ export type EnqueueTarget = {
 
 /** Compresses and stores one captured file. Resolves once it is safely on disk. */
 export async function enqueuePhoto(file: Blob, target: EnqueueTarget) {
-  return enqueuePreparedPhoto(await prepareImage(file),target);
+  return enqueuePreparedPhoto(await prepareReportImage(file),target);
 }
 
 /** Reuse a reviewed image without decoding or lowering evidence quality again. */
-export async function enqueuePreparedPhoto(prepared:PreparedImage,target:EnqueueTarget) {
+export async function enqueuePreparedPhoto(prepared:PreparedImage & {captureTime?:string|null},target:EnqueueTarget) {
   const entry: QueuedPhoto = {
     id: `q_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`,
     reportId: target.reportId,
@@ -183,6 +185,7 @@ export async function enqueuePreparedPhoto(prepared:PreparedImage,target:Enqueue
     height: prepared.height,
     size: prepared.full.size,
     createdAt: Date.now(),
+    captureTime: prepared.captureTime ?? null,
     attempts: 0,
     nextAttemptAt: 0,
     lastError: null,
@@ -277,6 +280,7 @@ async function upload(entry: QueuedPhoto, slot: UploadSlot): Promise<Outcome> {
       height: entry.height,
       size: entry.size,
       caption: entry.caption,
+      captureTime: entry.captureTime ?? null,
       clientId: entry.id,
     });
     await tx("readwrite", (store) => store.delete(entry.id));

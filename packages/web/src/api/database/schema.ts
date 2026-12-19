@@ -216,6 +216,7 @@ export const photos = pgTable(
     height: integer("height"),
     size: integer("size"),
     caption: text("caption"),
+    captureTime: text("capture_time"),
     sortOrder: integer("sort_order").default(0).notNull(),
     /** Client-generated id so offline queues stay idempotent. */
     clientId: text("client_id"),

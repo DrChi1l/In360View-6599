@@ -24,7 +24,9 @@ import {classifyPhoto,guruVisionAvailable,compareWithConfirmed,rankReferences,re
 import {sessionUserId,useSession} from "@/lib/session";
 import {sortRoomPhoto,referenceKeys,referenceClassNames,visualChoices,chooseReference,type ReferenceChoice,type RankedPhotoItem,type VisionLabel} from "@/lib/guru-photo-match";
 
-type PendingPhoto={uri:string;id:string;caption:string;width?:number;owned?:boolean;assignment?:string|null;suggestion?:string;analysisStatus?:"matched"|"unmatched"|"failed"|"manual";candidates?:RankedPhotoItem[];labels?:VisionLabel[];visualCandidates?:ReferenceChoice[];learned?:boolean};
+import {captureTimeFromExif} from "../../web/src/shared/photo-capture-time";
+
+type PendingPhoto={captureTime?:string|null;uri:string;id:string;caption:string;width?:number;owned?:boolean;assignment?:string|null;suggestion?:string;analysisStatus?:"matched"|"unmatched"|"failed"|"manual";candidates?:RankedPhotoItem[];labels?:VisionLabel[];visualCandidates?:ReferenceChoice[];learned?:boolean};
 export default function Capture(){
  const params=useLocalSearchParams<{reportId?:string;propertyId?:string;roomId?:string;itemId?:string;meterId?:string;keyId?:string;alarmId?:string;source?:"camera"|"library"|"review";guru?:string}>();
  const router=useRouter();const cache=useQueryClient();const c=useColors();const scope=useSession()?.userId;const [permission,request]=useCameraPermissions();const camera=useRef<CameraView>(null);
@@ -100,10 +102,10 @@ export default function Capture(){
  const refresh=()=>{if(propertyId)void cache.invalidateQueries({queryKey:["property",propertyId]});else if(reportId){void cache.invalidateQueries({queryKey:["inspection",reportId]});void cache.invalidateQueries({queryKey:["guru-room",reportId],refetchType:"none"});void cache.invalidateQueries({queryKey:["item-photo-count",reportId],refetchType:"none"});void cache.invalidateQueries({refetchType:"none",predicate:q=>["reports","dashboard","delivery"].includes(String(q.queryKey[0]))});}};
  const back=()=>{if(work.busy)return;if(pending.length)Alert.alert("Discard unsaved photographs?","Photographs already uploaded will remain in the report.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:()=>{refresh();router.back();}}]);else{refresh();router.back();}};
  const add=(photos:PendingPhoto[])=>{P(old=>[...old,...photos.slice(0,Math.max(0,cap-existing-uploaded-old.length))]);if(guru)setPhotoView("waiting");A(photos[0]?.id??null);};
- const pick=()=>void work.run(async()=>{if(!countReady||remaining<1)return;assertPhotoWriteSpace();const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:remaining>1,selectionLimit:remaining,quality:1});if(result.canceled)return;add(result.assets.slice(0,remaining).map(a=>({uri:a.uri,id:Crypto.randomUUID(),caption:"",width:a.width})));R(false);M("review");});
+ const pick=()=>void work.run(async()=>{if(!countReady||remaining<1)return;assertPhotoWriteSpace();const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:remaining>1,selectionLimit:remaining,quality:1,exif:true});if(result.canceled)return;add(result.assets.slice(0,remaining).map(a=>({uri:a.uri,id:Crypto.randomUUID(),caption:"",width:a.width,captureTime:captureTimeFromExif(a.exif)})));R(false);M("review");});
  const openedLibrary=useRef(false);
  useEffect(()=>{if(params.source==="library"&&countReady&&remaining>0&&!openedLibrary.current){openedLibrary.current=true;pick();}},[params.source,countReady,remaining]);
- const snap=()=>void work.run(async()=>{if(!ready||remaining<1)return;assertPhotoWriteSpace();const photo=await camera.current?.takePictureAsync({quality:.9});if(!photo)throw Error("Camera did not return a photograph.");add([{uri:photo.uri,id:Crypto.randomUUID(),caption:"",width:photo.width,owned:true}]);if(remaining===1){R(false);M("review");}});
+ const snap=()=>void work.run(async()=>{if(!ready||remaining<1)return;assertPhotoWriteSpace();const shutterTime=new Date().toISOString();const photo=await camera.current?.takePictureAsync({quality:.9,exif:true});if(!photo)throw Error("Camera did not return a photograph.");add([{uri:photo.uri,id:Crypto.randomUUID(),caption:"",width:photo.width,owned:true,captureTime:captureTimeFromExif(photo.exif)??shutterTime}]);if(remaining===1){R(false);M("review");}});
  const account=useQuery({queryKey:["photo-backup-account",scope],queryFn:()=>client.account.me(),enabled:!!scope&&!!reportId&&!propertyId&&!meterId&&!keyId&&!alarmId});
  const canSaveOnPhone=!!(scope&&account.data?.id===scope&&!account.data.disabled&&["clerk","admin"].includes(account.data.role)&&reportId&&!propertyId&&!meterId&&!keyId&&!alarmId);
  const saveOnPhone=()=>void work.run(async()=>{
@@ -118,7 +120,7 @@ export default function Capture(){
    const draft:LocalDraft=existing?.dirty?JSON.parse(existing.payload):await downloadDraft(vault,reportId);
    for(const photo of pending){
     guard();
-    if((await queueOfflinePhoto(vault,draft,{roomId:roomId??null,itemId:(guru?photo.assignment:itemId)??null},{uri:photo.uri,width:photo.width},photo.caption,"offline-"+photo.id))==="failed")galleryFailures++;
+    if((await queueOfflinePhoto(vault,draft,{roomId:roomId??null,itemId:(guru?photo.assignment:itemId)??null},{uri:photo.uri,width:photo.width,captureTime:photo.captureTime},photo.caption,"offline-"+photo.id))==="failed")galleryFailures++;
     if(photo.owned)try{new File(photo.uri).delete();}catch{/* Camera cache may already have been cleared. */}
     P(old=>old.filter(p=>p.id!==photo.id));U(v=>v+1);
    }
@@ -157,7 +159,7 @@ export default function Capture(){
     },async({photo,p,width,height})=>{
       guardUpload();
       if(propertyId)await client.properties.frontPhotoSet({propertyId,storageKey:p.storageKey,thumbKey:p.thumbKey,width,height});
-      else await client.photos.register({reportId:reportId!,roomId,itemId:guru?photo.assignment??null:itemId,meterId,keyId,alarmId,storageKey:p.storageKey,thumbKey:p.thumbKey,contentType:"image/jpeg",width,height,caption:photo.caption,clientId:photo.id});
+      else await client.photos.register({reportId:reportId!,roomId,itemId:guru?photo.assignment??null:itemId,meterId,keyId,alarmId,storageKey:p.storageKey,thumbKey:p.thumbKey,contentType:"image/jpeg",width,height,caption:photo.caption,captureTime:photo.captureTime??null,clientId:photo.id});
       P(old=>old.filter(x=>x.id!==photo.id));U(v=>v+1);setUploadProgress(v=>({...v,done:v.done+1}));
     });
     failures+=results.filter(r=>r.status==="rejected").length;

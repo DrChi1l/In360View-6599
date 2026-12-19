@@ -4,11 +4,11 @@ import {Sparkles,ImagePlus} from "lucide-react";
 import {Button} from "./ui/button";
 import {useMe} from "../queries/account";
 import {client} from "../lib/api";
-import {prepareImage,type PreparedImage} from "../lib/images";
+import {prepareReportImage} from "../lib/report-image";
 import {enqueuePreparedPhoto,beginPhotoPreparation,endPhotoPreparation} from "../lib/photo-queue";
 import {matchGuruItem,guruRoom} from "../lib/guru-sort";
 
-type Row={id:string;name:string;prepared:PreparedImage;url:string;itemId:string;prediction?:string;error?:string;reviewed:boolean};
+type Row={id:string;name:string;prepared:Awaited<ReturnType<typeof prepareReportImage>>;url:string;itemId:string;prediction?:string;error?:string;reviewed:boolean};
 type Props={reportId:string;roomId:string;roomName:string;items:readonly {id:string;name:string}[];locked?:boolean};
 function base64(blob:Blob){return new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(",")[1]);r.onerror=()=>reject(Error("Unable to read photo."));r.readAsDataURL(blob);});}
 export function GuruPhotoSort({reportId,roomId,roomName,items,locked}:Props){
@@ -23,7 +23,7 @@ export function GuruPhotoSort({reportId,roomId,roomName,items,locked}:Props){
  const patch=(id:string,p:Partial<Row>)=>setRows(old=>old.map(r=>r.id===id?{...r,...p}:r));
  async function importFiles(files:File[]){
   if(busy||!files.length)return;setBusy(true);setConsent(false);setMessage("");const selected=files.slice(0,Math.max(0,30-rows.length));const errors:string[]=[];if(selected.length<files.length)errors.push("Maximum 30 photos per batch. Add the rest after saving this batch.");setRemaining(selected.length);
-  try{for(const file of selected){try{const prepared=await prepareImage(file);if(!alive.current)return;const url=URL.createObjectURL(prepared.thumb);urls.current.add(url);setRows(old=>[...old,{id:crypto.randomUUID(),name:file.name,prepared,url,itemId:"",reviewed:false}]);}catch(e){errors.push(file.name+": "+(e instanceof Error?e.message:"Cannot prepare photo."));}finally{setRemaining(n=>Math.max(0,n-1));}}}finally{setBusy(false);setMessage(errors.join(" "));}
+  try{for(const file of selected){try{const prepared=await prepareReportImage(file);if(!alive.current)return;const url=URL.createObjectURL(prepared.thumb);urls.current.add(url);setRows(old=>[...old,{id:crypto.randomUUID(),name:file.name,prepared,url,itemId:"",reviewed:false}]);}catch(e){errors.push(file.name+": "+(e instanceof Error?e.message:"Cannot prepare photo."));}finally{setRemaining(n=>Math.max(0,n-1));}}}finally{setBusy(false);setMessage(errors.join(" "));}
  }
  async function suggest(){
   if(busy||!admin||!consent)return;

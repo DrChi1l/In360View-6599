@@ -1,3 +1,4 @@
+import {photoCaptureLabel} from "../../shared/photo-capture-time";
 import type { ReportTemplateConfig } from "../../shared/report-template";
 import { recordedCheckInFindings } from "./check-in-findings";
 import { CHECK_IN_TITLE_PATH, CHECK_IN_TITLE_UNITS } from "./check-in-title";
@@ -100,7 +101,9 @@ export type PdfPhoto = {
   keyId?: string | null;
   alarmId?: string | null;
   caption: string | null;
+  /** Legacy fixtures may supply upload time; it is never used as evidence time. */
   createdAt?: Date | null;
+  captureTime?: string | null;
   storageKey: string;
   thumbKey: string | null;
 };
@@ -1238,7 +1241,7 @@ function meterName(type: string) {
 
 /* ------------------------------------------------------------------ rooms */
 
-type GridImage = { image: PDFImage | null; caption: string; sub?: string | null; url?: string | null; recordedAt?: Date | null };
+type GridImage = { image: PDFImage | null; caption: string; sub?: string | null; url?: string | null; captureTime?: string | null };
 
 function drawEvidenceImage(d: Doc,image: PDFImage|null,x:number,y:number,width:number,height:number) {
   if(image) {d.page.drawImage(image,{x,y,width,height});return;}
@@ -1255,7 +1258,7 @@ function drawPhotoPairs(d: Doc, images: GridImage[]) {
     const pair=images.slice(i,i+columns).map(p=>{
       const size=p.image ? p.image.scaleToFit(cellW-12,maxH) : { width:cellW-12,height:76 };
       const captions=d.wrap(p.caption+(p.url?" · View photo":""),d.bold,9,cellW-12);
-      const sub=d.wrap([p.sub,p.recordedAt?"Recorded "+ukDateTime(p.recordedAt):null,!p.image?"Image unavailable in this export; verify the original record.":null].filter(Boolean).join(" · "),d.regular,8,cellW-12);
+      const sub=d.wrap([p.sub,photoCaptureLabel(p.captureTime),!p.image?"Image unavailable in this export; verify the original record.":null].filter(Boolean).join(" · "),d.regular,8,cellW-12);
       return {...p,...size,captions,sub};
     });
     const rowH=Math.max(...pair.map(p=>p.height+p.captions.length*12+p.sub.length*11))+18;
@@ -1269,7 +1272,7 @@ function drawPhotoPairs(d: Doc, images: GridImage[]) {
         if(p.url)drawLink(d,p.url,{x,y,width:p.width,height:p.height});
         d.y=y-8;
         d.text(p.caption,{size:9,font:d.bold,gapAfter:3});
-        d.text([p.sub,p.recordedAt?"Recorded "+ukDateTime(p.recordedAt):null,!p.image?"Image unavailable in this export; verify the original record.":null].filter(Boolean).join(" · "),{size:8,gapAfter:12});
+        d.text([p.sub,photoCaptureLabel(p.captureTime),!p.image?"Image unavailable in this export; verify the original record.":null].filter(Boolean).join(" · "),{size:8,gapAfter:12});
       }
       continue;
     }
@@ -1298,7 +1301,7 @@ function drawInventoryPhotos(d: Doc, images: GridImage[]) {
   const imageSize=image.scaleToFit(imageW-16,176);
   const caption=d.wrap(p.caption+(p.url?" · Open photo":""),d.bold,9,notesW);
   const description=d.wrap(p.sub??"",d.regular,9,notesW);
-  const date=p.recordedAt?"Taken "+ukDateTime(p.recordedAt):"";
+  const date=photoCaptureLabel(p.captureTime);
   const height=Math.max(imageSize.height+20,42+13*(caption.length+description.length+(date?1:0)));
   if(height>250){drawPhotoPairs(d,images);return;}
   d.ensure(height+9);
@@ -1332,7 +1335,7 @@ function drawCompactItem(d: Doc, number: string, item: PdfReportData["rooms"][nu
     {t:notes,f:d.regular,size:10,c:INK,gap:4},
   ].filter(field=>field.t).map(field=>({...field,lines:d.wrap(field.t,field.f,field.size,leftWidth)}));
   const cap=d.wrap(photo.caption+(photo.url?" · View photo":""),d.bold,9,rightWidth);
-  const detail=d.wrap([photo.sub,photo.recordedAt?"Recorded "+ukDateTime(photo.recordedAt):null].filter(Boolean).join(" · "),d.regular,8,rightWidth);
+  const detail=d.wrap([photo.sub,photoCaptureLabel(photo.captureTime)].filter(Boolean).join(" · "),d.regular,8,rightWidth);
   const img=photo.image.scaleToFit(rightWidth,120);
   const height=22+Math.max(fields.reduce((n,f)=>n+f.lines.length*f.size*1.38+f.gap,0),img.height+7+cap.length*12+detail.length*11);
   if(height>230)return false;
@@ -1691,7 +1694,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   if (!midTerm) await mapPdfWork(data.photos, inventoryEncoder ? 6 : 4, loadImage);
   const renderGroup = async (rows: {photo:PdfPhoto; caption:string; sub?:string|null}[]) => {
     const images = await mapPdfWork(rows, 4, async ({photo,caption,sub}) => ({
-      image:await loadImage(photo),caption,sub:sub??null,recordedAt:photo.createdAt,url:galleryImageLink(data.galleryUrl,photo.id),
+      image:await loadImage(photo),caption,sub:sub??null,captureTime:photo.captureTime,url:galleryImageLink(data.galleryUrl,photo.id),
     }));
     for (const row of images) if (!row.image) missing.add(row.caption);
     return images;

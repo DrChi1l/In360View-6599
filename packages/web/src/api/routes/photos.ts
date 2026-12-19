@@ -1,3 +1,4 @@
+import {normalizeCaptureTime} from "../../shared/photo-capture-time";
 import { deleteDetachedPhotoObjects } from "../lib/report-photo-retention";
 import { ORPCError } from "@orpc/server";
 import { and, eq, isNull, sql, or } from "drizzle-orm";
@@ -8,7 +9,7 @@ import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { newId } from "../lib/ids";
-import { presignGet, presignPut, putObject } from "../lib/s3";
+import { deleteObject, presignGet, presignPut, putObject } from "../lib/s3";
 import {cleanTenantImage} from "../lib/tenant-image";
 import { authed } from "../middleware/auth";
 import { assertEditable, loadReport } from "./reports";
@@ -94,6 +95,7 @@ export const photos = {
         height: z.number().int().optional().nullable(),
         size: z.number().int().optional().nullable(),
         caption: z.string().max(300).optional().nullable(),
+        captureTime: z.string().max(48).optional().nullable(),
         clientId: z.string().max(80).optional().nullable(),
       }),
     )
@@ -158,6 +160,7 @@ export const photos = {
         height: input.height ?? null,
         size: input.size ?? null,
         caption: input.caption ?? null,
+        captureTime: normalizeCaptureTime(input.captureTime),
         clientId: input.clientId ?? null,
         sortOrder: Number(max ?? -1) + 1,
       }).returning();

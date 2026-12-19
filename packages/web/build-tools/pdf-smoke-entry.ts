@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { PNG } from "pngjs";
-import { PDFDocument, PDFName, PDFDict, PDFString, PDFArray, PDFNumber } from "pdf-lib";
+import { PDFDocument, PDFName, PDFDict, PDFString, PDFArray, PDFNumber, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import { buildReportPdf, IncompletePdfEvidence, type PdfReportData } from "../src/api/lib/pdf";
 // The exporter accepts an injected object reader for isolated tests: no customer records or storage calls.
 const now=new Date("2026-11-17T13:56:00Z");
@@ -21,6 +21,26 @@ for(const type of ["check_in","check_out","mid_term","inventory_only"]) {
  const bytes=await buildReportPdf(data,reader);
  assert((await PDFDocument.load(bytes)).getPageCount() >= 2);
  console.log("PDF smoke test passed:",type,bytes.length);
+}
+
+// The rendered evidence caption must use the original time or explicitly
+// say it is unavailable, never the later upload time on a legacy record.
+for (const type of ["check_in","check_out","mid_term","inventory_only"]) {
+ const photo={...sample.photos[0],storageKey:"fixture/available.png",caption:"Original photo",captureTime:"2026-07-04T09:08:57.000Z",createdAt:new Date("2026-12-19T18:41:00Z")};
+ const legacy={...photo,id:"legacy",caption:"Legacy photo",captureTime:null};
+ const bytes=await buildReportPdf({...sample,report:{...sample.report,type},photos:[photo,legacy],logoBytes:image},reader);
+ const pdf=await PDFDocument.load(bytes);
+ const seen=pdf.context.enumerateIndirectObjects().flatMap(([_,obj])=>{
+  if(!(obj instanceof PDFRawStream)||obj.dict.has(PDFName.of("Subtype"))||obj.dict.has(PDFName.of("Length1")))return [];
+  try {
+   const operators=Buffer.from(decodePDFRawStream(obj).decode()).toString("latin1");
+   return Array.from(operators.matchAll(/<([0-9a-f]+)> Tj/gi),m=>Buffer.from(m[1],"hex").toString("latin1"));
+  }catch{return [];}
+ }).join(" ");
+ assert(seen.includes("Taken 04/07/2026, 10:08"),"Missing original capture time in "+type);
+ assert(seen.includes("Capture time unavailable"),"Missing unknown-time label in "+type);
+ assert(!seen.includes("18:41"),"Upload time leaked into evidence caption in "+type);
+ console.log("Capture timestamp smoke passed:",type);
 }
 
 const reviewed:PdfReportData={...sample,report:{...sample.report,status:"signed",lockedAt:now},logoBytes:image,signatures:[{...sample.signatures[0],storageKey:"fixture/available.png"},{signerRole:"tenant",signerName:"Test tenant",signerEmail:null,statement:"Reviewed with observations",signedAt:now,storageKey:"fixture/available.png"}],tenantReview:{shareId:"fixture",sentTo:null,sentAt:null,snapshotHash:"synthetic",submittedAt:now.toISOString(),status:"submitted",name:"Test tenant",approval:"with_observations",declaration:"Reviewed with observations",signatureKey:"fixture/available.png",groups:[{key:"item:item",label:"Kitchen — Walls",comments:["Synthetic observation"],photos:[],history:[{key:"item:item",decision:"accepted",comment:"Verified",reviewer:"Test clerk",at:now.toISOString()}]}],finalRecord:null},finalReview:true};

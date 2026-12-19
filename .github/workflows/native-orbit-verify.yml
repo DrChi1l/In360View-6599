@@ -77,9 +77,23 @@ jobs:
           set -euo pipefail
           udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d,reverse=True) for x in d[k] if "iPhone" in x["name"] and x.get("isAvailable",True)))')
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
-          # Test-only: keep the genuine launch cover visible for screenshot sampling.
-          # Do not change its SVG, clock, native props or reduced-motion detection.
-          python3 -c 'from pathlib import Path; p=Path("components/app-launch-screen.tsx"); s=p.read_text(); key="const delay=launchExitDelay("; assert key in s; p.write_text(s.replace(key,"const delay=30000+launchExitDelay("))'
+          # Test-only: mount the real launch view in isolation before running
+          # the otherwise unmodified startup and foreground checks.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("app/_layout.tsx")
+          s=p.read_text()
+          assert "<LanguageProvider><Startup/></LanguageProvider>" in s
+          fixture="""function MotionFixture(){
+           const [live,setLive]=useState(true);
+           useEffect(()=>{const timer=setTimeout(()=>setLive(false),45000);return()=>clearTimeout(timer);},[]);
+           if(!live)return <Startup/>;
+           return <View style={{flex:1}}><AppLaunchScreen active={true} ready={false} onFinish={()=>{}}/></View>;
+          }
+          """
+          s=s.replace("export default function RootLayout(){", fixture+"export default function RootLayout(){")
+          p.write_text(s.replace("<LanguageProvider><Startup/></LanguageProvider>","<LanguageProvider><MotionFixture/></LanguageProvider>"))
+          PY
           npx --no-install expo prebuild --platform ios --clean --no-install
           cd ios
           pod install
@@ -124,7 +138,7 @@ jobs:
           xcrun simctl ui "$udid" appearance light
           mkdir -p "$RUNNER_TEMP/orbit-frames"
           xcrun simctl launch "$udid" uk.co.in360view.app
-          for n in $(seq 1 18); do
+          for n in $(seq 1 24); do
             xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/orbit-frames/frame-$n.png"
             sleep 0.15
           done

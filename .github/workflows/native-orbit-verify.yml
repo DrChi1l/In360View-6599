@@ -78,7 +78,7 @@ jobs:
           udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d,reverse=True) for x in d[k] if "iPhone" in x["name"] and x.get("isAvailable",True)))')
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
           # Test-only: give screenshots time to capture the real launch animation.
-          python3 -c 'from pathlib import Path; p=Path("app/_layout.tsx"); s=p.read_text(); assert "minimumMs={warming?0:450}" in s; p.write_text(s.replace("minimumMs={warming?0:450}", "minimumMs={warming?0:4500}"))'
+          python3 -c 'from pathlib import Path; p=Path("app/_layout.tsx"); s=p.read_text(); assert "minimumMs={warming?0:450}" in s; p.write_text(s.replace("minimumMs={warming?0:450}", "minimumMs={warming?0:7500}"))'
           npx --no-install expo prebuild --platform ios --clean --no-install
           cd ios
           pod install
@@ -121,12 +121,16 @@ jobs:
             test "$success" = 1
           }
           xcrun simctl ui "$udid" appearance light
-          xcrun simctl launch "$udid" uk.co.in360view.app
           mkdir -p "$RUNNER_TEMP/orbit-frames"
-          for n in $(seq 1 12); do
-            xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/orbit-frames/frame-$n.png" >/dev/null 2>&1
-            sleep 0.2
-          done
+          command -v ffmpeg
+          xcrun simctl io "$udid" recordVideo --codec=h264 --force "$RUNNER_TEMP/orbit-launch.mp4" &
+          recorder=$!
+          sleep 2
+          xcrun simctl launch "$udid" uk.co.in360view.app
+          sleep 14
+          kill -INT "$recorder"
+          wait "$recorder" || true
+          ffmpeg -hide_banner -loglevel error -i "$RUNNER_TEMP/orbit-launch.mp4" -vf 'fps=8,scale=390:-1' "$RUNNER_TEMP/orbit-frames/frame-%03d.png"
           check_screen
           xcrun simctl launch "$udid" com.apple.Preferences
           sleep 3

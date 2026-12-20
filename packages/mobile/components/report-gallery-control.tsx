@@ -1,9 +1,10 @@
 import {useEffect,useState} from "react";
 import {Action,Line,Panel} from "./mobile-ui";
 import {reportGalleryEnabled,reportGallerySupported,setReportGalleryEnabled} from "../lib/report-gallery";
-import {reportGalleryName} from "../lib/report-gallery-names";
+import {Platform} from "react-native";
+import {reportGalleryName,reportGalleryTitle} from "../lib/report-gallery-names";
 
-export function ReportGalleryControl({owner,reportId,disabled}:{owner:string;reportId:string;disabled?:boolean}){
+export function ReportGalleryControl({owner,reportId,address,disabled}:{owner:string;reportId:string;address?:string;disabled?:boolean}){
  const [enabled,setEnabled]=useState<boolean|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  useEffect(()=>{
   let active=true;
@@ -19,7 +20,7 @@ export function ReportGalleryControl({owner,reportId,disabled}:{owner:string;rep
   finally{setBusy(false);}
  }
  return <Panel><Line>{enabled===null?"Camera roll copies":enabled?"Camera roll copies on":"Camera roll copies off"}</Line>
- {enabled&&<Line muted>New camera shots are saved to {reportGalleryName(reportId)} in Photos. Existing library photos aren’t copied again. Photos may sync with your phone’s cloud backup.</Line>}
+ {enabled&&<Line muted>New camera shots are saved to {Platform.OS==="ios"?reportGalleryTitle(address):reportGalleryName(reportId)} in Photos. Existing library photos aren’t copied again. Photos may sync with your phone’s cloud backup.</Line>}
  {!!message&&<Line>{message}</Line>}
  {enabled!==null&&<Action kind="quiet" icon="images-outline" label={enabled?"Turn off camera roll copies":"Turn on camera roll copies"} disabled={busy||disabled} onPress={()=>void update(!enabled)}/>}
  </Panel>;

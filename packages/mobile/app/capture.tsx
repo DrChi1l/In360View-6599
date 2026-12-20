@@ -1,5 +1,6 @@
 import {ReportGalleryControl} from "@/components/report-gallery-control";
 import {saveCameraShotToGallery} from "@/lib/report-gallery";
+import {propertyAlbumAddress} from "@/lib/report-gallery-names";
 import {cameraRollWarning} from "@/lib/automatic-photo-save";
 import {downloadDraft,enableVault,type DraftRow,type LocalDraft} from "@/lib/offline";
 import {queueOfflinePhoto} from "@/lib/offline-photos";
@@ -8,7 +9,7 @@ import {useEffect,useRef,useState} from "react";
 import {type CameraView,useCameraPermissions} from "expo-camera";
 import {PinchCamera} from "@/components/pinch-camera";
 import {ITEM_PHOTO_LIMIT,MOBILE_PHOTO_BATCH_LIMIT} from "../../web/src/api/lib/evidence-photo-limits";
-import {Alert,Image,Pressable,ScrollView,Text,View} from "react-native";
+import {Alert,Image,Platform,Pressable,ScrollView,Text,View} from "react-native";
 import {useLocalSearchParams,useRouter} from "expo-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
@@ -38,6 +39,9 @@ export default function Capture(){
  const [pinching,setPinching]=useState(false);
  const [cameraRollNotice,setCameraRollNotice]=useState("");
  const captureAlbumId=reportId??propertyId;
+ const albumProperty=useQuery({queryKey:["property",propertyId],queryFn:()=>client.properties.get({id:propertyId!,mobileWorkspace:true}),enabled:Platform.OS==="ios"&&!!scope&&!!propertyId,staleTime:30_000,retry:false});
+ const albumReport=useQuery({queryKey:["inspection",reportId],queryFn:()=>client.reports.get({id:reportId!}),enabled:Platform.OS==="ios"&&!!scope&&!propertyId&&!!reportId,staleTime:30_000,retry:false});
+ const albumAddress=propertyAlbumAddress(propertyId?albumProperty.data?.property:albumReport.data?.property);
  const roomQuery=useQuery({queryKey:["guru-room",reportId],queryFn:()=>client.reports.get({id:reportId!}),enabled:guru});
  const targetRoom=roomQuery.data?.rooms.find(r=>r.id===roomId);
  const roomItems=targetRoom?.items??[];
@@ -119,7 +123,13 @@ export default function Capture(){
   if(!scope||sessionUserId()!==scope){try{new File(photo.uri).delete();}catch{}throw Error("Sign in again before taking a photo.");}
   add([{uri:photo.uri,id,caption:"",width:photo.width,owned:true,captureTime:captureTimeFromExif(photo.exif)??shutterTime}]);
   if(remaining===1){R(false);M("review");}
-  if(captureAlbumId)setCameraRollNotice(cameraRollWarning(await saveCameraShotToGallery(scope,captureAlbumId,id,photo.uri,()=>sessionUserId()===scope)));
+  if(captureAlbumId){
+   // A metadata fetch may have finished while the shutter was open.
+   const details=propertyId
+    ? cache.getQueryData<typeof albumProperty.data>(["property",propertyId])
+    : cache.getQueryData<typeof albumReport.data>(["inspection",reportId]);
+   setCameraRollNotice(cameraRollWarning(await saveCameraShotToGallery(scope,captureAlbumId,id,photo.uri,()=>sessionUserId()===scope,propertyAlbumAddress(details?.property)||albumAddress)));
+  }
  });
  const account=useQuery({queryKey:["photo-backup-account",scope],queryFn:()=>client.account.me(),enabled:!!scope&&!!reportId&&!propertyId&&!meterId&&!keyId&&!alarmId});
  const canSaveOnPhone=!!(scope&&account.data?.id===scope&&!account.data.disabled&&["clerk","admin"].includes(account.data.role)&&reportId&&!propertyId&&!meterId&&!keyId&&!alarmId);
@@ -180,7 +190,7 @@ export default function Capture(){
  });
  return <Screen compact scrollEnabled={!pinching} title={guru?"Guru photo sorting":propertyId?"Property cover photograph":"Photograph evidence"} subtitle={guru?"Capture or import up to 80 room photos":itemId?`Up to ${ITEM_PHOTO_LIMIT} photos per item`:propertyId?"One cover photograph":`Capture or import up to ${MOBILE_PHOTO_BATCH_LIMIT} photos at a time`}>
  <PhotoStorageAdvice/>
- {scope&&captureAlbumId&&<ReportGalleryControl owner={scope} reportId={captureAlbumId} disabled={work.busy}/>}
+ {scope&&captureAlbumId&&<ReportGalleryControl owner={scope} reportId={captureAlbumId} address={albumAddress} disabled={work.busy}/>}
  {!!cameraRollNotice&&<Line>{cameraRollNotice}</Line>} 
  <Action kind="quiet" icon="chevron-back" label="Back" disabled={work.busy} onPress={back}/>
  {work.error&&<Panel><Line>{work.error}</Line><Line muted>Photos already saved are kept. Retry the remaining photos.</Line></Panel>}

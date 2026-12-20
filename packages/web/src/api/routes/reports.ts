@@ -242,12 +242,12 @@ export const reports = {
       .select()
       .from(schema.rooms)
       .where(eq(schema.rooms.reportId, report.id))
-      .orderBy(schema.rooms.sortOrder),
+      .orderBy(schema.rooms.sortOrder,schema.rooms.id),
       db
       .select()
       .from(schema.items)
       .where(eq(schema.items.reportId, report.id))
-      .orderBy(schema.items.sortOrder),
+      .orderBy(schema.items.sortOrder,schema.items.id),
       db
       .select({
         id: schema.photos.id,

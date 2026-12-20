@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
@@ -7,6 +7,11 @@ import { templateFor } from "../lib/domain";
 import { newId,newReference } from "../lib/ids";
 import { authed } from "../middleware/auth";
 import { assertEditable, loadReport } from "./reports";
+import { reportArchiveId } from "../lib/report-archive";
+import { deleteDetachedPhotoObjects } from "../lib/report-photo-retention";
+import { checklistRoomType } from "../lib/mid-term";
+import { cloneInspectionItemShape, inspectionCloneName, isExactInspectionPermutation, sameInspectionOrder } from "../../shared/inspection-structure";
+
 
 async function loadRoom(roomId: string, userId: string, role?: string | null) {
   const [room] = await db.select().from(schema.rooms).where(eq(schema.rooms.id, roomId));
@@ -32,7 +37,114 @@ const offlineItem=z.object({condition:offlineGrade,cleanliness:offlineClean,note
 const offlineSummary=z.object({tenantPresent:z.boolean(),weather:z.string().max(120),summaryNotes:z.string().max(6000),maintenanceIssues:z.string().max(6000),tenantObservations:z.string().max(6000)}).strict();
 function offlineIdList(ids:string[]){return ids.length===new Set(ids).size;}
 function offlineConflict(message:string):never{throw new ORPCError("CONFLICT",{message});}
+async function lockDraftForLayout(tx:Parameters<Parameters<typeof db.transaction>[0]>[0],reportId:string,ownerId:string){
+  const [current] = await tx.select().from(schema.reports).where(and(eq(schema.reports.id, reportId), eq(schema.reports.userId, ownerId))).for("update");
+  if(!current) throw new ORPCError("NOT_FOUND");
+  assertEditable(current);
+  const [archived] = await tx.select({id:schema.auditLog.id}).from(schema.auditLog).where(and(eq(schema.auditLog.id,reportArchiveId(current.id)),eq(schema.auditLog.action,"archived")));
+  const [signed] = await tx.select({id:schema.signatures.id}).from(schema.signatures).where(eq(schema.signatures.reportId,current.id)).limit(1);
+  const [shared] = await tx.select({id:schema.tenantReports.id}).from(schema.tenantReports).where(eq(schema.tenantReports.sourceReportId,current.id)).limit(1);
+  if(current.status!=="draft"||archived||signed||shared) throw new ORPCError("CONFLICT",{message:"Only an active draft that hasn’t been signed or shared can be edited here."});
+  return current;
+}
 export const inspection = {
+  removeDraftPhotograph: authed.input(z.object({reportId:z.string().min(1).max(120),id:z.string().min(1).max(120)})).handler(async({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    const key=await db.transaction(async tx=>{
+      const draft=await lockDraftForLayout(tx,report.id,context.user.id);
+      const scope=and(eq(schema.photos.reportId,draft.id),eq(schema.photos.id,input.id));
+      const [photo]=await tx.select().from(schema.photos).where(scope).for("update");
+      if(!photo)throw new ORPCError("NOT_FOUND",{message:"This photo is no longer in the draft."});
+      if(photo.clientId==="mid-term-cover")throw new ORPCError("BAD_REQUEST",{message:"Use the report cover settings to change the cover photo."});
+      await tx.delete(schema.photos).where(scope);
+      await tx.update(schema.reports).set({updatedAt:new Date(),pdfKey:null,pdfGeneratedAt:null}).where(eq(schema.reports.id,draft.id));
+      return [photo.storageKey,photo.thumbKey];
+    });
+    await deleteDetachedPhotoObjects(key);
+    return {ok:true as const};
+  }),
+
+  /** Draft-only list actions. Keep records/photos attached to stable IDs when reordering. */
+  editStructure: authed.input(z.object({
+    reportId: z.string().min(1).max(120),
+    roomId: z.string().min(1).max(120).optional(),
+    change: z.discriminatedUnion("action", [
+      z.object({action:z.literal("rename"), id:z.string().min(1).max(120), name:z.string().trim().min(1).max(160)}),
+      z.object({action:z.literal("clone"), id:z.string().min(1).max(120)}),
+      z.object({action:z.literal("delete"), id:z.string().min(1).max(120)}),
+      z.object({action:z.literal("reorder"), before:z.array(z.string().min(1).max(120)).min(2).max(2500), ordered:z.array(z.string().min(1).max(120)).min(2).max(2500)}),
+    ]),
+  })).handler(async ({input,context})=>{
+    const report = await loadReport(input.reportId, context.user.id, context.user.role);
+    const result=await db.transaction(async tx=>{
+      const current=await lockDraftForLayout(tx,report.id,context.user.id);
+      const detachedKeys:(string|null)[]=[];
+
+      const roomScope = eq(schema.rooms.reportId,current.id);
+      const rooms = await tx.select().from(schema.rooms).where(roomScope).orderBy(asc(schema.rooms.sortOrder),asc(schema.rooms.id)).for("update");
+      if(rooms.some(room=>room.roomType===checklistRoomType)) throw new ORPCError("CONFLICT",{message:"The standard inspection checklist keeps its built-in order."});
+      const room = input.roomId ? rooms.find(row=>row.id===input.roomId) : undefined;
+      if(input.roomId&&!room) throw new ORPCError("NOT_FOUND",{message:"Room not found in this report."});
+      const itemScope = room ? and(eq(schema.items.reportId,current.id),eq(schema.items.roomId,room.id)) : undefined;
+      const items = itemScope ? await tx.select().from(schema.items).where(itemScope).orderBy(asc(schema.items.sortOrder),asc(schema.items.id)).for("update") : [];
+      const rows = room ? items : rooms;
+      const change = input.change;
+      let clonedId: string|null = null;
+      if(change.action==="reorder"){
+        if(!sameInspectionOrder(rows.map(row=>row.id),change.before)||!isExactInspectionPermutation(change.before,change.ordered))
+          throw new ORPCError("CONFLICT",{message:"The list has changed. Refresh and try again."});
+        // Update as a single statement, never leave a partial order behind.
+        const sorted = sql<number>`case ${sql.join(change.ordered.map((id, index)=>sql`when ${room?schema.items.id:schema.rooms.id} = ${id} then ${index}::integer`),sql.raw(" "))} else ${room?schema.items.sortOrder:schema.rooms.sortOrder} end`;
+        if(room) await tx.update(schema.items).set({sortOrder:sorted}).where(itemScope!);
+        else await tx.update(schema.rooms).set({sortOrder:sorted}).where(roomScope);
+      }else{
+        const target=rows.find(row=>row.id===change.id);
+        if(!target) throw new ORPCError("NOT_FOUND",{message:"This row is no longer in the list."});
+        const whereItem=and(itemScope,eq(schema.items.id,target.id));
+        const whereRoom=and(roomScope,eq(schema.rooms.id,target.id));
+        if(change.action==="rename"){
+          if(!room&&change.name.length>120)throw new ORPCError("BAD_REQUEST",{message:"Room name must be 120 characters or fewer."});
+          if(room)await tx.update(schema.items).set({name:change.name,updatedAt:new Date()}).where(whereItem);
+          else await tx.update(schema.rooms).set({name:change.name,updatedAt:new Date()}).where(whereRoom);
+        }else if(change.action==="clone"){
+          const name=inspectionCloneName(target.name,rows.map(row=>row.name),room?160:120);
+          const sortOrder=(rows.at(-1)?.sortOrder??-1)+1;
+          if(room){
+            const item=items.find(row=>row.id===target.id)!;
+            clonedId=newId("itm");
+            await tx.insert(schema.items).values({...cloneInspectionItemShape(item),id:clonedId,roomId:room.id,reportId:current.id,name,sortOrder});
+            await tx.update(schema.rooms).set({completed:false,updatedAt:new Date()}).where(and(roomScope,eq(schema.rooms.id,room.id)));
+          }else{
+            const source=rooms.find(row=>row.id===target.id)!;
+            const sourceItems=await tx.select().from(schema.items).where(and(eq(schema.items.reportId,current.id),eq(schema.items.roomId,source.id))).orderBy(asc(schema.items.sortOrder),asc(schema.items.id));
+            const newRoomId=newId("rm");clonedId=newRoomId;
+            await tx.insert(schema.rooms).values({id:newRoomId,reportId:current.id,name,sortOrder,roomType:source.roomType});
+            for(let i=0;i<sourceItems.length;i+=150){
+              await tx.insert(schema.items).values(sourceItems.slice(i,i+150).map((item,j)=>({...cloneInspectionItemShape(item),id:newId("itm"),reportId:current.id,roomId:newRoomId,sortOrder:i+j})));
+            }
+          }
+        }else{
+          if(!room&&rooms.length<=1)throw new ORPCError("CONFLICT",{message:"Keep at least one room in the inspection."});
+          const photoScope=eq(schema.photos.reportId,current.id);
+          if(room){
+            detachedKeys.push(...(await tx.delete(schema.photos).where(and(photoScope,eq(schema.photos.itemId,target.id))).returning({key:schema.photos.storageKey,thumb:schema.photos.thumbKey})).flatMap(p=>[p.key,p.thumb]));
+            await tx.delete(schema.items).where(whereItem);
+          }else{
+            const roomItems=tx.select({id:schema.items.id}).from(schema.items).where(and(eq(schema.items.reportId,current.id),eq(schema.items.roomId,target.id)));
+            detachedKeys.push(...(await tx.delete(schema.photos).where(and(photoScope,inArray(schema.photos.itemId,roomItems))).returning({key:schema.photos.storageKey,thumb:schema.photos.thumbKey})).flatMap(p=>[p.key,p.thumb]));
+            detachedKeys.push(...(await tx.delete(schema.photos).where(and(photoScope,eq(schema.photos.roomId,target.id))).returning({key:schema.photos.storageKey,thumb:schema.photos.thumbKey})).flatMap(p=>[p.key,p.thumb]));
+            await tx.delete(schema.items).where(and(eq(schema.items.reportId,current.id),eq(schema.items.roomId,target.id)));
+            await tx.delete(schema.rooms).where(whereRoom);
+          }
+        }
+      }
+      await tx.update(schema.reports).set({updatedAt:new Date(),pdfKey:null,pdfGeneratedAt:null}).where(eq(schema.reports.id,current.id));
+      return {ok:true as const,clonedId,detachedKeys};
+    });
+    if(result.detachedKeys.length)await deleteDetachedPhotoObjects(result.detachedKeys);
+    return {ok:result.ok,clonedId:result.clonedId};
+  }),
+
   createOfflineDraft: authed.input(z.object({
     id:z.string().regex(/^rep_[a-f0-9]{32}$/),propertyId:z.string().min(1).max(120),
     type:z.enum(["check_in","check_out","mid_term","inventory_only"]),

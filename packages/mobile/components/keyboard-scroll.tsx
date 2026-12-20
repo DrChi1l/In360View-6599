@@ -1,4 +1,4 @@
-import {createContext,useContext,useRef,useState,useEffect,useCallback} from "react";
+import {createContext,useContext,useRef,useState,useEffect,useCallback,useImperativeHandle,type ReactNode,type Ref} from "react";
 import {Keyboard,Platform,ScrollView,TextInput,View,type ScrollViewProps,type TextInputProps,type KeyboardEvent} from "react-native";
 import {recordNativeInteraction} from "@/lib/native-idle";
 import {keyboardOverlap,revealFocusedInput} from "@/lib/keyboard-layout";
@@ -8,8 +8,9 @@ export function FocusInput(props:TextInputProps){
  const ref=useRef<TextInput>(null),focus=useContext(FocusContext);
  return <TextInput {...props} ref={ref} onChangeText={text=>{if(Platform.OS!=="web")recordNativeInteraction();props.onChangeText?.(text);}} onFocus={e=>{focus?.focus(ref.current);props.onFocus?.(e);}} onBlur={e=>{focus?.blur(ref.current);props.onBlur?.(e);}} onContentSizeChange={e=>{props.onContentSizeChange?.(e);if(ref.current?.isFocused())focus?.reveal();}}/>;
 }
-export function KeyboardScroll({children,...props}:ScrollViewProps){
+export function KeyboardScroll({children,footer,externalScrollRef,...props}:ScrollViewProps&{footer?:ReactNode;externalScrollRef?:Ref<ScrollView>}){
  const scroll=useRef<ScrollView>(null),viewport=useRef<View>(null),focused=useRef<TextInput|null>(null);
+ useImperativeHandle(externalScrollRef,()=>scroll.current!,[]);
  const offset=useRef(0),keyboardTop=useRef<number|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const [inset,setInset]=useState(0);
  const reveal=useCallback(()=>{
@@ -39,6 +40,6 @@ export function KeyboardScroll({children,...props}:ScrollViewProps){
  useEffect(()=>{reveal();},[inset,reveal]);
  return <FocusContext.Provider value={{focus:input=>{focused.current=input;const metrics=Keyboard.metrics?.();if(metrics)keyboardTop.current=metrics.screenY;update();},blur:input=>{if(focused.current===input)focused.current=null;},reveal}}>
  <View ref={viewport} collapsable={false} style={{flex:1,paddingBottom:inset}} onLayout={update}>
- <ScrollView {...props} ref={scroll} style={[{flex:1},props.style]} automaticallyAdjustKeyboardInsets={false} keyboardShouldPersistTaps={props.keyboardShouldPersistTaps??"handled"} keyboardDismissMode={props.keyboardDismissMode??(Platform.OS==="ios"?"interactive":"on-drag")} scrollEventThrottle={16} onLayout={event=>{props.onLayout?.(event);reveal();}} onScroll={event=>{offset.current=event.nativeEvent.contentOffset.y;props.onScroll?.(event);}}>{children}</ScrollView>
+ <ScrollView {...props} ref={scroll} style={[{flex:1},props.style]} automaticallyAdjustKeyboardInsets={false} keyboardShouldPersistTaps={props.keyboardShouldPersistTaps??"handled"} keyboardDismissMode={props.keyboardDismissMode??(Platform.OS==="ios"?"interactive":"on-drag")} scrollEventThrottle={16} onLayout={event=>{props.onLayout?.(event);reveal();}} onScroll={event=>{offset.current=event.nativeEvent.contentOffset.y;props.onScroll?.(event);}}>{children}</ScrollView>{footer}
  </View></FocusContext.Provider>;
 }

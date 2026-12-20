@@ -5,7 +5,7 @@ import {Alert,Image,Modal,PanResponder,Platform,Pressable,ScrollView,Text,View,u
 import {SafeAreaProvider,SafeAreaView} from "react-native-safe-area-context";
 import {useColors} from "@/hooks/use-colors";
 import {useColorScheme} from "@/hooks/use-color-scheme";
-import {inspectionPhotoSwipe} from "@/lib/inspection-photo-swipe";
+import {inspectionPhotoSwipeResponder} from "@/lib/inspection-photo-swipe";
 import {recordNativeInteraction} from "@/lib/native-idle";
 import {Action,Line,Section} from "@/components/mobile-ui";
 import {inspectionDropIndex} from "../../web/src/shared/inspection-structure";
@@ -121,21 +121,11 @@ export function InspectionGallery({photos,limit,inline=false,actions,onDelete,de
  const pick=useCallback((id:string)=>{interacted();setPhotoId(id);setFallback(false);setConfirmDelete(false);},[]);
  const close=useCallback(()=>{interacted();setPhotoId(null);setConfirmDelete(false);},[]);
  const swipesEnabled=!!current&&!confirmDelete&&!deleting;
- const viewerPan=useMemo(()=>{
-  let usedMultipleFingers=false;
-  return PanResponder.create({
-   onMoveShouldSetPanResponder:(_event,g)=>swipesEnabled&&g.numberActiveTouches===1&&!!inspectionPhotoSwipe(g.dx,g.dy,true),
-   onPanResponderGrant:(_event,g)=>{usedMultipleFingers=g.numberActiveTouches>1;},
-   onPanResponderMove:(_event,g)=>{if(g.numberActiveTouches>1)usedMultipleFingers=true;},
-   onPanResponderRelease:(_event,g)=>{
-    if(!swipesEnabled||usedMultipleFingers||g.numberActiveTouches>1)return;
-    const action=inspectionPhotoSwipe(g.dx,g.dy);
-    if(action==="close"){close();return;}
-    const next=action==="next"?photos[index+1]:action==="previous"?photos[index-1]:undefined;
-    if(next)pick(next.id);
-   },
-  });
- },[swipesEnabled,photos,index,close,pick]);
+ const viewerPan=useMemo(()=>PanResponder.create(inspectionPhotoSwipeResponder(swipesEnabled,action=>{
+  if(action==="close"){close();return;}
+  const next=photos[index+(action==="next"?1:-1)];
+  if(next)pick(next.id);
+ })),[swipesEnabled,photos,index,close,pick]);
  const [selecting,setSelecting]=useState(false);
  const [selected,setSelected]=useState<string[]>([]);
  const canSelect=!!onDelete&&selecting;
@@ -176,8 +166,10 @@ export function InspectionGallery({photos,limit,inline=false,actions,onDelete,de
    <SafeAreaProvider style={{flex:1,backgroundColor:c.background}}>
    <SafeAreaView accessibilityViewIsModal edges={["top","right","bottom","left"]} style={{flex:1,padding:16,gap:10,backgroundColor:c.background}}>
     <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Line>Photo {index+1} of {photos.length}</Line><Action kind="secondary" icon="close-outline" label="Close" onPress={close}/></View>
-    <View {...viewerPan.panHandlers} style={{flex:1}}>
+    <View collapsable={false} {...viewerPan.panHandlers} style={{flex:1}}>
+    <View pointerEvents="none" style={{flex:1}}>
     {!!current&&<Image key={current.id} accessibilityLabel={current.caption||"Inspection photograph"} source={{uri:(!fallback&&current.fullUrl)||current.thumbUrl}} resizeMode="contain" style={{flex:1,width:"100%",borderRadius:8}} onError={()=>setFallback(true)}/>}
+    </View>
     </View>
     {!!current?.caption&&<Line>{current.caption}</Line>}
     <View style={{flexDirection:"row",gap:8}}><FootAction kind="secondary" label="Previous" disabled={index<=0} onPress={()=>pick(photos[index-1]!.id)}/><FootAction kind="secondary" label="Next" disabled={index<0||index>=photos.length-1} onPress={()=>pick(photos[index+1]!.id)}/></View>

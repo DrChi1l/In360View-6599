@@ -47,9 +47,12 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_DISTRIBUTION_P12: ${{ secrets.IOS_DISTRIBUTION_P12 }}
+          IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+          IOS_APP_STORE_PROFILE: ${{ secrets.IOS_APP_STORE_PROFILE }}
         run: |
           set -euo pipefail
-          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY APPLE_TEAM_ID; do
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY APPLE_TEAM_ID IOS_DISTRIBUTION_P12 IOS_DISTRIBUTION_P12_PASSWORD IOS_APP_STORE_PROFILE; do
             if [[ -z "${!name}" ]]; then
               echo "::error::Missing GitHub Actions secret: $name"
               exit 1
@@ -110,17 +113,91 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_DISTRIBUTION_P12: ${{ secrets.IOS_DISTRIBUTION_P12 }}
+          IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+          IOS_APP_STORE_PROFILE: ${{ secrets.IOS_APP_STORE_PROFILE }}
         run: |
           set -euo pipefail
           umask 077
-          KEY_PATH="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
-          trap 'rm -f "$KEY_PATH"' EXIT
+          SAFEDIR="$(mktemp -d "$RUNNER_TEMP/ios-sign.XXXXXX")"
+          KEYCHAIN="$SAFEDIR/signing.keychain-db"
+          KEY_PATH="$SAFEDIR/AuthKey_$ASC_KEY_ID.p8"
+          ORIGINAL_KEYCHAINS=()
+          while IFS= read -r line; do
+            case "$line" in *\"*) ORIGINAL_KEYCHAINS+=("${line#*\"}");; esac
+          done < <(security list-keychains -d user)
+          for i in "${!ORIGINAL_KEYCHAINS[@]}"; do ORIGINAL_KEYCHAINS[$i]="${ORIGINAL_KEYCHAINS[$i]%\"}"; done
+          PROFILE_DEST=""
+          cleanup() {
+            security list-keychains -d user -s "${ORIGINAL_KEYCHAINS[@]}" >/dev/null 2>&1 || true
+            security delete-keychain "$KEYCHAIN" >/dev/null 2>&1 || true
+            if [[ -n "$PROFILE_DEST" ]]; then rm -f "$PROFILE_DEST"; fi
+            rm -rf "$SAFEDIR"
+          }
+          trap cleanup EXIT
           printf '%s\n' "$ASC_PRIVATE_KEY" > "$KEY_PATH"
-          unset ASC_PRIVATE_KEY
+          printf '%s' "$IOS_DISTRIBUTION_P12" | /usr/bin/base64 -D > "$SAFEDIR/signing.p12"
+          printf '%s' "$IOS_APP_STORE_PROFILE" | /usr/bin/base64 -D > "$SAFEDIR/profile.mobileprovision"
+          unset ASC_PRIVATE_KEY IOS_DISTRIBUTION_P12 IOS_APP_STORE_PROFILE
           openssl pkey -in "$KEY_PATH" -noout
-          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          security cms -D -i "$SAFEDIR/profile.mobileprovision" > "$SAFEDIR/profile.plist"
+          PROFILE_UUID=$(python3 - "$SAFEDIR/profile.plist" "$APPLE_TEAM_ID" "$IN360VIEW_IOS_PUSH" <<'PYPROFILE'
+          import datetime, plistlib, re, sys
+          filename, team, push = sys.argv[1:]
+          with open(filename, 'rb') as f:
+              p = plistlib.load(f)
+          e = p.get("Entitlements", {})
+          expire = p["ExpirationDate"].replace(tzinfo=datetime.timezone.utc)
+          if (team not in p.get("TeamIdentifier", []) or
+              e.get("com.apple.developer.team-identifier") != team or
+              e.get("application-identifier") != team + ".uk.co.in360view.app" or
+              "ProvisionedDevices" in p or p.get("ProvisionsAllDevices") or
+              e.get("get-task-allow") is not False or
+              (push == "true" and e.get("aps-environment") != "production") or
+              not p.get("DeveloperCertificates") or
+              expire <= datetime.datetime.now(datetime.timezone.utc) or
+              not re.fullmatch(r"[0-9A-Fa-f-]{36}", p.get("UUID", ""))):
+              sys.exit("Invalid or expired App Store provisioning profile for In360View.")
+          print(p["UUID"])
+          PYPROFILE
+          )
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 32)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 7200 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" "${ORIGINAL_KEYCHAINS[@]}"
+          security import "$SAFEDIR/signing.p12" -f pkcs12 -P "$IOS_DISTRIBUTION_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security -k "$KEYCHAIN"
+          unset IOS_DISTRIBUTION_P12_PASSWORD
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          unset KEYCHAIN_PASSWORD
+          IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" | python3 -c '
+          import hashlib, plistlib, re, sys
+          with open(sys.argv[1], "rb") as f:
+              profile = plistlib.load(f)
+          certs = {hashlib.sha1(der).hexdigest().upper() for der in profile["DeveloperCertificates"]}
+          identities = [x for x in re.findall(r"([0-9A-F]{40}) \"Apple Distribution:[^\"]+\"", sys.stdin.read()) if x in certs]
+          if len(identities) != 1:
+              sys.exit("The Apple Distribution private key and provisioning profile do not match.")
+          print(identities[0])' "$SAFEDIR/profile.plist")
+          PROFILES_DIR="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$PROFILES_DIR"
+          PROFILE_DEST="$PROFILES_DIR/$PROFILE_UUID.mobileprovision"
+          cp "$SAFEDIR/profile.mobileprovision" "$PROFILE_DEST"
+          # Set signing only on the app target. Passing a provisioning profile to
+          # xcodebuild globally would also apply it to the CocoaPods targets.
+          ruby -rxcodeproj -e '
+          project, scheme, team, identity, profile = ARGV
+          p = Xcodeproj::Project.open(project)
+          target = p.targets.find { |t| t.name == scheme && t.product_type == "com.apple.product-type.application" }
+          abort "In360View application target missing" unless target
+          cfg = target.build_configurations.find { |c| c.name == "Release" }
+          abort "In360View Release configuration missing" unless cfg
+          cfg.build_settings.merge!({"CODE_SIGN_STYLE"=>"Manual", "DEVELOPMENT_TEAM"=>team, "CODE_SIGN_IDENTITY"=>identity, "PROVISIONING_PROFILE_SPECIFIER"=>profile})
+          p.save
+          ' "ios/$SCHEME.xcodeproj" "$SCHEME" "$APPLE_TEAM_ID" "$IDENTITY" "$PROFILE_UUID"
+          AUTH=(-authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           ARCHIVE="$RUNNER_TEMP/In360View.xcarchive"
-          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic "${AUTH[@]}" archive
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" archive
           APP="$ARCHIVE/Products/Applications/In360View.app"
           if [[ ! -f "$APP/main.jsbundle" ]]; then
             echo "::error::Archive succeeded but the expected In360View app bundle was not found."
@@ -138,7 +215,7 @@ jobs:
               exit 1
             fi
             case "$APS_ENV" in
-              development|production) echo "Signed archive contains the Apple Push entitlement." ;;
+              production) echo "Signed archive contains the Apple Push entitlement." ;;
               *) echo "::error::The signed iPhone archive contains an unsupported Apple Push entitlement."; exit 1 ;;
             esac
           fi
@@ -154,8 +231,11 @@ jobs:
           OPTIONS="$RUNNER_TEMP/ExportOptions.plist"
           /usr/libexec/PlistBuddy -c 'Add :method string app-store-connect' "$OPTIONS"
           /usr/libexec/PlistBuddy -c 'Add :destination string upload' "$OPTIONS"
-          /usr/libexec/PlistBuddy -c 'Add :signingStyle string automatic' "$OPTIONS"
+          /usr/libexec/PlistBuddy -c 'Add :signingStyle string manual' "$OPTIONS"
           /usr/libexec/PlistBuddy -c "Add :teamID string $APPLE_TEAM_ID" "$OPTIONS"
-          /usr/libexec/PlistBuddy -c 'Add :manageAppVersionAndBuildNumber bool true' "$OPTIONS"
+          /usr/libexec/PlistBuddy -c 'Add :manageAppVersionAndBuildNumber bool false' "$OPTIONS"
+          /usr/libexec/PlistBuddy -c "Add :signingCertificate string $IDENTITY" "$OPTIONS"
+          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles dict' "$OPTIONS"
+          /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:uk.co.in360view.app string $PROFILE_UUID" "$OPTIONS"
           xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OPTIONS" -exportPath "$RUNNER_TEMP/In360View-export" "${AUTH[@]}"
           echo "Upload completed. Apple must process the build before it appears in TestFlight." >> "$GITHUB_STEP_SUMMARY"

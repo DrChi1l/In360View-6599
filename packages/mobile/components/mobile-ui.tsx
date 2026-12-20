@@ -2,8 +2,8 @@ import {recordNativeInteraction} from "@/lib/native-idle";
 import {useStartupScreen} from "@/lib/startup-screen";
 import type {LaunchDestination,LaunchScreenState} from "@/lib/startup-readiness";
 import {useLanguage} from "@/lib/language";
-import type { ReactNode } from "react";
-import { Image,Platform,Pressable,RefreshControl,StyleSheet,Text,View } from "react-native";
+import type { ReactNode, Ref } from "react";
+import { Image,Platform,Pressable,RefreshControl,StyleSheet,Text,View, type ScrollView, type ScrollViewProps } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
@@ -16,7 +16,7 @@ const wordmarks={
  dark:require("../../web/public/images/logo-wordmark.png"),
 };
 export const brand="#12065C";
-export function Screen({title,subtitle,children,header,refreshing,onRefresh,topAction,compact=false,scrollEnabled=true,startup}:{title:string;subtitle?:string;children:ReactNode;header?:ReactNode;refreshing?:boolean;onRefresh?:()=>void;topAction?:ReactNode;compact?:boolean;scrollEnabled?:boolean;startup?:{screen:LaunchDestination;state?:LaunchScreenState}}){
+export function Screen({title,subtitle,children,header,refreshing,onRefresh,topAction,compact=false,scrollEnabled=true,footer,scrollViewRef,onScroll,onContentSizeChange,onScrollLayout,startup}:{title:string;subtitle?:string;children:ReactNode;header?:ReactNode;refreshing?:boolean;onRefresh?:()=>void;topAction?:ReactNode;compact?:boolean;scrollEnabled?:boolean;footer?:ReactNode;scrollViewRef?:Ref<ScrollView>;onScroll?:ScrollViewProps["onScroll"];onContentSizeChange?:ScrollViewProps["onContentSizeChange"];onScrollLayout?:ScrollViewProps["onLayout"];startup?:{screen:LaunchDestination;state?:LaunchScreenState}}){
  const c=useColors();const {t}=useLanguage();
  const chrome=workspaceChrome(useColorScheme()??"light");
  const launch=useStartupScreen(startup?.screen,startup?.state);
@@ -26,7 +26,7 @@ export function Screen({title,subtitle,children,header,refreshing,onRefresh,topA
   <Image accessibilityLabel="In360View" onLoadEnd={launch?.onLogoLoadEnd} source={wordmarks[chrome.wordmark]} style={{width:110,height:23}} resizeMode="contain"/>
   <Text style={{fontSize:10,fontWeight:"700",color:chrome.label,letterSpacing:1.15,flexShrink:1}}>{t("WORKSPACE")}</Text>
  </View>
- <KeyboardScroll style={{flex:1,backgroundColor:c.background}} scrollEnabled={scrollEnabled} keyboardShouldPersistTaps="handled" refreshControl={onRefresh?<RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.primary}/>:undefined} contentContainerStyle={{paddingBottom:40,flexGrow:1}} showsVerticalScrollIndicator={false}>
+ <KeyboardScroll footer={footer} externalScrollRef={scrollViewRef} onScroll={onScroll} onContentSizeChange={onContentSizeChange} onLayout={onScrollLayout} style={{flex:1,backgroundColor:c.background}} scrollEnabled={scrollEnabled} keyboardShouldPersistTaps="handled" refreshControl={onRefresh?<RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.primary}/>:undefined} contentContainerStyle={{paddingBottom:footer?20:40,flexGrow:1}} showsVerticalScrollIndicator={false}>
  <View style={{backgroundColor:c.card,paddingHorizontal:16,paddingTop:compact?12:15,paddingBottom:12,gap:6,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:c.border}}>
  <View style={{flexDirection:"row",alignItems:"center",gap:10}}><Text accessibilityRole="header" style={{flex:1,color:c.foreground,fontSize:compact?20:24,fontWeight:"700",letterSpacing:-.7}}>{t(title)}</Text>{topAction}</View>
  {subtitle&&<Text style={{color:c.mutedForeground,fontSize:12,lineHeight:16}}>{t(subtitle)}</Text>}{header}

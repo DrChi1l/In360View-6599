@@ -1,6 +1,7 @@
 import {useNetworkState} from "expo-network";
-import {useEffect,useState} from "react";
-import {Alert,Image,Keyboard,Linking,View,Text,Pressable} from "react-native";
+import {useCallback,useEffect,useRef,useState,type ReactNode} from "react";
+import {Alert,BackHandler,Keyboard,Linking,Modal,Platform,View,Text,Pressable,type ScrollView} from "react-native";
+import {SafeAreaView} from "react-native-safe-area-context";
 import {Ionicons} from "@expo/vector-icons";
 import {useLocalSearchParams,useRouter} from "expo-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
@@ -10,27 +11,87 @@ import {ITEM_PHOTO_LIMIT} from "../../web/src/api/lib/evidence-photo-limits";
 import {Screen,Panel,Line,Action,QueryState,reportType,Section,NavRow,Progress,StatusChip} from "@/components/mobile-ui";
 import {useColors} from "@/hooks/use-colors";
 import {Field,Choices,useWork} from "@/components/editor-ui";
-import {SwipeDelete} from "@/components/swipe-delete";
+import {KeyboardScroll} from "@/components/keyboard-scroll";
+import {FootAction,InspectionFooter,InspectionGallery,InspectionRatings,InspectionRows,type InspectionRow} from "@/components/inspection-layout";
+import {moveInspectionRow,sameInspectionOrder,type DraftStructureChange} from "../../web/src/shared/inspection-structure";
 import {MidTermCover} from "@/components/mid-term-cover";
 import {appendGuruNote,guruNote,observationsForItem,tidyGuruNote} from "../../web/src/web/lib/guru";
 import {midTermSections,checklistRoomType} from "../../web/src/api/lib/mid-term";
 const grades=["excellent","good","fair","poor","damaged","na"] as const;
 const cleans=["clean","generally_clean","fair","poor","very_poor","na"] as const;
 type Grade=typeof grades[number];type Clean=typeof cleans[number];
+const changes=["unchanged","changed","damaged","missing","cleaning_required"] as const;
+type Change=typeof changes[number];
 type Detail=Awaited<ReturnType<typeof client.reports.get>>;
 type Room=Detail["rooms"][number];type Item=Room["items"][number];
-const confirm=(title:string,fn:()=>void)=>Alert.alert(title,"This action cannot be undone.",[{text:"Cancel",style:"cancel"},{text:"Continue",style:"destructive",onPress:fn}]);
-function PhotoActions({reportId,roomId,itemId,count,disabled=false,beforeOpen}:{reportId:string;roomId?:string;itemId?:string;count:number;disabled?:boolean;beforeOpen?:(next:()=>void)=>void}){
+function PhotoActions({reportId,roomId,itemId,count,disabled=false,beforeOpen,compact=false}:{reportId:string;roomId?:string;itemId?:string;count:number;disabled?:boolean;compact?:boolean;beforeOpen?:(next:()=>void)=>void}){
  const router=useRouter();const full=!!itemId&&count>=ITEM_PHOTO_LIMIT;
  const open=(source:"camera"|"library")=>{const next=()=>router.push({pathname:"/capture",params:{reportId,...(roomId?{roomId}:{}),...(itemId?{itemId}:{}),source}});if(beforeOpen)beforeOpen(next);else next();};
- return <Panel><Section title={itemId?"Item photographs":"Evidence photographs"} detail={itemId?`${count} / ${ITEM_PHOTO_LIMIT} photos saved`:count+" photos saved"}/><View style={{flexDirection:"row",gap:8}}><View style={{flex:1}}><Action icon="camera-outline" label="Take photos" disabled={disabled||full} onPress={()=>open("camera")}/></View><View style={{flex:1}}><Action kind="secondary" icon="images-outline" label="Upload photos" disabled={disabled||full} onPress={()=>open("library")}/></View></View>{full&&<Line muted>Photo limit reached. Remove a photograph to make space.</Line>}{itemId&&!full&&<Line muted>Capture or select multiple photos before saving.</Line>}</Panel>;
+ const buttons=<View style={{flexDirection:"row",gap:8}}><FootAction icon="camera-outline" label="Take photos" kind="secondary" disabled={disabled||full} onPress={()=>open("camera")}/><FootAction kind="secondary" icon="images-outline" label="From library" disabled={disabled||full} onPress={()=>open("library")}/></View>;
+ if(compact)return <>{buttons}{full&&<Line muted>Photo limit reached. Remove a photograph to make space.</Line>}</>;
+ return <Panel><Section title={itemId?"Item photographs":"Evidence photographs"} detail={itemId?`${count} / ${ITEM_PHOTO_LIMIT} photos saved`:count+" photos saved"}/>{buttons}{full&&<Line muted>Photo limit reached. Remove a photograph to make space.</Line>}</Panel>;
 }
-function Editor({room,item,reportId,refresh,locked,onSaved,onNext,nextLabel}:{room:Room;item?:Item;reportId:string;refresh:()=>Promise<unknown>;locked:boolean;onSaved:(roomPatch:Partial<Room>,itemPatches?:Array<{id:string}&Partial<Item>>)=>void;onNext:()=>void;nextLabel:string}){
- const source=item??room;const c=useColors();const work=useWork();const [name,N]=useState(source.name);const [condition,C]=useState<Grade|null>(grades.find(v=>v===source.condition)??null);const [cleanliness,L]=useState<Clean|null>(cleans.find(v=>v===source.cleanliness)??null);const [notes,T]=useState(source.notes??"");const [description,D]=useState(item?.description??"");const [done,F]=useState(room.completed);const [qty,Q]=useState(String(item?.quantity??1));const [change,H]=useState<"unchanged"|"changed"|"damaged"|"missing"|"cleaning_required"|null>(item?.changeStatus as any??null);
- const [guruOpen,setGuruOpen]=useState(false);const [observed,setObserved]=useState<string[]>([]);const options=observationsForItem(name);const suggested=guruNote(condition,cleanliness,observed.filter(v=>options.includes(v)));const combined=appendGuruNote(notes,suggested);
- const save=(advance:boolean)=>work.run(async()=>{const values={id:source.id,name,condition,cleanliness,notes};if(item){const quantity=Number(qty);if(!Number.isInteger(quantity)||quantity<0||quantity>99)throw Error("Quantity must be 0–99.");const fields={...values,description,quantity,changeStatus:change};const saved=await client.inspection.updateItem(fields);onSaved({},[{...fields,...saved,id:item.id}]);}else{const fields={...values,completed:advance||done};const saved=await client.inspection.updateRoom(fields);onSaved({...fields,...saved});F(fields.completed);}if(advance)onNext();});
- if(locked)return <Panel><Line>{source.name}</Line><Line muted>{source.condition??"Not assessed"} · {source.cleanliness??"Not assessed"}</Line><Line>{item?.description??""} {source.notes??""}</Line></Panel>;
- return <Panel><Field label={item?"Item name":"Room name"} value={name} onChange={N}/><Section title="Condition"/><Choices values={grades} value={condition} onChange={C}/><Section title="Cleanliness"/><Choices values={cleans} value={cleanliness} onChange={L}/>{item&&<><Field label="Quantity" value={qty} onChange={Q}/><Field label="Description" value={description} onChange={D} multiline clearable/><Line>Change since previous inspection (optional)</Line><Choices values={["unchanged","changed","damaged","missing","cleaning_required"] as const} value={change} onChange={H}/></>}<Field label="Observations" value={notes} onChange={T} multiline clearable/><Action kind="secondary" icon="sparkles-outline" label="Guru Smart Fill" onPress={()=>setGuruOpen(v=>!v)}/>{guruOpen&&<Panel><Line muted>Select only observations you personally verified. Guru will not infer defects or ratings from photos.</Line><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{options.map(o=><Pressable key={o} accessibilityRole="button" accessibilityState={{selected:observed.includes(o)}} onPress={()=>setObserved(prev=>prev.includes(o)?prev.filter(v=>v!==o):[...prev,o])} style={{padding:8,minHeight:36,borderRadius:4,borderWidth:1,borderColor:c.border,backgroundColor:observed.includes(o)?c.primary:c.card}}><Text style={{fontSize:12,color:observed.includes(o)?c.primaryForeground:c.primary}}>{o}</Text></Pressable>)}</View><Line>{suggested||"Choose ratings or observations to generate a note."}</Line><Action label="Add suggested note" disabled={!suggested||combined===notes||combined.length>4000} onPress={()=>{T(combined);setObserved([]);setGuruOpen(false);}}/><Action kind="secondary" label="Tidy existing wording" disabled={!notes.trim()||tidyGuruNote(notes)===notes} onPress={()=>T(tidyGuruNote(notes))}/></Panel>}{!item&&<Action kind="secondary" icon={done?"checkmark-circle":"ellipse-outline"} label={done?"Room marked complete":"Mark room complete"} onPress={()=>F(!done)}/>}<Action kind="primary" icon="arrow-forward" label={work.busy?"Saving…":nextLabel} disabled={work.busy||!name.trim()} onPress={()=>void save(true)}/><Action kind="secondary" icon="checkmark" label="Save changes" disabled={work.busy||!name.trim()} onPress={()=>void save(false)}/><Action kind="danger" label={item?"Remove item":"Remove room"} disabled={work.busy} onPress={()=>confirm("Remove "+source.name+"?",()=>work.run(async()=>{if(item)await client.inspection.removeItem({id:item.id});else await client.inspection.removeRoom({id:room.id});await refresh();}))}/>{work.error&&<Line>{work.error}</Line>}</Panel>;
+function Editor({room,item,locked,onSaved,onNext,nextLabel,onDirty,frame,gallery,offline=false}:{room:Room;item?:Item;locked:boolean;onSaved:(roomPatch:Partial<Room>,itemPatches?:Array<{id:string}&Partial<Item>>)=>void;onNext:()=>void;nextLabel:string;onDirty?:(dirty:boolean)=>void;frame?:(content:ReactNode,footer?:ReactNode)=>ReactNode;gallery?:(beforeOpen:(next:()=>void)=>void,disabled:boolean)=>ReactNode;offline?:boolean}){
+ const source=item??room;const c=useColors();const work=useWork();
+ const [name,N]=useState(source.name);
+ const [condition,C]=useState<Grade|null>(grades.find(v=>v===source.condition)??null);
+ const [cleanliness,L]=useState<Clean|null>(cleans.find(v=>v===source.cleanliness)??null);
+ const [notes,T]=useState(source.notes??"");const [description,D]=useState(item?.description??"");const [done,F]=useState(room.completed);
+ const [qty,Q]=useState(String(item?.quantity??1));const [change,H]=useState<Change|null>(item?.changeStatus as Change??null);
+ const [details,setDetails]=useState(false);const [changeOpen,setChangeOpen]=useState(!!change);
+ const [guruOpen,setGuruOpen]=useState(false);const [observed,setObserved]=useState<string[]>([]);
+ const options=observationsForItem(name);const suggested=guruNote(condition,cleanliness,observed.filter(v=>options.includes(v)));const combined=appendGuruNote(notes,suggested);
+ const dirty=!locked&&(name!==source.name||condition!==(source.condition??null)||cleanliness!==(source.cleanliness??null)||notes!==(source.notes??"")||(!item?done!==room.completed:description!==(item.description??"")||qty!==String(item.quantity??1)||change!==(item.changeStatus??null)));
+ useEffect(()=>{onDirty?.(dirty);},[dirty,onDirty]);
+ const save=(advance:boolean,after?:()=>void)=>work.run(async()=>{
+   Keyboard.dismiss();
+   const values={id:source.id,name:name.trim(),condition,cleanliness,notes};
+   if(!values.name)throw Error("Enter a name before saving.");
+   if(item){
+     if(!/^\d{1,2}$/.test(qty))throw Error("Quantity must be a whole number from 0 to 99.");
+     const quantity=Number(qty),fields={...values,description,quantity,changeStatus:change};
+     const saved=await client.inspection.updateItem(fields);
+     N(values.name);Q(String(quantity));onSaved({},[{...fields,...saved,id:item.id}]);
+   }else{
+     if(advance&&!done)throw Error("Confirm you’ve inspected this room before continuing.");
+     const fields={...values,completed:done};
+     const saved=await client.inspection.updateRoom(fields);
+     N(values.name);onSaved({...fields,...saved});F(fields.completed);
+   }
+   onDirty?.(false);
+   if(advance)onNext();else after?.();
+ });
+ const beforeOpen=(next:()=>void)=>{if(!dirty)next();else void save(false,next);};
+ const readonly=<><Panel><Line>{source.name}</Line><Line muted>{source.condition??"Not assessed"} · {source.cleanliness??"Not assessed"}</Line><Line>{item?.description??""} {source.notes??""}</Line></Panel>{gallery?.(next=>next(),false)}</>;
+ if(locked)return frame?frame(readonly):readonly;
+ const guru=<>{guruOpen&&<Panel><Line muted>Select only observations you personally verified. Guru will not infer defects or ratings from photos.</Line><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{options.map(o=><Pressable key={o} accessibilityRole="button" accessibilityState={{selected:observed.includes(o)}} onPress={()=>setObserved(prev=>prev.includes(o)?prev.filter(v=>v!==o):[...prev,o])} style={{padding:8,minHeight:44,borderRadius:7,borderWidth:1,borderColor:c.border,backgroundColor:observed.includes(o)?c.primary:c.card}}><Text style={{fontSize:12,color:observed.includes(o)?c.primaryForeground:c.primary}}>{o}</Text></Pressable>)}</View><Line>{suggested||"Choose ratings or observations to generate a note."}</Line><Action label="Add suggested note" disabled={!suggested||combined===notes||combined.length>4000} onPress={()=>{T(combined);setObserved([]);setGuruOpen(false);}}/><Action kind="secondary" label="Tidy existing wording" disabled={!notes.trim()||tidyGuruNote(notes)===notes} onPress={()=>T(tidyGuruNote(notes))}/></Panel>}</>;
+ const warning=work.error||"";
+ const blocked=work.busy||offline||!name.trim();
+ if(item){
+   const content=<View pointerEvents={work.busy?"none":"auto"} style={{gap:8}}>
+    <Section title="Assessment" action={<Action kind="quiet" label={details?"Hide item details":`Quantity · ${qty}`} onPress={()=>setDetails(v=>!v)}/>}/>
+    <Panel>{details&&<><Field label="Item name" value={name} onChange={N}/><Field label="Quantity" value={qty} onChange={Q}/></>}
+     <InspectionRatings label="Condition" values={grades} value={condition} onChange={C}/>
+     <InspectionRatings label="Cleanliness" values={cleans} value={cleanliness} onChange={L}/>
+     <Field label="Description" value={description} onChange={D} multiline/>
+    </Panel>
+    {gallery?.(beforeOpen,work.busy||offline)}
+    <Section title="Observations" action={<Action kind="quiet" icon="sparkles-outline" label="Guru Smart Fill" onPress={()=>setGuruOpen(v=>!v)}/>}/>
+    <Field label="Inspection observations" value={notes} onChange={T} multiline/>{guru}
+    <NavRow title="Change since previous inspection" detail={change?change.replaceAll("_"," "):"Optional"} icon={changeOpen?"chevron-up":"chevron-down"} onPress={()=>setChangeOpen(v=>!v)}/>
+    {changeOpen&&<Choices values={changes} value={change} onChange={H}/>}
+   </View>;
+   const footer=<InspectionFooter note={warning||undefined}><FootAction kind="secondary" label="Save here" disabled={blocked} onPress={()=>void save(false)}/><FootAction label={work.busy?"Saving…":nextLabel} icon="arrow-forward" disabled={blocked} onPress={()=>void save(true)}/></InspectionFooter>;
+   return frame?frame(content,footer):<>{content}{footer}</>;
+ }
+ return <Panel><Field label="Room name" value={name} onChange={N}/><InspectionRatings label="Condition" values={grades} value={condition} onChange={C}/><InspectionRatings label="Cleanliness" values={cleans} value={cleanliness} onChange={L}/>
+  <Field label="Observations" value={notes} onChange={T} multiline clearable/>
+  <Action kind="quiet" icon="sparkles-outline" label="Guru Smart Fill" onPress={()=>setGuruOpen(v=>!v)}/>{guru}
+  <Action kind="secondary" icon={done?"checkmark-circle":"ellipse-outline"} label={done?"Room marked complete":"I’ve inspected this room"} onPress={()=>F(!done)}/>
+  <Action kind="primary" icon="arrow-forward" label={work.busy?"Saving…":nextLabel} disabled={blocked||!done} onPress={()=>void save(true)}/>
+  <Action kind="secondary" icon="checkmark" label="Save room changes" disabled={blocked} onPress={()=>void save(false)}/>
+  {warning&&<Line>{warning}</Line>}
+ </Panel>;
 }
 function ChecklistEditor({room,locked,onSaved,onNext,nextLabel,onDirty,reportId,photos,onDelete,deleting,onRemoveSection}:{room:Room;locked:boolean;onSaved:(roomPatch:Partial<Room>,itemPatches?:Array<{id:string}&Partial<Item>>)=>void;onNext:()=>void;nextLabel:string;onDirty:(dirty:boolean)=>void;reportId:string;photos:Detail["photos"];onDelete:(item:Item,after?:()=>void)=>void;deleting:boolean;onRemoveSection:()=>void}){
  const template=midTermSections.find(s=>s.name===room.name);const c=useColors();
@@ -59,7 +120,7 @@ function ChecklistEditor({room,locked,onSaved,onNext,nextLabel,onDirty,reportId,
  {work.error&&<Line>{work.error}</Line>}</Panel>}
  </>;
 }
-function InspectionSummary({data,locked,isChecklist,done,total,continueInspection,openDelivery,onOpenPdf}:{data:Detail;locked:boolean;isChecklist:boolean;done:number;total:number;continueInspection:()=>void;openDelivery:()=>void;onOpenPdf?:()=>void}){
+function InspectionSummary({data,locked,isChecklist,done,total,openDelivery,onOpenPdf}:{data:Detail;locked:boolean;isChecklist:boolean;done:number;total:number;openDelivery:()=>void;onOpenPdf?:()=>void}){
  const c=useColors();
  const location=[data.property.city,data.property.postcode==="—"?null:data.property.postcode].filter(Boolean).join(" · ");
  const date=new Date(data.report.inspectionDate).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
@@ -85,7 +146,6 @@ function InspectionSummary({data,locked,isChecklist,done,total,continueInspectio
    <Progress value={done} total={total}/>
    {data.report.status!=="draft"&&done!==total&&<Line muted>Some sections were not marked complete. Section progress is separate from report status.</Line>}
    <Line muted>{data.photos.length} evidence photos</Line>
-   {done<total&&<Action kind="primary" icon="arrow-forward" label="Continue inspection" onPress={continueInspection}/>}
   </>}
  </View>;
 }
@@ -103,33 +163,76 @@ function RecordedRooms({rooms,openRoom}:{rooms:Detail["rooms"];openRoom:(id:stri
  </View>;
 }
 
+type LayoutOrder={scope:string;before:string[];ordered:string[]};
+type RowMenu={id:string;name:string;kind:"room"|"item";phase:"menu"|"rename"|"clone"|"delete"};
+const labelGrade=(v:string)=>v==="na"?"N/A":v.replaceAll("_"," ").replace(/^./,x=>x.toUpperCase());
+const isAssessed=(item:Item)=>!!item.condition&&!!item.cleanliness;
+
 export default function Inspection(){
- const {id,roomId:initialRoom,itemId:initialItem,from}=useLocalSearchParams<{id:string;roomId?:string;itemId?:string;from?:string}>();const router=useRouter();const cache=useQueryClient();const work=useWork();const c=useColors();
+ const {id,roomId:initialRoom,itemId:initialItem,from}=useLocalSearchParams<{id:string;roomId?:string;itemId?:string;from?:string}>();
+ const router=useRouter(),cache=useQueryClient(),work=useWork(),c=useColors(),menuWork=useWork();
  const network=useNetworkState(),offline=network.isConnected===false||network.isInternetReachable===false;
  const q=useQuery({queryKey:["inspection",id],queryFn:()=>client.reports.get({id}),enabled:!!id});const d=q.data;
- const [selected,S]=useState<string|null>(typeof initialRoom==="string"?initialRoom:null);const [itemId,J]=useState<string|null>(typeof initialItem==="string"?initialItem:null);const [newRoom,R]=useState("");const [newItem,I]=useState("");const [adding,A]=useState(false);const [overview,O]=useState(false);const [evidence,E]=useState(false);const [checklistDirty,setChecklistDirty]=useState(false);
- const invalidateOther=()=>void cache.invalidateQueries({predicate:query=>query.queryKey[0]!=="inspection",refetchType:"none"});const refresh=async()=>{await q.refetch();invalidateOther();};const room=d?.rooms.find(r=>r.id===selected);const item=room?.items.find(i=>i.id===itemId);const locked=!!d?.report.lockedAt;const checklist=room?.roomType===checklistRoomType;const isChecklist=d?.rooms.some(r=>r.roomType===checklistRoomType)??false;const done=d?.rooms.filter(r=>r.completed).length??0;const total=d?.rooms.length??0;
+ const [selected,S]=useState<string|null>(typeof initialRoom==="string"?initialRoom:null);
+ const [itemId,J]=useState<string|null>(typeof initialItem==="string"?initialItem:null);
+ const [newRoom,R]=useState("");const [newItem,I]=useState("");const [adding,A]=useState(false);
+ const [overview,O]=useState(false);const [evidence,E]=useState(false);const [checklistDirty,setChecklistDirty]=useState(false);
+ const [order,setOrder]=useState<LayoutOrder|null>(null);const [dragging,setDragging]=useState(false);
+ const [menu,setMenu]=useState<RowMenu|null>(null);const [name,setName]=useState("");
+ const [notice,setNotice]=useState("");const dirty=useRef(false);
+ const setEditorDirty=useCallback((value:boolean)=>{dirty.current=value;},[]);
+ const scroll=useRef<ScrollView>(null),measure=useRef({offset:0,viewport:0,content:0});
+ const invalidateOther=()=>void cache.invalidateQueries({predicate:query=>query.queryKey[0]!=="inspection",refetchType:"none"});
+ const refresh=async()=>{await q.refetch();invalidateOther();};
+ const room=d?.rooms.find(r=>r.id===selected);const item=room?.items.find(i=>i.id===itemId);
+ const locked=!!d?.report.lockedAt;
+ const checklist=room?.roomType===checklistRoomType;
+ const isChecklist=d?.rooms.some(r=>r.roomType===checklistRoomType)??false;
+ const done=d?.rooms.filter(r=>r.completed).length??0,total=d?.rooms.length??0;
+ const scope=room?.id??id;
+ const staged=order?.scope===scope?order:null;
+ const removal=useQuery({queryKey:["report-removal",id],queryFn:()=>client.reports.removalStatus({id}),enabled:!!d&&!offline});
+ const changeStructure=!!d&&d.report.status==="draft"&&!locked&&!offline&&!isChecklist&&!d.signatures.length&&!d.tenantReviewStatus&&!removal.data?.archived&&!q.isRefetchError;
  const photos=d?.photos.filter(p=>item?p.itemId===item.id:room?p.roomId===room.id:true)??[];
- const back=()=>{const go=()=>{setChecklistDirty(false);A(false);E(false);O(false);if(itemId)J(null);else if(selected)S(null);else if(router.canGoBack())router.back();else if(d?.report.propertyId)router.replace({pathname:"/property",params:{id:d.report.propertyId}});else router.replace("/(tabs)/explore");};if(checklistDirty)Alert.alert("Unsaved section","Save this section before leaving, or discard your unsaved edits.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:go}]);else go();};
+ const base=d?(room?.items??d.rooms):[];
+ const rowsById=new Map<string,Room|Item>(base.map(row=>[row.id,row]));
+ const ids=staged?.ordered??base.map(row=>row.id);
+ const pending=!!staged&&!sameInspectionOrder(staged.before,staged.ordered);
+ const reset=()=>{dirty.current=false;setChecklistDirty(false);A(false);E(false);O(false);setOrder(null);setDragging(false);setNotice("");measure.current.offset=0;};
+ const back=()=>{
+  if(dragging||work.busy||menuWork.busy)return;
+  const go=()=>{reset();if(itemId)J(null);else if(selected)S(null);else if(router.canGoBack())router.back();else if(d?.report.propertyId)router.replace({pathname:"/property",params:{id:d.report.propertyId}});else router.replace("/(tabs)/explore");};
+  if(pending||dirty.current||checklistDirty)Alert.alert("Unsaved changes","Save first, or discard your unsaved changes.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:go}]);else go();
+ };
+ useEffect(()=>{
+  if(Platform.OS!=="android"||!(selected||pending))return;
+  const sub=BackHandler.addEventListener("hardwareBackPress",()=>{back();return true;});
+  return()=>sub.remove();
+ });
  const openGuru=()=>{if(room&&!locked)router.push({pathname:"/capture",params:{reportId:id,roomId:room.id,guru:"1",source:"review"}});};
- const openRoom=(rid:string)=>{setChecklistDirty(false);S(rid);J(null);A(false);O(false);E(false);};
+ const openRoom=(rid:string)=>{reset();S(rid);J(null);};
+ const openItem=(iid:string)=>{reset();J(iid);};
  const nextRoom=room&&d?d.rooms[d.rooms.findIndex(r=>r.id===room.id)+1]:undefined;
  const nextItem=item&&room?room.items[room.items.findIndex(i=>i.id===item.id)+1]:undefined;
- const advanceRoom=()=>{if(nextRoom)openRoom(nextRoom.id);else{setChecklistDirty(false);S(null);J(null);A(false);O(false);E(false);}};
- const advanceItem=()=>{J(nextItem?.id??null);E(false);O(!nextItem);};
+ const advanceRoom=()=>{if(nextRoom)openRoom(nextRoom.id);else{reset();S(null);J(null);}};
+ const advanceItem=()=>{reset();J(nextItem?.id??null);O(!nextItem);};
  const saved=(roomPatch:Partial<Room>,itemPatches:Array<{id:string}&Partial<Item>>=[])=>{if(!room)return;const patches=new Map(itemPatches.map(p=>[p.id,p]));cache.setQueryData<Detail>(["inspection",id],old=>old?{...old,pdfUrl:null,rooms:old.rooms.map(r=>r.id!==room.id?r:{...r,...roomPatch,items:r.items.map(i=>({...i,...patches.get(i.id)}))})}:old);invalidateOther();};
- const deleteItem=(target:Item,after?:()=>void)=>{if(!room||locked||work.busy)return;Keyboard.dismiss();Alert.alert("Delete "+target.name+"?","This removes the item and its attached photographs from the report.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>void work.run(async()=>{await client.inspection.removeItem({id:target.id});cache.setQueryData<Detail>(["inspection",id],old=>old?{...old,pdfUrl:null,photos:old.photos.filter(p=>p.itemId!==target.id),rooms:old.rooms.map(r=>r.id===room.id?{...r,photoCount:old.photos.filter(p=>p.roomId===r.id&&p.itemId!==target.id).length,items:r.items.filter(it=>it.id!==target.id)}:r)}:old);if(itemId===target.id)J(null);after?.();invalidateOther();})}]);};
- const deleteSection=()=>{if(!room||locked||work.busy)return;if(total<=1){Alert.alert("Keep at least one section","An inspection needs at least one section.");return;}Keyboard.dismiss();const target=room;Alert.alert("Remove "+target.name+"?","All points, photographs and unsaved edits in this section will be removed. This cannot be undone.",[{text:"Cancel",style:"cancel"},{text:"Remove section",style:"destructive",onPress:()=>void work.run(async()=>{await client.inspection.removeRoom({id:target.id});cache.setQueryData<Detail>(["inspection",id],old=>old?{...old,pdfUrl:null,rooms:old.rooms.filter(r=>r.id!==target.id),photos:old.photos.filter(p=>p.roomId!==target.id&&!target.items.some(i=>i.id===p.itemId))}:old);setChecklistDirty(false);S(null);J(null);invalidateOther();})}]);};
- const removal=useQuery({queryKey:["report-removal",id],queryFn:()=>client.reports.removalStatus({id}),enabled:!!d&&!room});
+ // Preserve the standard mid-term checklist's existing question lifecycle.
+ const deleteItem=(target:Item,after?:()=>void)=>{if(!room||locked||work.busy)return;Keyboard.dismiss();Alert.alert("Delete "+target.name+"?","This removes the item and its attached photographs from the report.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>void work.run(async()=>{await client.inspection.removeItem({id:target.id});await refresh();after?.();})}]);};
+ const deleteSection=()=>{if(!room||locked||work.busy)return;if(total<=1){Alert.alert("Keep at least one section","An inspection needs at least one section.");return;}Keyboard.dismiss();const target=room;Alert.alert("Remove "+target.name+"?","All points, photographs and unsaved edits in this section will be removed. This cannot be undone.",[{text:"Cancel",style:"cancel"},{text:"Remove section",style:"destructive",onPress:()=>void work.run(async()=>{await client.inspection.removeRoom({id:target.id});await refresh();reset();S(null);J(null);})}]);};
+ const protectOffline=async()=>{
+  const account=await client.account.me();if(!account)throw Error("Sign in again before deleting.");
+  await assertNoPendingOfflineReport(account.id,id);
+ };
  const removeReport=()=>{
-  if(!d||work.busy)return;
+  if(!d||work.busy||pending)return;
   const ref=d.report.reference??reportType(d.report.type);
   const keep=d.report.status!=="draft"||locked||d.signatures.length>0;
   Alert.alert(keep?"Archive "+ref+"?":"Remove "+ref+" from this property?",
    keep?"The report leaves active lists, but the signed or completed record and existing shared copies stay intact."
      :"An unshared draft is permanently deleted. A report used as evidence is archived instead. The property and other reports stay in place.",
    [{text:"Cancel",style:"cancel"},{text:keep?"Archive report":"Remove report",style:"destructive",onPress:()=>void work.run(async()=>{
-    if(!keep){const account=await client.account.me();if(!account)throw Error("Sign in again before removing the report.");await assertNoPendingOfflineReport(account.id,id);}
+    if(!keep)await protectOffline();
     const result=await client.reports.removeFromMobile({id});
     await cache.invalidateQueries({predicate:query=>query.queryKey[0]!=="inspection",refetchType:"active"});
     cache.removeQueries({queryKey:["inspection",id],exact:true});
@@ -139,52 +242,142 @@ export default function Inspection(){
  };
  const openOffline=()=>router.push({pathname:"/offline",params:{reportId:id,openSaved:"1",...(room?{roomId:room.id}:{}),...(item?{itemId:item.id}:{})}});
  const openDelivery=()=>router.push({pathname:"/delivery",params:{id}});
- const nextRoomLabel=nextRoom?"Complete & next section":"Complete & review report";
+ const preview=()=>void work.run(async()=>{
+   if(!d)return;
+   if(d.tenantReviewStatus){openDelivery();return;}
+   const result=await client.documents.generate({reportId:id});
+   await Linking.openURL(result.url);
+ });
+ const nextRoomLabel=nextRoom?(checklist?"Complete & next section":"Complete & next room"):"Complete & review report";
  const nextItemLabel=nextItem?"Save & next item":"Save & review room";
- return <Screen key={item?.id??room?.id??"overview"} compact title={item?.name??room?.name??d?.property.addressLine1??"Inspection"} subtitle={d?room?`Section ${d.rooms.findIndex(r=>r.id===room.id)+1} of ${d.rooms.length}${item?` · Item ${room.items.findIndex(i=>i.id===item.id)+1} of ${room.items.length}`:""}`:reportType(d.report.type)+" · "+(d.report.reference??d.report.status):undefined}>
- <Action kind="quiet" icon="chevron-back" label={item?"Back to room":room?"All inspection sections":from==="property"?"Back to property":"Back"} onPress={back}/>
- {offline&&<Panel><Line>No internet connection. You can keep this screen open or continue a downloaded draft. Unsaved changes from the online editor don’t move to the offline draft.</Line>{id&&<Action kind="secondary" icon="cloud-offline-outline" label="Open offline copy" disabled={checklistDirty} onPress={openOffline}/>}</Panel>}
- {!offline&&room&&!locked&&d?.report.status==="draft"&&<Action kind="quiet" icon="cloud-offline-outline" label="Work offline" disabled={checklistDirty} onPress={openOffline}/>}
- <QueryState loading={q.isPending&&!offline} error={q.isError&&!offline} retry={()=>void q.refetch()}/>{work.error&&<Line>{work.error}</Line>}{room&&!item&&nextRoom&&<Line muted>Next section: {nextRoom.name}</Line>}
- {d&&<>
- {room&&checklist?<>{!locked&&<Action icon="sparkles-outline" label="Guru – sort section photos" disabled={checklistDirty} onPress={openGuru}/>}<ChecklistEditor key={room.id} room={room} locked={locked} onSaved={saved} onNext={advanceRoom} nextLabel={nextRoomLabel} onDirty={setChecklistDirty} reportId={id} photos={d.photos} onDelete={deleteItem} deleting={work.busy} onRemoveSection={deleteSection}/>{!locked&&<PhotoActions reportId={id} roomId={room.id} count={photos.length} disabled={checklistDirty}/> }</>:item&&room?<>{!locked&&<PhotoActions reportId={id} roomId={room.id} itemId={item.id} count={photos.length}/>} {!locked&&<Action kind="secondary" icon="sparkles-outline" label="Guru – sort photos across this room" onPress={openGuru}/>}<Section title="Item assessment"/><Editor key={item.id} reportId={id} room={room} item={item} locked={locked} refresh={refresh} onSaved={saved} onNext={advanceItem} nextLabel={nextItemLabel}/></>:room?<>
- {!locked&&<Panel><Progress value={room.items.filter(i=>i.condition&&i.cleanliness).length} total={room.items.length}/><Line muted>{room.completed?"Room marked complete":"Assess items, review the room and save its completion status."}</Line></Panel>}
- {!locked&&<Panel><Action icon="sparkles-outline" label="Guru – sort room photos" onPress={openGuru}/><Line muted>Import a whole room of photographs and review Guru’s item suggestions.</Line></Panel>}
- <Section title="Room items" action={!locked?<Action kind="quiet" icon="add" label={adding?"Cancel":"Add"} onPress={()=>A(!adding)}/>:undefined}/>
- {!locked&&<Line muted>Swipe left on an item to reveal Delete.</Line>}
- {room.items.map(i=>{const count=d.photos.filter(p=>p.itemId===i.id).length;const row=<NavRow title={i.name} detail={([i.condition,i.cleanliness].filter(Boolean).map(v=>String(v).replaceAll("_"," ")).join(" · ")||"Not assessed")+" · "+`${count}/${ITEM_PHOTO_LIMIT} photos`} icon={i.condition&&i.cleanliness?"checkmark-circle-outline":"cube-outline"} onPress={()=>{J(i.id);E(false);}}/>;if(locked)return <View key={i.id}>{row}</View>;return <SwipeDelete key={i.id} disabled={work.busy} onDelete={()=>deleteItem(i)}><View style={{flexDirection:"row",alignItems:"center",gap:6,backgroundColor:c.card}}><View style={{flex:1}}>{row}</View><Pressable accessibilityRole="button" accessibilityLabel={"Take photos of "+i.name} disabled={count>=ITEM_PHOTO_LIMIT||work.busy} onPress={()=>router.push({pathname:"/capture",params:{reportId:id,roomId:room.id,itemId:i.id,source:"camera"}})} style={{padding:9,minHeight:44,justifyContent:"center",opacity:count>=ITEM_PHOTO_LIMIT?0.4:1}}><Ionicons name="camera-outline" size={22} color={c.primary}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel={"Upload photos of "+i.name} disabled={count>=ITEM_PHOTO_LIMIT||work.busy} onPress={()=>router.push({pathname:"/capture",params:{reportId:id,roomId:room.id,itemId:i.id,source:"library"}})} style={{padding:9,minHeight:44,justifyContent:"center",opacity:count>=ITEM_PHOTO_LIMIT?0.4:1}}><Ionicons name="images-outline" size={22} color={c.primary}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel={"Delete "+i.name} disabled={work.busy} onPress={()=>deleteItem(i)} style={{padding:10,minHeight:44,justifyContent:"center"}}><Ionicons name="trash-outline" size={20} color={c.destructive}/></Pressable></View></SwipeDelete>;})}
- {adding&&!locked&&<Panel><Field label="Item name" value={newItem} onChange={I}/><Action kind="primary" label="Add item" disabled={work.busy||!newItem.trim()} onPress={()=>work.run(async()=>{await client.inspection.addItem({roomId:room.id,name:newItem.trim(),quantity:1});I("");A(false);await refresh();})}/></Panel>}
- <Section title="Room overview"/><NavRow title={overview?"Hide room assessment":"Room condition & completion"} detail="Overall condition, cleanliness and observations" icon="clipboard-outline" onPress={()=>O(!overview)}/>
- {overview&&<Editor key={room.id} reportId={id} room={room} locked={locked} refresh={refresh} onSaved={saved} onNext={advanceRoom} nextLabel={nextRoomLabel}/>}
- {!locked&&<Action kind="secondary" icon="camera-outline" label="Take or upload room photographs" onPress={()=>router.push({pathname:"/capture",params:{reportId:id,roomId:room.id}})}/>}
- </>:<>
- <InspectionSummary data={d} locked={locked} isChecklist={isChecklist} done={done} total={total} continueInspection={()=>{const next=d.rooms.find(r=>!r.completed);if(next)openRoom(next.id);}} openDelivery={openDelivery} onOpenPdf={d.pdfUrl?()=>void Linking.openURL(d.pdfUrl!):undefined}/>
- {d.report.type==="mid_term"&&!locked&&<MidTermCover d={d} refresh={refresh}/>}
- {!locked&&<Panel><Action icon="sparkles-outline" label="Open Guru assistant" onPress={()=>router.push({pathname:"/(tabs)/guru",params:{reportId:id}})}/><Line muted>Choose a room for photo sorting or review this report.</Line></Panel>}
- <Section title={isChecklist?"Inspection checklist":"Rooms & contents"} action={!locked&&!isChecklist?<Action kind="quiet" icon="add" label={adding?"Cancel":"Add"} onPress={()=>A(!adding)}/>:undefined}/>
- {locked&&d.rooms.length>0?<RecordedRooms rooms={d.rooms} openRoom={openRoom}/>:d.rooms.map(r=><NavRow key={r.id} title={r.name} detail={r.items.length+" items · "+r.photoCount+" photos"} icon={r.completed?"checkmark-circle-outline":"home-outline"} onPress={()=>openRoom(r.id)}/>)}
- {adding&&!locked&&!isChecklist&&<Panel><Field label="Room name" value={newRoom} onChange={R}/><Action kind="primary" label="Add room" disabled={work.busy||!newRoom.trim()} onPress={()=>work.run(async()=>{await client.inspection.addRoom({reportId:id,name:newRoom.trim(),roomType:"custom",withTemplateItems:true});R("");A(false);await refresh();})}/></Panel>}
- <Section title="Property checks"/>
- {d.report.type==="mid_term"&&<NavRow title="Report cover & branding" detail="Front photograph, prepared by and logo" icon="image-outline" onPress={()=>router.push({pathname:"/report-details",params:{id}})}/>}
- <NavRow title="Inspection details" detail="Tenant presence, summary, meters, keys and alarms" icon="key-outline" onPress={()=>router.push({pathname:"/report-details",params:{id}})}/>
- <Section title="Evidence"/>
- {!locked&&d.report.status==="draft"&&<NavRow title="Work offline" detail="Download this draft before the visit. Photos and notes save on this phone." icon="cloud-offline-outline" onPress={openOffline}/>}
- {!locked&&<Action kind="secondary" icon="camera-outline" label="Take or upload report photographs" onPress={()=>router.push({pathname:"/capture",params:{reportId:id}})}/>}
- <NavRow title={evidence?"Hide evidence gallery":"Evidence gallery"} detail={photos.length+" photographs"} icon="images-outline" onPress={()=>E(!evidence)}/>
- {evidence&&<View style={{gap:10}}>{photos.map(p=><Panel key={p.id}><Image source={{uri:p.thumbUrl}} style={{width:"100%",height:180,borderRadius:6}} resizeMode="contain"/><Line muted>{p.caption??"Inspection evidence"}</Line>{!locked&&<Action kind="danger" label="Remove photograph" onPress={()=>confirm("Remove photograph?",()=>work.run(async()=>{await client.photos.remove({id:p.id});await refresh();}))}/>}</Panel>)}</View>}
- <Section title={locked?"Report options":"Review & delivery"}/>
- {!locked&&d.report.status==="draft"&&<Action kind="primary" icon="checkmark-circle-outline" label="Mark report completed" disabled={work.busy||!total||done!==total} onPress={()=>work.run(async()=>{await client.reports.complete({id});await refresh();})}/>}
- {!locked&&d.report.status==="draft"&&done!==total&&<Line muted>Complete every room before finalising the inspection.</Line>}
- {!locked&&<NavRow title={d.report.type==="mid_term"?"Preview, PDF & delivery":"Signatures, PDF & delivery"} detail={d.report.type==="mid_term"?"Tenant signature optional · preview and email":"Preview, collect signatures and issue report"} icon="document-text-outline" onPress={openDelivery}/>}
- {!locked&&d.pdfUrl&&<Action kind="secondary" icon="document-outline" label="Open existing PDF" onPress={()=>void Linking.openURL(d.pdfUrl!)}/>}
- <Action kind="quiet" icon="open-outline" label="Open on website" onPress={()=>void Linking.openURL("https://www.in360view.co.uk/view/"+encodeURIComponent(id))}/>
- {removal.isSuccess&&(removal.data.archived
-  ?<Action kind="secondary" icon="arrow-undo-outline" label="Restore archived report" disabled={work.busy} onPress={()=>void work.run(async()=>{
-    await client.reports.restoreArchived({id});await cache.invalidateQueries();
-  })}/>
-  :<Action kind="danger" icon="trash-outline" label={d.report.status==="draft"&&!locked?"Remove report":"Archive report"} disabled={work.busy} onPress={removeReport}/>)}
-
- </>}
- {(room||item)&&<><Section title="Evidence photographs"/><NavRow title={evidence?"Hide photographs":"View photographs"} detail={photos.length+(item?` / ${ITEM_PHOTO_LIMIT} photographs`:" photographs")} icon="images-outline" onPress={()=>E(!evidence)}/>{evidence&&photos.map(p=><Panel key={p.id}><Image source={{uri:p.thumbUrl}} style={{width:"100%",height:180,borderRadius:6}} resizeMode="contain"/><Line muted>{p.caption??"Inspection evidence"}</Line>{!locked&&<Action kind="danger" label="Remove photograph" onPress={()=>confirm("Remove photograph?",()=>work.run(async()=>{await client.photos.remove({id:p.id});await refresh();}))}/>}</Panel>)}</>}
- </>}</Screen>;
+ const openMenu=(rid:string)=>{
+   const row=rowsById.get(rid);
+   if(!changeStructure||!row||pending||work.busy||dirty.current)return;
+   setMenu({id:row.id,name:row.name,kind:room?"item":"room",phase:"menu"});setName(row.name);setNotice("");
+ };
+ const closeMenu=()=>{if(!menuWork.busy)setMenu(null);};
+ const commitMenu=(change:DraftStructureChange)=>void menuWork.run(async()=>{
+   if(!menu||!changeStructure||pending)return;
+   if(change.action==="delete")await protectOffline();
+   await client.inspection.editStructure({reportId:id,roomId:room?.id,change});
+   setMenu(null);setNotice(change.action==="rename"?"Name updated.":change.action==="clone"?"Clone added at the end of the list.":"Removed from the draft.");
+   await refresh();
+ });
+ const move=(from:number,to:number)=>{
+   if(from===to||!changeStructure||work.busy||dirty.current||adding)return;
+   const before=staged?.before??base.map(r=>r.id);
+   const ordered=moveInspectionRow(ids,from,to);
+   setOrder(sameInspectionOrder(before,ordered)?null:{scope,before,ordered});setNotice("");
+ };
+ const commitOrder=()=>void work.run(async()=>{
+   if(!staged||!pending||!changeStructure)return;
+   await client.inspection.editStructure({reportId:id,roomId:room?.id,change:{action:"reorder",before:staged.before,ordered:staged.ordered}});
+   await refresh();setOrder(null);setNotice("Order saved.");
+ });
+ const removePhoto=locked||offline||d?.report.status!=="draft"||d.signatures.length>0||d.tenantReviewStatus||removal.data?.archived?undefined:(photoId:string)=>void work.run(async()=>{await client.inspection.removeDraftPhotograph({reportId:id,id:photoId});await refresh();});
+ const listPhotos=photos.filter(p=>!room||item||!p.itemId);
+ const photoActions=(beforeOpen?:(next:()=>void)=>void,disabled=false)=><PhotoActions compact reportId={id} roomId={room?.id} itemId={item?.id} count={listPhotos.length} disabled={disabled||offline||pending} beforeOpen={beforeOpen}/>;
+ const offlineBanner=offline?<Panel><Line>No internet connection. Unsaved online edits won’t move to the offline copy.</Line>{id&&<Action kind="secondary" icon="cloud-offline-outline" label="Open offline copy" disabled={checklistDirty||pending||dirty.current} onPress={()=>{if(dirty.current){Alert.alert("Unsaved changes","Save your edits before opening the offline copy.");return;}openOffline();}}/>}</Panel>:null;
+ const baseCaption=room?item?`${room.name} · Item ${room.items.findIndex(i=>i.id===item.id)+1} of ${room.items.length}`:`${checklist?"Section":"Room"} ${d!.rooms.findIndex(r=>r.id===room.id)+1} of ${total} · ${room.photoCount} photos`:d?reportType(d.report.type)+" · "+(d.report.reference??d.report.status):undefined;
+ if(d&&item&&room&&!checklist){
+  return <Editor key={item.id} room={room} item={item} locked={locked} onSaved={saved} onNext={advanceItem} nextLabel={nextItemLabel} onDirty={setEditorDirty} offline={offline}
+   frame={(content,footer)=><Screen compact title={item.name} subtitle={baseCaption} footer={footer}><Action kind="quiet" icon="chevron-back" label="Back to room" onPress={back}/>{offlineBanner}{work.error&&<Line>{work.error}</Line>}{content}</Screen>}
+   gallery={(beforeOpen,disabled)=><InspectionGallery inline photos={listPhotos} limit={ITEM_PHOTO_LIMIT} onDelete={removePhoto} deleting={work.busy} actions={!locked?<>{photoActions(beforeOpen,disabled)}<Action kind="quiet" icon="sparkles-outline" label="Guru · Sort room photos" disabled={disabled} onPress={()=>beforeOpen(openGuru)}/></>:undefined}/>}/>;
+ }
+ const roomRows:InspectionRow[]=room?[]:ids.flatMap(id=>{
+  const r=rowsById.get(id) as Room|undefined;if(!r)return [];
+  const assessed=r.items.filter(isAssessed).length;
+  return [{id:r.id,name:r.name,detail:r.completed||!assessed?`${r.items.length} items · ${r.photoCount} photos`:`${assessed} of ${r.items.length} items assessed · ${r.photoCount} photos`,status:locked?"":r.completed?"Complete":assessed||r.photoCount?"In progress":"To do",tone:r.completed?"complete":assessed||r.photoCount?"started":"neutral"}];
+ });
+ // For a room, show readable ratings instead of colour dots alone.
+ const itemRows:InspectionRow[]=room?ids.flatMap(id=>{
+  const i=rowsById.get(id) as Item|undefined;if(!i)return [];
+  const count=d?.photos.filter(p=>p.itemId===i.id).length??0;
+  const assessed=isAssessed(i);
+  const detail=[i.condition&&labelGrade(i.condition),i.cleanliness&&labelGrade(i.cleanliness),`${count} ${count===1?"photo":"photos"}`].filter(Boolean).join(" · ");
+  return [{id:i.id,name:i.name,detail,status:locked?"":assessed?"Assessed":i.condition||i.cleanliness||count?"In progress":"To do",tone:assessed?"complete":i.condition||i.cleanliness||count?"started":"neutral"}];
+ }):[];
+ const rows=room?itemRows:roomRows;
+ const nextInspection=()=>{const first=d?.rooms.find(r=>!r.completed);if(first)openRoom(first.id);else openDelivery();};
+ const reviewRoom=()=>{O(true);requestAnimationFrame(()=>scroll.current?.scrollTo({y:0,animated:true}));};
+ const footer=!d||checklist||locked?undefined:pending?<InspectionFooter note={work.error||"Only the order changes. Photos and notes stay attached."}>
+   <FootAction kind="secondary" label="Cancel" disabled={work.busy} onPress={()=>{setOrder(null);if(work.error)void refresh();}}/><FootAction label={work.busy?"Saving…":"Save order"} disabled={work.busy||!changeStructure} icon="checkmark-outline" onPress={commitOrder}/>
+  </InspectionFooter>:room?overview?undefined:<InspectionFooter note={room.completed?"Room marked complete.":"Review the room before marking it complete."}>
+   <FootAction kind="secondary" label="Overview" disabled={dragging} icon="chevron-back" onPress={back}/><FootAction label="Review room" icon="arrow-forward" disabled={dragging} onPress={reviewRoom}/>
+  </InspectionFooter>:<InspectionFooter><FootAction kind="secondary" label="Preview PDF" icon="document-outline" disabled={work.busy||offline||dragging} onPress={preview}/><FootAction label={done<total?"Continue inspection":"Review report"} disabled={dragging||work.busy} icon="arrow-forward" onPress={nextInspection}/></InspectionFooter>;
+ const list=<InspectionRows rows={rows} kind={room?"item":"room"} editable={changeStructure&&!overview} busy={work.busy||menuWork.busy||adding} onOpen={rid=>{if(pending){Alert.alert("Save the order first","Save or cancel the new order before opening a row.");return;}if(room)openItem(rid);else openRoom(rid);}} onMenu={rid=>{if(pending)Alert.alert("Save the order first","Save or cancel the new order before opening the row menu.");else openMenu(rid);}} onMove={move} onDragging={setDragging} scroll={scroll} measure={measure}/>;
+ const canAdd=!locked&&!offline&&!pending&&!dragging;
+ return <Screen key={room?.id??"overview"} compact title={room?.name??d?.property.addressLine1??"Inspection"} subtitle={baseCaption} footer={footer} scrollViewRef={scroll} scrollEnabled={!dragging} onScroll={e=>{measure.current.offset=e.nativeEvent.contentOffset.y;}} onContentSizeChange={(_w,h)=>{measure.current.content=h;}} onScrollLayout={e=>{measure.current.viewport=e.nativeEvent.layout.height;}}>
+  <Action kind="quiet" icon="chevron-back" label={room?"Inspection overview":from==="property"?"Back to property":"Back"} onPress={back}/>
+  {offlineBanner}
+  <QueryState loading={q.isPending&&!offline} error={q.isError&&!offline} retry={()=>void q.refetch()}/>
+  {!!notice&&<Text accessibilityLiveRegion="polite" style={{color:c.primary,fontSize:12}}>{notice}</Text>}
+  {work.error&&!pending&&<Line>{work.error}</Line>}
+  {d&&<>
+   {room&&checklist?<>{!locked&&<Action icon="sparkles-outline" label="Guru · Sort section photos" disabled={checklistDirty||offline} onPress={openGuru}/>}<ChecklistEditor key={room.id} room={room} locked={locked} onSaved={saved} onNext={advanceRoom} nextLabel={nextRoomLabel} onDirty={setChecklistDirty} reportId={id} photos={d.photos} onDelete={deleteItem} deleting={work.busy} onRemoveSection={deleteSection}/>{!locked&&<PhotoActions reportId={id} roomId={room.id} count={photos.length} disabled={checklistDirty||offline}/>}</>:room?<>
+    {overview?<><Section title="Review room"/><Editor key={room.id} room={room} locked={locked} onSaved={saved} onNext={advanceRoom} nextLabel={nextRoomLabel} onDirty={setEditorDirty} offline={offline}/>
+     <Action kind="quiet" label="Back to room items" onPress={()=>{if(dirty.current){Alert.alert("Unsaved room edits","Save the room first, or discard the unsaved edits.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:()=>{dirty.current=false;O(false);}}]);}else O(false);}}/></>:<>
+    {!locked&&<Panel><Line>Items assessed</Line><Progress value={room.items.filter(isAssessed).length} total={room.items.length}/></Panel>}
+    <Section title="Room items" action={canAdd?<Action kind="quiet" icon="add" label={adding?"Cancel":"Add item"} onPress={()=>A(!adding)}/>:undefined}/>
+    {list}
+    {adding&&canAdd&&<Panel><Field label="Item name" value={newItem} onChange={I}/><Action label="Add item" disabled={work.busy||!newItem.trim()} onPress={()=>void work.run(async()=>{await client.inspection.addItem({roomId:room.id,name:newItem.trim(),quantity:1});I("");A(false);await refresh();})}/></Panel>}
+    {!pending&&<><Section title="Room tools"/>
+     {!locked&&<NavRow title="Room notes & assessment" detail="Overall condition, cleanliness and observations" icon="clipboard-outline" onPress={reviewRoom}/>}
+     <NavRow title={evidence?"Hide room photographs":"Room photographs"} detail={`${listPhotos.length} overview photos`} icon="images-outline" onPress={()=>E(!evidence)}/>
+     {evidence&&<InspectionGallery inline photos={listPhotos} onDelete={removePhoto} deleting={work.busy} actions={!locked?photoActions():undefined}/>}
+     {!locked&&<><NavRow title="Guru photo sorting" detail="Review suggestions before saving" icon="sparkles-outline" onPress={openGuru}/>
+      <NavRow title="Work offline" detail="Open this room in the offline workspace" icon="cloud-offline-outline" onPress={openOffline}/></>}
+    </>}
+    </>}
+   </>:<>
+    <InspectionSummary data={d} locked={locked} isChecklist={isChecklist} done={done} total={total} openDelivery={openDelivery} onOpenPdf={d.pdfUrl?()=>void Linking.openURL(d.pdfUrl!):undefined}/>
+    <Section title={isChecklist?"Inspection checklist":"Rooms & spaces"} action={canAdd&&!isChecklist?<Action kind="quiet" icon="add" label={adding?"Cancel":"Add room"} onPress={()=>A(!adding)}/>:undefined}/>
+    {locked&&d.rooms.length>0?<RecordedRooms rooms={d.rooms} openRoom={openRoom}/>:list}
+    {adding&&canAdd&&!isChecklist&&<Panel><Field label="Room name" value={newRoom} onChange={R}/><Action label="Add room" disabled={work.busy||!newRoom.trim()} onPress={()=>void work.run(async()=>{await client.inspection.addRoom({reportId:id,name:newRoom.trim(),roomType:"custom",withTemplateItems:true});R("");A(false);await refresh();})}/></Panel>}
+    {!pending&&<>
+     <Section title="Report checklist"/>
+     {d.report.type==="mid_term"&&!locked?<MidTermCover d={d} refresh={refresh}/>:<NavRow title="Property & cover photograph" detail={d.frontPhoto?"Cover photograph saved":"View the property or add a cover photograph"} icon="image-outline" onPress={()=>router.push({pathname:"/property",params:{id:d.report.propertyId}})}/>}
+     <NavRow title="Inspection details" detail="Tenant presence, notes, meters, keys and alarms" icon="clipboard-outline" onPress={()=>router.push({pathname:"/report-details",params:{id}})}/>
+     {!locked&&<NavRow title="Signatures & delivery" detail="Preview, collect signatures and issue the report" icon="document-text-outline" onPress={openDelivery}/>}
+     {!locked&&d.report.status==="draft"&&<NavRow title="Work offline" detail="Download this draft and save notes and photos on the phone" icon="cloud-offline-outline" onPress={openOffline}/>}
+     <NavRow title={evidence?"Hide evidence gallery":"Evidence gallery"} detail={`${photos.length} photographs`} icon="images-outline" onPress={()=>E(!evidence)}/>
+     {evidence&&<InspectionGallery inline photos={photos} onDelete={removePhoto} deleting={work.busy} actions={!locked?photoActions():undefined}/>}
+     {!locked&&!evidence&&photoActions()}
+     {!locked&&<NavRow title="Guru assistant" detail="Get help with this report" icon="sparkles-outline" onPress={()=>router.push({pathname:"/(tabs)/guru",params:{reportId:id}})}/>}
+     {!locked&&d.report.status==="draft"&&<><Action kind="secondary" icon="checkmark-circle-outline" label="Mark report completed" disabled={work.busy||offline||!total||done!==total} onPress={()=>void work.run(async()=>{await client.reports.complete({id});await refresh();})}/>{done!==total&&<Line muted>Complete every room before finalising the inspection.</Line>}</>}
+     <Action kind="quiet" icon="open-outline" label="Open on website" onPress={()=>void Linking.openURL("https://www.in360view.co.uk/view/"+encodeURIComponent(id))}/>
+     {removal.isSuccess&&(removal.data.archived
+        ?<Action kind="secondary" icon="arrow-undo-outline" label="Restore archived report" disabled={work.busy||offline} onPress={()=>void work.run(async()=>{await client.reports.restoreArchived({id});await cache.invalidateQueries();})}/>
+        :<Action kind="danger" icon="trash-outline" label={d.report.status==="draft"&&!locked?"Remove report":"Archive report"} disabled={work.busy||offline} onPress={removeReport}/>)}
+    </>}
+   </>}
+   {room&&checklist&&!!photos.length&&<InspectionGallery inline photos={photos} onDelete={removePhoto} deleting={work.busy}/>}
+  </>}
+  <Modal visible={!!menu} animationType="fade" transparent onRequestClose={closeMenu}>
+   <SafeAreaView style={{flex:1,backgroundColor:"#0008",padding:18}}>
+    <KeyboardScroll contentContainerStyle={{flexGrow:1,justifyContent:"center"}}>
+    {menu&&<View accessibilityViewIsModal style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:14,padding:14,gap:7}}>
+     <Section title={menu.name} detail={menu.kind==="room"?"Room menu":"Item menu"}/>
+     {menu.phase==="menu"?<>
+      <Action kind="quiet" icon="pencil-outline" label="Rename" onPress={()=>setMenu({...menu,phase:"rename"})}/>
+      <Action kind="quiet" icon="copy-outline" label="Clone" onPress={()=>setMenu({...menu,phase:"clone"})}/>
+      <Action kind="danger" icon="trash-outline" label="Delete" disabled={menu.kind==="room"&&total<=1} onPress={()=>setMenu({...menu,phase:"delete"})}/>
+      {menu.kind==="room"&&total<=1&&<Line muted>Keep at least one room in an inspection.</Line>}
+     </>:menu.phase==="rename"?<>
+      <Field label={menu.kind==="room"?"Room name":"Item name"} value={name} onChange={setName}/>
+      <Action label="Save name" disabled={menuWork.busy||!name.trim()||name.trim().length>(menu.kind==="room"?120:160)} onPress={()=>{Keyboard.dismiss();commitMenu({action:"rename",id:menu.id,name:name.trim()});}}/>
+     </>:menu.phase==="clone"?<>
+      <Line>{menu.kind==="room"?"Copy this room and its item layout.":"Copy this item’s name and quantity."} Photos, ratings and observations aren’t copied.</Line>
+      <Action label={menu.kind==="room"?"Clone room":"Clone item"} icon="copy-outline" disabled={menuWork.busy} onPress={()=>commitMenu({action:"clone",id:menu.id})}/>
+     </>:<>
+      <Line>{menu.kind==="room"?"This removes the room, its items and their photographs from this draft.":"This removes the item and its photographs from this draft."} This cannot be undone.</Line>
+      <Action kind="danger" label={menu.kind==="room"?"Delete room":"Delete item"} icon="trash-outline" disabled={menuWork.busy} onPress={()=>commitMenu({action:"delete",id:menu.id})}/>
+     </>}
+     {menuWork.error&&menu.phase!=="menu"&&<Line>{menuWork.error}</Line>}
+     <Action kind="secondary" label="Cancel" disabled={menuWork.busy} onPress={closeMenu}/>
+    </View>}
+    </KeyboardScroll>
+   </SafeAreaView>
+  </Modal>
+ </Screen>;
 }

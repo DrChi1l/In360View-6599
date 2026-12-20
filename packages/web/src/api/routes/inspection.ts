@@ -9,6 +9,7 @@ import { authed } from "../middleware/auth";
 import { assertEditable, loadReport } from "./reports";
 import { reportArchiveId } from "../lib/report-archive";
 import { deleteDetachedPhotoObjects } from "../lib/report-photo-retention";
+import { MAX_INSPECTION_PHOTO_REMOVALS } from "../../shared/inspection-photo-selection";
 import { checklistRoomType } from "../lib/mid-term";
 import { cloneInspectionItemShape, inspectionCloneName, isExactInspectionPermutation, sameInspectionOrder } from "../../shared/inspection-structure";
 
@@ -47,22 +48,40 @@ async function lockDraftForLayout(tx:Parameters<Parameters<typeof db.transaction
   if(current.status!=="draft"||archived||signed||shared) throw new ORPCError("CONFLICT",{message:"Only an active draft that hasn’t been signed or shared can be edited here."});
   return current;
 }
+const photoIdSchema = z.string().min(1).max(120);
+
+async function removeDraftPhotographs(reportId: string, ids: string[], userId: string, role?: string | null) {
+  const report = await loadReport(reportId, userId, role);
+  const keys = await db.transaction(async tx => {
+    const draft = await lockDraftForLayout(tx, report.id, userId);
+    const scope = and(eq(schema.photos.reportId, draft.id), inArray(schema.photos.id, ids));
+    const selected = await tx.select({
+      id: schema.photos.id,
+      clientId: schema.photos.clientId,
+      storageKey: schema.photos.storageKey,
+      thumbKey: schema.photos.thumbKey,
+    }).from(schema.photos).where(scope).for("update");
+    // Reject the whole selection if it is stale or includes a photo outside this draft.
+    if (selected.length !== ids.length) throw new ORPCError("NOT_FOUND", {message:"One or more photos are no longer in this draft. Refresh and try again."});
+    if (selected.some(photo => photo.clientId === "mid-term-cover")) {
+      throw new ORPCError("BAD_REQUEST", {message:"Use the report cover settings to change the cover photo."});
+    }
+    await tx.delete(schema.photos).where(scope);
+    await tx.update(schema.reports).set({updatedAt:new Date(),pdfKey:null,pdfGeneratedAt:null}).where(eq(schema.reports.id,draft.id));
+    return selected.flatMap(photo => [photo.storageKey, photo.thumbKey]);
+  });
+  await deleteDetachedPhotoObjects(keys);
+  return {ok:true as const};
+}
+
 export const inspection = {
-  removeDraftPhotograph: authed.input(z.object({reportId:z.string().min(1).max(120),id:z.string().min(1).max(120)})).handler(async({input,context})=>{
-    const report=await loadReport(input.reportId,context.user.id,context.user.role);
-    const key=await db.transaction(async tx=>{
-      const draft=await lockDraftForLayout(tx,report.id,context.user.id);
-      const scope=and(eq(schema.photos.reportId,draft.id),eq(schema.photos.id,input.id));
-      const [photo]=await tx.select().from(schema.photos).where(scope).for("update");
-      if(!photo)throw new ORPCError("NOT_FOUND",{message:"This photo is no longer in the draft."});
-      if(photo.clientId==="mid-term-cover")throw new ORPCError("BAD_REQUEST",{message:"Use the report cover settings to change the cover photo."});
-      await tx.delete(schema.photos).where(scope);
-      await tx.update(schema.reports).set({updatedAt:new Date(),pdfKey:null,pdfGeneratedAt:null}).where(eq(schema.reports.id,draft.id));
-      return [photo.storageKey,photo.thumbKey];
-    });
-    await deleteDetachedPhotoObjects(key);
-    return {ok:true as const};
-  }),
+  // Keep the previous RPC available for private builds already installed.
+  removeDraftPhotograph: authed.input(z.object({reportId:photoIdSchema,id:photoIdSchema})).handler(({input,context}) =>
+    removeDraftPhotographs(input.reportId,[input.id],context.user.id,context.user.role)),
+  removeDraftPhotographs: authed.input(z.object({
+    reportId: photoIdSchema,
+    ids: z.array(photoIdSchema).min(1).max(MAX_INSPECTION_PHOTO_REMOVALS).refine(offlineIdList, "Choose each photo only once."),
+  })).handler(({input,context}) => removeDraftPhotographs(input.reportId,input.ids,context.user.id,context.user.role)),
 
   /** Draft-only list actions. Keep records/photos attached to stable IDs when reordering. */
   editStructure: authed.input(z.object({

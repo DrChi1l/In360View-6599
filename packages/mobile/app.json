@@ -30,7 +30,7 @@
     },
     "name": "In360View",
     "slug": "in360view",
-    "version": "1.0.66",
+    "version": "1.0.67",
     "scheme": "in360view",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",

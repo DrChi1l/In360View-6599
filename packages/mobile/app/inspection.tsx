@@ -7,6 +7,7 @@ import {useLocalSearchParams,useRouter} from "expo-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {client} from "@/lib/api";
 import {assertNoPendingOfflineReport} from "@/lib/offline";
+import {omitInspectionPhotos} from "../../web/src/shared/inspection-photo-selection";
 import {ITEM_PHOTO_LIMIT} from "../../web/src/api/lib/evidence-photo-limits";
 import {Screen,Panel,Line,Action,QueryState,reportType,Section,NavRow,Progress,StatusChip} from "@/components/mobile-ui";
 import {useColors} from "@/hooks/use-colors";
@@ -172,7 +173,8 @@ export default function Inspection(){
  const {id,roomId:initialRoom,itemId:initialItem,from}=useLocalSearchParams<{id:string;roomId?:string;itemId?:string;from?:string}>();
  const router=useRouter(),cache=useQueryClient(),work=useWork(),c=useColors(),menuWork=useWork();
  const network=useNetworkState(),offline=network.isConnected===false||network.isInternetReachable===false;
- const q=useQuery({queryKey:["inspection",id],queryFn:()=>client.reports.get({id}),enabled:!!id});const d=q.data;
+ const q=useQuery({queryKey:["inspection",id],queryFn:()=>client.reports.get({id}),enabled:!!id});const [pendingPhotoRemoval,setPendingPhotoRemoval]=useState<ReadonlySet<string>>(new Set());
+ const d=q.data&&omitInspectionPhotos(q.data,pendingPhotoRemoval);
  const [selected,S]=useState<string|null>(typeof initialRoom==="string"?initialRoom:null);
  const [itemId,J]=useState<string|null>(typeof initialItem==="string"?initialItem:null);
  const [newRoom,R]=useState("");const [newItem,I]=useState("");const [adding,A]=useState(false);
@@ -274,9 +276,26 @@ export default function Inspection(){
    await client.inspection.editStructure({reportId:id,roomId:room?.id,change:{action:"reorder",before:staged.before,ordered:staged.ordered}});
    await refresh();setOrder(null);setNotice("Order saved.");
  });
- const removePhoto=locked||offline||d?.report.status!=="draft"||d.signatures.length>0||d.tenantReviewStatus||removal.data?.archived?undefined:(photoId:string)=>void work.run(async()=>{await client.inspection.removeDraftPhotograph({reportId:id,id:photoId});await refresh();});
+ const removePhoto=locked||offline||d?.report.status!=="draft"||d.signatures.length>0||d.tenantReviewStatus||removal.data?.archived?undefined:(photoIds:string[])=>void work.run(async()=>{
+   const removing=new Set(photoIds);
+   setPendingPhotoRemoval(removing);
+   try{
+     await client.inspection.removeDraftPhotographs({reportId:id,ids:photoIds});
+     const queryKey=["inspection",id];
+     await cache.cancelQueries({queryKey,exact:true});
+     cache.setQueryData<Detail>(queryKey,old=>old&&omitInspectionPhotos(old,removing));
+     invalidateOther();
+   }catch(error){
+     // A dropped response may happen after the server committed. Reconcile on the
+     // next normal fetch, but never leave failed removals silently hidden.
+     void cache.invalidateQueries({queryKey:["inspection",id],exact:true,refetchType:"none"});
+     throw error;
+   }finally{
+     setPendingPhotoRemoval(new Set());
+   }
+ });
  const listPhotos=photos.filter(p=>!room||item||!p.itemId);
- const photoActions=(beforeOpen?:(next:()=>void)=>void,disabled=false)=><PhotoActions compact reportId={id} roomId={room?.id} itemId={item?.id} count={listPhotos.length} disabled={disabled||offline||pending} beforeOpen={beforeOpen}/>;
+ const photoActions=(beforeOpen?:(next:()=>void)=>void,disabled=false)=><PhotoActions compact reportId={id} roomId={room?.id} itemId={item?.id} count={listPhotos.length} disabled={disabled||offline||pending||work.busy} beforeOpen={beforeOpen}/>;
  const offlineBanner=offline?<Panel><Line>No internet connection. Unsaved online edits won’t move to the offline copy.</Line>{id&&<Action kind="secondary" icon="cloud-offline-outline" label="Open offline copy" disabled={checklistDirty||pending||dirty.current} onPress={()=>{if(dirty.current){Alert.alert("Unsaved changes","Save your edits before opening the offline copy.");return;}openOffline();}}/>}</Panel>:null;
  const baseCaption=room?item?`${room.name} · Item ${room.items.findIndex(i=>i.id===item.id)+1} of ${room.items.length}`:`${checklist?"Section":"Room"} ${d!.rooms.findIndex(r=>r.id===room.id)+1} of ${total} · ${room.photoCount} photos`:d?reportType(d.report.type)+" · "+(d.report.reference??d.report.status):undefined;
  if(d&&item&&room&&!checklist){
@@ -351,7 +370,7 @@ export default function Inspection(){
         :<Action kind="danger" icon="trash-outline" label={d.report.status==="draft"&&!locked?"Remove report":"Archive report"} disabled={work.busy||offline} onPress={removeReport}/>)}
     </>}
    </>}
-   {room&&checklist&&!!photos.length&&<InspectionGallery inline photos={photos} onDelete={removePhoto} deleting={work.busy}/>}
+   {room&&checklist&&(!!photos.length||pendingPhotoRemoval.size>0)&&<InspectionGallery inline photos={photos} onDelete={removePhoto} deleting={work.busy}/>}
   </>}
   <Modal visible={!!menu} animationType="fade" transparent onRequestClose={closeMenu}>
    <SafeAreaView style={{flex:1,backgroundColor:"#0008",padding:18}}>

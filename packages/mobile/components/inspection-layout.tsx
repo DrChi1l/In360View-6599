@@ -1,3 +1,4 @@
+import {MAX_INSPECTION_PHOTO_REMOVALS} from "../../web/src/shared/inspection-photo-selection";
 import {Ionicons} from "@expo/vector-icons";
 import {useEffect,useMemo,useRef,useState,type ReactNode,type RefObject} from "react";
 import {Alert,Image,Modal,PanResponder,Platform,Pressable,ScrollView,Text,View,useWindowDimensions,type GestureResponderEvent,type PanResponderGestureState} from "react-native";
@@ -108,7 +109,7 @@ export function InspectionRatings<T extends string>({values,value,onChange,label
 }
 
 type GalleryPhoto={id:string;caption?:string|null;thumbUrl:string;fullUrl?:string|null};
-export function InspectionGallery({photos,limit,inline=false,actions,onDelete,deleting=false}:{photos:GalleryPhoto[];limit?:number;inline?:boolean;actions?:ReactNode;onDelete?:(id:string)=>void;deleting?:boolean}){
+export function InspectionGallery({photos,limit,inline=false,actions,onDelete,deleting=false}:{photos:GalleryPhoto[];limit?:number;inline?:boolean;actions?:ReactNode;onDelete?:(ids:string[])=>void;deleting?:boolean}){
  const c=useColors();
  const [expanded,expand]=useState(!inline);
  const [visible,setVisible]=useState(18);
@@ -118,23 +119,28 @@ export function InspectionGallery({photos,limit,inline=false,actions,onDelete,de
  const current=photos[index];
  const pick=(id:string)=>{interacted();setPhotoId(id);setFallback(false);setConfirmDelete(false);};
  const [selecting,setSelecting]=useState(false);
- const [selected,setSelected]=useState<string|null>(null);
+ const [selected,setSelected]=useState<string[]>([]);
  const canSelect=!!onDelete&&selecting;
  const narrow=inline&&!expanded&&!canSelect&&photos.length>3;
- const selectMode=()=>{setSelected(null);setSelecting(v=>!v);};
- const confirmThumb=(id:string,i:number)=>{
+ const selectedIds=photos.filter(photo=>selected.includes(photo.id)).map(photo=>photo.id);
+ const selectMode=()=>{setSelected([]);setSelecting(v=>!v);};
+ const confirmRemoval=(ids:string[],i?:number)=>{
+  if(!ids.length||!onDelete||deleting)return;
   interacted();
-  Alert.alert(`Remove photo ${i+1}?`,"This removes the photograph from the draft.",[{text:"Keep photo",style:"cancel"},{text:"Remove photo",style:"destructive",onPress:()=>{setSelected(null);onDelete?.(id);}}]);
+  const many=ids.length>1;
+  const title=many?`Remove ${ids.length} photos?`:i===undefined?"Remove selected photo?":`Remove photo ${i+1}?`;
+  Alert.alert(title,many?"This removes the selected photos from the draft.":"This removes the photograph from the draft.",[{text:many?"Keep photos":"Keep photo",style:"cancel"},{text:many?"Remove photos":"Remove photo",style:"destructive",onPress:()=>onDelete(ids)}]);
  };
  const tile=({id,thumbUrl,caption}:GalleryPhoto,i:number)=>{
-  const chosen=canSelect&&selected===id;
+  const chosen=canSelect&&selected.includes(id);
+  const atLimit=canSelect&&!chosen&&selectedIds.length>=MAX_INSPECTION_PHOTO_REMOVALS;
   return <View key={id} style={{width:narrow?"23.5%":"31.5%",aspectRatio:1,borderRadius:8,overflow:"hidden",backgroundColor:c.secondary,borderWidth:chosen?2:0,borderColor:c.primary}}>
-   <Pressable accessibilityRole={canSelect?"checkbox":"button"} accessibilityState={canSelect?{checked:chosen,disabled:deleting}:{disabled:deleting}} disabled={deleting} accessibilityLabel={`${canSelect?"Select":"Open"} photo ${i+1}${caption?": "+caption:""}`}
-    onPress={()=>{if(canSelect){interacted();setSelected(chosen?null:id);}else pick(id);}} style={{flex:1}}>
+   <Pressable accessibilityRole={canSelect?"checkbox":"button"} accessibilityState={canSelect?{checked:chosen,disabled:deleting||atLimit}:{disabled:deleting}} disabled={deleting||atLimit} accessibilityLabel={`${canSelect?"Select":"Open"} photo ${i+1}${caption?": "+caption:""}`}
+    onPress={()=>{if(canSelect){interacted();setSelected(prev=>{const live=prev.filter(key=>photos.some(photo=>photo.id===key));return live.includes(id)?live.filter(key=>key!==id):live.length<MAX_INSPECTION_PHOTO_REMOVALS?[...live,id]:live;});}else pick(id);}} style={{flex:1}}>
     <Image source={{uri:thumbUrl}} resizeMode="cover" style={{width:"100%",height:"100%"}}/>
     <View pointerEvents="none" style={{position:"absolute",left:4,bottom:4,borderRadius:4,paddingHorizontal:4,paddingVertical:2,backgroundColor:"#111522"}}><Text style={{color:"white",fontSize:10,fontWeight:"700"}}>{String(i+1).padStart(2,"0")}</Text></View>
    </Pressable>
-   {chosen&&<Pressable accessibilityRole="button" accessibilityLabel={`Remove selected photo ${i+1}`} disabled={deleting} onPress={()=>confirmThumb(id,i)} style={{position:"absolute",top:0,right:0,width:44,height:44,alignItems:"center",justifyContent:"center"}}>
+   {chosen&&<Pressable accessibilityRole="button" accessibilityLabel={`Remove selected photo ${i+1}`} disabled={deleting} onPress={()=>confirmRemoval([id],i)} style={{position:"absolute",top:0,right:0,width:44,height:44,alignItems:"center",justifyContent:"center"}}>
     <View style={{backgroundColor:"#1b101a",borderRadius:8,padding:4}}><Ionicons name="trash-outline" size={16} color="#ffb9bc"/></View>
    </Pressable>}
   </View>;
@@ -142,8 +148,9 @@ export function InspectionGallery({photos,limit,inline=false,actions,onDelete,de
  const shown=photos.slice(0,expanded||canSelect?visible:3);
  return <View style={{gap:7}}>
   <Section title={inline?"Photos":"Evidence gallery"} detail={`${photos.length}${limit?" of "+limit:""} ${photos.length===1?"photo":"photos"} saved`} action={photos.length>(inline?3:0)&&!canSelect?<Action kind="quiet" label={expanded?"Show less":`View all ${photos.length}`} onPress={()=>{expand(v=>!v);setVisible(18);}}/>:undefined}/>
-  {!!photos.length&&onDelete&&<Action kind="quiet" icon={canSelect?"checkmark-outline":"checkbox-outline"} label={canSelect?"Done selecting":"Select photos"} disabled={deleting} onPress={selectMode}/>}
-  {canSelect&&!!photos.length&&<Line muted>Tap a thumbnail, then tap the bin in its corner.</Line>}
+  {(!!photos.length||canSelect)&&onDelete&&<Action kind="quiet" icon={canSelect?"checkmark-outline":"checkbox-outline"} label={canSelect?"Done selecting":"Select photos"} disabled={deleting} onPress={selectMode}/>}
+  {canSelect&&<Line muted>{deleting?"Removing photos…":selectedIds.length===MAX_INSPECTION_PHOTO_REMOVALS?`${selectedIds.length} selected · Limit reached`:selectedIds.length?`${selectedIds.length} selected`:"Tap photos to select them."}</Line>}
+  {canSelect&&!!selectedIds.length&&<Action kind="danger" icon="trash-outline" label={selectedIds.length===1?"Remove selected photo":`Remove ${selectedIds.length} selected photos`} disabled={deleting} onPress={()=>confirmRemoval(selectedIds)}/>}
   {!!photos.length&&<View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{shown.map(tile)}{narrow&&<Pressable accessibilityRole="button" accessibilityLabel={`Show all ${photos.length} photos`} onPress={()=>expand(true)} style={{width:"23.5%",aspectRatio:1,borderRadius:8,backgroundColor:c.accent,alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:12,fontWeight:"700",color:c.primary}}>+{photos.length-3} more</Text></Pressable>}</View>}
   {(expanded||canSelect)&&photos.length>visible&&<Action kind="secondary" label={`Show more photos (${photos.length-visible} left)`} onPress={()=>setVisible(n=>n+18)}/>}
   {!canSelect&&actions}
@@ -153,7 +160,7 @@ export function InspectionGallery({photos,limit,inline=false,actions,onDelete,de
     {!!current&&<Image key={current.id} accessibilityLabel={current.caption||"Inspection photograph"} source={{uri:(!fallback&&current.fullUrl)||current.thumbUrl}} resizeMode="contain" style={{flex:1,width:"100%",borderRadius:8}} onError={()=>setFallback(true)}/>}
     {!!current?.caption&&<Line>{current.caption}</Line>}
     <View style={{flexDirection:"row",gap:8}}><FootAction kind="secondary" label="Previous" disabled={index<=0} onPress={()=>pick(photos[index-1]!.id)}/><FootAction kind="secondary" label="Next" disabled={index<0||index>=photos.length-1} onPress={()=>pick(photos[index+1]!.id)}/></View>
-    {!!current&&onDelete&&(confirmDelete?<><Line>Remove this photograph from the draft? This cannot be undone.</Line><View style={{flexDirection:"row",gap:8}}><FootAction kind="secondary" label="Keep photo" onPress={()=>setConfirmDelete(false)}/><FootAction kind="danger" icon="trash-outline" label="Remove photo" onPress={()=>{setConfirmDelete(false);setPhotoId(null);onDelete(current.id);}}/></View></>:<Action kind="danger" icon="trash-outline" label="Remove photograph" onPress={()=>setConfirmDelete(true)}/>)}
+    {!!current&&onDelete&&(confirmDelete?<><Line>Remove this photograph from the draft? This cannot be undone.</Line><View style={{flexDirection:"row",gap:8}}><FootAction kind="secondary" label="Keep photo" onPress={()=>setConfirmDelete(false)}/><FootAction kind="danger" icon="trash-outline" label="Remove photo" disabled={deleting} onPress={()=>{setConfirmDelete(false);setPhotoId(null);onDelete([current.id]);}}/></View></>:<Action kind="danger" icon="trash-outline" label="Remove photograph" onPress={()=>setConfirmDelete(true)}/>)}
    </SafeAreaView>
   </Modal>
  </View>;

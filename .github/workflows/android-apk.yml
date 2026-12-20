@@ -99,7 +99,7 @@ jobs:
           unzip -Z1 "$APK" > "$RUNNER_TEMP/apk-entries.txt"
           grep -Fxq 'assets/guru_mobilenet_v3_small.tflite' "$RUNNER_TEMP/apk-entries.txt"
           unzip -p "$APK" assets/index.android.bundle > "$RUNNER_TEMP/in360view.android.bundle"
-          node -e 'const b=require("fs").readFileSync(process.argv[1]);for(const s of ["Smart Photo Sorting","Guru suggested destinations","Import Guru reference library","Teach Guru this assignment","Upload photos"])if(!b.includes(Buffer.from(s)))throw Error("Missing required feature: "+s)' "$RUNNER_TEMP/in360view.android.bundle"
+          node -e 'const b=require("fs").readFileSync(process.argv[1]);for(const s of ["Smart Photo Sorting","Guru suggested destinations","Import Guru reference library","Teach Guru this assignment","Take photos","From library","Select photos","Remove selected photo"])if(!b.includes(Buffer.from(s)))throw Error("Missing required feature: "+s)' "$RUNNER_TEMP/in360view.android.bundle"
           KEY="$RUNNER_TEMP/in360view-android.jks"
           trap 'rm -f "$KEY"' EXIT
           umask 077

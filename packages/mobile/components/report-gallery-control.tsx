@@ -1,15 +1,14 @@
 import {useEffect,useState} from "react";
-import {Alert} from "react-native";
 import {Action,Line,Panel} from "./mobile-ui";
 import {reportGalleryEnabled,reportGallerySupported,setReportGalleryEnabled} from "../lib/report-gallery";
 import {reportGalleryName} from "../lib/report-gallery-names";
 
 export function ReportGalleryControl({owner,reportId,disabled}:{owner:string;reportId:string;disabled?:boolean}){
- const [enabled,setEnabled]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
+ const [enabled,setEnabled]=useState<boolean|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  useEffect(()=>{
   let active=true;
-  setEnabled(false);setMessage("");
-  if(reportGallerySupported)void reportGalleryEnabled(owner).then(value=>{if(active)setEnabled(value);}).catch(()=>{});
+  setEnabled(null);setMessage("");
+  if(reportGallerySupported)void reportGalleryEnabled(owner).then(value=>{if(active)setEnabled(value);}).catch(()=>{if(active)setMessage("Could not read the camera roll setting.");});
   return ()=>{active=false;};
  },[owner]);
  if(!reportGallerySupported)return null;
@@ -19,13 +18,9 @@ export function ReportGalleryControl({owner,reportId,disabled}:{owner:string;rep
   catch(error){setMessage(error instanceof Error?error.message:"Could not change the camera roll setting.");}
   finally{setBusy(false);}
  }
- function toggle(){
-  if(enabled){void update(false);return;}
-  Alert.alert("Save copies to your camera roll?","New photos saved for an inspection will also go into its own album in Photos. Copies sit outside In360View and may sync to iCloud Photos or Google Photos if your phone backs them up. Only enable this on a device you control.",[{text:"Cancel",style:"cancel"},{text:"Turn on",onPress:()=>void update(true)}]);
- }
- return <Panel><Line>{enabled?"Camera roll copies on":"Camera roll copies off"}</Line>
- {enabled&&<Line muted>Album: {reportGalleryName(reportId)}. It appears after the first photo is saved.</Line>}
+ return <Panel><Line>{enabled===null?"Camera roll copies":enabled?"Camera roll copies on":"Camera roll copies off"}</Line>
+ {enabled&&<Line muted>New camera shots are saved to {reportGalleryName(reportId)} in Photos. Existing library photos aren’t copied again. Photos may sync with your phone’s cloud backup.</Line>}
  {!!message&&<Line>{message}</Line>}
- <Action kind="quiet" icon="images-outline" label={enabled?"Turn off camera roll copies":"Turn on camera roll copies"} disabled={busy||disabled} onPress={toggle}/>
+ {enabled!==null&&<Action kind="quiet" icon="images-outline" label={enabled?"Turn off camera roll copies":"Turn on camera roll copies"} disabled={busy||disabled} onPress={()=>void update(!enabled)}/>}
  </Panel>;
 }

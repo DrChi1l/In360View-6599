@@ -1,5 +1,6 @@
 import {ReportGalleryControl} from "@/components/report-gallery-control";
-import {copyReportPhotoToGallery} from "@/lib/report-gallery";
+import {saveCameraShotToGallery} from "@/lib/report-gallery";
+import {cameraRollWarning} from "@/lib/automatic-photo-save";
 import {downloadDraft,enableVault,type DraftRow,type LocalDraft} from "@/lib/offline";
 import {queueOfflinePhoto} from "@/lib/offline-photos";
 import {PhotoStorageAdvice,assertPhotoWriteSpace} from "@/components/photo-storage-advice";
@@ -35,6 +36,8 @@ export default function Capture(){
  const guru=params.guru==="1"&&!!reportId&&!!roomId&&!itemId&&!propertyId&&!meterId&&!keyId&&!alarmId;
  const cap=propertyId?1:guru?80:itemId?ITEM_PHOTO_LIMIT:MOBILE_PHOTO_BATCH_LIMIT;
  const [pinching,setPinching]=useState(false);
+ const [cameraRollNotice,setCameraRollNotice]=useState("");
+ const captureAlbumId=reportId??propertyId;
  const roomQuery=useQuery({queryKey:["guru-room",reportId],queryFn:()=>client.reports.get({id:reportId!}),enabled:guru});
  const targetRoom=roomQuery.data?.rooms.find(r=>r.id===roomId);
  const roomItems=targetRoom?.items??[];
@@ -100,19 +103,30 @@ export default function Capture(){
  const remaining=Math.max(0,cap-existing-uploaded-pending.length);
  const selected=visible.find(p=>p.id===active)??visible[0];
  const refresh=()=>{if(propertyId)void cache.invalidateQueries({queryKey:["property",propertyId]});else if(reportId){void cache.invalidateQueries({queryKey:["inspection",reportId]});void cache.invalidateQueries({queryKey:["guru-room",reportId],refetchType:"none"});void cache.invalidateQueries({queryKey:["item-photo-count",reportId],refetchType:"none"});void cache.invalidateQueries({refetchType:"none",predicate:q=>["reports","dashboard","delivery"].includes(String(q.queryKey[0]))});}};
- const back=()=>{if(work.busy)return;if(pending.length)Alert.alert("Discard unsaved photographs?","Photographs already uploaded will remain in the report.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:()=>{refresh();router.back();}}]);else{refresh();router.back();}};
+ const back=()=>{if(work.busy)return;if(pending.length)Alert.alert("Discard unsaved photographs?","Uploaded photographs stay in the report. Copies already saved to Photos stay on the phone.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:()=>{refresh();router.back();}}]);else{refresh();router.back();}};
  const add=(photos:PendingPhoto[])=>{P(old=>[...old,...photos.slice(0,Math.max(0,cap-existing-uploaded-old.length))]);if(guru)setPhotoView("waiting");A(photos[0]?.id??null);};
  const pick=()=>void work.run(async()=>{if(!countReady||remaining<1)return;assertPhotoWriteSpace();const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:remaining>1,selectionLimit:remaining,quality:1,exif:true});if(result.canceled)return;add(result.assets.slice(0,remaining).map(a=>({uri:a.uri,id:Crypto.randomUUID(),caption:"",width:a.width,captureTime:captureTimeFromExif(a.exif)})));R(false);M("review");});
  const openedLibrary=useRef(false);
  useEffect(()=>{if(params.source==="library"&&countReady&&remaining>0&&!openedLibrary.current){openedLibrary.current=true;pick();}},[params.source,countReady,remaining]);
- const snap=()=>void work.run(async()=>{if(!ready||remaining<1)return;assertPhotoWriteSpace();const shutterTime=new Date().toISOString();const photo=await camera.current?.takePictureAsync({quality:.9,exif:true});if(!photo)throw Error("Camera did not return a photograph.");add([{uri:photo.uri,id:Crypto.randomUUID(),caption:"",width:photo.width,owned:true,captureTime:captureTimeFromExif(photo.exif)??shutterTime}]);if(remaining===1){R(false);M("review");}});
+ const snap=()=>void work.run(async()=>{
+  if(!ready||remaining<1)return;
+  assertPhotoWriteSpace();
+  setCameraRollNotice("");
+  const shutterTime=new Date().toISOString();
+  const photo=await camera.current?.takePictureAsync({quality:.9,exif:true});
+  if(!photo)throw Error("Camera did not return a photograph.");
+  const id=Crypto.randomUUID();
+  if(!scope||sessionUserId()!==scope){try{new File(photo.uri).delete();}catch{}throw Error("Sign in again before taking a photo.");}
+  add([{uri:photo.uri,id,caption:"",width:photo.width,owned:true,captureTime:captureTimeFromExif(photo.exif)??shutterTime}]);
+  if(remaining===1){R(false);M("review");}
+  if(captureAlbumId)setCameraRollNotice(cameraRollWarning(await saveCameraShotToGallery(scope,captureAlbumId,id,photo.uri,()=>sessionUserId()===scope)));
+ });
  const account=useQuery({queryKey:["photo-backup-account",scope],queryFn:()=>client.account.me(),enabled:!!scope&&!!reportId&&!propertyId&&!meterId&&!keyId&&!alarmId});
  const canSaveOnPhone=!!(scope&&account.data?.id===scope&&!account.data.disabled&&["clerk","admin"].includes(account.data.role)&&reportId&&!propertyId&&!meterId&&!keyId&&!alarmId);
  const saveOnPhone=()=>void work.run(async()=>{
   if(!scope||!reportId||!canSaveOnPhone||!pending.length||(guru&&unresolved))return;
   assertPhotoWriteSpace();
   const vault=await enableVault(scope);
-  let galleryFailures=0;
   const guard=()=>{if(sessionUserId()!==vault.owner)throw Error("The signed-in account changed. Open the offline workspace with the original account.");};
   try{
    guard();
@@ -120,23 +134,21 @@ export default function Capture(){
    const draft:LocalDraft=existing?.dirty?JSON.parse(existing.payload):await downloadDraft(vault,reportId);
    for(const photo of pending){
     guard();
-    if((await queueOfflinePhoto(vault,draft,{roomId:roomId??null,itemId:(guru?photo.assignment:itemId)??null},{uri:photo.uri,width:photo.width,captureTime:photo.captureTime},photo.caption,"offline-"+photo.id))==="failed")galleryFailures++;
+    await queueOfflinePhoto(vault,draft,{roomId:roomId??null,itemId:(guru?photo.assignment:itemId)??null},{uri:photo.uri,width:photo.width,captureTime:photo.captureTime},photo.caption,"offline-"+photo.id);
     if(photo.owned)try{new File(photo.uri).delete();}catch{/* Camera cache may already have been cleared. */}
     P(old=>old.filter(p=>p.id!==photo.id));U(v=>v+1);
    }
   }finally{await vault.db.closeAsync();}
-  const openSaved=()=>router.replace({pathname:"/offline",params:{reportId,openSaved:"1"}});
-  if(galleryFailures)Alert.alert("Some Photos copies weren’t saved","Your inspection photos are safe in the Offline workspace. Check Photos permission and phone storage.",[{text:"Open Offline workspace",onPress:openSaved}]);
-  else openSaved();
+  router.replace({pathname:"/offline",params:{reportId,openSaved:"1"}});
  });
- const confirmPhoneSave=()=>Alert.alert("Keep photos on this phone?","Photos will be saved in the encrypted Offline workspace. If you turned on camera roll copies, they will also be copied to this report’s album. They won't appear on the online report until you tap Sync photos. Use this only on a phone you control.",[{text:"Cancel",style:"cancel"},{text:"Save on phone",onPress:saveOnPhone}]);
+ const confirmPhoneSave=()=>Alert.alert("Keep photos on this phone?","Photos will be saved in the encrypted Offline workspace. They won't appear on the online report until you tap Sync photos. Use this only on a phone you control.",[{text:"Cancel",style:"cancel"},{text:"Save on phone",onPress:saveOnPhone}]);
  const guardUpload=()=>{if(!scope||sessionUserId()!==scope)throw Error("Sign in to the account that started this upload, then retry the remaining photographs.");};
  const put=async(url:string,uri:string)=>{const file=new File(uri);await uploadWithRetry(()=>{guardUpload();return nativeFetch(url,{method:"PUT",headers:{"Content-Type":"image/jpeg"},body:file});});};
  const save=()=>void work.run(async()=>{if(!propertyId&&!reportId)throw Error("No photograph destination selected.");if(!pending.length)return;if(guru&&unresolved)throw Error("Review all unassigned photos before uploading.");B(true);R(false);M("review");
  try{
   const batch=[...pending];setUploadProgress({done:0,total:batch.length});
   if(guru){const latest=await client.reports.get({id:reportId!});const room=latest.rooms.find(r=>r.id===roomId);if(!room||latest.report.lockedAt)throw Error("Room is no longer editable.");for(const id of new Set(batch.map(p=>p.assignment).filter((v):v is string=>typeof v==="string"))){if(!room.items.some(i=>i.id===id))throw Error("An assigned item was removed. Review the photos again.");if(latest.photos.filter(p=>p.itemId===id).length+batch.filter(p=>p.assignment===id).length>ITEM_PHOTO_LIMIT)throw Error(`An item has reached its ${ITEM_PHOTO_LIMIT}-photo limit. Reassign some photos.`);}}
-  let failures=0,galleryFailures=0;
+  let failures=0;
   const removeTemp=(uri:string,original:string)=>{if(uri!==original)try{new File(uri).delete();}catch{}};
   for(let offset=0;offset<batch.length;offset+=20){
    guardUpload();
@@ -151,9 +163,7 @@ export default function Capture(){
       full=await manipulateAsync(photo.uri,[{resize:{width:Math.min(photo.width||1600,1600)}}],{compress:.82,format:SaveFormat.JPEG});
       thumb=await manipulateAsync(full.uri,[{resize:{width:Math.min(full.width,400)}}],{compress:.70,format:SaveFormat.JPEG});
       const fullUri=full.uri,thumbUri=thumb.uri;
-      await transferPhotoAndBackup(()=>put(p.uploadUrl,fullUri),()=>put(p.thumbUploadUrl,thumbUri),async()=>{
-       if(reportId&&!propertyId&&scope&&sessionUserId()===scope&&(await copyReportPhotoToGallery(scope,reportId,photo.id,fullUri))==="failed")galleryFailures++;
-      });
+      await transferPhotoAndBackup(()=>put(p.uploadUrl,fullUri),()=>put(p.thumbUploadUrl,thumbUri));
       return {photo,p,width:full.width,height:full.height};
      }finally{if(full)removeTemp(full.uri,photo.uri);if(thumb)removeTemp(thumb.uri,photo.uri);}
     },async({photo,p,width,height})=>{
@@ -164,13 +174,14 @@ export default function Capture(){
     });
     failures+=results.filter(r=>r.status==="rejected").length;
   }
-  if(failures)throw Error(failures+" photograph"+(failures===1?"":"s")+" could not be saved. Retry remaining photos; saved photos will not be duplicated."+(galleryFailures?" Some Photos copies could not be saved either.":""));
-  if(galleryFailures)Alert.alert("Some Photos copies weren’t saved","The report photos uploaded. Check Photos permission and phone storage.",[{text:"Back to report",onPress:()=>router.back()}]);else router.back();
+  if(failures)throw Error(failures+" photograph"+(failures===1?"":"s")+" could not be saved. Retry remaining photos; saved photos will not be duplicated.");
+  router.back();
  }finally{B(false);refresh();}
  });
  return <Screen compact scrollEnabled={!pinching} title={guru?"Guru photo sorting":propertyId?"Property cover photograph":"Photograph evidence"} subtitle={guru?"Capture or import up to 80 room photos":itemId?`Up to ${ITEM_PHOTO_LIMIT} photos per item`:propertyId?"One cover photograph":`Capture or import up to ${MOBILE_PHOTO_BATCH_LIMIT} photos at a time`}>
  <PhotoStorageAdvice/>
- {scope&&reportId&&!propertyId&&<ReportGalleryControl owner={scope} reportId={reportId} disabled={work.busy}/>} 
+ {scope&&captureAlbumId&&<ReportGalleryControl owner={scope} reportId={captureAlbumId} disabled={work.busy}/>}
+ {!!cameraRollNotice&&<Line>{cameraRollNotice}</Line>} 
  <Action kind="quiet" icon="chevron-back" label="Back" disabled={work.busy} onPress={back}/>
  {work.error&&<Panel><Line>{work.error}</Line><Line muted>Photos already saved are kept. Retry the remaining photos.</Line></Panel>}
  {guru&&<Panel><Line>Guru checks the whole photo and uses close-up details to check its suggestion. Review each placement before saving.</Line><Line muted>{refStatus.data?.references||refStatus.data?.learned?((refStatus.data.references+refStatus.data.learned)+" private visual references available"):"No visual library imported. Open Guru to import the report reference pack."}</Line>{roomQuery.isError&&<Action label="Retry loading room" onPress={()=>void roomQuery.refetch()}/>}</Panel>}

@@ -1,7 +1,7 @@
 import {useNetworkState} from "expo-network";
 import {useCallback,useEffect,useRef,useState,type ReactNode} from "react";
 import {Alert,BackHandler,Keyboard,Linking,Modal,Platform,View,Text,Pressable,type ScrollView} from "react-native";
-import {SafeAreaView} from "react-native-safe-area-context";
+import {SafeAreaProvider,SafeAreaView} from "react-native-safe-area-context";
 import {Ionicons} from "@expo/vector-icons";
 import {useLocalSearchParams,useRouter} from "expo-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
@@ -373,7 +373,8 @@ export default function Inspection(){
    {room&&checklist&&(!!photos.length||pendingPhotoRemoval.size>0)&&<InspectionGallery inline photos={photos} onDelete={removePhoto} deleting={work.busy}/>}
   </>}
   <Modal visible={!!menu} animationType="fade" transparent onRequestClose={closeMenu}>
-   <SafeAreaView style={{flex:1,backgroundColor:"#0008",padding:18}}>
+   <SafeAreaProvider>
+   <SafeAreaView edges={["top","right","bottom","left"]} style={{flex:1,backgroundColor:"#0008",padding:18}}>
     <KeyboardScroll contentContainerStyle={{flexGrow:1,justifyContent:"center"}}>
     {menu&&<View accessibilityViewIsModal style={{backgroundColor:c.card,borderColor:c.border,borderWidth:1,borderRadius:14,padding:14,gap:7}}>
      <Section title={menu.name} detail={menu.kind==="room"?"Room menu":"Item menu"}/>
@@ -397,6 +398,7 @@ export default function Inspection(){
     </View>}
     </KeyboardScroll>
    </SafeAreaView>
+   </SafeAreaProvider>
   </Modal>
  </Screen>;
 }

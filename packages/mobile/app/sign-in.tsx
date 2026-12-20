@@ -5,7 +5,7 @@ import {useColorScheme} from "@/hooks/use-color-scheme";
 import {usePathname,useRouter} from "expo-router";
 import {useEffect,useState,useRef} from "react";
 import {Alert,AppState,Image,Pressable,ScrollView,Text,TextInput,View,StyleSheet,Keyboard,Linking,Platform,Modal} from "react-native";
-import {SafeAreaView} from "react-native-safe-area-context";
+import {SafeAreaProvider,SafeAreaView} from "react-native-safe-area-context";
 import {StatusBar} from "expo-status-bar";
 import {Ionicons} from "@expo/vector-icons";
 import Constants from "expo-constants";
@@ -175,6 +175,7 @@ export default function SignIn(){
  {__DEV__&&<Text style={s.fine}>Version {Constants.nativeAppVersion??"development"} · Build {Constants.nativeBuildVersion??"development"}</Text>}
  </View></AuthScroll>
  <Modal visible={pinMode!==null} animationType="fade" transparent onRequestClose={()=>{if(pinMode==="setup")finishSetup(null);else if(!busy)closePIN();}}>
+  <SafeAreaProvider>
   <SafeAreaView style={s.modalBackdrop} edges={["top","bottom","left","right"]}>
    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={s.modalScroll}>
     <View accessibilityViewIsModal style={s.modalCard}>
@@ -192,6 +193,7 @@ export default function SignIn(){
     </View>
    </ScrollView>
   </SafeAreaView>
+  </SafeAreaProvider>
  </Modal>
  </SafeAreaView>;
 }

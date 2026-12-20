@@ -71,7 +71,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow In360View to choose a profile photo or inspection evidence, and save copies to report albums when you turn on camera roll copies.",
+          "photosPermission": "Allow In360View to save new inspection camera photos to albums in Photos and to choose photos you want to use in the app.",
           "cameraPermission": "Allow In360View to capture property inspection evidence.",
           "microphonePermission": false
         }

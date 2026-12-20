@@ -17,7 +17,7 @@ export async function uploadWithRetry(send:()=>Promise<{ok:boolean;status:number
  * Wait for all three before the caller removes its temporary JPEGs, even if
  * a transfer fails. The album-copy function is responsible for warning about
  * optional copy failure; it cannot turn an uploaded evidence photo into failure. */
-export async function transferPhotoAndBackup(full:()=>Promise<void>,thumb:()=>Promise<void>,backup:()=>Promise<void>){
+export async function transferPhotoAndBackup(full:()=>Promise<void>,thumb:()=>Promise<void>,backup?:()=>Promise<void>){
  const [main,preview]=await Promise.allSettled([Promise.resolve().then(full),Promise.resolve().then(thumb),Promise.resolve().then(backup)]);
  if(main.status==="rejected")throw main.reason;
  if(preview.status==="rejected")throw preview.reason;

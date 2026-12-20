@@ -1,3 +1,6 @@
+import {File} from "expo-file-system";
+import {saveCameraShotToGallery} from "@/lib/report-gallery";
+import {cameraRollWarning} from "@/lib/automatic-photo-save";
 import {captureTimeFromExif,photoCaptureLabel} from "../../web/src/shared/photo-capture-time";
 import {offlineStartProperties} from "@/lib/offline-start";
 import {syncNewInspection} from "@/lib/offline-new-sync";
@@ -7,7 +10,7 @@ import {createOfflineAutosave} from "@/lib/offline-autosave";
 import {useNetworkState} from "expo-network";
 import {ReportGalleryControl} from "@/components/report-gallery-control";
 import {PhotoStorageAdvice,assertPhotoWriteSpace} from "@/components/photo-storage-advice";
-import { useEffect,useRef,useState } from "react";
+import { useCallback,useEffect,useRef,useState } from "react";
 import { Alert,AppState,Platform,BackHandler,Image,Text,View,Pressable } from "react-native";
 import {FocusInput} from "@/components/keyboard-scroll";
 import { type CameraView,useCameraPermissions } from "expo-camera";
@@ -40,7 +43,9 @@ export default function Offline(){
  const [vault,setVault]=useState<Vault|null>(null),[rows,setRows]=useState<DraftRow[]>([]),[draft,setDraft]=useState<LocalDraft|null>(null),[roomId,setRoomId]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
  const active=useRef<Vault|null>(null),mounted=useRef(true),inFlight=useRef(false);
  const [changed,setChanged]=useState(false);
- const [idleLocked,setIdleLocked]=useState(false);
+ const [idleLocked,setIdleLockedState]=useState(false);
+ const idleLockedRef=useRef(false);
+ const setIdleLocked=useCallback((locked:boolean)=>{idleLockedRef.current=locked;setIdleLockedState(locked);},[]);
  const [idleWindow]=useState(()=>createIdleWindow(()=>setIdleLocked(true)));
  const draftRef=useRef<LocalDraft|null>(null);
  const autosave=useRef<ReturnType<typeof createOfflineAutosave<LocalDraft>>|null>(null);
@@ -202,8 +207,12 @@ export default function Offline(){
   const shutterTime=new Date().toISOString();
   const photo=await camera.current?.takePictureAsync({quality:.9,exif:true});
   if(!photo)throw Error("No photograph was saved. Please retake it.");
-  const gallery=await queueOfflinePhoto(vault,draft,target,{uri:photo.uri,width:photo.width,owned:true,captureTime:captureTimeFromExif(photo.exif)??shutterTime},"");
-  await refresh(vault,draft.id);setMessage("Photo saved in the Offline workspace. Not uploaded."+(gallery==="failed"?" Camera roll copy failed; check Photos permission and storage.":""));
+  const id="offline-"+Crypto.randomUUID();
+  const current=()=>{const signedIn=sessionUserId();return mounted.current&&active.current===vault&&!idleLockedRef.current&&!idleWindow.due()&&(!signedIn||signedIn===vault.owner);};
+  const gallery=await saveCameraShotToGallery(vault.owner,draft.id,id,photo.uri,current);
+  if(!current()){try{new File(photo.uri).delete();}catch{}return;}
+  await queueOfflinePhoto(vault,draft,target,{uri:photo.uri,width:photo.width,owned:true,captureTime:captureTimeFromExif(photo.exif)??shutterTime},"",id);
+  await refresh(vault,draft.id);setMessage(["Photo saved in the Offline workspace. Not uploaded.",cameraRollWarning(gallery)].filter(Boolean).join(" "));
  }
  async function addPhotos(){
   if(draft?.ready||draft?.syncStarted||draft?.synced)return;
@@ -213,11 +222,11 @@ export default function Offline(){
   if(!limit)throw Error(`This item has reached its ${ITEM_PHOTO_LIMIT}-photo limit.`);
   const pick=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:limit>1,selectionLimit:limit,quality:1,exif:true});
   if(pick.canceled)return;
-  let saved=0,galleryFailures=0;try{
-   for(const image of pick.assets.slice(0,limit)){if((await queueOfflinePhoto(vault,draft,target,{uri:image.uri,width:image.width,captureTime:captureTimeFromExif(image.exif)},""))==="failed")galleryFailures++;saved++;}
+  let saved=0;try{
+   for(const image of pick.assets.slice(0,limit)){await queueOfflinePhoto(vault,draft,target,{uri:image.uri,width:image.width,captureTime:captureTimeFromExif(image.exif)},"");saved++;}
   }finally{
    await refresh(vault,draft.id);
-   if(saved)setMessage(saved+" photo"+(saved===1?"":"s")+" saved in the Offline workspace. Not uploaded."+(galleryFailures?" Some camera roll copies could not be saved.":""));
+   if(saved)setMessage(saved+" photo"+(saved===1?"":"s")+" saved in the Offline workspace. Not uploaded.");
   }
  }
  async function sync(){

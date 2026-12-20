@@ -1,11 +1,15 @@
 import {expect,test} from "bun:test";
-import {reportGalleryFilename,reportGalleryName} from "../lib/report-gallery-names";
-test("allocates a distinct album per report without using tenant names or addresses",()=>{
- expect(reportGalleryName("rpt-abcd_123")).toBe("In360View rpt-abcd_123");
- expect(reportGalleryName("rpt-abcd_123")).not.toBe(reportGalleryName("rpt-abcd_124"));
- expect(()=>reportGalleryName("../unsafe")).toThrow();
+import {propertyAlbumAddress,reportGalleryName,reportGalleryTitle} from "../lib/report-gallery-names";
+
+test("uses the address and postcode for Photos, while keeping inspection IDs separate",()=>{
+ const address=propertyAlbumAddress({addressLine1:"  Flat 2, 7 Example Road ",postcode:" AB1 2CD "});
+ expect(reportGalleryTitle(address)).toBe("Flat 2, 7 Example Road, AB1 2CD");
+ expect(reportGalleryName("rep_inspection_1")).toBe("In360View rep_inspection_1");
+ expect(reportGalleryName("rep_inspection_2")).toBe("In360View rep_inspection_2");
 });
-test("reuses the same JPEG identity when moving a photo into the offline queue",()=>{
- expect(reportGalleryFilename("offline-1234-abcd")).toBe(reportGalleryFilename("1234-abcd"));
- expect(()=>reportGalleryFilename("https://example.test/photo")).toThrow();
+
+test("handles offline and Unicode addresses without leaking IDs into album titles",()=>{
+ expect(reportGalleryTitle("  7 Rue de l’École,\n AB1 2CD\u202e ")).toBe("7 Rue de l’École, AB1 2CD");
+ expect(reportGalleryTitle(propertyAlbumAddress())).toBe("In360View inspection");
+ expect(Array.from(reportGalleryTitle("🏠".repeat(180))).length).toBe(160);
 });

@@ -1,6 +1,7 @@
 import {useState,useEffect} from "react";
 import * as Crypto from "expo-crypto";
 import {saveCameraShotToGallery} from "@/lib/report-gallery";
+import {propertyAlbumAddress} from "@/lib/report-gallery-names";
 import {cameraRollWarning} from "@/lib/automatic-photo-save";
 import {sessionUserId} from "@/lib/session";
 import {Image,View} from "react-native";
@@ -28,7 +29,7 @@ export function MidTermCover({d,refresh}:{d:Detail;refresh:()=>Promise<unknown>}
   const photo=result.assets[0];if(!photo)return;
   const current=()=>sessionUserId()===owner;
   if(!current())throw Error("The signed-in account changed. Try again from the original account.");
-  if(source==="camera")setPhotoWarning(cameraRollWarning(await saveCameraShotToGallery(owner,d.report.id,Crypto.randomUUID(),photo.uri,current)));
+  if(source==="camera")setPhotoWarning(cameraRollWarning(await saveCameraShotToGallery(owner,d.report.id,Crypto.randomUUID(),photo.uri,current,propertyAlbumAddress(d.property))));
   if(!current())throw Error("The signed-in account changed. Try again from the original account.");
   const limit=kind==="cover"?1600:640;
   const scale=Math.min(1,limit/Math.max(photo.width||limit,photo.height||limit));

@@ -209,7 +209,7 @@ export default function Offline(){
   if(!photo)throw Error("No photograph was saved. Please retake it.");
   const id="offline-"+Crypto.randomUUID();
   const current=()=>{const signedIn=sessionUserId();return mounted.current&&active.current===vault&&!idleLockedRef.current&&!idleWindow.due()&&(!signedIn||signedIn===vault.owner);};
-  const gallery=await saveCameraShotToGallery(vault.owner,draft.id,id,photo.uri,current);
+  const gallery=await saveCameraShotToGallery(vault.owner,draft.id,id,photo.uri,current,draft.address);
   if(!current()){try{new File(photo.uri).delete();}catch{}return;}
   await queueOfflinePhoto(vault,draft,target,{uri:photo.uri,width:photo.width,owned:true,captureTime:captureTimeFromExif(photo.exif)??shutterTime},"",id);
   await refresh(vault,draft.id);setMessage(["Photo saved in the Offline workspace. Not uploaded.",cameraRollWarning(gallery)].filter(Boolean).join(" "));
@@ -283,7 +283,7 @@ export default function Offline(){
  {draft.synced&&session&&<Action label="Open online report" disabled={busy||offline} onPress={()=>router.push({pathname:"/inspection",params:{id:draft.id}})}/>}</>:<Action icon="cloud-upload-outline" label="Sync photos" disabled={busy||changed||offline||!pendingCount||!session||session.userId!==vault.owner} onPress={()=>void run(sync)}/>}
  {photos.length>pendingCount&&(!draft.localNew||draft.synced)&&<Action kind="quiet" label="Clear synced copies from this phone" disabled={busy} onPress={()=>Alert.alert("Clear synced copies?","Report photos on the server and unsynced photos on this phone will stay untouched.",[{text:"Cancel",style:"cancel"},{text:"Clear copies",style:"destructive",onPress:()=>void run(async()=>{if(vault&&draft){await clearSyncedPhotoCopies(vault,draft.id);setPreview(null);await refresh(vault,draft.id);}})}])}/>}
  <PhotoStorageAdvice/>
- <ReportGalleryControl owner={vault.owner} reportId={draft.id} disabled={busy}/>
+ <ReportGalleryControl owner={vault.owner} reportId={draft.id} address={draft.address} disabled={busy}/>
  {!session&&pendingCount>0&&<Line muted>To sync, reconnect and sign in to the same account, then reopen this draft and tap Sync photos.</Line>}<Action label={busy?"Saving…":"Retry saving notes"} disabled={busy||!changed} onPress={()=>void run(save)}/><Action label="Back to offline drafts" disabled={busy||changed} onPress={()=>{showDraft(null);setRoomId(null);setPhotoItem(null);resetCamera();}}/></Panel>
  {!room&&draft.localNew&&<Panel><Line>Inspection summary</Line>
  {chips("Tenant present",["yes","no"] as const,(draft.summary?.tenantPresent?"yes":"no"),v=>editSummary({tenantPresent:v==="yes"}))}

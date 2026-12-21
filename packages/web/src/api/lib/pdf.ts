@@ -87,6 +87,20 @@ const STATUS_COLOURS: Record<string, ReturnType<typeof rgb>> = {
   cleaning_required: rgb(0.722, 0.451, 0.043),
 };
 
+// Match the inspection screen’s light-mode rating tints. Keep the label
+// visible so grayscale printing never relies on colour alone.
+const ratingColour=(value:number)=>rgb((value>>16)/255,((value>>8)&255)/255,(value&255)/255);
+const RATING_TINTS = {
+  positive: { fill: ratingColour(0xe2f4e9), ink: ratingColour(0x185844) },
+  caution: { fill: ratingColour(0xfff0ce), ink: ratingColour(0x764600) },
+  negative: { fill: ratingColour(0xfae8ec), ink: ratingColour(0x912840) },
+  neutral: { fill: ratingColour(0xf2f3f5), ink: ratingColour(0x505361) },
+};
+const RATING_TONES: Partial<Record<string, keyof typeof RATING_TINTS>> = {
+  excellent:"positive", good:"positive", clean:"positive", generally_clean:"positive",
+  fair:"caution", poor:"negative", damaged:"negative", very_poor:"negative", na:"neutral",
+};
+
 /** Grades that turn a summary row red, the way a failed alarm test would. */
 const ALERT_GRADES = new Set(["poor", "damaged", "very_poor", "missing"]);
 
@@ -1156,17 +1170,18 @@ function drawInventorySummary(d: Doc,data: PdfReportData){
   const standalone=r.type==="inventory_only";
   const concise=d.compactCheckIn&&Boolean(data.keyFindings?.some(f=>f.text.trim()&&f.text.trim().length<=180&&data.rooms.some(room=>room.id===f.roomId)));
   d.text(standalone?"A record of the contents and visible condition on the inspection date. It does not record a tenant check-in or agreement.":"Recorded at the start of the tenancy, for reference during the tenancy and at check-out.",{size:10.5,gapAfter:concise?9:14});
-  const grades=[
-    ["Overall condition",r.generalCondition?label(CONDITION_LABELS,r.generalCondition):"Not recorded"],
-    ["Overall cleanliness",r.generalCleanliness?label(CLEANLINESS_LABELS,r.generalCleanliness):"Not recorded"],
+  const grades:[string,string,string?][]=[
+    ["Overall condition",r.generalCondition?label(CONDITION_LABELS,r.generalCondition):"Not recorded",r.generalCondition??""],
+    ["Overall cleanliness",r.generalCleanliness?label(CLEANLINESS_LABELS,r.generalCleanliness):"Not recorded",r.generalCleanliness??""],
   ];
   if(!standalone) grades.push(["Tenant at inspection",r.tenantPresent?"Present":"Not present"]);
   const top=d.y,gap=10,w=(CONTENT_W-(grades.length-1)*gap)/grades.length;
-  grades.forEach(([key,value],i)=>{
+  grades.forEach(([key,value,rating],i)=>{
     const x=M.left+i*(w+gap);
-    d.page.drawRectangle({x,y:top-(concise?47:59),width:w,height:concise?47:59,color:TINT});
+    const tint=rating===undefined?undefined:RATING_TINTS[RATING_TONES[rating]??"neutral"];
+    d.page.drawRectangle({x,y:top-(concise?47:59),width:w,height:concise?47:59,color:tint?.fill??TINT});
     d.page.drawText(key.toUpperCase(),{x:x+10,y:top-(concise?15:19),size:7.8,font:d.bold,color:INK_SOFT});
-    d.page.drawText(value,{x:x+10,y:top-(concise?34:41),size:12,font:d.bold,color:BRAND_900});
+    d.page.drawText(value,{x:x+10,y:top-(concise?34:41),size:12,font:d.bold,color:tint?.ink??BRAND_900});
   });
   d.y-=concise?57:75;
   subHeading(d,"Property and parties");
@@ -1263,10 +1278,13 @@ function drawPhotoPairs(d: Doc, images: GridImage[]) {
     const pair=images.slice(i,i+columns).map(p=>{
       const size=p.image ? p.image.scaleToFit(cellW-12,maxH) : { width:cellW-12,height:76 };
       const captions=d.wrap(p.caption+(p.url?" · View photo":""),d.bold,9,cellW-12);
-      const sub=d.wrap([p.sub,photoCaptureLabel(p.captureTime),!p.image?"Image unavailable in this export; verify the original record.":null].filter(Boolean).join(" · "),d.regular,8,cellW-12);
+      const detail=[p.sub,!p.image?"Image unavailable in this export; verify the original record.":null].filter(Boolean).join(" · ");
+      const date=photoCaptureLabel(p.captureTime);
+      const sub=[...d.wrap(detail,d.regular,8,cellW-12),...d.wrap(date,d.regular,8,cellW-12)];
       return {...p,...size,captions,sub};
     });
-    const rowH=Math.max(...pair.map(p=>p.height+p.captions.length*12+p.sub.length*11))+18;
+    const imageBand=Math.max(...pair.map(p=>p.height));
+    const rowH=imageBand+Math.max(...pair.map(p=>p.captions.length*12+p.sub.length*11))+18;
     // Captions can be arbitrarily long: draw the full text in a flowing block
     // after the image instead of allowing a row taller than a page.
     if(rowH>A4.h-M.top-M.bottom) {
@@ -1284,12 +1302,12 @@ function drawPhotoPairs(d: Doc, images: GridImage[]) {
     d.ensure(rowH+4);
     const top=d.y;
     pair.forEach((p,n)=>{
-      const left=M.left+n*(cellW+gap),x=left+(cellW-p.width)/2,y=top-6-p.height;
+      const left=M.left+n*(cellW+gap),x=left+(cellW-p.width)/2,y=top-6-(imageBand+p.height)/2;
       if(d.compactCheckIn) d.page.drawRectangle({x:left,y:top-rowH+3,width:cellW,height:rowH-3,color:d.templateInk?rgb(.986,.983,.975):TINT});
       if(d.templateInk) d.page.drawRectangle({x:left+6,y:top-2,width:23,height:.75,color:d.templateInk});
       drawEvidenceImage(d,p.image,x,y,p.width,p.height);
-      if(p.url)drawLink(d,p.url,{x:left,y:y-14-p.captions.length*12,width:cellW,height:p.height+14+p.captions.length*12});
-      let cy=y-13;
+      let cy=top-6-imageBand-13;
+      if(p.url)drawLink(d,p.url,{x:left,y:cy+2-p.captions.length*12,width:cellW,height:top-6-(cy+2-p.captions.length*12)});
       for(const line of p.captions){d.page.drawText(line,{x:left+6,y:cy,size:9,font:d.bold,color:d.templateInk??BRAND_900});cy-=12;}
       for(const line of p.sub){d.page.drawText(line,{x:left+6,y:cy,size:8,font:d.regular,color:INK_SOFT});cy-=11;}
     });
@@ -1299,12 +1317,12 @@ function drawPhotoPairs(d: Doc, images: GridImage[]) {
 
 /** One title per item, with independent recorded ratings and linked evidence references. */
 function drawInventoryPhotos(d: Doc, images: GridImage[]) {
-  if(d.compactCheckIn || images.length!==1 || !images[0].image){drawPhotoPairs(d,images);return;}
+  if(images.length!==1 || !images[0].image){drawPhotoPairs(d,images);return;}
   const p=images[0],image=p.image!;
-  const imageW=290,gap=22,notesW=CONTENT_W-imageW-gap-12;
+  const imageW=d.compactCheckIn?233:290,gap=d.compactCheckIn?16:22,notesW=CONTENT_W-imageW-gap-12;
   const x=M.left+imageW+gap;
-  const imageSize=image.scaleToFit(imageW-16,176);
-  const caption=d.wrap(p.caption+(p.url?" · Open photo":""),d.bold,9,notesW);
+  const imageSize=image.scaleToFit(imageW-16,d.compactCheckIn?125:176);
+  const caption=d.wrap(p.caption+(p.url?" · View photo":""),d.bold,9,notesW);
   const description=d.wrap(p.sub??"",d.regular,9,notesW);
   const date=photoCaptureLabel(p.captureTime);
   const height=Math.max(imageSize.height+20,42+13*(caption.length+description.length+(date?1:0)));
@@ -1352,22 +1370,57 @@ function drawItemComments(d:Doc,label:string,comment:string){
   }
 }
 
+/** Label and recorded value are printed together, even when the chips wrap. */
+function ratingBadgeLayout(d:Doc,condition:string|null,cleanliness:string|null,width:number,showMissing=true) {
+  const size=8.5,height=18,step=23;
+  let x=0,row=0;
+  const badges=[
+    { name:"Condition", value:condition, labels:CONDITION_LABELS },
+    { name:"Cleanliness", value:cleanliness, labels:CLEANLINESS_LABELS },
+  ].filter(field=>showMissing||field.value).map(field=>{
+    const value=field.value?label(field.labels,field.value):"Not recorded";
+    const prefix=field.name+": ";
+    const prefixWidth=d.regular.widthOfTextAtSize(prefix,size);
+    const words=d.wrap(value,d.bold,size,Math.max(40,width-prefixWidth-14));
+    const w=prefixWidth+Math.max(...words.map(word=>d.bold.widthOfTextAtSize(word,size)))+14;
+    if(x&&x+w>width){x=0;row++;}
+    const tint=RATING_TINTS[RATING_TONES[field.value??""]??"neutral"];
+    const badge={x,row,w,prefix,prefixWidth,words,tint};
+    x+=w+8;
+    return badge;
+  });
+  const h=badges.length?(row+1)*step+badges.reduce((n,b)=>n+(b.words.length-1)*11,0):0;
+  return {height:h,draw:(left:number,top:number)=>{
+    let extra=0;
+    for(const badge of badges){
+      const bx=left+badge.x,bt=top-badge.row*step-extra,over=(badge.words.length-1)*11;
+      d.page.drawRectangle({x:bx,y:bt-height-over,width:badge.w,height:height+over,color:badge.tint.fill});
+      d.page.drawText(badge.prefix,{x:bx+7,y:bt-12,size,font:d.regular,color:badge.tint.ink});
+      badge.words.forEach((word,j)=>d.page.drawText(word,{x:bx+7+badge.prefixWidth,y:bt-12-j*11,size,font:d.bold,color:badge.tint.ink}));
+      extra+=over;
+    }
+  }};
+}
+function drawRatingBadges(d:Doc,condition:string|null,cleanliness:string|null,showMissing=true) {
+  const ratings=ratingBadgeLayout(d,condition,cleanliness,CONTENT_W,showMissing);
+  if(ratings.height){d.ensure(ratings.height);ratings.draw(M.left,d.y);d.y-=ratings.height;}
+}
+
 /** Short entries without comments can still pair their photograph with the grades. */
 function drawCompactItem(d: Doc, number: string, item: PdfReportData["rooms"][number]["items"][number], photo: GridImage): boolean {
   if(!photo.image) return false;
   const {description,notes}=itemCommentFields(item,true);
   if(description||notes)return false;
   const left=M.left+12, leftWidth=CONTENT_W*.51-24, right=M.left+CONTENT_W*.51+9, rightWidth=A4.w-M.right-right-10;
-  const grades=[item.condition&&"Condition: "+label(CONDITION_LABELS,item.condition),item.cleanliness&&"Cleanliness: "+label(CLEANLINESS_LABELS,item.cleanliness)].filter(Boolean).join("  ·  ");
+  const ratings=ratingBadgeLayout(d,item.condition,item.cleanliness,leftWidth,false);
   const fields=[
     {t:number+"  "+item.name,f:d.bold,size:11,c:BRAND_900,gap:6},
-    {t:grades,f:d.bold,size:9,c:INK_SOFT,gap:5},
     {t:item.quantity>1?"Quantity: "+item.quantity:"",f:d.regular,size:9,c:INK,gap:4},
   ].filter(field=>field.t).map(field=>({...field,lines:d.wrap(field.t,field.f,field.size,leftWidth)}));
   const cap=d.wrap(photo.caption+(photo.url?" · View photo":""),d.bold,9,rightWidth);
   const detail=d.wrap([photo.sub,photoCaptureLabel(photo.captureTime)].filter(Boolean).join(" · "),d.regular,8,rightWidth);
   const img=photo.image.scaleToFit(rightWidth,120);
-  const height=22+Math.max(fields.reduce((n,f)=>n+f.lines.length*f.size*1.38+f.gap,0),img.height+7+cap.length*12+detail.length*11);
+  const height=22+Math.max(ratings.height+fields.reduce((n,f)=>n+f.lines.length*f.size*1.38+f.gap,0),img.height+7+cap.length*12+detail.length*11);
   if(height>230)return false;
   d.ensure(height+9);
   const top=d.y;
@@ -1377,9 +1430,10 @@ function drawCompactItem(d: Doc, number: string, item: PdfReportData["rooms"][nu
     d.page.drawLine({start:{x:right-6,y:top-11},end:{x:right-6,y:top-height+11},color:RULE,thickness:.5});
   }
   let y=top-12;
-  for(const f of fields){
+  for(const [index,f] of fields.entries()){
     for(const line of f.lines){d.page.drawText(line,{x:left,y:y-f.size,size:f.size,font:f.f,color:f.c});y-=f.size*1.38;}
     y-=f.gap;
+    if(index===0){ratings.draw(left,y);y-=ratings.height;}
   }
   const ix=right+(rightWidth-img.width)/2,iy=top-9-img.height;
   d.page.drawImage(photo.image,{x:ix,y:iy,...img});
@@ -1394,17 +1448,7 @@ function drawCompactItem(d: Doc, number: string, item: PdfReportData["rooms"][nu
 function itemEntry(d: Doc, number: string, item: PdfReportData["rooms"][number]["items"][number], previous: PdfReportData["previousItems"][string] | undefined, isCheckOut: boolean, evidence: string[], concise=false) {
   d.ensure(73);
   d.text(number+"  "+item.name,{size:11,font:d.bold,colour:BRAND_900,gapAfter:3});
-  const grades = [
-    {text:"Condition: ",colour:INK_SOFT},
-    {text:item.condition?label(CONDITION_LABELS,item.condition):"Not recorded",font:d.bold,colour:STATUS_COLOURS[item.condition??""]??INK_SOFT},
-    {text:"   Cleanliness: ",colour:INK_SOFT},
-    {text:item.cleanliness?label(CLEANLINESS_LABELS,item.cleanliness):"Not recorded",font:d.bold,colour:STATUS_COLOURS[item.cleanliness??""]??INK_SOFT},
-  ];
-  if(!concise) d.rich(grades,{size:9,gapAfter:4});
-  else {
-    const labels=[item.condition&&"Condition: "+label(CONDITION_LABELS,item.condition),item.cleanliness&&"Cleanliness: "+label(CLEANLINESS_LABELS,item.cleanliness)].filter(Boolean);
-    if(labels.length)d.text(labels.join("  ·  "),{size:9,font:d.bold,colour:INK_SOFT,gapAfter:4});
-  }
+  drawRatingBadges(d,item.condition,item.cleanliness,!concise);
   if(item.quantity>1) d.text("Quantity: "+item.quantity,{size:9,gapAfter:3});
   const {description,notes}=itemCommentFields(item,concise);
   if(description)drawItemComments(d,"Inspection comments",description);
@@ -1416,7 +1460,7 @@ function itemEntry(d: Doc, number: string, item: PdfReportData["rooms"][number][
       d.text("Earlier inspection: "+prev,{size:9,colour:INK_SOFT,gapAfter:4});
     } else d.text("Earlier item comparison: not available.",{size:9,colour:INK_SOFT,gapAfter:4});
   }
-  if(evidence.length) d.text("Photo evidence: "+evidence.join(", "),{size:8.5,colour:BRAND_900,gapAfter:4});
+  if(evidence.length) d.text(concise?"Photographic evidence · "+evidence.length+(evidence.length===1?" photo":" photos"):"Photo evidence: "+evidence.join(", "),{size:8.5,font:d.bold,colour:INK_SOFT,gapAfter:6});
   d.ensure(5);
   d.page.drawLine({start:{x:M.left,y:d.y},end:{x:A4.w-M.right,y:d.y},thickness:.45,color:RULE});
   d.y-=8;
@@ -1428,7 +1472,7 @@ type RoomBlock = { draw: (d: Doc) => void; continuation?: string; firstRow?: (d:
 function drawPaginatedRoom(d:Doc,title:string,heading:(d:Doc)=>void,blocks:RoomBlock[]){
   const roomStart=A4.h-M.top, capacity=roomStart-M.bottom;
   const whole=d.measure(doc=>{heading(doc);for(const block of blocks)block.draw(doc);});
-  const gap=(d.y===roomStart?0:5);
+  const gap=(d.y===roomStart?0:14);
   if(whole.required<=capacity){
     d.ensure(whole.required+gap);
     if(d.y!==roomStart)d.y-=gap;
@@ -1748,24 +1792,34 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   ].filter((section) => section.photos.length);
   if(inventoryLayout) {
     const standalone=data.report.type==="inventory_only";
-    sectionHeading(d,standalone?"Keys, readings & alarm observations":"Keys, meters & alarms",{space:94});
+    const servicesTitle=standalone?"Keys, readings & alarm observations":"Keys, meters & alarms";
     const evidenceRefs=new Map(sections.flatMap(section=>section.photos).map((p,i)=>[p.id,"E"+String(i+1).padStart(2,"0")]));
     const entries=[
       ...data.meters.map(m=>({title:meterName(m.meterType)+" meter",detail:[m.reading&&"Reading: "+m.reading,m.location&&"Location: "+m.location,m.serialNumber&&"Serial: "+m.serialNumber].filter(Boolean).join(" · ")||"No reading, serial or location recorded.",pictures:data.photos.filter(p=>m.id&&p.meterId===m.id),alert:false})),
       ...data.keys.map(k=>({title:k.description,detail:[k.quantity+" key"+(k.quantity===1?"":"s")+(standalone?" recorded":""),k.notes].filter(Boolean).join(" · "),pictures:data.photos.filter(p=>k.id&&p.keyId===k.id),alert:false})),
       ...(data.alarms??[]).map(a=>({title:alarmName(a.alarmType),detail:[a.status&&"Recorded status: "+(ALARM_STATUS_LABELS[a.status]??"Not recorded"),a.location,a.notes].filter(Boolean).join(" · ")||"No check recorded.",pictures:data.photos.filter(p=>p.alarmId===a.id),alert:a.status==="not_working"||a.status==="missing"})),
     ];
-    if(!entries.length)d.text("No keys, meter readings or alarm checks were recorded.",{size:9.5,gapAfter:10});
+    const blocks:RoomBlock[]=[];
+    if(!entries.length)blocks.push({draw:doc=>doc.text("No keys, meter readings or alarm checks were recorded.",{size:9.5,gapAfter:10})});
     for(const row of entries){
-      d.ensure(!d.compactCheckIn&&row.pictures.length?258:57);
-      d.text(row.title,{size:11,font:d.bold,colour:BRAND_900,gapAfter:4});
-      d.text(row.detail,{size:10,colour:row.alert?DANGER:INK,gapAfter:8});
-      if(d.compactCheckIn&&row.pictures.length)d.text("Photo evidence: "+row.pictures.map(p=>evidenceRefs.get(p.id)).join(", "),{size:8.5,colour:BRAND_900,gapAfter:8});
-      if(!d.compactCheckIn&&row.pictures.length)drawInventoryPhotos(d,await renderGroup(row.pictures.map(photo=>({photo,caption:evidenceRefs.get(photo.id)!,sub:[row.title,photo.caption].filter(Boolean).join(" · ")}))));
+      const entry=(doc:Doc)=>{
+        doc.ensure(46);
+        doc.text(row.title,{size:11,font:doc.bold,colour:BRAND_900,gapAfter:4});
+        doc.text(row.detail,{size:10,colour:row.alert?DANGER:INK,gapAfter:8});
+        if(d.compactCheckIn&&row.pictures.length)doc.text("Photo evidence: "+row.pictures.map(p=>evidenceRefs.get(p.id)).join(", "),{size:8.5,colour:BRAND_900,gapAfter:8});
+      };
+      const images=!d.compactCheckIn&&row.pictures.length?await renderGroup(row.pictures.map(photo=>({photo,caption:evidenceRefs.get(photo.id)!,sub:[row.title,photo.caption].filter(Boolean).join(" · ")}))):[];
+      blocks.push({continuation:row.title,draw:doc=>{entry(doc);drawInventoryPhotos(doc,images);},firstRow:entry});
     }
     if(d.compactCheckIn&&sections.length){
-      drawInventoryPhotos(d,await renderGroup(entries.flatMap(row=>row.pictures.map(photo=>({photo,caption:evidenceRefs.get(photo.id)!,sub:[row.title,photo.caption].filter(Boolean).join(" · ")})))));
+      const images=await renderGroup(entries.flatMap(row=>row.pictures.map(photo=>({photo,caption:evidenceRefs.get(photo.id)!,sub:[row.title,photo.caption].filter(Boolean).join(" · ")}))));
+      const heading=(doc:Doc)=>doc.text("Photographic evidence",{size:9,font:doc.bold,colour:INK_SOFT,gapAfter:7});
+      blocks.push({
+        draw:doc=>{heading(doc);drawInventoryPhotos(doc,images);},
+        firstRow:doc=>{heading(doc);drawInventoryPhotos(doc,images.slice(0,3));},
+      });
     }
+    drawPaginatedRoom(d,servicesTitle,doc=>sectionHeading(doc,servicesTitle,{space:0}),blocks);
   } else if (!checklist || sections.length) {
     sectionHeading(d,"Keys, meters & alarms",{space:100});
     if(data.keys.length) summaryTable(d,data.keys.map(k=>({label:"Keys",value:k.quantity+" recorded · "+k.description+(k.notes?" · "+k.notes:"")})));
@@ -1811,7 +1865,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
       if(!split.recorded.length&&!split.unassessed.length)blocks.push({draw:doc=>doc.text("No item entries recorded.",{size:9,gapAfter:8})});
       drawPaginatedRoom(d,title,doc=>{
         sectionHeading(doc,title,{space:0,roomId:room.id});
-        doc.text("Condition: "+(room.condition?label(CONDITION_LABELS,room.condition):"Not recorded")+"  ·  Cleanliness: "+(room.cleanliness?label(CLEANLINESS_LABELS,room.cleanliness):"Not recorded"),{size:9.5,font:doc.bold,colour:BRAND_900,gapAfter:6});
+        drawRatingBadges(doc,room.condition,room.cleanliness);
         if(room.notes?.trim())doc.text(room.notes,{size:10,gapAfter:8});
       },blocks);
       continue;
@@ -1823,7 +1877,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
       d.text(room.name,{size:12,font:d.bold,gapAfter:5});
     } else {
       sectionHeading(d,roomNumber+" / "+room.name,{space:inventoryLayout?(roomPhotos.some(p=>!p.itemId)?252:112):100});
-      d.text(inventoryLayout ? "Condition: "+(room.condition?label(CONDITION_LABELS,room.condition):"Not recorded")+"  ·  Cleanliness: "+(room.cleanliness?label(CLEANLINESS_LABELS,room.cleanliness):"Not recorded") : "Room assessment: "+(room.condition?label(CONDITION_LABELS,room.condition):"Condition not recorded")+" · "+(room.cleanliness?label(CLEANLINESS_LABELS,room.cleanliness):"Cleanliness not recorded"),{size:9.5,font:d.bold,colour:BRAND_900,gapAfter:6});
+      drawRatingBadges(d,room.condition,room.cleanliness);
     }
     if(room.notes?.trim()) d.text(room.notes,{size:10,gapAfter:8});
     const split=splitInventoryItems(room.items,itemPhotoIds);

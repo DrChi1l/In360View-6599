@@ -2,9 +2,10 @@ import {recordNativeInteraction} from "@/lib/native-idle";
 import {useStartupScreen} from "@/lib/startup-screen";
 import type {LaunchDestination,LaunchScreenState} from "@/lib/startup-readiness";
 import {useLanguage} from "@/lib/language";
-import type { ReactNode, Ref } from "react";
+import {useEffect,useState,type ReactNode,type Ref} from "react";
+import {nextProgressPercent,progressTarget} from "@/lib/stepped-progress";
 import { useSegments } from "expo-router";
-import { Image,Platform,Pressable,RefreshControl,StyleSheet,Text,View,useWindowDimensions, type ScrollView, type ScrollViewProps } from "react-native";
+import { AccessibilityInfo,Image,Platform,Pressable,RefreshControl,StyleSheet,Text,View,useWindowDimensions, type ScrollView, type ScrollViewProps } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
@@ -48,6 +49,38 @@ export function Action({label,onPress,disabled=false,kind,icon}:{label:string;on
 export function Section({title,detail,action}:{title:string;detail?:string;action?:ReactNode}){const c=useColors();const {t}=useLanguage();const {width,fontScale}=useWindowDimensions();const stacked=!!action&&(width<=340||fontScale>=1.35);return <View style={{flexDirection:stacked?"column":"row",alignItems:stacked?"stretch":"center",justifyContent:"space-between",gap:stacked?6:10,marginTop:9,marginBottom:1}}><View style={{flex:stacked?undefined:1,gap:2}}><Text style={{fontSize:16,fontWeight:"700",letterSpacing:-.25,color:c.foreground}}>{t(title)}</Text>{detail&&<Text style={{fontSize:13,color:c.mutedForeground,lineHeight:18}}>{t(detail)}</Text>}</View>{action}</View>;}
 export function NavRow({title,detail,icon,onPress,accessory}:{title:string;detail?:string;icon:keyof typeof Ionicons.glyphMap;onPress:()=>void;accessory?:ReactNode}){const c=useColors();return <ListCard label={title} onPress={()=>{if(Platform.OS!=="web")recordNativeInteraction();onPress();}}><View style={{flexDirection:"row",alignItems:"center",gap:12}}><View style={{height:34,width:34,borderRadius:10,backgroundColor:c.accent,alignItems:"center",justifyContent:"center"}}><Ionicons name={icon} size={18} color={c.primary}/></View><View style={{flex:1,gap:2}}><Text style={{fontSize:14,fontWeight:"600",letterSpacing:-.2,color:c.foreground}}>{title}</Text>{detail&&<Text style={{color:c.mutedForeground,fontSize:12,lineHeight:16}}>{detail}</Text>}</View>{accessory}<Ionicons name="chevron-forward" size={17} color={c.mutedForeground}/></View></ListCard>;}
 export function Progress({value,total}:{value:number;total:number}){const c=useColors();const pct=total?Math.max(0,Math.min(100,100*value/total)):0;return <View style={{gap:8}}><View style={{flexDirection:"row",justifyContent:"space-between"}}><Text style={{fontSize:13,color:c.mutedForeground}}>{value} of {total} complete</Text><Text style={{fontSize:13,fontWeight:"700",color:c.primary}}>{Math.round(pct)}%</Text></View><View style={{height:7,borderRadius:4,backgroundColor:c.secondary,overflow:"hidden"}}><View style={{height:7,width:(pct+"%") as `${number}%`,borderRadius:4,backgroundColor:c.primary}}/></View></View>;}
+export function SteppedProgress({value,total,startAtZero=false,onComplete,label}:{value:number;total:number;startAtZero?:boolean;onComplete?:()=>void;label:string}){
+ const c=useColors();
+ const target=progressTarget(value,total);
+ const [reduced,setReduced]=useState<boolean|null>(null);
+ const [shown,setShown]=useState(startAtZero?0:target);
+ useEffect(()=>{
+  if(Platform.OS==="web"){
+   if(typeof matchMedia!=="function"){setReduced(false);return;}
+   const matches=matchMedia("(prefers-reduced-motion: reduce)");
+   const sync=()=>setReduced(matches.matches);
+   sync();matches.addEventListener("change",sync);
+   return()=>matches.removeEventListener("change",sync);
+  }
+  let active=true,receivedEvent=false;
+  const listener=AccessibilityInfo.addEventListener("reduceMotionChanged",value=>{receivedEvent=true;setReduced(value);});
+  void AccessibilityInfo.isReduceMotionEnabled().then(value=>{if(active&&!receivedEvent)setReduced(value);},()=>{if(active&&!receivedEvent)setReduced(true);});
+  return()=>{active=false;listener.remove();};
+ },[]);
+ useEffect(()=>{
+  if(reduced===null||shown===target)return;
+  if(reduced||shown>target){setShown(target);return;}
+  const tick=setTimeout(()=>setShown(current=>nextProgressPercent(current,target,false)),16);
+  return()=>clearTimeout(tick);
+ },[target,shown,reduced]);
+ const displayed=reduced===true?target:Math.min(shown,target);
+ useEffect(()=>{if(displayed===100&&target===100)onComplete?.();},[displayed,target,onComplete]);
+ return <View accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{min:0,max:100,now:target,text:`${value} of ${total} complete`}} style={{gap:8}}>
+  <View style={{flexDirection:"row",justifyContent:"space-between"}}><Text style={{fontSize:13,color:c.mutedForeground}}>{value} of {total} complete</Text><Text style={{fontSize:13,fontVariant:["tabular-nums"],fontWeight:"700",color:c.primary}}>{displayed}%</Text></View>
+  <View style={{height:7,borderRadius:4,backgroundColor:c.secondary,overflow:"hidden"}}><View style={{height:7,width:`${displayed}%`,borderRadius:4,backgroundColor:c.primary}}/></View>
+ </View>;
+}
+
 
 export function QueryState({loading,error,retry}:{loading:boolean;error:boolean;retry:()=>void}){const c=useColors();const {t}=useLanguage();if(loading)return <View accessibilityRole="progressbar" accessibilityLabel={t("Loading")} style={{backgroundColor:c.card,borderColor:c.border,borderWidth:StyleSheet.hairlineWidth,borderRadius:14,padding:14,gap:10}}><Text style={{color:c.mutedForeground,fontSize:12,fontWeight:"600"}}>{t("Loading")}…</Text>{[0.75,0.95,0.55].map((width,i)=><View key={i} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{height:10,width:(width*100+"%") as `${number}%`,backgroundColor:c.secondary,borderRadius:5}}/>)}</View>;return error?<Panel><Line>{t("Unable to load from In360View. Check your connection and account access.")}</Line><Action label={t("Try again")} onPress={retry}/></Panel>:null;}
 export function ListCard({children,onPress,label}:{children:ReactNode;onPress:()=>void;label:string}){const c=useColors();return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={()=>{if(Platform.OS!=="web")recordNativeInteraction();onPress();}} style={({pressed})=>({backgroundColor:c.card,borderColor:c.border,borderWidth:StyleSheet.hairlineWidth,borderRadius:13,padding:12,gap:6,minHeight:44,opacity:pressed?.76:1})}>{children}</Pressable>;}

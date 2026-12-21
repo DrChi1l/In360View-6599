@@ -424,7 +424,7 @@ async function embedPhoto(doc: PDFDocument, bytes: Uint8Array, contentType?: str
 }
 
 /** Trim upload padding for display only. Keep original artwork in storage. */
-async function embedInteriorLogo(doc:PDFDocument,bytes:Uint8Array,fallback:PDFImage|null){
+async function embedReportWordmark(doc:PDFDocument,bytes:Uint8Array,fallback:PDFImage|null){
   try{
     const sharp=await (sharpModule??=import("sharp").then(module=>module.default).catch(()=>null));
     if(!sharp)return fallback;
@@ -591,6 +591,12 @@ async function drawFadedCoverPhoto(d: Doc, image: PDFImage, height = 535, fadeHe
 
 const WIDE_COVER_PHOTO={x:M.left,y:174,w:CONTENT_W,h:356};
 const hasWideCover = (type: string) => type === "check_in" || type === "check_out" || type === "inventory_only";
+/** Shared cover box: visibly bigger than the running header, without overlapping the reference. */
+function coverWordmark(page:PDFPage, image:PDFImage, x:number, centerY:number){
+  const size=image.scaleToFit(154,39);
+  page.drawImage(image,{x,y:centerY-size.height/2,...size});
+}
+
 async function drawWideInventoryCover(d: Doc, data: PdfReportData, cover: PDFImage | null, logo: PDFImage | null, brand: PDFImage | null) {
   const p=d.page,r=data.report;
   p.drawRectangle({x:0,y:A4.h-7,width:A4.w,height:7,color:BRAND_900});
@@ -598,7 +604,7 @@ async function drawWideInventoryCover(d: Doc, data: PdfReportData, cover: PDFIma
   const refSize=Math.min(10,174/Math.max(1,d.bold.widthOfTextAtSize(ref,1)));
   p.drawText(ref,{x:A4.w-M.right-d.bold.widthOfTextAtSize(ref,refSize),y:763,size:refSize,font:d.bold,color:BRAND_900});
   const primary=logo??brand;
-  if(primary){const size=primary.scaleToFit(150,30);p.drawImage(primary,{x:M.left,y:753,...size});}
+  if(primary)coverWordmark(p,primary,M.left,767);
   else p.drawText("In360View",{x:M.left,y:763,size:16,font:d.bold,color:BRAND_900});
   p.drawLine({start:{x:M.left,y:729},end:{x:A4.w-M.right,y:729},thickness:.65,color:RULE});
   [rgb(.071,.675,.776),rgb(.933,.725,.224),rgb(.808,.129,.400)].forEach((color,i)=>p.drawRectangle({x:M.left+i*21,y:697,width:15,height:2.3,color}));
@@ -689,7 +695,7 @@ async function drawConfiguredCover(d:Doc,data:PdfReportData,images:{cover:PDFIma
   const address=cleanAddress([data.property.addressLine1,data.property.addressLine2,data.property.city,data.property.postcode]);
   const primary=images.logo??images.brand;
   rect(0,A4.h-7,A4.w,7,accent);
-  if(primary){const size=primary.scaleToFit(144,30);p.drawImage(primary,{x:L,y:763-size.height/2,...size});}
+  if(primary)coverWordmark(p,primary,L,763);
   else text("In360View",L,762,17);
   const ref=pdfText(d.bold,"REF  "+(r.reference??r.id.slice(0,8).toUpperCase()));
   const refSize=Math.min(9,170/Math.max(1,d.bold.widthOfTextAtSize(ref,1)));
@@ -801,8 +807,7 @@ async function drawCover(
     const rule=(y:number)=>page.drawLine({start:{x:M.left,y},end:{x:A4.w-M.right,y},thickness:.65,color:RULE});
     page.drawRectangle({x:0,y:A4.h-6,width:A4.w,height:6,color:BRAND_900});
     if(images.logo){
-      const size=images.logo.scaleToFit(144,30);
-      page.drawImage(images.logo,{x:M.left,y:767-size.height/2,...size});
+      coverWordmark(page,images.logo,M.left,767);
     }else line("In360View",M.left,762,17);
     const ref=pdfText(d.bold,"REF  "+(report.reference??report.id.slice(0,8).toUpperCase()));
     const refSize=Math.min(9,176/Math.max(1,d.bold.widthOfTextAtSize(ref,1)));
@@ -928,7 +933,7 @@ function drawFrames(d: Doc, data: PdfReportData, logo: PDFImage | null) {
     const n = i + 1;
     /* header */
     if(inventoryLayout){
-      if(logo){const size=logo.scaleToFit(d.compactCheckIn?84:104,d.compactCheckIn?20:23);page.drawImage(logo,{x:M.left,y:A4.h-45-size.height/2,...size});}
+      if(logo){const size=logo.scaleToFit(84,19);page.drawImage(logo,{x:M.left,y:A4.h-45-size.height/2,...size});}
       else page.drawText("In360View",{x:M.left,y:A4.h-47,size:10,font:d.bold,color:BRAND});
       const head=d.wrap((data.report.type==="inventory_only"?"INVENTORY ONLY":"CHECK-IN")+"  /  "+ref,d.bold,8,CONTENT_W/2)[0];
       page.drawText(head,{x:A4.w-M.right-d.bold.widthOfTextAtSize(head,8),y:A4.h-48,size:8,font:d.bold,color:INK_SOFT});
@@ -1320,19 +1325,44 @@ function drawInventoryPhotos(d: Doc, images: GridImage[]) {
   d.y=bottom-11;
 }
 
-/** Single photographs share a card with their finding so neither half of the page goes unused. */
+function itemCommentFields(item:PdfReportData["rooms"][number]["items"][number],concise:boolean){
+  const description=distinctDescription(item);
+  const notes=item.notes?.trim();
+  const same=notes&&notes.replace(/[.!?]+$/,"").toLowerCase()===description.trim().replace(/[.!?]+$/,"").toLowerCase();
+  return {description,notes:notes&&(!concise||!same)?item.notes:null};
+}
+
+/** Restrained callout that can carry arbitrary free text over page boundaries. */
+function drawItemComments(d:Doc,label:string,comment:string){
+  const size=10, step=14, pad=11, overhead=32;
+  const lines=d.wrap(comment,d.regular,size,CONTENT_W-2*pad);
+  let index=0;
+  while(index<lines.length){
+    d.ensure(overhead+step);
+    const available=d.measuring?lines.length-index:Math.max(1,Math.floor((d.y-M.bottom-overhead)/step));
+    const count=Math.min(lines.length-index,available), height=overhead+count*step;
+    d.ensure(height);
+    const top=d.y, bottom=top-height;
+    d.page.drawRectangle({x:M.left,y:bottom,width:CONTENT_W,height,color:TINT,borderColor:RULE,borderWidth:.5});
+    d.page.drawRectangle({x:M.left,y:bottom,width:2,height,color:d.templateInk??BRAND_500});
+    d.page.drawText(index?label+" (continued)":label,{x:M.left+pad,y:top-15,size:9,font:d.bold,color:BRAND_900});
+    for(let i=0;i<count;i++)d.page.drawText(lines[index+i],{x:M.left+pad,y:top-29-i*step,size,font:d.regular,color:INK});
+    d.y=bottom-8;
+    index+=count;
+  }
+}
+
+/** Short entries without comments can still pair their photograph with the grades. */
 function drawCompactItem(d: Doc, number: string, item: PdfReportData["rooms"][number]["items"][number], photo: GridImage): boolean {
   if(!photo.image) return false;
+  const {description,notes}=itemCommentFields(item,true);
+  if(description||notes)return false;
   const left=M.left+12, leftWidth=CONTENT_W*.51-24, right=M.left+CONTENT_W*.51+9, rightWidth=A4.w-M.right-right-10;
   const grades=[item.condition&&"Condition: "+label(CONDITION_LABELS,item.condition),item.cleanliness&&"Cleanliness: "+label(CLEANLINESS_LABELS,item.cleanliness)].filter(Boolean).join("  ·  ");
-  const description=distinctDescription(item);
-  const notes=item.notes?.trim()&&item.notes.trim().replace(/[.!?]+$/,"").toLowerCase()!==description.trim().replace(/[.!?]+$/,"").toLowerCase()?item.notes:"";
   const fields=[
     {t:number+"  "+item.name,f:d.bold,size:11,c:BRAND_900,gap:6},
     {t:grades,f:d.bold,size:9,c:INK_SOFT,gap:5},
     {t:item.quantity>1?"Quantity: "+item.quantity:"",f:d.regular,size:9,c:INK,gap:4},
-    {t:description,f:d.regular,size:10,c:INK,gap:4},
-    {t:notes,f:d.regular,size:10,c:INK,gap:4},
   ].filter(field=>field.t).map(field=>({...field,lines:d.wrap(field.t,field.f,field.size,leftWidth)}));
   const cap=d.wrap(photo.caption+(photo.url?" · View photo":""),d.bold,9,rightWidth);
   const detail=d.wrap([photo.sub,photoCaptureLabel(photo.captureTime)].filter(Boolean).join(" · "),d.regular,8,rightWidth);
@@ -1376,9 +1406,9 @@ function itemEntry(d: Doc, number: string, item: PdfReportData["rooms"][number][
     if(labels.length)d.text(labels.join("  ·  "),{size:9,font:d.bold,colour:INK_SOFT,gapAfter:4});
   }
   if(item.quantity>1) d.text("Quantity: "+item.quantity,{size:9,gapAfter:3});
-  const description=distinctDescription(item);
-  if(description) d.text(description,{size:10,gapAfter:4});
-  if(item.notes?.trim()&&(!concise||item.notes.trim().replace(/[.!?]+$/,"").toLowerCase()!==description.trim().replace(/[.!?]+$/,"").toLowerCase())) d.text((concise?"":"Observation: ")+item.notes,{size:10,colour:INK,gapAfter:4});
+  const {description,notes}=itemCommentFields(item,concise);
+  if(description)drawItemComments(d,"Inspection comments",description);
+  if(notes)drawItemComments(d,description?"Additional observations":"Inspection comments",notes);
   if(isCheckOut){
     if(item.changeStatus) d.text("Recorded change: "+label(CHANGE_STATUS_LABELS,item.changeStatus),{size:9,font:d.bold,gapAfter:4});
     if(previous) {
@@ -1566,14 +1596,15 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     const n=parseInt(data.reportTemplate.accent.slice(1),16);
     d.templateInk=rgb(...([(n>>16)&255,(n>>8)&255,n&255].map(v=>.035+v/255*.30) as [number,number,number]));
   }
-  const logo = data.logoBytes ? await embedPhoto(doc, data.logoBytes, "image/png") : null;
+  const rawLogo = data.logoBytes ? await embedPhoto(doc,data.logoBytes,"image/png") : null;
+  // Use the same visible artwork bounds on the cover and inside pages.
+  const logo=rawLogo&&data.logoBytes?await embedReportWordmark(doc,data.logoBytes,rawLogo):rawLogo;
   const midTerm = data.report.type === "mid_term";
   const inventoryLayout = usesInventoryLayout(data);
   if(inventoryLayout) d.display=d.compactCheckIn?d.bold:await doc.embedFont(StandardFonts.TimesRoman);
-  const brand = inventoryLayout && data.brandLogoBytes ? await embedPhoto(doc,data.brandLogoBytes,"image/png") : null;
-  const interiorLogo=d.compactCheckIn&&(data.logoBytes||data.brandLogoBytes)
-    ?await embedInteriorLogo(doc,(data.logoBytes??data.brandLogoBytes)!,logo??brand)
-    :brand??logo;
+  const rawBrand=inventoryLayout&&data.brandLogoBytes?await embedPhoto(doc,data.brandLogoBytes,"image/png"):null;
+  const brand=rawBrand&&data.brandLogoBytes&&!logo?await embedReportWordmark(doc,data.brandLogoBytes,rawBrand):rawBrand;
+  const interiorLogo=inventoryLayout?logo??brand:logo;
   // Keep original evidence in storage. Embed only display-sized derivatives in the PDF.
   // Allocate an approximately 6 MB image budget, leaving headroom for text, branding and signatures.
   const evidenceCount=data.photos.length+(data.tenantReview?.groups.reduce((n,g)=>n+g.photos.length,0)??0)+1;

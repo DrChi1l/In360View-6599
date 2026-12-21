@@ -18,7 +18,7 @@ import {File} from "expo-file-system";
 import {fetch as nativeFetch} from "expo/fetch";
 import {manipulateAsync,SaveFormat} from "expo-image-manipulator";
 import {client} from "@/lib/api";
-import {Screen,Action,Line,Panel,Progress} from "@/components/mobile-ui";
+import {Screen,Action,Line,Panel,SteppedProgress} from "@/components/mobile-ui";
 import {Field,useWork} from "@/components/editor-ui";
 import {useColors} from "@/hooks/use-colors";
 import {uploadWithRetry,orderedPhotoPipeline,transferPhotoAndBackup} from "@/lib/photo-upload";
@@ -32,7 +32,7 @@ type PendingPhoto={captureTime?:string|null;uri:string;id:string;caption:string;
 export default function Capture(){
  const params=useLocalSearchParams<{reportId?:string;propertyId?:string;roomId?:string;itemId?:string;meterId?:string;keyId?:string;alarmId?:string;source?:"camera"|"library"|"review";guru?:string}>();
  const router=useRouter();const cache=useQueryClient();const c=useColors();const scope=useSession()?.userId;const [permission,request]=useCameraPermissions();const camera=useRef<CameraView>(null);
- const [pending,P]=useState<PendingPhoto[]>([]);const [mode,M]=useState<"camera"|"review">(params.source==="library"||params.source==="review"?"review":"camera");const [ready,R]=useState(false);const [active,A]=useState<string|null>(null);const [uploaded,U]=useState(0);const [uploading,B]=useState(false);const [uploadProgress,setUploadProgress]=useState({done:0,total:0});const work=useWork();
+ const [pending,P]=useState<PendingPhoto[]>([]);const [mode,M]=useState<"camera"|"review">(params.source==="library"||params.source==="review"?"review":"camera");const [ready,R]=useState(false);const [active,A]=useState<string|null>(null);const [uploaded,U]=useState(0);const [uploading,B]=useState(false);const [uploadProgress,setUploadProgress]=useState({done:0,total:0});const [uploadFinished,setUploadFinished]=useState(false);const work=useWork();
  const {propertyId,reportId,roomId,itemId,meterId,keyId,alarmId}=params;
  const guru=params.guru==="1"&&!!reportId&&!!roomId&&!itemId&&!propertyId&&!meterId&&!keyId&&!alarmId;
  const cap=propertyId?1:guru?80:itemId?ITEM_PHOTO_LIMIT:MOBILE_PHOTO_BATCH_LIMIT;
@@ -107,7 +107,7 @@ export default function Capture(){
  const remaining=Math.max(0,cap-existing-uploaded-pending.length);
  const selected=visible.find(p=>p.id===active)??visible[0];
  const refresh=()=>{if(propertyId)void cache.invalidateQueries({queryKey:["property",propertyId]});else if(reportId){void cache.invalidateQueries({queryKey:["inspection",reportId]});void cache.invalidateQueries({queryKey:["guru-room",reportId],refetchType:"none"});void cache.invalidateQueries({queryKey:["item-photo-count",reportId],refetchType:"none"});void cache.invalidateQueries({refetchType:"none",predicate:q=>["reports","dashboard","delivery"].includes(String(q.queryKey[0]))});}};
- const back=()=>{if(work.busy)return;if(pending.length)Alert.alert("Discard unsaved photographs?","Uploaded photographs stay in the report. Copies already saved to Photos stay on the phone.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:()=>{refresh();router.back();}}]);else{refresh();router.back();}};
+ const back=()=>{if(work.busy||uploadFinished)return;if(pending.length)Alert.alert("Discard unsaved photographs?","Uploaded photographs stay in the report. Copies already saved to Photos stay on the phone.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:()=>{refresh();router.back();}}]);else{refresh();router.back();}};
  const add=(photos:PendingPhoto[])=>{P(old=>[...old,...photos.slice(0,Math.max(0,cap-existing-uploaded-old.length))]);if(guru)setPhotoView("waiting");A(photos[0]?.id??null);};
  const pick=()=>void work.run(async()=>{if(!countReady||remaining<1)return;assertPhotoWriteSpace();const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:remaining>1,selectionLimit:remaining,quality:1,exif:true});if(result.canceled)return;add(result.assets.slice(0,remaining).map(a=>({uri:a.uri,id:Crypto.randomUUID(),caption:"",width:a.width,captureTime:captureTimeFromExif(a.exif)})));R(false);M("review");});
  const openedLibrary=useRef(false);
@@ -185,29 +185,33 @@ export default function Capture(){
     failures+=results.filter(r=>r.status==="rejected").length;
   }
   if(failures)throw Error(failures+" photograph"+(failures===1?"":"s")+" could not be saved. Retry remaining photos; saved photos will not be duplicated.");
-  router.back();
+  setUploadFinished(true);
  }finally{B(false);refresh();}
  });
  return <Screen compact scrollEnabled={!pinching} title={guru?"Guru photo sorting":propertyId?"Property cover photograph":"Photograph evidence"} subtitle={guru?"Capture or import up to 80 room photos":itemId?`Up to ${ITEM_PHOTO_LIMIT} photos per item`:propertyId?"One cover photograph":`Capture or import up to ${MOBILE_PHOTO_BATCH_LIMIT} photos at a time`}>
  <PhotoStorageAdvice/>
  {scope&&captureAlbumId&&<ReportGalleryControl owner={scope} reportId={captureAlbumId} address={albumAddress} disabled={work.busy}/>}
  {!!cameraRollNotice&&<Line>{cameraRollNotice}</Line>} 
- <Action kind="quiet" icon="chevron-back" label="Back" disabled={work.busy} onPress={back}/>
+ <Action kind="quiet" icon="chevron-back" label="Back" disabled={work.busy||uploadFinished} onPress={back}/>
  {work.error&&<Panel><Line>{work.error}</Line><Line muted>Photos already saved are kept. Retry the remaining photos.</Line></Panel>}
  {guru&&<Panel><Line>Guru checks the whole photo and uses close-up details to check its suggestion. Review each placement before saving.</Line><Line muted>{refStatus.data?.references||refStatus.data?.learned?((refStatus.data.references+refStatus.data.learned)+" private visual references available"):"No visual library imported. Open Guru to import the report reference pack."}</Line>{roomQuery.isError&&<Action label="Retry loading room" onPress={()=>void roomQuery.refetch()}/>}</Panel>}
  {(itemId||guru)&&!countReady?<Panel><Line>{guru?(roomQuery.isError?"Unable to load room.":roomQuery.data?.report.lockedAt?"Report is signed and locked.":"Loading room items…"):countQuery.isError?"Unable to check existing photographs.":"Checking existing photographs…"}</Line>{countQuery.isError&&<Action label="Retry" onPress={()=>void countQuery.refetch()}/>}</Panel>:<>
- <Panel><Progress value={existing+uploaded+pending.length} total={cap}/><Line muted>{existing+uploaded} saved · {guru?assigned.length+" ready to upload":pending.length+" ready to upload"} · {remaining} slots remaining</Line></Panel>
+ <Panel><SteppedProgress label="Photo capacity" value={existing+uploaded+pending.length} total={cap}/><Line muted>{existing+uploaded} saved · {guru?assigned.length+" ready to upload":pending.length+" ready to upload"} · {remaining} slots remaining</Line></Panel>
  <View style={{flexDirection:"row",gap:8}}>
- <View style={{flex:1}}><Action kind={mode==="camera"?"primary":"secondary"} icon="camera-outline" label="Camera" disabled={work.busy||remaining===0} onPress={()=>{if(mode!=="camera"){R(false);M("camera");}}}/></View>
- <View style={{flex:1}}><Action kind="secondary" icon="images-outline" label="Choose photos" disabled={work.busy||remaining===0} onPress={pick}/></View>
+ <View style={{flex:1}}><Action kind={mode==="camera"?"primary":"secondary"} icon="camera-outline" label="Camera" disabled={work.busy||uploadFinished||remaining===0} onPress={()=>{if(mode!=="camera"){R(false);M("camera");}}}/></View>
+ <View style={{flex:1}}><Action kind="secondary" icon="images-outline" label="Choose photos" disabled={work.busy||uploadFinished||remaining===0} onPress={pick}/></View>
  </View>
- {mode==="camera"&&remaining>0&&!uploading&&(!permission?.granted?<Action label="Enable camera" onPress={()=>void request()}/>:<>
+ {mode==="camera"&&remaining>0&&!uploading&&!uploadFinished&&(!permission?.granted?<Action label="Enable camera" onPress={()=>void request()}/>:<>
  <PinchCamera cameraRef={camera} height={340} onReady={()=>R(true)} onPinchChange={setPinching}/>
  <Line muted>Pinch with two fingers to zoom in or out.</Line>
  <Action kind="primary" icon="camera-outline" label={"Take photo ("+(existing+uploaded+pending.length+1)+"/"+cap+")"} disabled={!ready||work.busy} onPress={snap}/>
  </>)}
+ {(uploading||uploadFinished)&&<Panel><SteppedProgress label="Photo upload progress" startAtZero value={uploadProgress.done} total={uploadProgress.total} onComplete={uploadFinished?()=>{
+  setUploadFinished(false);
+  if(sessionUserId()===scope)router.back();
+ }:undefined}/><Line muted>{uploadFinished?"Photographs saved.":"Uploading and saving photographs…"}</Line></Panel>}
  {pending.length>0&&<Panel>
- <Line>{pending.length} photograph{pending.length===1?"":"s"} selected</Line>{uploading&&<><Progress value={uploadProgress.done} total={uploadProgress.total}/><Line muted>Uploading and saving photographs…</Line></>}
+ <Line>{pending.length} photograph{pending.length===1?"":"s"} selected</Line>
  {guru&&<>
  <Action icon="sparkles-outline" label={analysing?"Analysing… "+waiting.length+" remaining":"Sort with Guru ("+waiting.length+")"} disabled={work.busy||waiting.length===0} onPress={analyse}/>
  <View style={{flexDirection:"row",gap:6}}>{([{id:"waiting",label:"Awaiting analysis",count:waiting.length},{id:"review",label:"Needs review",count:needsReview.length},{id:"assigned",label:"Assigned",count:assigned.length}] as const).map(t=><Pressable key={t.id} accessibilityRole="button" accessibilityState={{selected:photoView===t.id}} disabled={work.busy} onPress={()=>{setPhotoView(t.id);R(false);M("review");}} style={{flex:1,minHeight:58,padding:6,borderRadius:5,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:c.border,backgroundColor:photoView===t.id?c.primary:c.card}}><Text style={{fontSize:20,fontWeight:"700",color:photoView===t.id?c.primaryForeground:c.foreground}}>{t.count}</Text><Text style={{fontSize:11,textAlign:"center",color:photoView===t.id?c.primaryForeground:c.foreground}}>{t.label}</Text></Pressable>)}</View>

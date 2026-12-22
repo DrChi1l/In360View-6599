@@ -606,6 +606,66 @@ async function drawFadedCoverPhoto(d: Doc, image: PDFImage, height = 535, fadeHe
   d.page.drawImage(overlay, { x: 0, y, width: A4.w, height: fadeHeight });
 }
 
+/** Postal ordering on the cover, independent of the single-line address used elsewhere.
+ * Older records can store a comma-separated address or a postcode in a street field.
+ * Do not infer missing towns or change the recorded property data.
+ */
+function coverAddressParts(property: PdfReportData["property"]) {
+  const split = (value: string | null | undefined) =>
+    (value ?? "").split(/[,\r\n]+/).map(part => cleanAddress([part])).filter(Boolean);
+  const city = split(property.city);
+  const parts = [...split(property.addressLine1), ...split(property.addressLine2)].filter(part => !city.some(c => c.toLowerCase() === part.toLowerCase())).concat(city);
+  const postcodePattern = /(?:^|[\s,])((?:GIR\s*0AA|[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}))$/i;
+  let postcode = cleanAddress([property.postcode]);
+  const formatPostcode = (value: string) => value.toUpperCase().replace(/\s+/g, "").replace(/(.+)(\d[A-Z]{2})$/, "$1 $2");
+  if (postcode && postcodePattern.test(postcode)) postcode = formatPostcode(postcode);
+  // Remove a repeated postcode from the end of any stored address component.
+  // A different postcode is retained as recorded rather than silently discarded.
+  const rows = parts.map(part => {
+    const match = part.match(postcodePattern);
+    if (!match) return part;
+    const found = formatPostcode(match[1]);
+    if (!postcode) postcode = found;
+    return found === postcode ? part.slice(0, match.index).trim() : part;
+  }).filter(Boolean).filter((part, i, all) =>
+    all.findIndex(other => other.toLowerCase() === part.toLowerCase()) === i);
+  return { rows, postcode };
+}
+
+/** Fit each address component separately; in particular, keep the postcode atomic. */
+function fitCoverAddress(d: Doc, property: PdfReportData["property"], font: PDFFont, width: number, height: number, maxSize: number, preferSingleLine = false) {
+  const {rows, postcode} = coverAddressParts(property);
+  let size = Math.min(maxSize, postcode ? width / Math.max(1, font.widthOfTextAtSize(pdfText(font, postcode), 1)) : maxSize);
+  if (preferSingleLine && rows.length) {
+    const widest = Math.max(...rows.map(row => font.widthOfTextAtSize(pdfText(font,row),1)));
+    size = Math.min(size, Math.max(14,width*.94/Math.max(1,widest)));
+  }
+  const layout = () => [...rows.flatMap(row => d.wrap(row, font, size, width)), ...(postcode ? [postcode] : [])];
+  let lines = layout();
+  while (size * (1 + 1.25 * Math.max(0, lines.length-1)) > height && size > 1) {
+    size = Math.max(1, size - .5);
+    lines = layout();
+  }
+  return { lines, size, step: size * 1.25 };
+}
+
+/** Quiet, vector-only orbital linework, fading toward the centre of the cover.
+ * Clip to its decorative area so it cannot cross into the photographs or footer.
+ */
+function coverAddressPattern(page: PDFPage, box: {x:number;y:number;w:number;h:number}) {
+  page.pushOperators(pushGraphicsState(),moveTo(box.x,box.y),lineTo(box.x+box.w,box.y),
+    lineTo(box.x+box.w,box.y+box.h),lineTo(box.x,box.y+box.h),closePath(),clip(),endPath());
+  const scale=Math.min(box.h,box.w)*.11;
+  for(let i=0;i<7;i++){
+    page.drawCircle({x:box.x+box.w+scale*.6,y:box.y-scale*.3,size:scale*(1.4+i*.82),
+      borderColor:BRAND_500,borderWidth:.75,borderOpacity:.145-i*.016});
+  }
+  // A smaller secondary orbit adds depth without distracting from the address.
+  page.drawCircle({x:box.x+box.w+scale*2.3,y:box.y+scale*1.3,size:scale*5.2,
+    borderColor:rgb(.071,.675,.776),borderWidth:.7,borderOpacity:.075});
+  page.pushOperators(popGraphicsState());
+}
+
 const WIDE_COVER_PHOTO={x:M.left,y:174,w:CONTENT_W,h:356};
 const hasWideCover = (type: string) => type === "check_in" || type === "check_out" || type === "inventory_only";
 /** Shared cover box: visibly bigger than the running header, without overlapping the reference. */
@@ -633,10 +693,9 @@ async function drawWideInventoryCover(d: Doc, data: PdfReportData, cover: PDFIma
     p.drawSvgPath(CHECK_IN_TITLE_PATH,{x:M.left,y:614,scale:38/CHECK_IN_TITLE_UNITS,color:BRAND_900});
     p.drawText(title,{x:M.left,y:614,size:38,font:d.bold,opacity:0});
   }
-  const address=cleanAddress([data.property.addressLine1,data.property.addressLine2,data.property.city,data.property.postcode]);
-  const addressSize=[17,15,13,11].find(size=>d.wrap(address,d.regular,size,CONTENT_W).length<=3)??10;
-  d.wrap(address,d.regular,addressSize,CONTENT_W).slice(0,3)
-    .forEach((line,i)=>p.drawText(line,{x:M.left,y:578-i*19,size:addressSize,font:d.regular,color:INK_SOFT}));
+  coverAddressPattern(p,{x:M.left+CONTENT_W*.64,y:532,w:CONTENT_W*.36,h:62});
+  const address=fitCoverAddress(d,data.property,d.regular,CONTENT_W,57,15);
+  address.lines.forEach((line,i)=>p.drawText(pdfText(d.regular,line),{x:M.left,y:582-i*address.step,size:address.size,font:d.regular,color:INK_SOFT}));
   const box=WIDE_COVER_PHOTO;
   p.drawRectangle({x:box.x,y:box.y,width:box.w,height:box.h,color:TINT});
   if(cover){
@@ -709,7 +768,10 @@ async function drawConfiguredCover(d:Doc,data:PdfReportData,images:{cover:PDFIma
   }
   const defaultTitle=r.type==="check_in"?"Inventory & Check-In":r.type==="check_out"?"Check-Out Inspection":r.type==="mid_term"?"Mid-Term Inspection":"Inventory Report";
   const title=cfg.title.trim()||defaultTitle;
-  const address=cleanAddress([data.property.addressLine1,data.property.addressLine2,data.property.city,data.property.postcode]);
+  function addressStack(x:number,y:number,width:number,bottom:number,max:number,color=INK_MID){
+    const fitted=fitCoverAddress(d,data.property,d.regular,width,Math.max(10,y-bottom),max-1);
+    fitted.lines.forEach((value,i)=>text(value,x,y-i*fitted.step,fitted.size,d.regular,color));
+  }
   const primary=images.logo??images.brand;
   rect(0,A4.h-7,A4.w,7,accent);
   if(primary)coverWordmark(p,primary,L,763);
@@ -738,7 +800,7 @@ async function drawConfiguredCover(d:Doc,data:PdfReportData,images:{cover:PDFIma
         centered("& Check-In",541,42,display);
       }else if(display.widthOfTextAtSize(pdfText(display,title),size)<=W-48)centered(title,571,size,display);
       else stack(title,L+24,598,W-48,36,22,2,display);
-      stack(address,L+24,502,W-48,16,12,2,d.regular,INK_MID);
+      addressStack(L+24,510,W-48,477,16);
       photo(L+24,214,W-48,253,paper);
       break;
     }
@@ -752,7 +814,7 @@ async function drawConfiguredCover(d:Doc,data:PdfReportData,images:{cover:PDFIma
       polygon([[edge-6,379],[edge,385],[edge+6,379],[edge,373]],accent);
       text(strap,L,343,10);
       const end=stack(title,L,304,W,33,20,2,display);
-      stack(address,L,end-4,W,16,11,2,d.regular,INK_MID);
+      addressStack(L,end-4,W,169,16);
       break;
     }
     // Forma: offset columns with a tall image and structural corner marks.
@@ -764,7 +826,7 @@ async function drawConfiguredCover(d:Doc,data:PdfReportData,images:{cover:PDFIma
       rect(R-40,199,48,2,accent);rect(R+6,199,2,40,accent);
       text(strap,L,630,10);
       const end=stack(title,L,580,199,34,24,4,display);
-      stack(address,L,end-11,189,17,11,5,d.regular,INK_MID);
+      addressStack(L,end-11,189,215,17);
       break;
     }
     // Obsidian: dark diagonal volume; photograph floats against the lower edge.
@@ -773,7 +835,7 @@ async function drawConfiguredCover(d:Doc,data:PdfReportData,images:{cover:PDFIma
       polygon([[0,711],[64,711],[0,648]],accent);
       text(strap,L,639,10,d.bold,WHITE);
       const end=stack(title,L,576,W,53,22,2,display,WHITE);
-      stack(address,L,end-6,W,16,11,3,d.regular,WHITE);
+      addressStack(L,end-6,W,399,16,WHITE);
       photo(L+68,186,W-68,203,tint);
       rect(L,237,43,1,accent);
       break;
@@ -785,7 +847,7 @@ async function drawConfiguredCover(d:Doc,data:PdfReportData,images:{cover:PDFIma
       polygon([[0,383],[A4.w,405],[A4.w,401],[0,379]],accent);
       text(strap,L,359,10);
       const end=stack(title,L,309,W,54,22,2,display);
-      stack(address,L,end-4,W,16,11,2,d.regular,INK_MID);
+      addressStack(L,end-4,W,169,16);
       break;
     }
   }
@@ -842,7 +904,7 @@ async function drawCover(
     const addressX=M.left+photoWidth+columnGap;
     const addressCardWidth=CONTENT_W-photoWidth-columnGap;
     const addressWidth=addressCardWidth-36;
-    const address=cleanAddress([data.property.addressLine1,data.property.addressLine2,data.property.city,data.property.postcode]);
+
     page.drawRectangle({x:coverBox.x,y:coverBox.y,width:coverBox.w,height:coverBox.h,color:WHITE,borderColor:RULE,borderWidth:.65});
     if(images.cover){
       const size=images.cover.scaleToFit(coverBox.w-2,coverBox.h-2);
@@ -857,18 +919,11 @@ async function drawCover(
       if(uri)drawLink(d,uri,{x:coverBox.x,y:coverBox.y,width:coverBox.w,height:coverBox.h});
     }
     page.drawRectangle({x:addressX,y:columnBottom,width:addressCardWidth,height:coverBox.h,color:TINT});
-    const addressSize=([21,18,15,12,10] as const).find(size=>d.wrap(address,d.bold,size,addressWidth).length<=7)??9;
-    const addressLines=d.wrap(address,d.bold,addressSize,addressWidth);
-    const addressRows=addressLines.slice(0,9);
-    if(addressLines.length>addressRows.length){
-      let last=addressRows[addressRows.length-1];
-      while(last&&d.bold.widthOfTextAtSize(last+"…",addressSize)>addressWidth) last=last.slice(0,-1).trimEnd();
-      addressRows[addressRows.length-1]=last+"…";
-    }
-    const addressStep=addressSize+7;
-    const labelY=columnBottom+(coverBox.h+28+(addressRows.length-1)*addressStep)/2;
+    coverAddressPattern(page,{x:addressX,y:columnBottom,w:addressCardWidth,h:coverBox.h});
+    const address=fitCoverAddress(d,data.property,d.bold,addressWidth,coverBox.h-70,18,true);
+    const labelY=columnBottom+(coverBox.h+28+Math.max(0,address.lines.length-1)*address.step)/2;
     line("PROPERTY ADDRESS",addressX+18,labelY,9,d.bold,INK_SOFT);
-    addressRows.forEach((value,i)=>line(value,addressX+18,labelY-28-i*addressStep,addressSize,d.bold,BRAND_900));
+    address.lines.forEach((value,i)=>line(value,addressX+18,labelY-28-i*address.step,address.size,d.bold,BRAND_900));
     const details=273;
     page.drawRectangle({x:M.left,y:details-76,width:CONTENT_W,height:76,color:TINT});
     line("INSPECTION DATE",M.left+14,details-22,8,d.bold,INK_SOFT);

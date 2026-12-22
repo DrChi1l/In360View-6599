@@ -112,6 +112,37 @@ for(const type of ["check_in","inventory_only"]){
  console.log("Key findings link and pagination smoke passed:",type);
 }
 
+// Postal cover address is rendered in component order, with an atomic postcode.
+const coverRows=(page:ReturnType<PDFDocument["getPage"]>)=>{
+ const contents=page.node.Contents();
+ const streams=contents instanceof PDFArray?contents.asArray().map(ref=>page.doc.context.lookup(ref)):[contents];
+ return streams.flatMap(obj=>obj instanceof PDFRawStream?Array.from(Buffer.from(decodePDFRawStream(obj).decode()).toString("latin1").matchAll(/<([0-9a-f]+)> Tj/gi),m=>Buffer.from(m[1],"hex").toString("latin1")):[]);
+};
+for (const type of ["check_in","check_out","mid_term","inventory_only"] as const) {
+ for (const property of [
+  {...sample.property,addressLine1:"132 Fictional Avenue",city:"Sampleton",postcode:"AB1 2CD"},
+  {...sample.property,addressLine1:"132 Fictional Avenue, Sampleton, ab12cd",city:"Sampleton",postcode:"AB1 2CD"},
+  {...sample.property,addressLine1:"132 Fictional Avenue, Sampleton, AB1 2CD",city:null,postcode:""},
+  {...sample.property,addressLine1:"Flat 12, 132 Fictional Avenue",addressLine2:"Building A, Second Floor",city:"Sampleton",postcode:"AB1 2CD"}
+ ]) {
+  const data={...sample,report:{...sample.report,type},property,photos:[],signatures:[]};
+  const rendered=await PDFDocument.load(await buildReportPdf(data,reader));
+  const rows=coverRows(rendered.getPage(0));
+  assert.equal(rows.filter(x=>x==="AB1 2CD").length,1,type+": postcode must be a single, unique row");
+  const town=rows.indexOf("Sampleton"), postcode=rows.indexOf("AB1 2CD");
+  assert(town>=0&&postcode===town+1,type+": town must immediately precede postcode");
+  assert(rows.slice(0,town).join(" ").includes("132 Fictional Avenue"),type+": street must precede town");
+ }
+ console.log("Postal address cover passed:",type);
+}
+for(const preset of ["signature","editorial","split","ledger","panorama"] as const){
+ const data:PdfReportData={...sample,property:{...sample.property,addressLine1:"132 Fictional Avenue",city:"Sampleton",postcode:"AB1 2CD"},photos:[],signatures:[],reportTemplate:{preset,font:"sans",accent:"#12065C",title:"",photoFit:"contain",showCoverPhoto:true}};
+ const rows=coverRows((await PDFDocument.load(await buildReportPdf(data,reader))).getPage(0));
+ assert.equal(rows.indexOf("AB1 2CD"),rows.indexOf("Sampleton")+1);
+ assert(rows.indexOf("Sampleton")>=0);
+ console.log("Postal address template passed:",preset);
+}
+
 // Missing-photo and tall-photo covers must remain renderable, including mid-term.
 const tall=new PNG({width:24,height:48});tall.data.fill(255);
 for(const type of ["check_in","check_out","mid_term","inventory_only"]){

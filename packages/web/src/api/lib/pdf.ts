@@ -37,6 +37,8 @@ import {
   DISCLAIMER_POINTS,
   GUIDANCE_INTRO,
   GUIDANCE_NOTES,
+  INVENTORY_CARE_GUIDANCE,
+  INVENTORY_TENANCY_GUIDANCE,
   SAFETY_INTRO,
   SAFETY_NOTICES,
   TERMS,
@@ -134,6 +136,7 @@ export type PdfReportData = {
     clerkName: string | null;
     clerkEmail: string | null;
     tenantPresent: boolean;
+    tenancyStartDate?: string | null;
     weather: string | null;
     generalCondition: string | null;
     generalCleanliness: string | null;
@@ -196,6 +199,7 @@ export type PdfReportData = {
     serialNumber: string | null;
     reading: string | null;
     location: string | null;
+    notes?: string | null;
   }[];
   keys: { id?: string; description: string; quantity: number; notes: string | null }[];
   alarms?: {
@@ -1000,20 +1004,20 @@ function legalBlock(d: Doc, title: string, body: string, opts: { heading?: "caps
   d.text(body, { size: 9.2, colour: INK_MID, gapAfter: 9 });
 }
 
-function drawInventoryGuidance(d: Doc) {
-  sectionHeading(d,"Safety & supporting records");
-  d.text("This is a visual inventory. It does not certify the property, its contents or its installations.",{size:10.5,gapAfter:13});
-  for(const entry of [
-    {title:"Alarms",body:"Alarm entries show what the clerk recorded on the day, including an audible response only if documented. A photo does not show that an alarm was tested. If a result or test method is not recorded, do not infer one. The landlord or agent should check the applicable requirements and follow up on reported faults."},
-    {title:"Certificates and specialist checks",body:"Check the original gas safety, electrical and energy performance documents separately, where applicable. This report does not establish their validity or whether copies were given to the tenant. The same applies to specialist fire safety, furniture and other safety checks."},
-    {title:"What we could inspect",body:"The visit covered visible, safely accessible areas. The clerk did not move heavy items or inspect concealed areas, or test appliances and services, unless the entry says otherwise. A visible label or a meter reading is an observation, not a safety assessment."},
-    {title:"How to read the findings",body:"Room ratings describe the room overall. Condition and cleanliness are recorded separately. An unassessed item does not tell you whether it was present or absent. The photographs support the written record but are not exhaustive."},
-  ]) legalBlock(d,entry.title,entry.body);
-  sectionHeading(d,"Reviewing the report");
-  for(const entry of [
-    {title:"If something looks wrong",body:"Check the written entries and photos together. Send any correction or disagreement to the provider named at the start of the report within the review period you were given. A lack of response does not mean the report was agreed."},
-    {title:"Sharing this copy",body:"Share the report and private gallery only with people who need them for the tenancy, review or a dispute. Gallery access may be withdrawn. The applicable service terms and privacy notice still apply."},
-  ]) legalBlock(d,entry.title,entry.body);
+function drawInventoryGuidance(d: Doc,data:PdfReportData) {
+  const render=(title:string,entries:readonly {title:string;body:string}[],intro?:string)=>{
+    drawPaginatedRoom(d,title,target=>{
+      sectionHeading(target,title,{space:0});
+      if(intro)target.text(intro,{size:10,gapAfter:9});
+    },entries.map(entry=>({draw:target=>legalBlock(target,entry.title,entry.body)})));
+  };
+  render("Disclaimer & inspection scope",DISCLAIMER_POINTS,DISCLAIMER_INTRO);
+  render("Safety & supporting records",SAFETY_NOTICES,SAFETY_INTRO);
+  render("Reviewing the report",TERMS);
+  if(data.report.type==="check_in"){
+    render("Guidance for tenants",INVENTORY_TENANCY_GUIDANCE);
+    render("Care during the tenancy",INVENTORY_CARE_GUIDANCE);
+  }
 }
 
 function drawFrontMatter(d: Doc, type: string) {
@@ -1228,6 +1232,7 @@ function drawInventorySummary(d: Doc,data: PdfReportData,outline=true){
   const standalone=r.type==="inventory_only";
   const concise=d.compactCheckIn;
   d.text(standalone?"A record of the contents and visible condition on the inspection date. It does not record a tenant check-in or agreement.":"Recorded at the start of the tenancy, for reference during the tenancy and at check-out.",{size:10.5,gapAfter:concise?9:14});
+  d.text("Includes room assessments, linked photo evidence, recorded keys and readings, alarm observations and declarations.",{size:9,colour:INK_SOFT,gapAfter:9});
   const grades:[string,string,string?][]=[
     ["Overall condition",r.generalCondition?label(CONDITION_LABELS,r.generalCondition):"Not recorded",r.generalCondition??""],
     ["Overall cleanliness",r.generalCleanliness?label(CLEANLINESS_LABELS,r.generalCleanliness):"Not recorded",r.generalCleanliness??""],
@@ -1250,7 +1255,11 @@ function drawInventorySummary(d: Doc,data: PdfReportData,outline=true){
     {label:"Prepared by",value:r.clerkName??"In360View"},
     {label:"Landlord / Agency",value:[p.landlordName,p.landlordEmail].filter(Boolean).join(" · ")||"Not recorded"},
   ];
-  if(!standalone) rows.push({label:"Tenant",value:[p.tenantName,p.tenantEmail].filter(Boolean).join(" · ")||"Not recorded"});
+  if(!standalone){
+    rows.push({label:"Tenant",value:[p.tenantName,p.tenantEmail].filter(Boolean).join(" · ")||"Not recorded"});
+    const date=r.tenancyStartDate?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    rows.push({label:"Tenancy start date",value:date?date[3]+"/"+date[2]+"/"+date[1]:"Not recorded"});
+  }
   if(r.weather) rows.push({label:"Weather",value:r.weather});
   summaryTable(d,rows,concise);
   const notes:SummaryRow[]=[];
@@ -1458,6 +1467,78 @@ function ratingBadgeLayout(d:Doc,condition:string|null,cleanliness:string|null,w
     }
   }};
 }
+/** Glossary matches actual In360View ratings, not a different grading scale. */
+function drawInventoryGlossary(d:Doc){
+  sectionHeading(d,"Glossary of terms");
+  d.text("Condition and cleanliness are separate visual ratings. Use the written comments and evidence to understand each assessment.",{size:10,gapAfter:13});
+  const groups=[
+    {title:"Condition",labels:CONDITION_LABELS,items:[
+      ["excellent","No notable wear or visible defect recorded."],["good","Minor signs of age or ordinary use."],
+      ["fair","Noticeable wear or marks; condition is mixed."],["poor","Substantial deterioration or defects observed."],
+      ["damaged","Specific damage or fault has been recorded."],["na","Rating does not apply to this entry."],
+    ]},
+    {title:"Cleanliness",labels:CLEANLINESS_LABELS,items:[
+      ["clean","No notable dirt or residue visible."],["generally_clean","Mostly clean, with minor localised residue."],
+      ["fair","Some cleaning apparent; visible dust or marks remain."],["poor","Noticeable soiling; further cleaning needed."],
+      ["very_poor","Heavy soiling; substantial cleaning needed."],["na","Rating does not apply to this entry."],
+    ]},
+  ];
+  const gap=12,w=(CONTENT_W-gap)/2,pad=11,step=12,size=9.2;
+  const lines=groups.map(group=>group.items.map(([key,desc])=>({key,label:label(group.labels,key),desc:d.wrap(desc,d.regular,size,w-pad*2)})));
+  const heights=lines[0].map((_,i)=>Math.max(...lines.map(rows=>rows[i].desc.length))*step+29);
+  const h=29+heights.reduce((a,b)=>a+b,0);
+  d.ensure(h+9);
+  const top=d.y;
+  groups.forEach((group,index)=>{
+    const x=M.left+index*(w+gap);
+    d.page.drawRectangle({x,y:top-h,width:w,height:h,color:WHITE,borderWidth:.6,borderColor:RULE});
+    d.page.drawRectangle({x,y:top-28,width:w,height:28,color:TINT});
+    d.page.drawText(group.title,{x:x+pad,y:top-18,size:11,font:d.bold,color:BRAND_900});
+    let y=top-35;
+    for(const [i,row] of lines[index].entries()){
+      const tint=RATING_TINTS[RATING_TONES[row.key]??"neutral"];
+      const badgeW=d.bold.widthOfTextAtSize(row.label,9)+12;
+      d.page.drawRectangle({x:x+pad,y:y-14,width:badgeW,height:16,color:tint.fill});
+      d.page.drawText(row.label,{x:x+pad+6,y:y-8,size:9,font:d.bold,color:tint.ink});
+      row.desc.forEach((line,j)=>d.page.drawText(line,{x:x+pad,y:y-24-j*step,size,font:d.regular,color:INK}));
+      y-=heights[i];
+    }
+  });
+  d.y=top-h-16;
+  sectionHeading(d,"Photo and record terms",{space:60});
+  for(const entry of [
+    {title:"Taken",body:"The stored capture date and time, derived from the photograph or recorded at capture within the app. The label specifies UK time or photo-local time when known."},
+    {title:"Capture time unavailable",body:"No reliable capture time is recorded. The date the file was uploaded is not substituted."},
+    {title:"Photo evidence",body:"Reference numbers connect observations with photographs. Select a linked photograph or the private gallery to view the evidence where available."},
+    {title:"Not recorded / unassessed",body:"No assessment was recorded for the field. This is different from N/A and does not establish whether an item was present, absent, clean or undamaged."},
+    {title:"Recorded change and tenant objections",body:"Change labels describe recorded differences, including damage, missing items or cleaning required; they do not assign liability. Tenant objections record a submitted disagreement, separately from the clerk's assessment."},
+  ])legalBlock(d,entry.title,entry.body);
+}
+
+function drawRoomRatingSchedule(d:Doc,data:PdfReportData){
+  const title="Schedule of condition & cleanliness";
+  const roomWidth=CONTENT_W-225;
+  const heading=(target:Doc)=>{
+    sectionHeading(target,title,{space:0});
+    target.text("Overall room ratings recorded by the clerk; consult the full entries for individual item assessments.",{size:9.5,gapAfter:11});
+  };
+  const blocks:RoomBlock[]=data.rooms.map((room,index)=>({draw:target=>{
+    const name=String(index+1).padStart(2,"0")+" / "+room.name;
+    const size=9.5,lines=target.wrap(name,target.bold,size,roomWidth-14);
+    const rating=ratingBadgeLayout(target,room.condition,room.cleanliness,214);
+    const h=Math.max(lines.length*13+13,rating.height+11);
+    target.ensure(h+4);
+    const y=target.y;
+    target.page.drawRectangle({x:M.left,y:y-h,width:CONTENT_W,height:h,color:index%2?WHITE:TINT});
+    lines.forEach((line,j)=>target.page.drawText(line,{x:M.left+8,y:y-16-j*13,size,font:target.bold,color:BRAND_900}));
+    rating.draw(M.left+roomWidth,y-6);
+    target.page.drawLine({start:{x:M.left,y:y-h},end:{x:A4.w-M.right,y:y-h},thickness:.4,color:RULE});
+    target.y=y-h-3;
+  }}));
+  if(!blocks.length)blocks.push({draw:target=>target.text("No rooms or spaces recorded.",{size:10,gapAfter:7})});
+  drawPaginatedRoom(d,title,heading,blocks);
+}
+
 function drawRatingBadges(d:Doc,condition:string|null,cleanliness:string|null,showMissing=true) {
   const ratings=ratingBadgeLayout(d,condition,cleanliness,CONTENT_W,showMissing);
   if(ratings.height){d.ensure(ratings.height);ratings.draw(M.left,d.y);d.y-=ratings.height;}
@@ -1576,6 +1657,7 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
   const title=standalone?"Clerk’s sign-off":usesInventoryLayout(data)?"Sign-off & declarations":"Declaration & signatures";
   const blocks:RoomBlock[]=[];
   let missingSignatures=0;
+  const cards:{sig:PdfReportData["signatures"][number];image:PDFImage}[]=[];
   for(const sig of data.signatures) {
     const signer=(ROLE_LABELS[sig.signerRole]??sig.signerRole)+" — "+sig.signerName;
     const bytes=await readObject(sig.storageKey,AbortSignal.timeout(6500));
@@ -1584,6 +1666,7 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
       missingSignatures++;
       if((data.finalReview||data.strictSignatures) && ["clerk","tenant"].includes(sig.signerRole))throw new Error("A required signature image is unavailable. Do not send an incomplete final report.");
     }
+    if(image)cards.push({sig,image});
     const writeText=(target:Doc)=>{
       target.text(signer,{size:11,font:target.bold,colour:BRAND_900,gapAfter:4});
       target.text([sig.signerEmail,"Signed "+ukDateTime(sig.signedAt)].filter(Boolean).join(" · "),{size:9,gapAfter:6});
@@ -1602,6 +1685,34 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
       }else target.text("Signature image unavailable in this export. The signing record above is retained; verify the original signature before relying on it.",{size:9,font:target.bold,colour:DANGER,gapAfter:12});
     }});
   }
+  if(data.report.type==="check_in"&&cards.length===2&&data.signatures.length===2&&cards.some(c=>c.sig.signerRole==="clerk")&&cards.some(c=>c.sig.signerRole==="tenant")){
+    const width=(CONTENT_W-12)/2,pad=11,step=12,signatureHeight=65;
+    const sorted=[...cards].sort((a,b)=>a.sig.signerRole==="clerk"?-1:b.sig.signerRole==="clerk"?1:0);
+    const measurements=sorted.map(({sig,image})=>({
+      sig,image,name:d.wrap(sig.signerName,d.bold,10,width-pad*2),
+      meta:d.wrap([sig.signerEmail,"Signed "+ukDateTime(sig.signedAt)].filter(Boolean).join(" · "),d.regular,9,width-pad*2),
+      statement:d.wrap(sig.statement??"",d.regular,9,width-pad*2),
+    }));
+    const height=Math.max(...measurements.map(c=>c.name.length*step+c.meta.length*step+c.statement.length*step+signatureHeight+54));
+    if(height<=330)blocks.splice(0,2,{draw:target=>{
+      target.ensure(height+12);
+      const top=target.y;
+      measurements.forEach((card,i)=>{
+        const left=M.left+i*(width+12);
+        target.page.drawRectangle({x:left,y:top-height,width,height,color:WHITE,borderColor:RULE,borderWidth:.65});
+        target.page.drawRectangle({x:left,y:top-27,width,height:27,color:TINT});
+        target.page.drawText(i===0?"Inspector signature":"Tenant signature",{x:left+pad,y:top-17,size:10,font:target.bold,color:BRAND_900});
+        const iy=top-36-signatureHeight;
+        target.page.drawRectangle({x:left+pad,y:iy,width:width-2*pad,height:signatureHeight,borderColor:RULE,borderWidth:.5,color:WHITE});
+        const size=card.image.scaleToFit(width-2*pad-8,signatureHeight-8);
+        target.page.drawImage(card.image,{x:left+(width-size.width)/2,y:iy+(signatureHeight-size.height)/2,...size});
+        let y=iy-14;
+        for(const line of card.name){target.page.drawText(line,{x:left+pad,y,size:10,font:target.bold,color:BRAND_900});y-=step;}
+        for(const line of [...card.meta,...card.statement]){target.page.drawText(line,{x:left+pad,y,size:9,font:target.regular,color:INK_MID});y-=step;}
+      });
+      target.y=top-height-12;
+    }});
+  }
   const signedRoles=new Set(data.signatures.map(s=>s.signerRole));
   const pending=data.report.type==="mid_term"?[]:(data.report.type==="inventory_only"?["clerk"]:["clerk","tenant"]).filter(role=>!signedRoles.has(role)).map(role=>ROLE_LABELS[role]);
   blocks.push({draw:target=>{
@@ -1614,7 +1725,12 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
   }});
   drawPaginatedRoom(d,title,target=>{
     sectionHeading(target,title,{space:0});
-    target.text(standalone?"The clerk signs the observations recorded on the day. Once finalised, any correction is recorded separately.":usesInventoryLayout(data)?"Each person signs their own declaration. Once finalised, the report is locked and any correction is recorded separately.":SIGNATURE_GUIDE,{size:9.5,gapAfter:10});
+    if(data.report.type!=="check_in")target.text(standalone?"The clerk signs the observations recorded on the day. Once finalised, any correction is recorded separately.":SIGNATURE_GUIDE,{size:9.5,gapAfter:10});
+    if(data.report.type==="check_in"){
+      target.text("Tenant present during inspection: "+(data.report.tenantPresent?"Yes":"No"),{size:10,font:target.bold,colour:BRAND_900,gapAfter:6});
+      target.text(DECLARATION,{size:9.5,gapAfter:9});
+      target.text("Any alarm test is evidenced only by the recorded test and result. Signing this report does not confirm that an unrecorded test took place.",{size:9.5,gapAfter:10});
+    }
     if(!data.signatures.length&&!usesInventoryLayout(data)) target.text("No signatures recorded.",{size:10,font:target.bold,gapAfter:10});
   },blocks);
   return missingSignatures;
@@ -1830,6 +1946,11 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     return images;
   };
 
+  if(inventoryLayout){
+    drawInventoryGlossary(d);
+    drawRoomRatingSchedule(d,data);
+    d.newPage();
+  }
   const findingLinks=inventoryLayout?drawKeyFindingsPage(d,data):[];
   if(inventoryLayout)d.newPage();
 
@@ -1853,7 +1974,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     const servicesTitle=standalone?"Keys, readings & alarm observations":"Keys, meters & alarms";
     const evidenceRefs=new Map(sections.flatMap(section=>section.photos).map((p,i)=>[p.id,"E"+String(i+1).padStart(2,"0")]));
     const entries=[
-      ...data.meters.map(m=>({title:meterName(m.meterType)+" meter",detail:[m.reading&&"Reading: "+m.reading,m.location&&"Location: "+m.location,m.serialNumber&&"Serial: "+m.serialNumber].filter(Boolean).join(" · ")||"No reading, serial or location recorded.",pictures:data.photos.filter(p=>m.id&&p.meterId===m.id),alert:false})),
+      ...data.meters.map(m=>({title:meterName(m.meterType)+" meter",detail:[m.reading?"Reading: "+m.reading:"Reading: Not recorded",m.location&&"Location: "+m.location,m.serialNumber&&"Serial: "+m.serialNumber,m.notes&&"Notes: "+m.notes].filter(Boolean).join(" · ")||"No reading, serial or location recorded.",pictures:data.photos.filter(p=>m.id&&p.meterId===m.id),alert:false})),
       ...data.keys.map(k=>({title:k.description,detail:[k.quantity+" key"+(k.quantity===1?"":"s")+(standalone?" recorded":""),k.notes].filter(Boolean).join(" · "),pictures:data.photos.filter(p=>k.id&&p.keyId===k.id),alert:false})),
       ...(data.alarms??[]).map(a=>({title:alarmName(a.alarmType),detail:[a.status&&"Recorded status: "+(ALARM_STATUS_LABELS[a.status]??"Not recorded"),a.location,a.notes].filter(Boolean).join(" · ")||"No check recorded.",pictures:data.photos.filter(p=>p.alarmId===a.id),alert:a.status==="not_working"||a.status==="missing"})),
     ];
@@ -1882,7 +2003,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     sectionHeading(d,"Keys, meters & alarms",{space:100});
     if(data.keys.length) summaryTable(d,data.keys.map(k=>({label:"Keys",value:k.quantity+" recorded · "+k.description+(k.notes?" · "+k.notes:"")})));
     if(data.meters.length) for(const m of data.meters) meterTable(d,meterName(m.meterType)+" meter",[
-      ["Reading",m.reading||"Not recorded"],["Serial number",m.serialNumber||"Not recorded"],["Location",m.location||"Not recorded"]
+      ["Reading",m.reading||"Not recorded"],["Serial number",m.serialNumber||"Not recorded"],["Location",m.location||"Not recorded"],...(m.notes?[["Notes",m.notes] as [string,string]]:[])
     ]);
     if(data.alarms?.length) summaryTable(d,data.alarms.map(a=>({label:alarmName(a.alarmType),value:[ALARM_STATUS_LABELS[a.status??""]??"Not recorded",a.location,a.notes].filter(Boolean).join(" · "),alert:a.status==="not_working"||a.status==="missing"})));
     if(!data.keys.length&&!data.meters.length&&!data.alarms?.length) d.text("No keys, meter readings or alarm checks recorded in these fields.",{size:9,gapAfter:8});
@@ -2034,7 +2155,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
 
   if(d.compactCheckIn)d.ensure(300);else d.newPage();
   if(inventoryLayout){
-    drawInventoryGuidance(d);
+    drawInventoryGuidance(d,data);
     if(unassessedRegister.length){
       const registerHeight=75+unassessedRegister.reduce((height,row)=>height+35+d.wrap(row.refs.join("  ·  "),d.regular,9,CONTENT_W).length*13,0);
       if(d.y-M.bottom<Math.min(registerHeight,d.compactCheckIn?105:290)) d.newPage();

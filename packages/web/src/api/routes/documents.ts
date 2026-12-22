@@ -72,6 +72,14 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
     );
   }
 
+  // Read the start date only from the tenancy expressly linked to this
+  // inspection and property; don't infer it from the visit date.
+  const [tenancy] = report.type === "check_in" && report.tenancyId
+    ? await db.select({ startDate: schema.propertyTenancies.startDate })
+      .from(schema.propertyTenancies)
+      .where(and(eq(schema.propertyTenancies.id, report.tenancyId), eq(schema.propertyTenancies.propertyId, report.propertyId)))
+    : [];
+
   const cover = report.type === "mid_term" ? photoRows.find(p => p.clientId === "mid-term-cover") : undefined;
   const resolvedLogoKey = await resolveReportLogo(report);
   const storageLogoKey = customReportLogoKey(resolvedLogoKey);
@@ -80,7 +88,7 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
     throw new ORPCError("PRECONDITION_FAILED", { message: "The saved report logo could not be loaded. Please retry." });
   }
   return {
-    report,
+    report: { ...report, tenancyStartDate: tenancy?.startDate ?? null },
     resolvedLogoKey,
     reportTemplate: await appliedReportTemplate(report.id),
     property: { ...property, ...reportTenantContacts(report, property), ...(cover ? { frontPhotoKey: cover.storageKey, frontPhotoThumbKey: cover.thumbKey } : {}) },

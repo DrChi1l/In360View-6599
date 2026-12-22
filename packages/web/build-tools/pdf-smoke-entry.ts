@@ -59,6 +59,23 @@ const pageText=(page:ReturnType<PDFDocument["getPage"]>)=>{
   return Array.from(operators.matchAll(/<([0-9a-f]+)> Tj/gi),m=>Buffer.from(m[1],"hex").toString("latin1"));
  }).join(" ");
 };
+// New glossary, room overview, declarations and practical guidance are rendered from actual report fields.
+const guideData={...sample,report:{...sample.report,tenancyStartDate:"2026-11-18",tenantPresent:false},meters:[{meterType:"water",reading:null,serialNumber:null,location:"Outside",notes:"Access cover could not be opened."}],photos:[],signatures:[
+ {...sample.signatures[0],storageKey:"fixture/available.png"},
+ {signerRole:"tenant",signerName:"Fictional tenant",signerEmail:null,statement:"Reviewed the record.",signedAt:now,storageKey:"fixture/available.png"},
+]};
+const guide=await PDFDocument.load(await buildReportPdf(guideData,reader));
+const guidePages=guide.getPages().map(pageText);
+const guideText=guidePages.join(" ");
+for(const phrase of ["Glossary of terms","Schedule of condition & cleanliness","Tenancy start date","18/11/2026",
+ "Inspector signature","Tenant signature","Tenant present during inspection: No","Disclaimer & inspection scope",
+ "Guidance for tenants","Care during the tenancy","GARDENS AND EXTERIOR AREAS","Access cover could not be opened."])assert(guideText.includes(phrase),"Missing "+phrase);
+assert(guidePages.some(t=>t.includes("Inspector signature")&&t.includes("Tenant signature")),"Both recorded signatures should share a declaration page");
+assert(guideText.includes("Signing this report does not confirm that an unrecorded test took place."));
+assert(guideText.includes("cannot be required to pay for professional cleaning"));
+const inventoryGuide=await PDFDocument.load(await buildReportPdf({...sample,report:{...sample.report,type:"inventory_only"},photos:[],signatures:[]},reader));
+assert(!inventoryGuide.getPages().map(pageText).join(" ").includes("Guidance for tenants"),"Inventory Only is not tenancy handover");
+
 for(const type of ["check_in","inventory_only"]){
  for(const manyRooms of [false,true]){
   const data={...sample,report:{...sample.report,type,summaryNotes:manyRooms?"More detail for the inspection. ".repeat(400)+"Final additional finding.":"Report-wide finding entered by the clerk."},photos:[],signatures:[],

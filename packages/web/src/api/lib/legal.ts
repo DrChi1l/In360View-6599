@@ -33,6 +33,24 @@ export const GUIDANCE_NOTES=[
  {title:"End-of-tenancy preparation",body:"Arrange access and key return; remove personal possessions and rubbish, return listed contents to their recorded locations where agreed, and aim to return the property to its recorded initial standard, allowing for fair wear and tear. No mandatory professional-cleaning service is imposed by this report. Any claim must be supported by relevant evidence and assessed under applicable law."},
  {title:"Fair wear and tear",body:"Consider the initial condition, age and quality of items, length of occupation and reasonable use when assessing a difference. Distinguish deterioration from soiling or damage; do not assume responsibility or betterment from a photograph alone."}
 ];
+/** Practical guidance for the England inventory templates; no new tenancy terms. */
+export const INVENTORY_CARE_GUIDANCE=[
+ {title:"Cleaning and ordinary use",body:"Keep surfaces reasonably clean and compare the end-of-tenancy standard with the recorded starting standard. Use suitable products and follow any care instructions. Reasonable everyday wear is distinct from avoidable dirt or damage."},
+ {title:"Upholstery, curtains and blinds",body:"Use and clean furnishings in line with their care labels. Report unusual stains, tears or faults and retain any relevant photographs. Normal fading and ageing are considered in the context of reasonable use."},
+ {title:"Floor coverings",body:"Use appropriate cleaning methods for each surface. Protect floors from excessive moisture, heat, scratches and staining; notify the landlord or agent about leaks or deterioration."},
+ {title:"Decoration",body:"Check the tenancy agreement before decorating, adding fixtures or making alterations. Obtain any required permission in writing and record agreed changes. Report pre-existing marks or damage during the review process."},
+ {title:"Beds and linen",body:"Use suitable mattress protection and follow laundering instructions for supplied linen. At check-out, make any listed bedding accessible for inspection where practical."},
+ {title:"Kitchen and bathroom surfaces",body:"Use chopping boards and heat-resistant mats. Follow appliance and surface care instructions; report leaks, mould or damaged seals promptly so they can be investigated."},
+ {title:"Crockery and supplied contents",body:"Keep an accurate record of any breakage or missing item. Return the supplied contents to their agreed locations where practical; do not dispose of landlord-owned items without the required permission."},
+ {title:"Keys and access devices",body:"Keep keys and access devices secure, report losses promptly and return all listed and additional copies at handover. Any claim for loss must be supported by evidence and assessed under the applicable rules."},
+ {title:"Gardens and exterior areas",body:"Follow any agreed garden or exterior maintenance obligations, taking seasonal changes and the initial standard into account. Report hazards and distinguish routine care from works for which the landlord remains responsible."}
+];
+export const INVENTORY_TENANCY_GUIDANCE=[
+ {title:"At the start of the tenancy",body:"Review the recorded descriptions, ratings and photographs promptly. Submit factual corrections or disagreements, with supporting evidence where useful, through the stated review process. Silence is not a signature or proof of agreement."},
+ {title:"Before check-out",body:"Arrange access, remove personal possessions and rubbish, return the listed contents as agreed and have keys ready. Aim to match the documented starting standard, allowing for fair wear and tear. For tenancies in England, a tenant cannot be required to pay for professional cleaning as a condition of the tenancy."},
+ {title:"Comparison and deposit disputes",body:"The check-out records differences against the available earlier evidence; it does not establish who is responsible or what sum is payable. Consider age, initial condition, expected lifespan, reasonable use and tenancy length. Avoid betterment. Any proposed deduction must be evidenced and resolved through agreement or the applicable dispute process."}
+];
+
 /** Captions/rooms that suggest a photo shows the outside front of the property. */
 const FRONT_HINT = /front|frontage|exterior|external|outside|facade|façade|elevation|kerb|curb|street|garden|driveway|entrance|door/i;
 

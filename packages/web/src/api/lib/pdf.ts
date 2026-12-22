@@ -1222,8 +1222,8 @@ function alarmRows(data: PdfReportData) {
   return [...describe("Smoke alarm", find(SMOKE)), ...describe("CO alarm", find(CO).filter((f) => !SMOKE.test(f.item.name)))];
 }
 
-function drawInventorySummary(d: Doc,data: PdfReportData){
-  sectionHeading(d,"Inspection overview");
+function drawInventorySummary(d: Doc,data: PdfReportData,outline=true){
+  sectionHeading(d,"Inspection overview",{outline});
   const p=data.property,r=data.report;
   const standalone=r.type==="inventory_only";
   const concise=d.compactCheckIn;
@@ -1771,8 +1771,9 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   d.newPage();
 
   const checklist = data.report.type === "mid_term" && data.rooms.some(room => room.roomType === checklistRoomType);
-  let contentsIndex: number | undefined;
-  let overviewContents: {page:PDFPage;top:number} | undefined;
+  const contentsIndex=midTerm?undefined:d.pages.length-1;
+  const overviewTop=A4.h-M.top;
+  let deferredOverview:{page:PDFPage;height:number}|undefined;
   if (midTerm) {
     if (!checklist) drawSummary(d, data);
     else {
@@ -1787,13 +1788,17 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
       ]);
     }
   } else {
-    if(inventoryLayout) drawInventorySummary(d,data);
-    else {
+    if(inventoryLayout) {
+      const height=d.measure(draft=>drawInventorySummary(draft,data,false)).required;
+      if(height<=overviewTop-M.bottom){
+        // Reserve the overview page; the exact contents height depends on final pagination.
+        deferredOverview={page:d.page,height};
+        d.outline.push({title:"Inspection overview",page:d.pageNumber});
+      }else drawInventorySummary(d,data);
+    }else {
       drawSummary(d,data);
       d.text("Photo references identify the evidence associated with each entry.",{size:9,colour:INK_SOFT,gapAfter:5});
     }
-    contentsIndex=d.pages.length;
-    if(d.compactCheckIn) overviewContents={page:d.page,top:d.y-9};
     d.newPage();
   }
   if(data.galleryUrl&&!inventoryLayout){d.ensure(54);const y=d.y;d.text("View private photo gallery — browse by room or select any linked photograph.",{size:10,font:d.bold,colour:BRAND,gapAfter:5});drawLink(d,data.galleryUrl,{x:M.left,y:d.y,width:CONTENT_W,height:y-d.y});d.text("Links allow anyone holding this report to view its stored evidence. Share only with authorised recipients; access is subject to revocation and retention.",{size:8.5,colour:INK_SOFT,gapAfter:8});}
@@ -2047,8 +2052,11 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
       }
     }
   }else drawFrontMatter(d,data.report.type);
-  if(overviewContents&&d.outline.length<=CONTENTS_ROWS&&overviewContents.top-49-d.outline.length*16>=M.bottom){
-    drawContentsPage(d,overviewContents.page,d.outline,0,1,overviewContents.top);
+  const contentsHeight=49+d.outline.length*16+16;
+  const sharedOverviewPage=deferredOverview&&d.outline.length<=CONTENTS_ROWS
+    &&overviewTop-contentsHeight-deferredOverview.height>=M.bottom;
+  if(sharedOverviewPage){
+    drawContentsPage(d,deferredOverview.page,d.outline,0,1,overviewTop);
   }else if(contentsIndex!==undefined){
     const count=Math.max(1,Math.ceil(d.outline.length/CONTENTS_ROWS));
     for(const entry of d.outline) if(entry.page>contentsIndex) entry.page+=count;
@@ -2061,6 +2069,14 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
       const start=i*CONTENTS_ROWS;
       drawContentsPage(d,page,d.outline.slice(start,start+CONTENTS_ROWS),i,count);
     }
+  }
+  if(deferredOverview){
+    const previousPage=d.page,previousY=d.y;
+    d.page=deferredOverview.page;
+    d.y=sharedOverviewPage?overviewTop-contentsHeight:overviewTop;
+    drawInventorySummary(d,data,false);
+    d.page=previousPage;
+    d.y=previousY;
   }
   linkFindingsToRooms(d,findingLinks);
   if (midTerm) {

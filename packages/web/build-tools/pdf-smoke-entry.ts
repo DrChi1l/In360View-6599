@@ -66,6 +66,14 @@ for(const type of ["check_in","inventory_only"]){
      ...Array.from({length:manyRooms?33:0},(_,i)=>({...sample.rooms[0],id:"room-"+i,name:"Fictional room "+i,items:[]}))]};
   const pdf=await PDFDocument.load(await buildReportPdf(data,reader));
   const pages=pdf.getPages(),texts=pages.map(pageText);
+  assert(texts[1].startsWith("Report contents "),"Contents must start immediately after the cover");
+  const overview=texts.findIndex(t=>t.startsWith("Inspection overview Recorded")||
+    t.startsWith("Inspection overview A record")||t.includes("Inspection overview Recorded at the start")||
+    t.includes("Inspection overview A record of the contents"));
+  assert(overview>=1,"Expected a rendered inspection overview");
+  assert.equal(overview===1,!manyRooms,"Use one page for contents and overview only when both fit");
+  if(overview===1)assert(texts[1].indexOf("Report contents")<texts[1].lastIndexOf("Inspection overview"));
+  else assert(texts.slice(1,overview).every(t=>t.startsWith("Report contents ")));
   const start=texts.findIndex(t=>t.startsWith("Key findings "));
   const keys=texts.findIndex(t=>t.startsWith(type==="inventory_only"?"Keys, readings & alarm observations ":"Keys, meters & alarms "));
   assert(start>1&&keys>start,"Expected a dedicated Key findings section before keys: "+type);
@@ -202,3 +210,4 @@ const tenantLinks=checkedReview.getPages().flatMap(page=>page.node.Annots()?.asA
 assert.equal(tenantLinks.filter(uri=>uri===galleryImageLink(galleryUrl,"tenant-supplemental")).length,1);
 await assert.rejects(()=>buildReportPdf(reviewWithPhoto,async key=>key.includes("tenant-")?null:reader(key),true),/tenant photograph is unavailable/);
 console.log("Tenant review evidence, link and strict finalisation smoke passed");
+

@@ -428,6 +428,7 @@ function Rooms({ reportId, rooms, locked }: { reportId: string; rooms: RoomRow[]
 
 type ReportRow = {
   id: string;
+  type: string;
   inspectionDate: Date;
   tenantPresent: boolean;
   weather: string | null;
@@ -440,6 +441,7 @@ type ReportRow = {
 
 function Summary({ report, locked }: { report: ReportRow; locked: boolean }) {
   const update = useUpdateReport();
+  const usesKeyFindings = report.type === "check_in" || report.type === "inventory_only";
   const [form, setForm] = useState({
     inspectionDate: formatDateInput(report.inspectionDate),
     tenantPresent: report.tenantPresent,
@@ -552,13 +554,18 @@ function Summary({ report, locked }: { report: ReportRow; locked: boolean }) {
               onChange={(e) => setForm((f) => ({ ...f, tenantObservations: e.target.value }))}
             />
           </Field>
-          <Field label="Summary notes">
+          <Field label={usesKeyFindings ? "Additional key findings" : "Summary notes"}>
             <Textarea
               disabled={locked}
               value={form.summaryNotes}
-              placeholder="Closing remarks for the report."
+              rows={usesKeyFindings ? 4 : undefined}
+              aria-describedby={usesKeyFindings ? "additional-key-findings-hint" : undefined}
+              placeholder={usesKeyFindings ? "One finding per line" : "Closing remarks for the report."}
               onChange={(e) => setForm((f) => ({ ...f, summaryNotes: e.target.value }))}
             />
+            {usesKeyFindings && (
+              <span id="additional-key-findings-hint" className="text-xs text-ink-700">Room comments are included automatically. Add anything else you want to highlight, one finding per line.</span>
+            )}
           </Field>
 
           <ErrorNote error={update.error} />
@@ -1137,3 +1144,4 @@ function Pdf({ reportId, contact, checklist, clerkCopy, canPublish, locked }: { 
     </Card>
   );
 }
+

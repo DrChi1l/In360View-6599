@@ -1,6 +1,5 @@
 import {photoCaptureLabel} from "../../shared/photo-capture-time";
 import type { ReportTemplateConfig } from "../../shared/report-template";
-import { recordedCheckInFindings } from "./check-in-findings";
 import { CHECK_IN_TITLE_PATH, CHECK_IN_TITLE_UNITS } from "./check-in-title";
 import { mapPdfWork } from "./pdf-work-queue";
 import type { SubmittedTenantReview } from "./tenant-review";
@@ -1065,41 +1064,100 @@ function drawContentsPage(d: Doc, page: PDFPage, outline: OutlineEntry[], part: 
   if(count > 1) page.drawText("Contents " + (part+1) + " of " + count, { x: M.left, y: 70, size: 8, font: d.regular, color: INK_SOFT });
 }
 
-type FindingRow={roomId:string; lines:string[]};
-function checkInFindingRows(d:Doc,data:PdfReportData):FindingRow[]{
-  const rooms=new Map(data.rooms.map(room=>[room.id,room.name]));
-  return (data.keyFindings??[]).flatMap(finding=>{
-    const room=rooms.get(finding.roomId);
-    const text=finding.text.trim().replace(/\s+/g," ");
-    if(!room||!text||text.length>180)return [];
-    return [{roomId:finding.roomId,lines:d.wrap(room+" · "+text,d.regular,10,CONTENT_W-100)}];
-  }).slice(0,3);
+type FindingLink={roomId:string;page:PDFPage;y:number};
+type RoomFinding={label:string;comment:string};
+
+function findingExcerpt(value:string) {
+  const cleaned=value.trim().replace(/\s+/g," ");
+  const chars=Array.from(cleaned);
+  if(chars.length<=240)return cleaned;
+  const prefix=chars.slice(0,239).join("");
+  const breakAt=prefix.lastIndexOf(" ");
+  return (breakAt>=170?prefix.slice(0,breakAt):prefix)+"…";
 }
-function keyFindingsHeight(rows:FindingRow[]){
-  return rows.length?34+rows.reduce((sum,row)=>sum+row.lines.length*13+8,0):0;
-}
-function drawKeyFindings(d:Doc,page:PDFPage,top:number,rows:FindingRow[]){
-  const height=keyFindingsHeight(rows);
-  if(!height)return top;
-  page.drawRectangle({x:M.left,y:top-height,width:CONTENT_W,height,color:TINT});
-  page.drawRectangle({x:M.left,y:top-height,width:2.5,height,color:rgb(.05,.60,.67)});
-  page.drawText("Key findings",{x:M.left+13,y:top-18,size:12,font:d.bold,color:BRAND_900});
-  let y=top-29;
-  for(const [i,row] of rows.entries()){
-    if(i>0)page.drawLine({start:{x:M.left+13,y:y+3},end:{x:A4.w-M.right-13,y:y+3},thickness:.5,color:RULE});
-    const entry=d.outline.find(e=>e.roomId===row.roomId);
-    const height=row.lines.length*13+8;
-    for(const [j,line] of row.lines.entries())page.drawText(line,{x:M.left+13,y:y-10-j*13,size:10,font:d.regular,color:BRAND_900});
-    const dest=entry&&d.pages[entry.page-1];
-    if(entry&&dest){
-      const number="Page "+entry.page;
-      page.drawText(number,{x:A4.w-M.right-13-d.bold.widthOfTextAtSize(number,9),y:y-10,size:9,font:d.bold,color:BRAND});
-      const link=d.doc.context.obj({Type:"Annot",Subtype:"Link",Rect:[M.left+8,y-height+3,A4.w-M.right-8,y+3],Border:[0,0,0],Dest:[dest.ref,"Fit"]});
-      page.node.addAnnot(d.doc.context.register(link));
-    }
-    y-=height;
+
+function roomKeyFindings(room:PdfReportData["rooms"][number],manual:readonly string[]) {
+  const seen=new Set<string>(),findings:RoomFinding[]=[];
+  const add=(label:string,value:string|null|undefined)=>{
+    const raw=value?.trim();
+    if(!raw)return;
+    const normal=raw.replace(/\s+/g," ").replace(/[.!?]+$/,"").toLowerCase();
+    if(seen.has(normal))return;
+    seen.add(normal);
+    findings.push({label,comment:findingExcerpt(raw)});
+  };
+  add("Room comment",room.notes);
+  for(const note of manual)add("Recorded finding",note);
+  for(const item of room.items){
+    const adverse=["poor","damaged"].includes(item.condition??"")||
+      ["poor","very_poor"].includes(item.cleanliness??"")||
+      ["damaged","missing","cleaning_required"].includes(item.changeStatus??"");
+    if(!adverse)continue;
+    const {description,notes}=itemCommentFields(item,true);
+    const details=[description,notes].map(value=>value?.trim()).filter(Boolean).join(" · ");
+    const name=item.name.trim();
+    if(details)add("Item observation",name?name+": "+details:details);
   }
-  return top-height-11;
+  return findings;
+}
+
+/** Room comments and written issues from adverse assessments, never inferred from photos. */
+function drawKeyFindingsPage(d:Doc,data:PdfReportData) {
+  const title="Key findings";
+  const links:FindingLink[]=[];
+  const enteredByRoom=new Map<string,string[]>();
+  for(const {roomId,text} of data.keyFindings??[]){
+    const roomNotes=enteredByRoom.get(roomId)??[];
+    roomNotes.push(text);
+    enteredByRoom.set(roomId,roomNotes);
+  }
+  const groups=data.rooms.flatMap((room,index)=>{
+    const entries=roomKeyFindings(room,enteredByRoom.get(room.id)??[]);
+    return entries.length?[{room,label:String(index+1).padStart(2,"0")+" / "+room.name,entries}]:[];
+  });
+  const additional=data.report.summaryNotes?.trim();
+  sectionHeading(d,title,{space:0});
+  const onPage=()=>sectionHeading(d,title+" (continued)",{space:0,outline:false});
+  if(!groups.length&&!additional){
+    d.text("No key findings were recorded.",{size:10,gapAfter:8});
+    return links;
+  }
+  d.text("Room comments and written observations that need attention. The room entries contain the full record.",{size:10,gapAfter:17});
+  let activeRoom:string|undefined;
+  d.onContinuation=()=>{
+    onPage();
+    if(activeRoom)d.text(activeRoom+" (continued)",{size:10,font:d.bold,colour:BRAND_900,gapAfter:8,width:CONTENT_W-71});
+  };
+  try{
+    for(const group of groups) {
+      activeRoom=undefined;
+      const heading=(target:Doc)=>target.text(group.label,{size:12,font:target.bold,colour:BRAND_900,gapAfter:8,width:CONTENT_W-71});
+      const first=(target:Doc)=>drawItemComments(target,group.entries[0].label,group.entries[0].comment);
+      d.ensure(d.measure(target=>{heading(target);first(target);}).required);
+      const y=d.y;
+      heading(d);
+      links.push({roomId:group.room.id,page:d.page,y});
+      activeRoom=group.label;
+      for(const row of group.entries)drawItemComments(d,row.label,row.comment);
+      d.y-=7;
+    }
+    activeRoom=undefined;
+    if(additional)drawItemComments(d,"Additional key findings",additional);
+  }finally{d.onContinuation=undefined;}
+  return links;
+}
+
+function linkFindingsToRooms(d:Doc,links:FindingLink[]){
+  for(const {roomId,page,y} of links){
+    const entry=d.outline.find(entry=>entry.roomId===roomId);
+    const dest=entry&&d.pages[entry.page-1];
+    if(!entry||!dest)continue;
+    const printed="Page "+entry.page,size=9;
+    const x=A4.w-M.right-d.bold.widthOfTextAtSize(printed,size);
+    page.drawText(printed,{x,y:y-12,size,font:d.bold,color:BRAND});
+    const link=d.doc.context.obj({Type:"Annot",Subtype:"Link",Rect:[x-5,y-17,A4.w-M.right,y+1],Border:[0,0,0],Dest:[dest.ref,"Fit"]});
+    page.node.addAnnot(d.doc.context.register(link));
+  }
 }
 
 /* ------------------------------------------------------ summary reference */
@@ -1168,7 +1226,7 @@ function drawInventorySummary(d: Doc,data: PdfReportData){
   sectionHeading(d,"Inspection overview");
   const p=data.property,r=data.report;
   const standalone=r.type==="inventory_only";
-  const concise=d.compactCheckIn&&Boolean(data.keyFindings?.some(f=>f.text.trim()&&f.text.trim().length<=180&&data.rooms.some(room=>room.id===f.roomId)));
+  const concise=d.compactCheckIn;
   d.text(standalone?"A record of the contents and visible condition on the inspection date. It does not record a tenant check-in or agreement.":"Recorded at the start of the tenancy, for reference during the tenancy and at check-out.",{size:10.5,gapAfter:concise?9:14});
   const grades:[string,string,string?][]=[
     ["Overall condition",r.generalCondition?label(CONDITION_LABELS,r.generalCondition):"Not recorded",r.generalCondition??""],
@@ -1196,7 +1254,6 @@ function drawInventorySummary(d: Doc,data: PdfReportData){
   if(r.weather) rows.push({label:"Weather",value:r.weather});
   summaryTable(d,rows,concise);
   const notes:SummaryRow[]=[];
-  if(r.summaryNotes?.trim()) notes.push({label:"Clerk’s notes",value:r.summaryNotes});
   if(r.maintenanceIssues?.trim()) notes.push({label:"Maintenance to follow up",value:r.maintenanceIssues,alert:true});
   if(r.tenantObservations?.trim()) notes.push({label:standalone?"Additional remarks":"Tenant comments at inspection",value:r.tenantObservations});
   if(notes.length){subHeading(d,"Notes worth reading"); summaryTable(d,notes,concise);}
@@ -1621,7 +1678,6 @@ async function encodeLargeInventoryPhoto(
 export type PdfEvidenceSummary={missingPhotos:number;thumbnailFallbacks:number;missingSignatures:number};
 
 export async function buildReportPdf(data: PdfReportData, readObject: typeof getObjectBytes = getObjectBytes, requireCompleteEvidence = false, onEvidence?: (summary:PdfEvidenceSummary)=>void): Promise<Uint8Array> {
-  if(usesInventoryLayout(data)&&data.keyFindings===undefined)data={...data,keyFindings:recordedCheckInFindings(data.rooms)};
   const doc = await PDFDocument.create();
   doc.setTitle(`${REPORT_TYPE_LABELS[data.report.type as ReportType] ?? "Report"} — ${data.property.addressLine1}`);
   doc.setAuthor("In360View");
@@ -1717,12 +1773,6 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   const checklist = data.report.type === "mid_term" && data.rooms.some(room => room.roomType === checklistRoomType);
   let contentsIndex: number | undefined;
   let overviewContents: {page:PDFPage;top:number} | undefined;
-  const findings = inventoryLayout ? checkInFindingRows(d,data) : [];
-  const panelHeight = keyFindingsHeight(findings);
-  const findingsAnchor = panelHeight ? {page:d.page,top:d.y} : undefined;
-  // Keep findings on page two even when the overview itself needs another page.
-  // Draw after pagination so every linked room page number is exact.
-  if(findingsAnchor) d.y-=panelHeight+17;
   if (midTerm) {
     if (!checklist) drawSummary(d, data);
     else {
@@ -1774,6 +1824,9 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     for (const row of images) if (!row.image) missing.add(row.caption);
     return images;
   };
+
+  const findingLinks=inventoryLayout?drawKeyFindingsPage(d,data):[];
+  if(inventoryLayout)d.newPage();
 
   /* Photographs of meters, keys and alarms, right after the summary. */
   const sections: { title: string; photos: PdfPhoto[] }[] = [
@@ -2009,7 +2062,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
       drawContentsPage(d,page,d.outline.slice(start,start+CONTENTS_ROWS),i,count);
     }
   }
-  if(findingsAnchor) drawKeyFindings(d,findingsAnchor.page,findingsAnchor.top,findings);
+  linkFindingsToRooms(d,findingLinks);
   if (midTerm) {
     d.pages.forEach((page, index) => {
       if (index === 0) return;

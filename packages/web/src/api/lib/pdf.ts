@@ -1190,7 +1190,7 @@ function drawInventorySummary(d: Doc,data: PdfReportData){
     {label:"Address",value:cleanAddress([p.addressLine1,p.addressLine2,p.city,p.postcode])},
     {label:"Property",value:sentence(description)},
     {label:"Prepared by",value:r.clerkName??"In360View"},
-    {label:"Landlord",value:[p.landlordName,p.landlordEmail].filter(Boolean).join(" · ")||"Not recorded"},
+    {label:"Landlord / Agency",value:[p.landlordName,p.landlordEmail].filter(Boolean).join(" · ")||"Not recorded"},
   ];
   if(!standalone) rows.push({label:"Tenant",value:[p.tenantName,p.tenantEmail].filter(Boolean).join(" · ")||"Not recorded"});
   if(r.weather) rows.push({label:"Weather",value:r.weather});

@@ -48,26 +48,50 @@ const finalBytes=await buildReportPdf(reviewed,reader);
 assert((await PDFDocument.load(finalBytes)).getPageCount()>=1);
 console.log("PDF smoke test passed: combined clerk and tenant review",finalBytes.length);
 
-// Key findings must stay on page two and link to real room pages, even when
-// a long overview and contents span multiple pages.
+// The dedicated Key findings section follows the overview/contents, ends
+// immediately before keys/meters/alarms, and links to the actual room pages.
+const pageText=(page:ReturnType<PDFDocument["getPage"]>)=>{
+ const contents=page.node.Contents();
+ const streams=contents instanceof PDFArray?contents.asArray().map(ref=>page.doc.context.lookup(ref)):[contents];
+ return streams.flatMap(obj=>{
+  if(!(obj instanceof PDFRawStream))return [];
+  const operators=Buffer.from(decodePDFRawStream(obj).decode()).toString("latin1");
+  return Array.from(operators.matchAll(/<([0-9a-f]+)> Tj/gi),m=>Buffer.from(m[1],"hex").toString("latin1"));
+ }).join(" ");
+};
 for(const type of ["check_in","inventory_only"]){
  for(const manyRooms of [false,true]){
-  const data={...sample,report:{...sample.report,type,summaryNotes:manyRooms?"Fictional overview sentence. ".repeat(400):null},photos:[],signatures:[],
+  const data={...sample,report:{...sample.report,type,summaryNotes:manyRooms?"More detail for the inspection. ".repeat(400)+"Final additional finding.":"Report-wide finding entered by the clerk."},photos:[],signatures:[],
    rooms:[{...sample.rooms[0],condition:"damaged",notes:"Scored edge beside the sink."},
      ...Array.from({length:manyRooms?33:0},(_,i)=>({...sample.rooms[0],id:"room-"+i,name:"Fictional room "+i,items:[]}))]};
   const pdf=await PDFDocument.load(await buildReportPdf(data,reader));
-  const page2=pdf.getPage(1);
-  const annotation=page2.node.Annots()?.asArray().map(ref=>pdf.context.lookup(ref,PDFDict)).find(annot=>{
-   const rect=annot.lookupMaybe(PDFName.of("Rect"),PDFArray);
-   return rect&&rect.lookup(1,PDFNumber).asNumber()>620;
-  });
-  assert(annotation,"Page two has no Key findings link: "+type);
-  const dest=annotation.lookup(PDFName.of("Dest"),PDFArray).get(0);
-  assert(pdf.getPages().slice(2).some(page=>page.ref===dest),"Finding must point forward to a body page.");
+  const pages=pdf.getPages(),texts=pages.map(pageText);
+  assert(texts[1].startsWith("Report contents "),"Contents must start immediately after the cover");
+  const overview=texts.findIndex(t=>t.startsWith("Inspection overview Recorded")||
+    t.startsWith("Inspection overview A record")||t.includes("Inspection overview Recorded at the start")||
+    t.includes("Inspection overview A record of the contents"));
+  assert(overview>=1,"Expected a rendered inspection overview");
+  assert.equal(overview===1,!manyRooms,"Use one page for contents and overview only when both fit");
+  if(overview===1)assert(texts[1].indexOf("Report contents")<texts[1].lastIndexOf("Inspection overview"));
+  else assert(texts.slice(1,overview).every(t=>t.startsWith("Report contents ")));
+  const start=texts.findIndex(t=>t.startsWith("Key findings "));
+  const keys=texts.findIndex(t=>t.startsWith(type==="inventory_only"?"Keys, readings & alarm observations ":"Keys, meters & alarms "));
+  assert(start>1&&keys>start,"Expected a dedicated Key findings section before keys: "+type);
+  assert.equal(keys===start+1,!manyRooms,"Long additions must continue without displacing keys into the findings");
+  assert(texts.slice(start+1,keys).every(t=>t.startsWith("Key findings (continued) ")));
+  const findings=texts.slice(start,keys).join(" ");
+  assert(findings.includes("Scored edge beside the sink."));
+  assert(findings.includes(manyRooms?"Final additional finding.":"Report-wide finding entered by the clerk."));
+  assert(!texts.slice(0,start).join(" ").includes("Scored edge beside the sink."));
+  const room=pages.find((_,i)=>i>=keys&&texts[i].includes("01 / Kitchen"));
+  assert(room,"Expected the full room entry");
+  const links=pages[start].node.Annots()?.asArray().map(ref=>pdf.context.lookup(ref,PDFDict))??[];
+  assert(links.some(annot=>String(annot.lookupMaybe(PDFName.of("Dest"),PDFArray)?.get(0))===String(room.ref)),"Finding must link to the correct room page");
  }
  const clean=await PDFDocument.load(await buildReportPdf({...sample,report:{...sample.report,type},photos:[],signatures:[]},reader));
- const cleanAnnots=clean.getPage(1).node.Annots()?.asArray().map(ref=>clean.context.lookup(ref,PDFDict))??[];
- assert(!cleanAnnots.some(annot=>(annot.lookupMaybe(PDFName.of("Rect"),PDFArray)?.lookup(1,PDFNumber).asNumber()??0)>620),"Clean inventory should not claim findings.");
+ const empty=clean.getPages().find(page=>pageText(page).startsWith("Key findings "));
+ assert(empty&&pageText(empty).includes("No key findings were recorded."));
+ assert.equal(empty.node.Annots()?.size()??0,0,"Clean inventory should not claim findings.");
  console.log("Key findings link and pagination smoke passed:",type);
 }
 
@@ -165,14 +189,17 @@ await assert.rejects(()=>buildReportPdf({...midStress,photos:stressPhotos.slice(
   error=>error instanceof IncompletePdfEvidence&&error.references.join(",")==="01-P02");
 console.log("Large mid-term evidence smoke passed:",xobjects.size,"embedded photos, retry and thumbnail recovery, permanent-loss guard;",Math.round(performance.now()-start),"ms");
 
-// New Check-In overview: reported damage is a finding, not inferred evidence.
+// Check-In findings only summarise recorded issues supported by the clerk rating.
 const rated={...reviewed,rooms:[{...sample.rooms[0],items:[{...sample.rooms[0].items[0],condition:"damaged",notes:"Light damage recorded on the lower wall."}]}],photos:[],galleryUrl:null};
 const [withFinding,withoutFinding]=await Promise.all([
- buildReportPdf(rated,reader),buildReportPdf({...rated,keyFindings:[]},reader),
+ buildReportPdf(rated,reader),
+ buildReportPdf({...rated,rooms:rated.rooms.map(room=>({...room,items:room.items.map(item=>({...item,condition:"good"}))}))},reader),
 ]).then(files=>Promise.all(files.map(file=>PDFDocument.load(file))));
 const links=withFinding.getPages().flatMap(p=>p.node.Annots()?.asArray()??[]);
 const baselineLinks=withoutFinding.getPages().flatMap(p=>p.node.Annots()?.asArray()??[]);
 assert.equal(links.length,baselineLinks.length+1,"One clerk-rated finding should add one internal link");
+assert(withFinding.getPages().some(page=>pageText(page).startsWith("Key findings ")&&pageText(page).includes("Light damage recorded on the lower wall.")));
+assert(withoutFinding.getPages().some(page=>pageText(page).startsWith("Key findings ")&&pageText(page).includes("No key findings were recorded.")));
 console.log("Check-In findings smoke passed");
 
 // Tenant evidence is still the original attached image, with exactly one link per file.
@@ -186,3 +213,4 @@ const tenantLinks=checkedReview.getPages().flatMap(page=>page.node.Annots()?.asA
 assert.equal(tenantLinks.filter(uri=>uri===galleryImageLink(galleryUrl,"tenant-supplemental")).length,1);
 await assert.rejects(()=>buildReportPdf(reviewWithPhoto,async key=>key.includes("tenant-")?null:reader(key),true),/tenant photograph is unavailable/);
 console.log("Tenant review evidence, link and strict finalisation smoke passed");
+

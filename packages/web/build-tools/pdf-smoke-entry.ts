@@ -189,14 +189,17 @@ await assert.rejects(()=>buildReportPdf({...midStress,photos:stressPhotos.slice(
   error=>error instanceof IncompletePdfEvidence&&error.references.join(",")==="01-P02");
 console.log("Large mid-term evidence smoke passed:",xobjects.size,"embedded photos, retry and thumbnail recovery, permanent-loss guard;",Math.round(performance.now()-start),"ms");
 
-// New Check-In overview: reported damage is a finding, not inferred evidence.
+// Check-In findings only summarise recorded issues supported by the clerk rating.
 const rated={...reviewed,rooms:[{...sample.rooms[0],items:[{...sample.rooms[0].items[0],condition:"damaged",notes:"Light damage recorded on the lower wall."}]}],photos:[],galleryUrl:null};
 const [withFinding,withoutFinding]=await Promise.all([
- buildReportPdf(rated,reader),buildReportPdf({...rated,keyFindings:[]},reader),
+ buildReportPdf(rated,reader),
+ buildReportPdf({...rated,rooms:rated.rooms.map(room=>({...room,items:room.items.map(item=>({...item,condition:"good"}))}))},reader),
 ]).then(files=>Promise.all(files.map(file=>PDFDocument.load(file))));
 const links=withFinding.getPages().flatMap(p=>p.node.Annots()?.asArray()??[]);
 const baselineLinks=withoutFinding.getPages().flatMap(p=>p.node.Annots()?.asArray()??[]);
 assert.equal(links.length,baselineLinks.length+1,"One clerk-rated finding should add one internal link");
+assert(withFinding.getPages().some(page=>pageText(page).startsWith("Key findings ")&&pageText(page).includes("Light damage recorded on the lower wall.")));
+assert(withoutFinding.getPages().some(page=>pageText(page).startsWith("Key findings ")&&pageText(page).includes("No key findings were recorded.")));
 console.log("Check-In findings smoke passed");
 
 // Tenant evidence is still the original attached image, with exactly one link per file.

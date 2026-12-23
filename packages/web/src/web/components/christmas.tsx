@@ -14,13 +14,13 @@ export function ChristmasStreet(){
  useEffect(()=>{
    let active=true;
    const preload=(src:string)=>new Promise<boolean>(resolve=>{const img=new Image();img.onload=()=>resolve(true);img.onerror=()=>resolve(false);img.src=src;});
-   Promise.all([preload("/images/christmas-day.webp"),preload("/images/christmas-night.webp")]).then(results=>{if(active&&results.every(Boolean))setReady(true);});
+   Promise.all([preload("/images/christmas-modern-day.webp"),preload("/images/christmas-modern-night.webp")]).then(results=>{if(active&&results.every(Boolean))setReady(true);});
    return()=>{active=false;};
  },[]);
  if(!ready)return null;
  return <div className="christmas-street-scene christmas-paired-scene" data-loaded="yes" aria-hidden="true">
-   <img src="/images/christmas-day.webp" className="christmas-paired-day" alt="" fetchPriority="high"/>
-   <img src="/images/christmas-night.webp" className="christmas-paired-night" alt="" fetchPriority="high"/>
+   <img src="/images/christmas-modern-day.webp" className="christmas-paired-day" alt="" fetchPriority="high"/>
+   <img src="/images/christmas-modern-night.webp" className="christmas-paired-night" alt="" fetchPriority="high"/>
  </div>;
 }
 function GiftArt(){

@@ -322,9 +322,9 @@ export default function Landing() {
       <PublicHeader onBook={booking.show} onSignIn={()=>openAuth()}/>
 
       <main id="home-main" tabIndex={-1} className="scroll-mt-24">
-      <section id="top" className={`relative isolate overflow-hidden bg-brand-900 ${isChristmasSeason()?"christmas-night":""}`}>
+      <section id="top" className={`home-hero relative isolate overflow-hidden bg-brand-900 ${isChristmasSeason()?"christmas-night":""}`}>
         <img
-          src="/images/hero-street.jpg"
+          src="/images/hero-modern.webp"
           fetchPriority="high"
           alt=""
           aria-hidden
@@ -337,33 +337,27 @@ export default function Landing() {
         />
         <ChristmasHeroDecor spanish={lang==="es"}/>
 
-        <div className="relative z-[2] mx-auto max-w-3xl px-5 py-20 text-center sm:py-28">
+        <div className="home-hero-copy relative z-[2] mx-auto max-w-7xl px-5 py-20 text-center sm:py-24 lg:px-12 lg:text-left">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-[13px] font-medium text-white/90">
             <span className="size-1.5 rounded-full bg-gold-400" />
             {c.badge}
           </span>
           <h1
-            className="mt-6 text-[40px] font-extrabold leading-[1.08] text-white sm:text-[58px]"
+            className="mt-6 text-[40px] font-extrabold leading-[1.08] text-white sm:text-[58px] lg:max-w-3xl"
           >
             {c.heroA}
-            <span
-              className="mt-1 block text-gold-400"
-              style={{
-                WebkitTextStroke: "1px rgba(250,249,255,0.95)",
-                paintOrder: "stroke fill",
-                textShadow: "0 1px 2px rgba(250,249,255,0.5)",
-              }}
-            >
+            <span className="mt-1 block text-white">
               {c.heroB}
             </span>
           </h1>
-          <p className="mx-auto mt-6 max-w-xl text-[16px] leading-relaxed text-white/80 sm:text-[17px]">
+          <span className="home-hero-brand-lines" aria-hidden="true"><i/><i/><i/></span>
+          <p className="mx-auto mt-6 max-w-xl text-[16px] leading-relaxed text-white/95 sm:text-[17px] lg:mx-0">
             {c.heroBody}
           </p>
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-9 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
             <Button
               type="button"
-              className="h-12 rounded-[10px] bg-white px-6 text-[15px] font-bold text-gold-500 shadow-lg hover:bg-brand-50"
+              className="h-12 rounded-[10px] bg-white px-6 text-[15px] font-bold text-brand-900 shadow-lg hover:bg-brand-50"
               onClick={booking.show}
             >
               {c.heroCta}

@@ -297,3 +297,12 @@
 .christmas-night:has(.christmas-hero-decor[data-motion="off"]) .christmas-paired-night{animation:none;opacity:1}
 @media(prefers-reduced-motion:reduce){.christmas-paired-day,.christmas-paired-night{animation:none!important}.christmas-paired-night{opacity:1}}
 @media(max-width:640px){.christmas-paired-day,.christmas-paired-night{object-position:64% 50%}}
+
+/* Modern homepage: contrast is concentrated behind the copy, keeping the real scene clear. */
+.home-hero .christmas-night-shade,.home-hero.christmas-night:has(.christmas-paired-scene) .christmas-night-shade{background:linear-gradient(180deg,rgba(19,13,53,.62),rgba(19,13,53,.70) 51%,rgba(19,13,53,.80))}
+.home-hero .christmas-night-photo,.home-hero .christmas-paired-day,.home-hero .christmas-paired-night{object-position:64% 50%}
+.home-hero-brand-lines{display:flex;justify-content:center;gap:8px;margin-top:22px}
+.home-hero-brand-lines i{width:37px;height:5px;border-radius:999px;background:#3fc6d6}
+.home-hero-brand-lines i:nth-child(2){background:#f2c14c}
+.home-hero-brand-lines i:nth-child(3){background:#e85894}
+@media(min-width:1024px){.home-hero .christmas-night-shade,.home-hero.christmas-night:has(.christmas-paired-scene) .christmas-night-shade{background:linear-gradient(90deg,rgba(19,13,53,.83) 0%,rgba(19,13,53,.72) 30%,rgba(19,13,53,.50) 51%,rgba(19,13,53,.08) 76%,rgba(19,13,53,.025) 100%)}.home-hero .christmas-night-photo,.home-hero .christmas-paired-day,.home-hero .christmas-paired-night{object-position:50% 50%}.home-hero .christmas-gift-wrap{justify-content:flex-start}.home-hero-brand-lines{justify-content:flex-start}}

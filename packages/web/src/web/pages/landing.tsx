@@ -3,7 +3,7 @@ import {InventoryFAQ} from "../components/inventory-faq";
 import { MarketingHomeSections } from "../components/marketing-sections";
 import { useLang } from "../lib/i18n";
 import { usePublicSeo } from "../lib/public-seo";
-import { ChristmasHeroDecor, ChristmasStreet, DecemberGift, isChristmasSeason } from "../components/christmas";
+import { ChristmasHeroDecor, ChristmasStreet, isChristmasSeason } from "../components/christmas";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
@@ -319,7 +319,7 @@ export default function Landing() {
       <BookingDialog open={booking.open} onClose={booking.hide} decemberOffer={booking.decemberOffer} />
       <AuthDialog open={authOpen} onClose={closeAuth} initialMode={authMode} />
       <a href="#home-main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-brand-900 focus:outline-2 focus:outline-brand-800">{language === "ro" ? "Mergi la conținut" : lang === "es" ? "Saltar al contenido" : "Skip to main content"}</a>
-      <PublicHeader onBook={booking.show} onSignIn={()=>openAuth()}/>
+      <PublicHeader onBook={booking.show} onSignIn={()=>openAuth()} onDecemberOffer={isPublicLanding?booking.showDecemberOffer:undefined}/>
 
       <main id="home-main" tabIndex={-1} className="scroll-mt-24">
       <section id="top" className={`home-hero relative isolate overflow-hidden bg-brand-900 ${isChristmasSeason()?"christmas-night":""}`}>
@@ -366,7 +366,6 @@ export default function Landing() {
             <Link href="/sample-reports" className="inline-flex h-12 items-center rounded-[10px] border border-white/50 bg-white/10 px-5 text-sm font-semibold text-white hover:bg-white/20">{language==="ro"?"Vezi exemple de rapoarte":lang==="es"?"Ver ejemplos":"View sample reports"}</Link>
           </div>
           {showSoftware && <a href="#software" className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-md px-1 text-sm font-semibold text-white underline decoration-white/60 underline-offset-4 hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">Explore the software<ArrowRight className="size-4" aria-hidden="true" /></a>}
-          <DecemberGift spanish={lang==="es"} onBook={booking.showDecemberOffer}/>
         </div>
       </section>
 

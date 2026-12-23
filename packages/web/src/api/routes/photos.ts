@@ -1,7 +1,8 @@
 import {normalizeCaptureTime} from "../../shared/photo-capture-time";
-import { deleteDetachedPhotoObjects } from "../lib/report-photo-retention";
+import { DUPLICATE_PHOTO, PHOTO_BYTES_UNAVAILABLE, exactPhotoMatch } from "../../shared/photo-duplicate";
+import { deleteDetachedPhotoObjects, reportPhotoPins } from "../lib/report-photo-retention";
 import { ORPCError } from "@orpc/server";
-import { and, eq, isNull, sql, or } from "drizzle-orm";
+import { and, eq, isNull, sql, or, inArray } from "drizzle-orm";
 import {assertPropertyAccess} from "./properties";
 import {validPhotoObjectKey} from "../lib/domain";
 import {ITEM_PHOTO_LIMIT} from "../lib/evidence-photo-limits";
@@ -9,7 +10,7 @@ import { z } from "zod";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { newId } from "../lib/ids";
-import { deleteObject, presignGet, presignPut, putObject } from "../lib/s3";
+import { deleteObject, presignGet, presignPut, putObject, getReportPhotoDigest } from "../lib/s3";
 import {cleanTenantImage} from "../lib/tenant-image";
 import { authed } from "../middleware/auth";
 import { assertEditable, loadReport } from "./reports";
@@ -97,36 +98,83 @@ export const photos = {
         caption: z.string().max(300).optional().nullable(),
         captureTime: z.string().max(48).optional().nullable(),
         clientId: z.string().max(80).optional().nullable(),
+        sourceHash: z.string().regex(/^[0-9a-f]{64}$/).optional().nullable(),
       }),
     )
     .handler(async ({ input, context }) => {
-      const report = await loadReport(input.reportId, context.user.id, context.user.role);
+      const authorised = await loadReport(input.reportId, context.user.id, context.user.role);
+      assertEditable(authorised);
+      // Serialise registrations with layout/reorder and re-check draft/item under the row lock.
+      const result=await db.transaction(async tx=>{
+      const [report]=await tx.select().from(schema.reports).where(and(eq(schema.reports.id,authorised.id),eq(schema.reports.userId,authorised.userId))).for("update");
+      if(!report)throw new ORPCError("NOT_FOUND");
       assertEditable(report);
 
       if (input.clientId) {
-        const [existing] = await db
+        const [existing] = await tx
           .select()
           .from(schema.photos)
           .where(and(eq(schema.photos.reportId, report.id), eq(schema.photos.clientId, input.clientId)));
-        if (existing) return { ...existing, thumbUrl: await presignGet(existing.thumbKey ?? existing.storageKey) };
+        if (existing) return { row:existing, duplicate:false as const };
       }
 
       const fromOffline=input.clientId?.startsWith("offline-")===true;
+      // Keep the report lock during reference/pin-aware cleanup to avoid racing another
+      // registration of this rejected candidate. Offline receipts retain bytes until review.
+      const rejectDuplicate=async()=>{
+        if(!fromOffline){
+          const keys=[...new Set([input.storageKey,input.thumbKey].filter((key):key is string=>!!key))];
+          // Reuse the historical pin calculation and check every reference on this transaction.
+          // Never take a second connection while holding a report lock.
+          try{
+            const pinsByKey=new Map(keys.map(key=>[reportPhotoPins([key])[0].id,key]));
+            const [pins,refs]=await Promise.all([
+              tx.select({id:schema.auditLog.id}).from(schema.auditLog).where(inArray(schema.auditLog.id,[...pinsByKey.keys()])),
+              tx.select({key:schema.photos.storageKey,thumb:schema.photos.thumbKey}).from(schema.photos)
+                .where(or(inArray(schema.photos.storageKey,keys),inArray(schema.photos.thumbKey,keys))),
+            ]);
+            const protectedKeys=new Set([...pins.map(pin=>pinsByKey.get(pin.id)),...refs.flatMap(ref=>[ref.key,ref.thumb])]);
+            await Promise.all(keys.filter(key=>!protectedKeys.has(key)).map(key=>deleteObject(key)));
+          }catch{console.warn("DUPLICATE_UPLOAD_CLEANUP_SKIPPED");}
+        }
+        return {duplicate:true as const,row:null};
+      };
       if(fromOffline&&report.status!=="draft")throw new ORPCError("CONFLICT",{message:"This report is no longer an editable draft."});
-      if(fromOffline&&input.itemId){
-        const duplicates=await db.select({id:schema.photos.id}).from(schema.photos)
-          .where(and(eq(schema.photos.reportId,report.id),eq(schema.photos.itemId,input.itemId))).limit(ITEM_PHOTO_LIMIT);
-        if(duplicates.length>=ITEM_PHOTO_LIMIT)throw new ORPCError("CONFLICT",{message:`This item has reached its ${ITEM_PHOTO_LIMIT}-photo limit.`});
-      }
       const validKey=(key:string)=>validPhotoObjectKey(key,report.userId,report.propertyId,report.id);
       if(!validKey(input.storageKey)||(input.thumbKey&&!validKey(input.thumbKey)))throw new ORPCError("BAD_REQUEST",{message:"Photo storage key is not valid for this report."});
       if(input.clientId==="mid-term-cover")throw new ORPCError("BAD_REQUEST",{message:"Use report cover settings for the cover photograph."});
       // Do not accept foreign room, item or service IDs even when the report itself is owned.
-      if(input.roomId){const [room]=await db.select({id:schema.rooms.id}).from(schema.rooms).where(and(eq(schema.rooms.id,input.roomId),eq(schema.rooms.reportId,report.id)));if(!room)throw new ORPCError("BAD_REQUEST",{message:"The room does not belong to this report."});}
-      if(input.itemId){const [item]=await db.select({roomId:schema.items.roomId}).from(schema.items).where(and(eq(schema.items.id,input.itemId),eq(schema.items.reportId,report.id)));if(!item||(input.roomId&&item.roomId!==input.roomId))throw new ORPCError("BAD_REQUEST",{message:"The item does not belong to this report or room."});}
-      if(input.meterId){const [row]=await db.select({id:schema.meterReadings.id}).from(schema.meterReadings).where(and(eq(schema.meterReadings.id,input.meterId),eq(schema.meterReadings.reportId,report.id)));if(!row)throw new ORPCError("BAD_REQUEST",{message:"Save this meter before attaching a photograph."});}
-      if(input.keyId){const [row]=await db.select({id:schema.keySets.id}).from(schema.keySets).where(and(eq(schema.keySets.id,input.keyId),eq(schema.keySets.reportId,report.id)));if(!row)throw new ORPCError("BAD_REQUEST",{message:"Save these keys before attaching a photograph."});}
-      if(input.alarmId){const [row]=await db.select({id:schema.alarmChecks.id}).from(schema.alarmChecks).where(and(eq(schema.alarmChecks.id,input.alarmId),eq(schema.alarmChecks.reportId,report.id)));if(!row)throw new ORPCError("BAD_REQUEST",{message:"Save this alarm before attaching a photograph."});}
+      if(input.roomId){const [room]=await tx.select({id:schema.rooms.id}).from(schema.rooms).where(and(eq(schema.rooms.id,input.roomId),eq(schema.rooms.reportId,report.id)));if(!room)throw new ORPCError("BAD_REQUEST",{message:"The room does not belong to this report."});}
+      if(input.itemId){const [item]=await tx.select({roomId:schema.items.roomId}).from(schema.items).where(and(eq(schema.items.id,input.itemId),eq(schema.items.reportId,report.id)));if(!item||(input.roomId&&item.roomId!==input.roomId))throw new ORPCError("BAD_REQUEST",{message:"The item does not belong to this report or room."});}
+      if(input.meterId){const [row]=await tx.select({id:schema.meterReadings.id}).from(schema.meterReadings).where(and(eq(schema.meterReadings.id,input.meterId),eq(schema.meterReadings.reportId,report.id)));if(!row)throw new ORPCError("BAD_REQUEST",{message:"Save this meter before attaching a photograph."});}
+      if(input.keyId){const [row]=await tx.select({id:schema.keySets.id}).from(schema.keySets).where(and(eq(schema.keySets.id,input.keyId),eq(schema.keySets.reportId,report.id)));if(!row)throw new ORPCError("BAD_REQUEST",{message:"Save these keys before attaching a photograph."});}
+      if(input.alarmId){const [row]=await tx.select({id:schema.alarmChecks.id}).from(schema.alarmChecks).where(and(eq(schema.alarmChecks.id,input.alarmId),eq(schema.alarmChecks.reportId,report.id)));if(!row)throw new ORPCError("BAD_REQUEST",{message:"Save this alarm before attaching a photograph."});}
+
+      // Scope is an item of this particular report. Different items may intentionally share evidence.
+      let contentHash:string|null=null;
+      if(input.itemId){
+        const existing=await tx.select({id:schema.photos.id,storageKey:schema.photos.storageKey,contentHash:schema.photos.contentHash,sourceHash:schema.photos.sourceHash})
+          .from(schema.photos).where(and(eq(schema.photos.reportId,report.id),eq(schema.photos.itemId,input.itemId)));
+        try{contentHash=await getReportPhotoDigest(input.storageKey);}catch{throw new ORPCError("CONFLICT",{message:PHOTO_BYTES_UNAVAILABLE});}
+        // Check already fingerprinted evidence first, avoiding storage requests for the common path.
+        const candidate={contentHash,sourceHash:input.sourceHash};
+        if(existing.some(photo=>exactPhotoMatch(photo,candidate)))return rejectDuplicate();
+        // Older photos have no hash. Copy their exact stored digest, without deleting or rewriting evidence.
+        // Bounded groups avoid unbounded parallel storage reads; a missing legacy object fails closed.
+        for(let index=0;index<existing.length;index+=4){
+          const legacy=existing.slice(index,index+4).filter(photo=>!photo.contentHash);
+          const hashes=await Promise.all(legacy.map(async photo=>{
+            if(!validKey(photo.storageKey))throw new ORPCError("CONFLICT",{message:"An existing item photograph cannot be verified. No new evidence was attached."});
+            try{return await getReportPhotoDigest(photo.storageKey);}
+            catch{throw new ORPCError("CONFLICT",{message:"An existing item photograph cannot be verified. No new evidence was attached."});}
+          }));
+          for(let i=0;i<legacy.length;i++){
+            await tx.update(schema.photos).set({contentHash:hashes[i]}).where(and(eq(schema.photos.id,legacy[i].id),eq(schema.photos.reportId,report.id)));
+          }
+          if(hashes.includes(contentHash))return rejectDuplicate();
+        }
+        if(fromOffline&&existing.length>=ITEM_PHOTO_LIMIT)throw new ORPCError("CONFLICT",{message:`This item has reached its ${ITEM_PHOTO_LIMIT}-photo limit.`});
+      }
       const scope = input.meterId
         ? eq(schema.photos.meterId, input.meterId)
         : input.keyId
@@ -138,13 +186,13 @@ export const photos = {
         : input.roomId
           ? and(eq(schema.photos.roomId, input.roomId), isNull(schema.photos.itemId))
           : eq(schema.photos.reportId, report.id);
-      const [{ max }] = await db
+      const [{ max }] = await tx
         .select({ max: sql<number>`coalesce(max(${schema.photos.sortOrder}), -1)` })
         .from(schema.photos)
         .where(scope);
 
       const id = newId("pho");
-      const [row]=await db.insert(schema.photos).values({
+      const [row]=await tx.insert(schema.photos).values({
         id,
         propertyId: report.propertyId,
         reportId: report.id,
@@ -161,12 +209,17 @@ export const photos = {
         size: input.size ?? null,
         caption: input.caption ?? null,
         captureTime: normalizeCaptureTime(input.captureTime),
+        contentHash,sourceHash:input.itemId?input.sourceHash??null:null,
         clientId: input.clientId ?? null,
         sortOrder: Number(max ?? -1) + 1,
       }).returning();
-      await db.update(schema.reports).set({ updatedAt: new Date() }).where(eq(schema.reports.id, report.id));
+      await tx.update(schema.reports).set({ updatedAt: new Date() }).where(eq(schema.reports.id, report.id));
 
-      return { ...row, thumbUrl: await presignGet(row.thumbKey ?? row.storageKey) };
+      return {row,duplicate:false as const};
+      });
+      if(result.duplicate)throw new ORPCError("CONFLICT",{message:DUPLICATE_PHOTO});
+      const row=result.row;
+      return {...row,thumbUrl:await presignGet(row.thumbKey??row.storageKey)};
     }),
 
   /** Paged thumbnails — never returns every photo of an inspection at once. */

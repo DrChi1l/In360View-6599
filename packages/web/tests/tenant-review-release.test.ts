@@ -46,6 +46,7 @@ mock.module("../src/api/lib/s3", () => ({
   headObjectSize: async (key: string) => assets.get(key)?.length ?? null,
   deleteObject: async (key: string) => void assets.delete(key),
   assertStoredReportPhoto: async () => { throw new Error("Unexpected storage request"); },
+  getReportPhotoDigest: async () => { throw new Error("Unexpected inspection photo digest request"); },
 }));
 
 test("Tenant photo and signature persist across draft reload and immutable signed submission", async () => {

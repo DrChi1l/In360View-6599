@@ -152,10 +152,12 @@ export default function RoomDetail({ reportId, roomId }: { reportId?: string; ro
 
   function patchItem(itemId: string, patch: Partial<ItemDraft>) {
     setDirty(true);
+    const item=room?.items.find(i=>i.id===itemId);
+    const seed:ItemDraft=item?{condition:item.condition??null,cleanliness:item.cleanliness??null,description:item.description??"",notes:item.notes??"",changeStatus:(item.changeStatus as ChangeStatus|null)??null}:EMPTY_ITEM;
     setItemDrafts((prev) => ({
       ...prev,
       [itemId]: {
-        ...EMPTY_ITEM,
+        ...seed,
         ...prev[itemId],
         ...patch,
       },
@@ -173,7 +175,7 @@ export default function RoomDetail({ reportId, roomId }: { reportId?: string; ro
         ...(completed === undefined ? {} : { completed }),
       },
       items: room.items.map((item) => {
-        const draft = itemDrafts[item.id];
+        const draft = itemDrafts[item.id]??{condition:item.condition,cleanliness:item.cleanliness,description:item.description,notes:item.notes,changeStatus:(item.changeStatus as ChangeStatus|null)??null};
         return {
           id: item.id,
           condition: (draft?.condition as Condition | null) ?? null,
@@ -255,7 +257,7 @@ export default function RoomDetail({ reportId, roomId }: { reportId?: string; ro
         <section>
           <SectionTitle className="mb-2">Room photos</SectionTitle>
           <Card className="p-3">
-            <GuruPhotoSort reportId={report.id} roomId={room.id} roomName={room.name} items={room.items} locked={locked}/>
+            <GuruPhotoSort reportId={report.id} roomId={room.id} roomName={room.name} items={room.items} locked={locked} drafts={itemDrafts} photoCounts={photosByItem} onChangeAssessment={patchItem} onSaveAssessments={()=>persist()} savingAssessments={save.isPending} assessmentsDirty={dirty}/>
             <PhotoGrid
               scope={{ reportId: report.id, roomId: room.id, itemId: null }}
               locked={locked}

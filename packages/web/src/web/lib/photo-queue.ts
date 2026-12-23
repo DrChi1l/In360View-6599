@@ -10,7 +10,8 @@
 
 import { client } from "./api";
 import type { PreparedImage } from "./images";
-import { prepareReportImage } from "./report-image";
+import { prepareReportImage, blobHash } from "./report-image";
+import { DUPLICATE_PHOTO, exactPhotoMatch, isDuplicatePhoto } from "../../shared/photo-duplicate";
 import { supabase } from "./auth";
 
 const DB_NAME = "in360view-photos";
@@ -34,6 +35,8 @@ export type QueuedPhoto = {
   size: number;
   createdAt: number;
   captureTime?: string | null;
+  sourceHash?: string | null;
+  contentHash?: string | null;
   attempts: number;
   nextAttemptAt: number;
   lastError: string | null;
@@ -169,7 +172,7 @@ export async function enqueuePhoto(file: Blob, target: EnqueueTarget) {
 }
 
 /** Reuse a reviewed image without decoding or lowering evidence quality again. */
-export async function enqueuePreparedPhoto(prepared:PreparedImage & {captureTime?:string|null},target:EnqueueTarget) {
+export async function enqueuePreparedPhoto(prepared:PreparedImage & {captureTime?:string|null;sourceHash?:string|null},target:EnqueueTarget) {
   const entry: QueuedPhoto = {
     id: `q_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`,
     reportId: target.reportId,
@@ -186,11 +189,19 @@ export async function enqueuePreparedPhoto(prepared:PreparedImage & {captureTime
     size: prepared.full.size,
     createdAt: Date.now(),
     captureTime: prepared.captureTime ?? null,
+    sourceHash: target.itemId ? prepared.sourceHash ?? null : null,
+    contentHash: target.itemId ? await blobHash(prepared.full) : null,
     attempts: 0,
     nextAttemptAt: 0,
     lastError: null,
   };
-  await tx("readwrite", (store) => store.put(entry));
+  // Read and write in the same IndexedDB transaction to handle parallel bulk selection or tabs.
+  if(entry.itemId){const db=await openDb();await new Promise<void>((resolve,reject)=>{
+    const transaction=db.transaction(STORE,"readwrite"),store=transaction.objectStore(STORE);let duplicate=false;
+    const read=store.index("reportId").getAll(entry.reportId);
+    read.onsuccess=()=>{duplicate=(read.result as QueuedPhoto[]).some(p=>p.itemId===entry.itemId&&exactPhotoMatch(p,entry));if(duplicate)transaction.abort();else store.put(entry);};
+    transaction.oncomplete=()=>resolve();transaction.onabort=()=>reject(new Error(duplicate?DUPLICATE_PHOTO:"The photo could not be saved locally."));transaction.onerror=()=>reject(transaction.error??new Error("The photo store could not be written."));
+  });}else await tx("readwrite", (store) => store.put(entry));
   await refreshCounts();
   void drain();
   return entry;
@@ -203,7 +214,7 @@ export async function removeQueued(id: string) {
 
 export async function retryFailed(reportId?:string) {
   const entries = await allEntries();
-  for (const entry of entries.filter((e) => (!reportId||e.reportId===reportId) && (e.attempts >= MAX_ATTEMPTS||e.lastError))) {
+  for (const entry of entries.filter((e) => (!reportId||e.reportId===reportId) && (e.attempts >= MAX_ATTEMPTS||e.lastError) && e.lastError!==DUPLICATE_PHOTO)) {
     await tx("readwrite", (store) => store.put({ ...entry, attempts: 0, nextAttemptAt: 0, lastError: null }));
   }
   await refreshCounts();
@@ -236,13 +247,14 @@ type Outcome = "uploaded" | "retry" | "offline";
 /** Records a failed attempt with backoff, and drops photos the report will never accept. */
 async function fail(entry: QueuedPhoto, error: unknown): Promise<Outcome> {
   const message = error instanceof Error ? error.message : "The photo could not be uploaded.";
-  const attempts = /locked|not found|forbidden/i.test(message) ? MAX_ATTEMPTS : entry.attempts + 1;
+  const duplicate=isDuplicatePhoto(error);
+  const attempts = duplicate || /locked|not found|forbidden/i.test(message) ? MAX_ATTEMPTS : entry.attempts + 1;
   await tx("readwrite", (store) =>
     store.put({
       ...entry,
       attempts,
       nextAttemptAt: Date.now() + Math.min(60_000, 2 ** attempts * 1000),
-      lastError: message,
+      lastError: duplicate?DUPLICATE_PHOTO:message,
     }),
   );
   publish({ lastError: message });
@@ -282,6 +294,7 @@ async function upload(entry: QueuedPhoto, slot: UploadSlot): Promise<Outcome> {
       caption: entry.caption,
       captureTime: entry.captureTime ?? null,
       clientId: entry.id,
+      sourceHash: entry.sourceHash ?? null,
     });
     await tx("readwrite", (store) => store.delete(entry.id));
     publish({ lastError: null });

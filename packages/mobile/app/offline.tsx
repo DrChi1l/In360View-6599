@@ -1,3 +1,4 @@
+import {isDuplicatePhoto} from "../../web/src/shared/photo-duplicate";
 import {File} from "expo-file-system";
 import {saveCameraShotToGallery} from "@/lib/report-gallery";
 import {cameraRollWarning} from "@/lib/automatic-photo-save";
@@ -18,7 +19,8 @@ import {PinchCamera} from "@/components/pinch-camera";
 import {ITEM_PHOTO_LIMIT,itemPhotoSlots} from "../../web/src/api/lib/evidence-photo-limits";
 import * as ImagePicker from "expo-image-picker";
 import { useQueryClient } from "@tanstack/react-query";
-import { clearSyncedPhotoCopies,countOfflinePhotos,listOfflinePhotos,offlinePhotoPreview,queueOfflinePhoto,removeOfflinePhoto,syncOfflinePhotos,type OfflinePhoto } from "@/lib/offline-photos";
+import { clearSyncedPhotoCopies,countOfflinePhotos,listOfflinePhotos,offlinePhotoPreview,queueOfflinePhoto,removeOfflinePhoto,reorderOfflinePhotos,syncOfflinePhotos,type OfflinePhoto } from "@/lib/offline-photos";
+import {PhotoOrderControl} from "@/components/inspection-photo-order";
 import { useRouter,useLocalSearchParams } from "expo-router";
 import { Screen,Panel,Line,Action,reportType } from "@/components/mobile-ui";
 import { useColors } from "@/hooks/use-colors";
@@ -196,6 +198,7 @@ export default function Offline(){
  const room=draft?.rooms.find(r=>r.id===roomId);
  const target={roomId:room?.id??null,itemId:room?photoItem:null};
  const pendingCount=photos.filter(p=>!p.synced).length;
+ const duplicatesToRemove=photos.filter(p=>!p.synced&&p.duplicate);
  const targetPhotos=photos.filter(p=>p.roomId===target.roomId&&p.itemId===target.itemId);
  const itemRemaining=target.itemId?itemPhotoSlots(draft?.photoCounts?.[target.itemId]??0,targetPhotos.filter(p=>!draft?.uploadedPhotoIds?.includes(p.id)).length):null;
  const targetName=photoItem&&room?room.items.find(i=>i.id===photoItem)?.name:room?.name??"Report overview";
@@ -222,11 +225,11 @@ export default function Offline(){
   if(!limit)throw Error(`This item has reached its ${ITEM_PHOTO_LIMIT}-photo limit.`);
   const pick=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsMultipleSelection:limit>1,selectionLimit:limit,quality:1,exif:true});
   if(pick.canceled)return;
-  let saved=0;try{
-   for(const image of pick.assets.slice(0,limit)){await queueOfflinePhoto(vault,draft,target,{uri:image.uri,width:image.width,captureTime:captureTimeFromExif(image.exif)},"");saved++;}
+  let saved=0,duplicates=0;try{
+   for(const image of pick.assets.slice(0,limit)){try{await queueOfflinePhoto(vault,draft,target,{uri:image.uri,width:image.width,captureTime:captureTimeFromExif(image.exif)},"");saved++;}catch(error){if(!isDuplicatePhoto(error))throw error;duplicates++;}}
   }finally{
    await refresh(vault,draft.id);
-   if(saved)setMessage(saved+" photo"+(saved===1?"":"s")+" saved in the Offline workspace. Not uploaded.");
+   if(saved||duplicates)setMessage(saved+" photo"+(saved===1?"":"s")+" saved in the Offline workspace. Not uploaded."+(duplicates?" "+duplicates+" duplicate photo(s) skipped.":""));
   }
  }
  async function sync(){
@@ -252,7 +255,8 @@ export default function Offline(){
  <Line muted>Pinch with two fingers to zoom in or out.</Line>
  <Action label="Take and save photo" disabled={busy||changed||!cameraReady||itemRemaining===0} onPress={()=>void run(takePhoto)}/></>:<Action label="Allow camera access" disabled={busy} onPress={()=>void requestPermission()}/>)}
  {targetPhotos.length>0&&<Action kind="quiet" label={reviewPhotos?"Hide saved photos":"Review saved photos"} disabled={busy} onPress={()=>{setReviewPhotos(!reviewPhotos);setPreview(null);}}/>}
- {reviewPhotos&&[...targetPhotos].reverse().map(p=><View key={p.id} style={{gap:6}}><Line muted>{photoCaptureLabel(p.captureTime)} · {p.synced?"Synced · on this phone":"On this phone · waiting to sync"}</Line>
+ {reviewPhotos&&vault&&draft&&targetPhotos.filter(p=>!p.synced).length>1&&!targetPhotos.some(p=>!p.synced&&(p.storageKey||p.thumbKey))&&<PhotoOrderControl groups={[{scope:"offline-target",label:targetName,photos:targetPhotos.filter(p=>!p.synced).map(p=>({id:p.id,caption:p.caption}))}]} disabled={busy||changed} loadThumb={id=>offlinePhotoPreview(vault,draft.id,id)} onSave={async(before,ordered)=>{await reorderOfflinePhotos(vault,draft.id,target,before,ordered);await refresh(vault,draft.id);}}/>}
+ {reviewPhotos&&targetPhotos.map(p=><View key={p.id} style={{gap:6}}><Line muted>{photoCaptureLabel(p.captureTime)} · {p.synced?"Synced · on this phone":"On this phone · waiting to sync"}</Line>
   {preview?.id===p.id?<><Image source={{uri:preview.uri}} style={{width:"100%",height:180,borderRadius:6}} resizeMode="contain"/>
   <Action kind="quiet" label={p.synced?"Remove local copy":"Remove from queue"} disabled={busy} onPress={()=>Alert.alert("Remove this local photo?",p.synced?"The synced report photo will not be changed.":"It will not be included in the next sync.",[{text:"Keep photo",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void run(async()=>{if(vault&&draft){await removeOfflinePhoto(vault,draft.id,p.id);setPreview(null);await refresh(vault,draft.id);}})}])}/></>:<Action kind="quiet" label="Preview saved photo" disabled={busy} onPress={()=>void run(async()=>{if(vault&&draft)setPreview({id:p.id,uri:await offlinePhotoPreview(vault,draft.id,p.id)});})}/>}</View>)}</Panel>;
  const field={color:c.foreground,borderWidth:1,borderColor:c.border,borderRadius:6,padding:12,minHeight:64,fontSize:15};
@@ -276,6 +280,7 @@ export default function Offline(){
  {!draft&&rows.map(r=>{const d:LocalDraft=JSON.parse(r.payload);return <Panel key={r.id}><Line>{d.address}</Line><Line muted>{reportType(d.type)} · {counts[r.id]??0} photos waiting{r.dirty?" · local notes not uploaded":""}</Line><Action label="Open draft" disabled={busy} onPress={()=>void run(()=>select(r))}/></Panel>;})}
  {draft&&<><Panel><Line>{draft.address}</Line><Line muted>{reportType(draft.type)} · {draft.reference}</Line><Line muted>{changed?"Changes waiting for a secure save":"Notes and ratings save automatically on this phone"}</Line><Line>{pendingCount} waiting to sync · {photos.length-pendingCount} synced copies kept</Line>
  {progress&&<Line muted>Synced {progress.done} of {progress.total}…</Line>}
+ {duplicatesToRemove.length>0&&<Panel><Line>{duplicatesToRemove.length} duplicate photo{duplicatesToRemove.length===1?"":"s"} already attached online.</Line><Line muted>Only the extra local queue copy will be removed. Existing report photographs and photos in your phone library stay untouched.</Line>{duplicatesToRemove.map(p=><Action key={p.id} kind="secondary" label="Remove duplicate local copy" disabled={busy} onPress={()=>Alert.alert("Remove this extra local copy?","The matching item photograph is already saved online.",[{text:"Keep",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void run(async()=>{if(vault&&draft){await removeOfflinePhoto(vault,draft.id,p.id);await refresh(vault,draft.id);}})}])}/>)}</Panel>}
  {draft.localNew?<><Line muted>{draft.synced?"Online report created":draft.syncStarted?"Sync started. Retry to finish uploading the same report.":draft.ready?"Inspection complete on this phone. Nothing has been submitted.":"Local draft only. No online report exists yet."}</Line>
  {!draft.ready&&<Action label="Finish on this phone" disabled={editingDisabled||changed||invalidChecks||!draft.rooms.length||draft.rooms.some(r=>!r.completed)} onPress={()=>updateDraft(d=>({...d,ready:Crypto.randomUUID()}))}/>}
  {!!draft.ready&&!draft.syncStarted&&<Action kind="quiet" label="Reopen offline draft" disabled={editingDisabled||changed} onPress={()=>updateDraft(d=>({...d,ready:undefined}))}/>}

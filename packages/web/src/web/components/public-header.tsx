@@ -5,8 +5,9 @@ import { PublicHomeLink } from "./public-home-link";
 import { Logo } from "./logo";
 import { LanguageSwitch } from "./language-switch";
 import { useLang } from "../lib/i18n";
+import { DecemberGift } from "./christmas";
 
-export function PublicHeader({onBook,onSignIn}:{onBook:()=>void;onSignIn?:()=>void}){
+export function PublicHeader({onBook,onSignIn,onDecemberOffer}:{onBook:()=>void;onSignIn?:()=>void;onDecemberOffer?:()=>void}){
  const {lang,language}=useLang(),es=lang==="es"; const ro=language==="ro"; const [location]=useLocation();
  const [open,setOpen]=useState<string|null>(null),[mobile,setMobile]=useState(false);
  const ref=useRef<HTMLElement>(null),dialog=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLButtonElement>(null),closeButton=useRef<HTMLButtonElement>(null);
@@ -93,15 +94,16 @@ export function PublicHeader({onBook,onSignIn}:{onBook:()=>void;onSignIn?:()=>vo
  </details>;
  const mobileLink=(href:string,label:string)=><a href={href} onClick={close} className={menuRow}>{label}</a>;
  return <header ref={ref} className="sticky top-0 z-40 border-b border-ink-100 bg-white">
- <div className="relative mx-auto flex min-h-[76px] max-w-7xl items-center justify-between gap-4 px-5">
+ <div className="relative mx-auto flex min-h-[76px] max-w-7xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-5">
  <PublicHomeLink onNavigate={close} className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800"><Logo size={26} withTagline/></PublicHomeLink>
  <nav aria-label={ro?"Navigare principală":es?"Navegación principal":"Main navigation"} className="hidden items-center gap-1 xl:flex">
  {groups.map(g=><div className="relative" key={g.id}><button type="button" aria-expanded={open===g.id} aria-controls={"public-nav-"+g.id} onClick={()=>setOpen(open===g.id?null:g.id)} className="flex items-center gap-1 rounded-lg px-2.5 py-2.5 text-sm font-medium text-ink-700 hover:bg-brand-50 hover:text-brand-800">{g.label}<ChevronDown className={"size-3.5 transition-transform "+(open===g.id?"rotate-180":"")}/></button>
  {open===g.id&&<div id={"public-nav-"+g.id} className="absolute left-0 top-full z-50 mt-3 w-64 rounded-2xl border border-ink-100 bg-white p-2 shadow-xl">{g.items.map(i=><a key={i.href} href={i.href} onClick={close} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-ink-700 hover:bg-brand-50 hover:text-brand-800"><i.icon className="size-4 shrink-0 text-brand-800"/>{i.label}</a>)}</div>}</div>)}
  {navLink("/technology",ro?"Tehnologie":es?"Tecnología":"Technology")}{navLink("/prices",ro?"Tarife":es?"Precios":"Inspection prices")}{navLink("/software-pricing","Software pricing")}{navLink("/founding-50","Founding 50")}
  </nav>
- <div className="hidden shrink-0 items-center gap-4 xl:flex"><LanguageSwitch/>{sign}<button type="button" onClick={book} className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-brand-800 px-4 text-sm font-semibold text-white hover:bg-brand-900">{ro?"Trimite o solicitare":es?"Consultar disponibilidad":"Make an enquiry"}<ArrowRight className="size-4"/></button></div>
+ <div className="flex shrink-0 items-center gap-1 sm:gap-2 xl:gap-3">{onDecemberOffer&&<DecemberGift spanish={es} onBook={()=>{close();onDecemberOffer();}}/>}<div className="hidden items-center gap-3 xl:flex"><LanguageSwitch/>{sign}<button type="button" onClick={book} className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-brand-800 px-4 text-sm font-semibold text-white hover:bg-brand-900">{ro?"Trimite o solicitare":es?"Consultar disponibilidad":"Make an enquiry"}<ArrowRight className="size-4"/></button></div>
  <button ref={trigger} type="button" aria-haspopup="dialog" aria-expanded={mobile} aria-controls="public-mobile-nav" aria-label={openLabel} onClick={openMobile} className="grid size-11 place-items-center rounded-xl text-brand-800 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-800 xl:hidden"><Menu aria-hidden="true"/></button>
+ </div>
  <dialog ref={dialog} id="public-mobile-nav" aria-label={navLabel}
   onCancel={event=>{event.preventDefault();closeMobile();trigger.current?.focus({preventScroll:true});}}
   onClose={()=>{if(!dialog.current?.open){restoreScroll();setMobile(false);}}}

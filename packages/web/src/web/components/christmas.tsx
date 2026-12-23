@@ -55,8 +55,8 @@ export function DecemberGift({spanish=false,onBook}:{spanish?:boolean;onBook:()=
  const trigger=useRef<HTMLButtonElement>(null);
  if(!decemberOfferActive())return null;
  const close=()=>dialog.current?.close();
- return <div className="christmas-gift-wrap">
- <button ref={trigger} type="button" className="christmas-gift-trigger" onClick={()=>dialog.current?.showModal()} aria-haspopup="dialog"><GiftArt/><span>{spanish?"Descubra su oferta de diciembre":"Unwrap your December offer"}</span></button>
+ return <div className="christmas-gift-wrap christmas-gift-header">
+ <button ref={trigger} type="button" className="christmas-gift-trigger" onClick={()=>dialog.current?.showModal()} aria-haspopup="dialog" aria-label={spanish?"Descubra su oferta de diciembre":"Unwrap your December offer"} title={spanish?"Descubra su oferta de diciembre":"Unwrap your December offer"}><GiftArt/></button>
  <dialog ref={dialog} className="christmas-offer-dialog" aria-labelledby="december-offer-title" onClose={()=>trigger.current?.focus()} onClick={e=>{if(e.target===e.currentTarget)close();}}>
  <div className="christmas-offer-panel"><button type="button" className="christmas-offer-close" onClick={close} aria-label={spanish?"Cerrar":"Close"}>×</button><GiftArt/>
  <p className="christmas-offer-kicker">{spanish?"Una oferta especial":"A little Christmas gift from In360View"}</p>

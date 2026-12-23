@@ -267,7 +267,7 @@ export const reports = {
       })
       .from(schema.photos)
       .where(eq(schema.photos.reportId, report.id))
-      .orderBy(schema.photos.sortOrder),
+      .orderBy(schema.photos.sortOrder,schema.photos.id),
       db
       .select()
       .from(schema.signatures)

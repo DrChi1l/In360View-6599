@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, Trash2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Input } from "./ui/field";
 import { Button } from "./ui/button";
+import { PHOTO_ZOOM_MAX, PhotoZoomSession, type PhotoZoomGeometry, type PhotoZoomPoint } from "../../shared/photo-zoom";
 
 export type LightboxPhoto = {
   id: string;
@@ -18,7 +19,7 @@ const SWIPE_MIN = 56;
 /**
  * Full-screen photo inspector: swipe or drag sideways to move through every
  * photograph in report order. Arrow keys and buttons do the same. Use the
- * zoom control to magnify and Esc to close. Pass `onDelete` / `onCaptionSave` to let
+ * zoom controls or pinch to magnify, pan at any magnification, swipe up or Esc to close. Pass `onDelete` / `onCaptionSave` to let
  * the viewer edit the photograph it is showing.
  */
 export function PhotoLightbox({
@@ -40,50 +41,93 @@ export function PhotoLightbox({
   onCaptionSave?: (photo: LightboxPhoto, caption: string | null) => void;
   savingCaption?: boolean;
 }) {
-  const [zoomed, setZoomed] = useState(false);
+  const [session] = useState(() => new PhotoZoomSession());
+  const [transform, setTransform] = useState(() => session.transform);
   const [drag, setDrag] = useState(0);
   const [dragging, setDragging] = useState(false);
-  const start = useRef<{ x: number; y: number; width: number } | null>(null);
-  /** Live drag distance — read at pointerup, where state would lag a frame. */
-  const dragRef = useRef(0);
+  const viewport = useRef<HTMLDivElement>(null);
+  const geometry = useRef<PhotoZoomGeometry>({ width: 0, height: 0, imageWidth: 0, imageHeight: 0 });
+  const points = useRef(new Map<number, PhotoZoomPoint>());
+  const reset = useCallback(() => {
+    points.current.clear();
+    setTransform(session.reset());
+    setDrag(0);
+    setDragging(false);
+  }, [session]);
+  const zoomStep = useCallback((delta: number) => {
+    points.current.clear();
+    setTransform(session.setScale(session.transform.scale + delta));
+    setDrag(0);
+    setDragging(false);
+  }, [session]);
   const photo = photos[index];
   const [caption, setCaption] = useState(photo?.caption ?? "");
 
   const step = useCallback(
     (delta: number) => {
       if (!photos.length) return;
-      setZoomed(false);
-      setDrag(0);
+      reset();
       onIndexChange((index + delta + photos.length) % photos.length);
     },
-    [index, photos.length, onIndexChange],
+    [index, photos.length, onIndexChange, reset],
   );
 
   useEffect(() => {
     setCaption(photo?.caption ?? "");
   }, [photo?.id, photo?.caption]);
 
-  useEffect(() => setZoomed(false), [photo?.id]);
+  useEffect(() => {
+    reset();
+    const element = viewport.current;
+    if (!element) return;
+    function measure() {
+      geometry.current = { ...geometry.current, width: element!.clientWidth, height: element!.clientHeight };
+      setTransform(session.setGeometry(geometry.current));
+    }
+    function trackpadPinch(event: WheelEvent) {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const rect = element!.getBoundingClientRect();
+      points.current.clear();
+      setTransform(session.setScale(session.transform.scale * Math.exp(-event.deltaY * .01), {
+        x: event.clientX - rect.left, y: event.clientY - rect.top,
+      }));
+      setDrag(0);
+      setDragging(false);
+    }
+    geometry.current = { ...geometry.current, imageWidth: 0, imageHeight: 0 };
+    const image = element.querySelector("img");
+    if (image?.naturalWidth) geometry.current = { ...geometry.current, imageWidth: image.naturalWidth, imageHeight: image.naturalHeight };
+    measure();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(element);
+    element.addEventListener("wheel", trackpadPinch, { passive: false });
+    return () => { observer?.disconnect(); element.removeEventListener("wheel", trackpadPinch); };
+  }, [photo?.id, reset, session]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const typing = (event.target as HTMLElement | null)?.closest("input, textarea, [contenteditable]");
+      const target = event.target instanceof Element ? event.target : null;
+      const typing = target?.closest("input, textarea, [contenteditable]");
       if (event.key === "Escape") onClose();
       if (typing) return;
       if (event.key === "ArrowRight") step(1);
       if (event.key === "ArrowLeft") step(-1);
-      if (event.key === " " && !(event.target as HTMLElement | null)?.closest("button, a")) {
+      if (event.key === "+" || event.key === "=") { event.preventDefault(); zoomStep(.5); }
+      if (event.key === "-" || event.key === "_") { event.preventDefault(); zoomStep(-.5); }
+      if (event.key === " " && !target?.closest("button, a")) {
         event.preventDefault();
-        setZoomed((z) => !z);
+        if (session.transform.scale > 1) reset(); else zoomStep(1);
       }
     };
     window.addEventListener("keydown", onKey);
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
+      document.body.style.overflow = previousOverflow;
     };
-  }, [onClose, step]);
+  }, [onClose, step, reset, zoomStep, session]);
 
   if (!photo) return null;
   const src = photo.fullUrl ?? photo.thumbUrl;
@@ -92,45 +136,52 @@ export function PhotoLightbox({
 
   /* ------------------------------------------------------------- gestures */
 
-  function resetDrag() {
-    dragRef.current = 0;
-    setDrag(0);
-    setDragging(false);
-    start.current = null;
+  function point(event: React.PointerEvent): PhotoZoomPoint {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
-  function onPointerDown(event: React.PointerEvent) {
-    if (zoomed || photos.length < 2 || (event.target as Element).closest("button, a")) return;
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    start.current = { x: event.clientX, y: event.clientY, width: event.currentTarget.clientWidth };
-    dragRef.current = 0;
+  function updatePointers() {
+    setTransform(session.update([...points.current.values()]));
+    setDrag(session.dragX);
+  }
+
+  function onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    if ((event.target as Element).closest("button, a") || (event.pointerType === "mouse" && event.button !== 0)) return;
+    if (!points.current.size) session.cancel();
     setDragging(true);
-    // Keep the gesture even if the finger leaves the stage mid-swipe.
+    points.current.set(event.pointerId, point(event));
+    updatePointers();
+    // Capture each finger; otherwise leaving the image midway breaks a pinch.
     event.currentTarget.setPointerCapture?.(event.pointerId);
   }
 
-  function onPointerMove(event: React.PointerEvent) {
-    const from = start.current;
-    if (!from) return;
-    const dx = event.clientX - from.x;
-    const dy = event.clientY - from.y;
-    // A mostly-vertical drag is a scroll, not a page turn — let it go.
-    if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 24) {
-      resetDrag();
-      return;
-    }
-    dragRef.current = dx;
-    setDrag(dx);
+  function onPointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    if (!points.current.has(event.pointerId)) return;
+    points.current.set(event.pointerId, point(event));
+    updatePointers();
   }
 
-  function onPointerUp() {
-    const from = start.current;
-    const travelled = dragRef.current;
-    resetDrag();
-    if (!from) return;
-    const threshold = Math.max(SWIPE_MIN, from.width * 0.16);
-    if (travelled <= -threshold) step(1);
-    else if (travelled >= threshold) step(-1);
+  function onPointerUp(event: React.PointerEvent<HTMLDivElement>) {
+    if (!points.current.has(event.pointerId)) return;
+    points.current.set(event.pointerId, point(event));
+    updatePointers();
+    points.current.delete(event.pointerId);
+    if (points.current.size) { updatePointers(); return; }
+    const action = session.finish(Math.max(SWIPE_MIN, geometry.current.width * .16));
+    setDrag(0);
+    setDragging(false);
+    if (action === "close") onClose();
+    else if (photos.length > 1 && action) step(action === "next" ? 1 : -1);
+  }
+
+  function onPointerCancel(event: React.PointerEvent<HTMLDivElement>) {
+    // A cancelled pointer must never navigate, even if another finger remains.
+    if (!points.current.has(event.pointerId)) return;
+    points.current.clear();
+    session.cancel();
+    setDrag(0);
+    setDragging(false);
   }
 
   return (
@@ -141,11 +192,11 @@ export function PhotoLightbox({
       aria-label="Photograph viewer"
     >
       {/* top bar */}
-      <div className="flex shrink-0 items-center gap-3 px-4 py-3 text-white/80 sm:px-6">
-        <span className="text-[12px] font-medium tracking-[0.08em] uppercase">
+      <div className="flex shrink-0 items-center gap-1 px-2 py-3 text-white/80 sm:gap-3 sm:px-6">
+        <span className="min-w-0 flex-1 text-[11px] font-medium leading-tight tracking-[0.04em] uppercase sm:text-[12px] sm:tracking-[0.08em]">
           Photograph {index + 1} of {photos.length}
         </span>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
           {onDelete && (
             <Button
               type="button"
@@ -153,6 +204,7 @@ export function PhotoLightbox({
               size="sm"
               className="text-white/80 hover:bg-white/10 hover:text-white"
               disabled={deleting}
+              aria-label="Delete photograph"
               onClick={() => onDelete(photo)}
             >
               <Trash2 className="size-4" />
@@ -161,11 +213,26 @@ export function PhotoLightbox({
           )}
           <button
             type="button"
-            onClick={() => setZoomed((z) => !z)}
-            className="grid size-9 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white"
-            aria-label={zoomed ? "Fit to screen" : "Zoom in"}
+            onClick={() => zoomStep(-.5)}
+            disabled={transform.scale <= 1}
+            className="grid size-9 shrink-0 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white disabled:opacity-35"
+            aria-label="Zoom out"
           >
-            {zoomed ? <ZoomOut className="size-4.5" /> : <ZoomIn className="size-4.5" />}
+            <ZoomOut className="size-4.5" />
+          </button>
+          <button type="button" onClick={reset} disabled={transform.scale <= 1}
+            className="hidden min-w-10 rounded-md px-1 py-2 text-center text-[11px] tabular-nums hover:bg-white/10 disabled:opacity-60 sm:inline"
+            aria-label={`Fit to screen (current zoom ${Math.round(transform.scale * 100)} percent)`}>
+            {Math.round(transform.scale * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomStep(.5)}
+            disabled={transform.scale >= PHOTO_ZOOM_MAX}
+            className="grid size-9 shrink-0 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white disabled:opacity-35"
+            aria-label="Zoom in"
+          >
+            <ZoomIn className="size-4.5" />
           </button>
           <a
             href={src}
@@ -190,11 +257,6 @@ export function PhotoLightbox({
       {/* stage */}
       <div
         className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-2 select-none sm:px-16"
-        style={{ touchAction: zoomed ? "auto" : "pan-y" }}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={resetDrag}
       >
         {photos.length > 1 && (
           <button
@@ -208,27 +270,30 @@ export function PhotoLightbox({
         )}
 
         <div
-          className={`h-full w-full ${zoomed ? "overflow-auto" : "relative overflow-hidden"}`}
-          style={
-            zoomed
-              ? undefined
-              : {
-                  transform: `translateX(${drag}px)`,
-                  transition: dragging ? "none" : "transform 180ms cubic-bezier(0.2,0.8,0.2,1)",
-                }
-          }
+          ref={viewport}
+          className="relative h-full min-w-0 w-full overflow-hidden select-none"
+          style={{ touchAction: "none", cursor: transform.scale > 1 ? (dragging ? "grabbing" : "grab") : undefined }}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
+          onLostPointerCapture={onPointerCancel}
+          onDoubleClick={() => { if (session.transform.scale > 1) reset(); else zoomStep(1); }}
         >
           <img
             key={photo.id}
             src={src}
             alt={photo.caption ?? "Inspection photograph"}
             draggable={false}
-            className={
-              zoomed
-                ? "max-w-none"
-                : "absolute inset-0 h-full w-full object-contain"
-            }
-            style={zoomed ? { width: "200%" } : undefined}
+            className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+            style={{
+              transform: `translate(${transform.x + drag}px, ${transform.y}px) scale(${transform.scale})`,
+              transition: dragging ? "none" : "transform 180ms cubic-bezier(0.2,0.8,0.2,1)",
+            }}
+            onLoad={event => {
+              geometry.current = { ...geometry.current, imageWidth: event.currentTarget.naturalWidth, imageHeight: event.currentTarget.naturalHeight };
+              setTransform(session.setGeometry(geometry.current));
+            }}
           />
         </div>
 
@@ -255,7 +320,7 @@ export function PhotoLightbox({
           {photo.caption && photo.context && <span className="text-white/45"> · {photo.context}</span>}
         </p>
         {photos.length > 1 && !onCaptionSave && (
-          <p className="mt-1 text-center text-[11px] text-white/35 sm:hidden">Swipe to move through the report</p>
+          <p className="mt-1 text-center text-[11px] text-white/55 sm:hidden">Pinch to zoom · Swipe left or right for photos · Swipe up to close</p>
         )}
 
         {onCaptionSave && (
@@ -285,8 +350,7 @@ export function PhotoLightbox({
                 key={p.id}
                 type="button"
                 onClick={() => {
-                  setZoomed(false);
-                  setDrag(0);
+                  reset();
                   onIndexChange(i);
                 }}
                 className={`size-14 shrink-0 overflow-hidden rounded-[8px] border-2 transition ${

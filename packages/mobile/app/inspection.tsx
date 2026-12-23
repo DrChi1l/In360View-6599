@@ -8,6 +8,7 @@ import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {client} from "@/lib/api";
 import {assertNoPendingOfflineReport} from "@/lib/offline";
 import {omitInspectionPhotos} from "../../web/src/shared/inspection-photo-selection";
+import {applyPhotoOrder,photoOrderGroups} from "../../web/src/shared/inspection-photo-order";
 import {ITEM_PHOTO_LIMIT} from "../../web/src/api/lib/evidence-photo-limits";
 import {Screen,Panel,Line,Action,QueryState,reportType,Section,NavRow,Progress,StatusChip} from "@/components/mobile-ui";
 import {useColors} from "@/hooks/use-colors";
@@ -295,13 +296,29 @@ export default function Inspection(){
    }
  });
  const listPhotos=photos.filter(p=>!room||item||!p.itemId);
+ // Online evidence order is separate from room/item order and never transfers attachments.
+ const reorderPhotoOrder=removePhoto&&!q.isRefetchError&&!pending?async(before:string[],ordered:string[])=>{
+  try{
+   await client.inspection.reorderDraftPhotographs({reportId:id,before,ordered});
+   await cache.cancelQueries({queryKey:["inspection",id],exact:true});
+   cache.setQueryData<Detail>(["inspection",id],old=>old&&({...old,photos:applyPhotoOrder(old.photos,ordered)}));
+   invalidateOther();
+   void q.refetch();
+  }catch(error){void q.refetch();throw error;}
+ }:undefined;
+ const reorderGroups=(list:Detail["photos"])=>photoOrderGroups(list).map(group=>{
+   const photo=group.photos[0]!;
+   const matchingRoom=d?.rooms.find(r=>r.id===photo.roomId||photo.itemId&&r.items.some(i=>i.id===photo.itemId));
+   const matchingItem=matchingRoom?.items.find(i=>i.id===photo.itemId);
+   return {...group,label:matchingItem?matchingRoom!.name+" · "+matchingItem.name:photo.meterId?"Meter readings":photo.keyId?"Keys":photo.alarmId?"Alarms":matchingRoom?matchingRoom.name+" · Overview":"Report overview"};
+ });
  const photoActions=(beforeOpen?:(next:()=>void)=>void,disabled=false)=><PhotoActions compact reportId={id} roomId={room?.id} itemId={item?.id} count={listPhotos.length} disabled={disabled||offline||pending||work.busy} beforeOpen={beforeOpen}/>;
  const offlineBanner=offline?<Panel><Line>No internet connection. Unsaved online edits won’t move to the offline copy.</Line>{id&&<Action kind="secondary" icon="cloud-offline-outline" label="Open offline copy" disabled={checklistDirty||pending||dirty.current} onPress={()=>{if(dirty.current){Alert.alert("Unsaved changes","Save your edits before opening the offline copy.");return;}openOffline();}}/>}</Panel>:null;
  const baseCaption=room?item?`${room.name} · Item ${room.items.findIndex(i=>i.id===item.id)+1} of ${room.items.length}`:`${checklist?"Section":"Room"} ${d!.rooms.findIndex(r=>r.id===room.id)+1} of ${total} · ${room.photoCount} photos`:d?reportType(d.report.type)+" · "+(d.report.reference??d.report.status):undefined;
  if(d&&item&&room&&!checklist){
   return <Editor key={item.id} room={room} item={item} locked={locked} onSaved={saved} onNext={advanceItem} nextLabel={nextItemLabel} onDirty={setEditorDirty} offline={offline}
    frame={(content,footer)=><Screen compact title={item.name} subtitle={baseCaption} footer={footer}><Action kind="quiet" icon="chevron-back" label="Back to room" onPress={back}/>{offlineBanner}{work.error&&<Line>{work.error}</Line>}{content}</Screen>}
-   gallery={(beforeOpen,disabled)=><InspectionGallery inline photos={listPhotos} limit={ITEM_PHOTO_LIMIT} onDelete={removePhoto} deleting={work.busy} actions={!locked?<>{photoActions(beforeOpen,disabled)}<Action kind="quiet" icon="sparkles-outline" label="Guru · Sort room photos" disabled={disabled} onPress={()=>beforeOpen(openGuru)}/></>:undefined}/>}/>;
+   gallery={(beforeOpen,disabled)=><InspectionGallery inline photos={listPhotos} onReorder={reorderPhotoOrder} reorderGroups={reorderGroups(listPhotos)} limit={ITEM_PHOTO_LIMIT} onDelete={removePhoto} deleting={work.busy} actions={!locked?<>{photoActions(beforeOpen,disabled)}<Action kind="quiet" icon="sparkles-outline" label="Guru · Sort room photos" disabled={disabled} onPress={()=>beforeOpen(openGuru)}/></>:undefined}/>}/>;
  }
  const roomRows:InspectionRow[]=room?[]:ids.flatMap(id=>{
   const r=rowsById.get(id) as Room|undefined;if(!r)return [];
@@ -343,7 +360,7 @@ export default function Inspection(){
     {!pending&&<><Section title="Room tools"/>
      {!locked&&<NavRow title="Room notes & assessment" detail="Overall condition, cleanliness and observations" icon="clipboard-outline" onPress={reviewRoom}/>}
      <NavRow title={evidence?"Hide room photographs":"Room photographs"} detail={`${listPhotos.length} overview photos`} icon="images-outline" onPress={()=>E(!evidence)}/>
-     {evidence&&<InspectionGallery inline photos={listPhotos} onDelete={removePhoto} deleting={work.busy} actions={!locked?photoActions():undefined}/>}
+     {evidence&&<InspectionGallery inline photos={listPhotos} onReorder={reorderPhotoOrder} reorderGroups={reorderGroups(listPhotos)} onDelete={removePhoto} deleting={work.busy} actions={!locked?photoActions():undefined}/>}
      {!locked&&<><NavRow title="Guru photo sorting" detail="Review suggestions before saving" icon="sparkles-outline" onPress={openGuru}/>
       <NavRow title="Work offline" detail="Open this room in the offline workspace" icon="cloud-offline-outline" onPress={openOffline}/></>}
     </>}
@@ -360,7 +377,7 @@ export default function Inspection(){
      {!locked&&<NavRow title="Signatures & delivery" detail="Preview, collect signatures and issue the report" icon="document-text-outline" onPress={openDelivery}/>}
      {!locked&&d.report.status==="draft"&&<NavRow title="Work offline" detail="Download this draft and save notes and photos on the phone" icon="cloud-offline-outline" onPress={openOffline}/>}
      <NavRow title={evidence?"Hide evidence gallery":"Evidence gallery"} detail={`${photos.length} photographs`} icon="images-outline" onPress={()=>E(!evidence)}/>
-     {evidence&&<InspectionGallery inline photos={photos} onDelete={removePhoto} deleting={work.busy} actions={!locked?photoActions():undefined}/>}
+     {evidence&&<InspectionGallery inline photos={photos} onReorder={reorderPhotoOrder} reorderGroups={reorderGroups(photos)} onDelete={removePhoto} deleting={work.busy} actions={!locked?photoActions():undefined}/>}
      {!locked&&!evidence&&photoActions()}
      {!locked&&<NavRow title="Guru assistant" detail="Get help with this report" icon="sparkles-outline" onPress={()=>router.push({pathname:"/(tabs)/guru",params:{reportId:id}})}/>}
      {!locked&&d.report.status==="draft"&&<><Action kind="secondary" icon="checkmark-circle-outline" label="Mark report completed" disabled={work.busy||offline||!total||done!==total} onPress={()=>void work.run(async()=>{await client.reports.complete({id});await refresh();})}/>{done!==total&&<Line muted>Complete every room before finalising the inspection.</Line>}</>}
@@ -370,7 +387,7 @@ export default function Inspection(){
         :<Action kind="danger" icon="trash-outline" label={d.report.status==="draft"&&!locked?"Remove report":"Archive report"} disabled={work.busy||offline} onPress={removeReport}/>)}
     </>}
    </>}
-   {room&&checklist&&(!!photos.length||pendingPhotoRemoval.size>0)&&<InspectionGallery inline photos={photos} onDelete={removePhoto} deleting={work.busy}/>}
+   {room&&checklist&&(!!photos.length||pendingPhotoRemoval.size>0)&&<InspectionGallery inline photos={photos} onReorder={reorderPhotoOrder} reorderGroups={reorderGroups(photos)} onDelete={removePhoto} deleting={work.busy}/>}
   </>}
   <Modal visible={!!menu} animationType="fade" transparent onRequestClose={closeMenu}>
    <SafeAreaProvider>

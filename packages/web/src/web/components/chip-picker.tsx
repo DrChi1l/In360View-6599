@@ -16,19 +16,20 @@ type ChipPickerProps = {
   onChange: (value: string | null) => void;
   disabled?: boolean;
   className?: string;
+  rectangular?: boolean;
 };
 
 /**
  * The most-used control in the app: one tap sets condition or cleanliness.
  * Horizontal scrolling row so every option stays reachable on a phone.
  */
-export function ChipPicker({ label, value, options, onChange, disabled, className }: ChipPickerProps) {
+export function ChipPicker({ label, value, options, onChange, disabled, className, rectangular = false }: ChipPickerProps) {
   return (
     <div className={cn("min-w-0", className)}>
       {label && (
         <div className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-500">{label}</div>
       )}
-      <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 py-0.5">
+      <div className={cn("flex gap-1.5 px-1 py-0.5 -mx-1",rectangular?"flex-wrap":"no-scrollbar overflow-x-auto")}>
         {options.map((option) => {
           const active = value === option.value;
           return (
@@ -36,15 +37,17 @@ export function ChipPicker({ label, value, options, onChange, disabled, classNam
               key={option.value}
               type="button"
               disabled={disabled}
+              aria-pressed={active}
               onClick={() => onChange(active ? null : option.value)}
               className={cn(
-                "shrink-0 rounded-full border px-3 py-2 text-[13px] font-medium transition-colors duration-75 active:scale-[0.96] active:duration-0 disabled:opacity-50",
+                "shrink-0 border px-3 py-2 text-[13px] font-medium transition-colors duration-75 active:scale-[0.96] active:duration-0 disabled:opacity-50",
+                rectangular ? "rounded-[4px] min-h-10" : "rounded-full",
                 active
                   ? cn(option.tone, "border-transparent ring-1 ring-inset ring-current")
-                  : "border-ink-200 bg-white text-ink-700 hover:border-brand-500 hover:text-brand-800",
+                  : rectangular ? cn(option.tone, "border-ink-200 hover:ring-1 hover:ring-current") : "border-ink-200 bg-white text-ink-700 hover:border-brand-500 hover:text-brand-800",
               )}
             >
-              {option.label}
+              {rectangular && active && <span aria-hidden="true" className="mr-1">✓</span>}{option.label}
             </button>
           );
         })}
@@ -89,3 +92,4 @@ export function CleanlinessPicker(props: Omit<ChipPickerProps, "options">) {
 export function ChangeStatusPicker(props: Omit<ChipPickerProps, "options">) {
   return <ChipPicker {...props} label={props.label ?? "Change since check-in"} options={CHANGE_OPTIONS} />;
 }
+

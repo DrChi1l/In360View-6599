@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
@@ -116,4 +117,25 @@ export async function deletePrivateObject(key: string) {
   } catch (error) {
     if (!/NoSuchKey|NotFound/.test(error instanceof Error ? error.name : "")) throw error;
   }
+}
+
+// Full report JPEGs are re-encoded at at most 1800px in web/1600px on mobile.
+// A 12 MiB cap exceeds 1800×1800 RGB bytes; bound legacy/corrupt uploads too.
+export const MAX_EVIDENCE_HASH_BYTES = 12 * 1024 * 1024;
+export async function getReportPhotoDigest(key: string) {
+  const result = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }), { abortSignal: AbortSignal.timeout(15000) });
+  const body=result.Body;
+  if(!body)throw Error("Missing evidence");
+  const reader=body.transformToWebStream().getReader();
+  try {
+    const length=result.ContentLength;
+    if(typeof length!=="number" || length<=0 || length>MAX_EVIDENCE_HASH_BYTES)throw Error("Evidence outside verification bounds");
+    let received=0;const hash=createHash("sha256");
+    while(true){const {done,value}=await reader.read();if(done)break;
+      received+=value.length;if(received>length || received>MAX_EVIDENCE_HASH_BYTES)throw Error("Evidence exceeds verification bounds");
+      hash.update(value);
+    }
+    if(received!==length)throw Error("Evidence incomplete");
+    return hash.digest("hex");
+  } finally {await reader.cancel().catch(()=>{});}
 }

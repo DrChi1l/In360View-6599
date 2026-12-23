@@ -27,7 +27,7 @@ export async function transferPhotoAndBackup(full:()=>Promise<void>,thumb:()=>Pr
  * Callers supply bounded groups (at most 20 photos). Transfer outputs contain
  * only receipt/metadata; temporary JPEGs and image bytes are released by the
  * caller before transfer resolves. Only registration changes report order. */
-export async function orderedPhotoPipeline<T,R>(items:readonly T[],transfer:(item:T,index:number)=>Promise<R>,register:(result:R,index:number)=>Promise<void>,concurrency=3):Promise<PromiseSettledResult<void>[]>{
+export async function orderedPhotoPipeline<T,R>(items:readonly T[],transfer:(item:T,index:number)=>Promise<R>,register:(result:R,index:number)=>Promise<void>,concurrency=3,registrationScope?:(item:T)=>string):Promise<PromiseSettledResult<void>[]>{
  if(!Number.isInteger(concurrency)||concurrency<1||concurrency>3)throw Error("Invalid photo concurrency");
  const slots=items.map(()=>{
   let finish!:(result:PromiseSettledResult<R>)=>void;
@@ -43,10 +43,12 @@ export async function orderedPhotoPipeline<T,R>(items:readonly T[],transfer:(ite
   }
  });
  const results:PromiseSettledResult<void>[]=[];
+ const stoppedScopes=new Set<string>();
  for(let i=0;i<items.length;i++){
-  const uploaded=await slots[i].result;
-  if(uploaded.status==="rejected"){results.push(uploaded);continue;}
-  try{await register(uploaded.value,i);results.push({status:"fulfilled",value:undefined});}catch(reason){results.push({status:"rejected",reason});}
+  const uploaded=await slots[i].result,scope=registrationScope?.(items[i]!);
+  if(uploaded.status==="rejected"){results.push(uploaded);if(scope!==undefined)stoppedScopes.add(scope);continue;}
+  if(scope!==undefined&&stoppedScopes.has(scope)){results.push({status:"rejected",reason:new Error("Waiting for the earlier photograph in this item or room to sync first.")});continue;}
+  try{await register(uploaded.value,i);results.push({status:"fulfilled",value:undefined});}catch(reason){results.push({status:"rejected",reason});if(scope!==undefined)stoppedScopes.add(scope);}
  }
  await Promise.all(workers);
  return results;

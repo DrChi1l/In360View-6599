@@ -43,7 +43,7 @@ export async function collectReportData(reportId: string): Promise<PdfReportData
     .select()
     .from(schema.photos)
     .where(eq(schema.photos.reportId, reportId))
-    .orderBy(schema.photos.sortOrder);
+    .orderBy(schema.photos.sortOrder,schema.photos.id);
   const signatureRows = await db
     .select()
     .from(schema.signatures)

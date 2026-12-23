@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           bun install --frozen-lockfile
-          bun test packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts packages/mobile/tests/keyboard-layout.test.ts packages/mobile/tests/offline-photos.test.ts
+          bun test packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts packages/mobile/tests/keyboard-layout.test.ts packages/mobile/tests/offline-photos.test.ts packages/mobile/tests/photo-zoom.test.ts packages/mobile/tests/inspection-photo-order.test.ts packages/web/tests/guru-assessments.test.ts packages/web/tests/photo-duplicate.test.ts
       - name: Prepare bundled Android recognition model
         run: |
           set -euo pipefail

@@ -10,6 +10,7 @@ import { assertEditable, loadReport } from "./reports";
 import { reportArchiveId } from "../lib/report-archive";
 import { deleteDetachedPhotoObjects } from "../lib/report-photo-retention";
 import { MAX_INSPECTION_PHOTO_REMOVALS } from "../../shared/inspection-photo-selection";
+import { MAX_PHOTO_REORDER, validatePhotoOrder } from "../../shared/inspection-photo-order";
 import { checklistRoomType } from "../lib/mid-term";
 import { cloneInspectionItemShape, inspectionCloneName, isExactInspectionPermutation, sameInspectionOrder } from "../../shared/inspection-structure";
 
@@ -82,6 +83,28 @@ export const inspection = {
     reportId: photoIdSchema,
     ids: z.array(photoIdSchema).min(1).max(MAX_INSPECTION_PHOTO_REMOVALS).refine(offlineIdList, "Choose each photo only once."),
   })).handler(({input,context}) => removeDraftPhotographs(input.reportId,input.ids,context.user.id,context.user.role)),
+
+  /** Reorder one complete photo scope; never move files, modify evidence metadata or edit a signed report. */
+  reorderDraftPhotographs: authed.input(z.object({
+    reportId:photoIdSchema,
+    before:z.array(photoIdSchema).min(2).max(MAX_PHOTO_REORDER).refine(offlineIdList,"Choose each photo only once."),
+    ordered:z.array(photoIdSchema).min(2).max(MAX_PHOTO_REORDER).refine(offlineIdList,"Choose each photo only once."),
+  })).handler(async ({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    return db.transaction(async tx=>{
+      const draft=await lockDraftForLayout(tx,report.id,context.user.id);
+      const rows=await tx.select({id:schema.photos.id,roomId:schema.photos.roomId,itemId:schema.photos.itemId,
+        meterId:schema.photos.meterId,keyId:schema.photos.keyId,alarmId:schema.photos.alarmId,
+        clientId:schema.photos.clientId,sortOrder:schema.photos.sortOrder})
+        .from(schema.photos).where(eq(schema.photos.reportId,draft.id)).orderBy(asc(schema.photos.sortOrder),asc(schema.photos.id)).for("update");
+      if(!validatePhotoOrder(rows,input.before,input.ordered))
+        throw new ORPCError("CONFLICT",{message:"The photographs in this item or room have changed. Refresh and reorder the current photos."});
+      const sorted=sql<number>`case ${sql.join(input.ordered.map((id,index)=>sql`when ${schema.photos.id}=${id} then ${index}::integer`),sql.raw(" "))} else ${schema.photos.sortOrder} end`;
+      await tx.update(schema.photos).set({sortOrder:sorted}).where(and(eq(schema.photos.reportId,draft.id),inArray(schema.photos.id,input.ordered)));
+      await tx.update(schema.reports).set({updatedAt:new Date(),pdfKey:null,pdfGeneratedAt:null}).where(eq(schema.reports.id,draft.id));
+      return {ok:true as const};
+    });
+  }),
 
   /** Draft-only list actions. Keep records/photos attached to stable IDs when reordering. */
   editStructure: authed.input(z.object({

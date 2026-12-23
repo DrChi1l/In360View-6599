@@ -217,6 +217,9 @@ export const photos = pgTable(
     size: integer("size"),
     caption: text("caption"),
     captureTime: text("capture_time"),
+    /** Exact SHA-256 of stored evidence, plus optional original before device re-encoding. */
+    contentHash: text("content_hash"),
+    sourceHash: text("source_hash"),
     sortOrder: integer("sort_order").default(0).notNull(),
     /** Client-generated id so offline queues stay idempotent. */
     clientId: text("client_id"),

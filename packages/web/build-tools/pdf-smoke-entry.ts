@@ -143,6 +143,29 @@ for(const preset of ["signature","editorial","split","ledger","panorama"] as con
  console.log("Postal address template passed:",preset);
 }
 
+// The commissioning agent belongs on the cover; the actual inspector is separate.
+const recipientName="Example Lettings Agency";
+for(const type of ["check_in","check_out","mid_term","inventory_only"] as const){
+ for(const recordedName of [recipientName,"   ",null]){
+  const data:PdfReportData={...sample,report:{...sample.report,type,clerkName:"Independent Test Inspector"},property:{...sample.property,landlordName:recordedName},photos:[],signatures:[]};
+  const pdf=await PDFDocument.load(await buildReportPdf(data,reader));
+  const covers=coverRows(pdf.getPage(0));
+  const at=covers.indexOf("PREPARED FOR");
+  assert(at>=0&&covers.slice(at+1,at+4).join(" ").includes(recordedName?.trim()||"Not recorded"),"Wrong cover recipient: "+type);
+  assert(!covers.includes("PREPARED BY")&&!covers.join(" ").includes("Independent Test Inspector"),"Inspector incorrectly presented as the recipient");
+  const body=pdf.getPages().slice(1).flatMap(coverRows).join(" ");
+  assert(body.includes("Inspector")&&body.includes("Independent Test Inspector"),"Inspector identity missing: "+type);
+ }
+ console.log("Prepared-for report cover passed:",type);
+}
+for(const preset of ["signature","editorial","split","ledger","panorama"] as const){
+ const data:PdfReportData={...sample,property:{...sample.property,landlordName:recipientName},photos:[],signatures:[],reportTemplate:{preset,font:"sans",accent:"#12065C",title:"",photoFit:"contain",showCoverPhoto:true}};
+ const rows=coverRows((await PDFDocument.load(await buildReportPdf(data,reader))).getPage(0));
+ const at=rows.indexOf("PREPARED FOR");
+ assert(at>=0&&rows.slice(at+1,at+4).join(" ").includes(recipientName),"Template missing correct recipient: "+preset);
+ assert(!rows.includes("PREPARED BY"));
+ console.log("Prepared-for template passed:",preset);
+}
 // Missing-photo and tall-photo covers must remain renderable, including mid-term.
 const tall=new PNG({width:24,height:48});tall.data.fill(255);
 for(const type of ["check_in","check_out","mid_term","inventory_only"]){

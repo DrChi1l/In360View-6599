@@ -668,6 +668,22 @@ function coverAddressPattern(page: PDFPage, box: {x:number;y:number;w:number;h:n
 
 const WIDE_COVER_PHOTO={x:M.left,y:174,w:CONTENT_W,h:356};
 const hasWideCover = (type: string) => type === "check_in" || type === "check_out" || type === "inventory_only";
+/** The commissioning party comes from the recorded landlord/agency field.
+ * The inspector's identity is independently recorded in the body/declaration. */
+function coverRecipient(data:PdfReportData) {
+  return data.property.landlordName?.trim().replace(/\s+/g," ") || "Not recorded";
+}
+function coverFactLines(d:Doc,value:string,font:PDFFont,width:number,maxSize:number,minSize:number,rows=3){
+  let size=maxSize;
+  while(size>minSize&&d.wrap(value,font,size,width).length>rows) size--;
+  const lines=d.wrap(value,font,size,width),visible=lines.slice(0,rows);
+  if(lines.length>rows){
+    let last=visible[rows-1];
+    while(last&&font.widthOfTextAtSize(last+"…",size)>width)last=last.slice(0,-1).trimEnd();
+    visible[rows-1]=last+"…";
+  }
+  return {lines:visible,size};
+}
 /** Shared cover box: visibly bigger than the running header, without overlapping the reference. */
 function coverWordmark(page:PDFPage, image:PDFImage, x:number, centerY:number){
   const size=image.scaleToFit(154,39);
@@ -712,13 +728,14 @@ async function drawWideInventoryCover(d: Doc, data: PdfReportData, cover: PDFIma
   }
   const issued=r.lockedAt ?? (data.clerkCopy?new Date():null);
   const row=[["INSPECTION DATE",coverDate(r.inspectionDate)],[data.illustratedSample?"REPORT STATUS":"ISSUED DATE",
-    data.illustratedSample?"Illustrated sample":issued?coverDate(issued):"Not yet issued"],["PREPARED BY",r.clerkName??"In360View"]];
+    data.illustratedSample?"Illustrated sample":issued?coverDate(issued):"Not yet issued"],["PREPARED FOR",coverRecipient(data)]];
   p.drawRectangle({x:M.left,y:92,width:CONTENT_W,height:69,color:TINT});
   const col=CONTENT_W/3;
   row.forEach(([key,value],i)=>{
     const x=M.left+14+col*i;
     p.drawText(key,{x,y:141,size:8.5,font:d.bold,color:INK_SOFT});
-    d.wrap(value,d.bold,11,col-28).slice(0,3).forEach((line,j)=>p.drawText(line,{x,y:122-j*13,size:11,font:d.bold,color:BRAND_900}));
+    const fitted=coverFactLines(d,value,d.bold,col-28,11,8);
+    fitted.lines.forEach((line,j)=>p.drawText(line,{x,y:122-j*(fitted.size+2),size:fitted.size,font:d.bold,color:BRAND_900}));
   });
   if(data.galleryUrl){
     const caption="Open photo gallery";
@@ -856,7 +873,7 @@ async function drawConfiguredCover(d:Doc,data:PdfReportData,images:{cover:PDFIma
   const factTop=cfg.preset==="panorama"?151:160;
   rect(factLeft,factTop,factWidth,.75,accent);
   const issued=r.lockedAt??(data.clerkCopy?new Date():null);
-  const facts=[["INSPECTION DATE",coverDate(r.inspectionDate)],["PREPARED BY",r.clerkName?.trim()||"In360View"],[data.illustratedSample?"REPORT STATUS":"ISSUED DATE",data.illustratedSample?"Illustrated sample":issued?coverDate(issued):"Not yet issued"]];
+  const facts=[["INSPECTION DATE",coverDate(r.inspectionDate)],["PREPARED FOR",coverRecipient(data)],[data.illustratedSample?"REPORT STATUS":"ISSUED DATE",data.illustratedSample?"Illustrated sample":issued?coverDate(issued):"Not yet issued"]];
   facts.forEach(([k,v],i)=>{
     const x=factLeft+12+(factWidth/3)*i;text(k,x,factTop-18,8,d.bold,INK_SOFT);
     stack(v,x,factTop-36,factWidth/3-24,11,9,3);
@@ -929,9 +946,9 @@ async function drawCover(
     line("INSPECTION DATE",M.left+14,details-22,8,d.bold,INK_SOFT);
     line(coverDate(report.inspectionDate),M.left+14,details-43,11);
     const preparedX=M.left+182;
-    line("PREPARED BY",preparedX,details-22,8,d.bold,INK_SOFT);
-    d.wrap(report.clerkName?.trim()||"In360View",d.bold,11,CONTENT_W-198).slice(0,3)
-      .forEach((value,i)=>line(value,preparedX,details-43-i*11,11));
+    line("PREPARED FOR",preparedX,details-22,8,d.bold,INK_SOFT);
+    const recipient=coverFactLines(d,coverRecipient(data),d.bold,CONTENT_W-198,11,8);
+    recipient.lines.forEach((value,i)=>line(value,preparedX,details-43-i*(recipient.size+1),recipient.size));
     rule(61);
     line(data.illustratedSample?"ILLUSTRATED SAMPLE / NOT AN ISSUED REPORT":"MID-TERM INSPECTION",M.left,39,8,d.bold,INK_SOFT);
     if(data.galleryUrl){
@@ -971,7 +988,7 @@ async function drawCover(
   }
   y -= 7;
   const ref = data.report.reference ?? data.report.id.slice(0, 8).toUpperCase();
-  const details = ["Reference: "+ref, "Inspection date: "+shortDate(data.report.inspectionDate), "Prepared by: "+(data.report.clerkName??"In360View")];
+  const details = ["Reference: "+ref, "Inspection date: "+shortDate(data.report.inspectionDate), "Prepared for: "+coverRecipient(data)];
   const infoTop=Math.min(y,images.cover?127:335);
   const infoWidth=CONTENT_W/3;
   details.forEach((value,i)=>{
@@ -980,8 +997,9 @@ async function drawCover(
     const split=value.indexOf(": ");
     page.drawText(value.slice(0,split).toUpperCase(),{x,y:yy,size:7.5,font:d.bold,color:INK_SOFT});
     yy-=14;
-    for(const line of d.wrap(value.slice(split+2),d.regular,9,infoWidth-12).slice(0,3)){
-      page.drawText(line,{x,y:yy,size:9,font:d.regular,color:BRAND_900});yy-=11;
+    const fitted=coverFactLines(d,value.slice(split+2),d.regular,infoWidth-12,9,7);
+    for(const line of fitted.lines){
+      page.drawText(line,{x,y:yy,size:fitted.size,font:d.regular,color:BRAND_900});yy-=fitted.size+2;
     }
   });
   // Party information is retained in the report summary/body rather than crowding the hero cover.
@@ -1307,7 +1325,7 @@ function drawInventorySummary(d: Doc,data: PdfReportData,outline=true){
   const rows: SummaryRow[]=[
     {label:"Address",value:cleanAddress([p.addressLine1,p.addressLine2,p.city,p.postcode])},
     {label:"Property",value:sentence(description)},
-    {label:"Prepared by",value:r.clerkName??"In360View"},
+    {label:"Inspector",value:r.clerkName??"In360View"},
     {label:"Landlord / Agency",value:[p.landlordName,p.landlordEmail].filter(Boolean).join(" · ")||"Not recorded"},
   ];
   if(!standalone){
@@ -1335,8 +1353,8 @@ function drawSummary(d: Doc, data: PdfReportData) {
     {label:"Property",value:sentence(description)},
     {label:"Report reference",value:r.reference??r.id.slice(0,8).toUpperCase()},
     {label:"Inspection date",value:shortDate(r.inspectionDate)},
-    {label:"Prepared by",value:r.clerkName??"In360View"},
-    {label:"Landlord",value:[p.landlordName,p.landlordEmail].filter(Boolean).join(" · ")||"—"},
+    {label:"Inspector",value:r.clerkName??"In360View"},
+    {label:"Landlord / Agency",value:[p.landlordName,p.landlordEmail].filter(Boolean).join(" · ")||"Not recorded"},
     {label:"Tenant",value:[p.tenantName,p.tenantEmail].filter(Boolean).join(" · ")||"—"},
     {label:"Tenant present",value:r.tenantPresent?"Yes":"No"},
     {label:"Overall condition",value:r.generalCondition?label(CONDITION_LABELS,r.generalCondition):"Not recorded",alert:ALERT_GRADES.has(r.generalCondition??"")},
@@ -1958,7 +1976,8 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
         {label:"Property address",value:cleanAddress([data.property.addressLine1,data.property.addressLine2,data.property.city,data.property.postcode])},
         {label:"Report reference",value:data.report.reference??data.report.id.slice(0,8).toUpperCase()},
         {label:"Inspection date",value:shortDate(data.report.inspectionDate)},
-        {label:"Prepared by",value:data.report.clerkName??"In360View"},
+        {label:"Prepared for",value:coverRecipient(data)},
+        {label:"Inspector",value:data.report.clerkName??"In360View"},
         {label:"Tenant present",value:data.report.tenantPresent?"Yes":"No"},
       ]);
     }

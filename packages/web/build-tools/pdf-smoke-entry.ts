@@ -209,6 +209,30 @@ for(let i=0;i<noise.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;no
 const ordinary=await sharp(noise,{raw:{width:1600,height:1000,channels:3}}).jpeg({quality:82}).toBuffer();
 const portrait=await sharp(ordinary).withMetadata({orientation:6}).jpeg().toBuffer();
 const thumb=await sharp(ordinary).resize(400).jpeg().toBuffer();
+// A 590-photo inventory used to allocate less than 10 KB to its full-page cover.
+// Assert the actual embedded cover keeps a useful resolution, not just a larger budget.
+const coverImageInfo=(pdf:PDFDocument)=>{
+ const xobjects=pdf.getPage(0).node.Resources()?.lookupMaybe(PDFName.of("XObject"),PDFDict);
+ const images=(xobjects?.values()??[]).map(ref=>pdf.context.lookup(ref,PDFRawStream))
+   .filter(obj=>String(obj.dict.get(PDFName.of("Subtype")))==="/Image")
+   .map(obj=>({width:obj.dict.lookup(PDFName.of("Width"),PDFNumber).asNumber(),
+               height:obj.dict.lookup(PDFName.of("Height"),PDFNumber).asNumber(),bytes:obj.getContents().length}));
+ return images.sort((a,b)=>b.width*b.height-a.width*a.height)[0];
+};
+const coverEvidence=Array.from({length:590},(_,i)=>({...sample.photos[0],id:"small-evidence-"+i,storageKey:"fixture/small-evidence.png"}));
+for(const type of ["check_in","check_out","mid_term","inventory_only"] as const){
+ const data:PdfReportData={...sample,report:{...sample.report,type},signatures:[],
+  property:{...sample.property,frontPhotoKey:"fixture/high-resolution-cover.jpg",frontPhotoThumbKey:"fixture/cover-thumb.jpg"},
+  photos:type==="check_in"?coverEvidence:[]};
+ const reads:string[]=[];
+ const bytes=await buildReportPdf(data,async key=>{reads.push(key);return key==="fixture/high-resolution-cover.jpg"?portrait:key==="fixture/cover-thumb.jpg"?thumb:image;},true);
+ const embedded=coverImageInfo(await PDFDocument.load(bytes));
+ assert(embedded&&Math.max(embedded.width,embedded.height)>=1200,"Cover degraded to a thumbnail: "+type);
+ assert(embedded.height>embedded.width,"Portrait cover orientation was not preserved: "+type);
+ assert(embedded.bytes<=600_000,"Cover exceeds dedicated budget: "+type);
+ assert(!reads.includes("fixture/cover-thumb.jpg"),"Available cover original was not preferred: "+type);
+ console.log("High-resolution cover smoke passed",type,embedded.width,embedded.height,embedded.bytes,"bytes; evidence count",data.photos.length);
+}
 const stressPhotos=Array.from({length:120},(_,i)=>({...sample.photos[0],id:"stress-"+i,storageKey:"stress/"+i+".jpg",thumbKey:"stress/"+i+"_thumb.jpg"}));
 const midStress={...unsignedMid,rooms:[{...sample.rooms[0],roomType:"mid_term_checklist"}],photos:stressPhotos};
 let transient=0,active=0,peak=0;

@@ -1,3 +1,5 @@
+import { confirmedOverall } from "../../shared/overall-assessment";
+import { CONDITIONS, CLEANLINESS } from "../lib/domain";
 import { latestShare } from "../lib/tenant-store";
 import { canRedraftReport, planReportRevision, reportRevisionType } from "../lib/report-revision";
 import { deleteDetachedPhotoObjects, reportPhotoPins } from "../lib/report-photo-retention";
@@ -583,16 +585,24 @@ export const reports = {
       const report = await loadReport(input.id, context.user.id, context.user.role);
       assertEditable(report);
       const { id, inspectionDate, ...rest } = input;
-      const [row] = await db
-        .update(schema.reports)
-        .set({
+      return db.transaction(async tx=>{
+        const [current]=await tx.select().from(schema.reports).where(eq(schema.reports.id,id)).for("update");
+        if(!current)throw new ORPCError("NOT_FOUND");
+        assertEditable(current);
+        const changesOverall=(rest.generalCondition!==undefined&&rest.generalCondition!==current.generalCondition)||
+          (rest.generalCleanliness!==undefined&&rest.generalCleanliness!==current.generalCleanliness);
+        if(changesOverall){
+          const [signed]=await tx.select({id:schema.signatures.id}).from(schema.signatures).where(eq(schema.signatures.reportId,id)).limit(1);
+          if(signed||await latestShare(id,tx))throw new ORPCError("CONFLICT",{message:"Overall ratings in a signed or shared report cannot be changed. Create an unsigned revision."});
+        }
+        const [row]=await tx.update(schema.reports).set({
           ...rest,
           ...(inspectionDate ? { inspectionDate: new Date(inspectionDate) } : {}),
-          updatedAt: new Date(),
-        })
-        .where(eq(schema.reports.id, id))
-        .returning();
-      return row;
+          ...(changesOverall?{pdfKey:null,pdfGeneratedAt:null}:{}),
+          updatedAt:new Date(),
+        }).where(eq(schema.reports.id,id)).returning();
+        return row;
+      });
     }),
 
   /** Separate report identity, fresh signature lifecycle, and references to the same photos. */
@@ -679,22 +689,32 @@ export const reports = {
   }),
 
   /** Marks the report completed — still editable until it is signed and locked. */
-  complete: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
-    const report = await loadReport(input.id, context.user.id, context.user.role);
-    assertEditable(report);
-    const [row] = await db
-      .update(schema.reports)
-      .set({ status: "completed", completedAt: new Date(), updatedAt: new Date() })
-      .where(eq(schema.reports.id, input.id))
-      .returning();
-    await db.insert(schema.auditLog).values({
-      id: newId("aud"),
-      userId: context.user.id,
-      entityType: "report",
-      entityId: input.id,
-      action: "completed",
+  complete: authed.input(z.object({
+    id: z.string(),
+    generalCondition: z.enum(CONDITIONS).optional(),
+    generalCleanliness: z.enum(CLEANLINESS).optional(),
+  })).handler(async ({input,context})=>{
+    await loadReport(input.id,context.user.id,context.user.role);
+    return db.transaction(async tx=>{
+      const [report]=await tx.select().from(schema.reports).where(eq(schema.reports.id,input.id)).for("update");
+      if(!report)throw new ORPCError("NOT_FOUND");
+      assertEditable(report);
+      if(report.status!=="draft")return report;
+      const [signed]=await tx.select({id:schema.signatures.id}).from(schema.signatures).where(eq(schema.signatures.reportId,report.id)).limit(1);
+      if(signed||await latestShare(report.id,tx))throw new ORPCError("CONFLICT",{message:"This version is signed or shared. Use Re-draft report to make an unsigned copy."});
+      // Old clients can finish only if the overall ratings were already explicitly recorded.
+      // Suggestions are never saved on the server without confirmation.
+      const assessment=confirmedOverall(input.generalCondition??report.generalCondition,input.generalCleanliness??report.generalCleanliness);
+      if(!assessment)throw new ORPCError("PRECONDITION_FAILED",{message:"Confirm overall condition and cleanliness before completing. Update your app or use the website."});
+      const now=new Date();
+      const [row]=await tx.update(schema.reports).set({...assessment,status:"completed",completedAt:now,updatedAt:now,pdfKey:null,pdfGeneratedAt:null})
+        .where(eq(schema.reports.id,report.id)).returning();
+      await tx.insert(schema.auditLog).values({
+        id:newId("aud"),userId:context.user.id,entityType:"report",entityId:report.id,action:"completed",
+        detail:"Overall condition: "+assessment.generalCondition+"; overall cleanliness: "+assessment.generalCleanliness,
+      });
+      return row;
     });
-    return row;
   }),
 
   reopen: authed.input(z.object({ id: z.string() })).handler(async ({ input, context }) => {
@@ -808,6 +828,40 @@ export const reports = {
         )
         .orderBy(desc(schema.reports.inspectionDate));
     }),
+
+  /** Reserve only the chosen evidence row, without saving or removing unrelated rows. */
+  prepareEvidenceRow: authed.input(z.discriminatedUnion("kind",[
+    z.object({kind:z.literal("meter"),reportId:z.string(),row:z.object({
+      id:rowId,meterType:z.string().min(1).max(40),serialNumber:z.string().max(80).optional().nullable(),
+      reading:z.string().max(80).optional().nullable(),location:z.string().max(160).optional().nullable(),notes:z.string().max(500).optional().nullable(),
+    })}),
+    z.object({kind:z.literal("key"),reportId:z.string(),row:z.object({
+      id:rowId,description:z.string().min(1).max(160),quantity:z.number().int().min(0).max(99),notes:z.string().max(500).optional().nullable(),
+    })}),
+    z.object({kind:z.literal("alarm"),reportId:z.string(),row:z.object({
+      id:rowId,alarmType:z.string().min(1).max(40),status:z.enum(["working","not_working","missing","not_tested"]).optional().nullable(),
+      location:z.string().max(160).optional().nullable(),notes:z.string().max(500).optional().nullable(),
+    })}),
+  ])).handler(async({input,context})=>{
+    await loadReport(input.reportId,context.user.id,context.user.role);
+    return db.transaction(async tx=>{
+      const [report]=await tx.select().from(schema.reports).where(eq(schema.reports.id,input.reportId)).for("update");
+      if(!report)throw new ORPCError("NOT_FOUND");
+      assertEditable(report);
+      const [signed]=await tx.select({id:schema.signatures.id}).from(schema.signatures).where(eq(schema.signatures.reportId,report.id)).limit(1);
+      if(signed||await latestShare(report.id,tx))throw new ORPCError("CONFLICT",{message:"Use an unsigned revision to add new inspection evidence."});
+      const table=input.kind==="meter"?schema.meterReadings:input.kind==="key"?schema.keySets:schema.alarmChecks;
+      const prefix=input.kind==="meter"?"mtr_":input.kind==="key"?"key_":"alm_";
+      const {id,...values}=input.row;
+      if(!id.startsWith(prefix))throw new ORPCError("BAD_REQUEST",{message:"Invalid evidence row identifier."});
+      // Retrying a lost response must not overwrite an existing row or create a duplicate.
+      const inserted=await tx.insert(table).values({id,reportId:report.id,...values} as never).onConflictDoNothing().returning({id:table.id});
+      const [owned]=await tx.select({id:table.id}).from(table).where(and(eq(table.id,id),eq(table.reportId,report.id))).limit(1);
+      if(!owned)throw new ORPCError("CONFLICT",{message:"This evidence identifier is already in use."});
+      if(inserted.length)await tx.update(schema.reports).set({updatedAt:new Date(),pdfKey:null,pdfGeneratedAt:null}).where(eq(schema.reports.id,report.id));
+      return {id:owned.id};
+    });
+  }),
 
   meters: {
     save: authed

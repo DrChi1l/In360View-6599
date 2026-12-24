@@ -71,12 +71,15 @@ export function PhotoGrid({
   className,
   columns = "grid-cols-3 md:grid-cols-6",
   emptyLabel = "No photos yet.",
+  prepareScope,
 }: {
   scope: Scope;
   locked?: boolean;
   className?: string;
   columns?: string;
   emptyLabel?: string;
+  /** Persist a newly added evidence row only after files have actually been chosen. */
+  prepareScope?:()=>Promise<unknown>;
 }) {
   const queryClient = useQueryClient();
   const query = useReport(scope.reportId);
@@ -150,6 +153,12 @@ export function PhotoGrid({
     setFileErrors([]);
     beginPhotoPreparation(scope.reportId,list.length);
     setBusy((n) => n + list.length);
+    try{if(prepareScope)await prepareScope();}
+    catch(error){
+      setFileErrors([error instanceof Error?error.message:"Unable to prepare the evidence row. Please choose the photos again."]);
+      for(const _ of list)endPhotoPreparation(scope.reportId);
+      setBusy(n=>Math.max(0,n-list.length));return;
+    }
     await Promise.all(
       list.map(async (file) => {
         try {

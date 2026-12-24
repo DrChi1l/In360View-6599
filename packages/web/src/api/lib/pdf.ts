@@ -1540,8 +1540,13 @@ function ratingBadgeLayout(d:Doc,condition:string|null,cleanliness:string|null,w
     }
   }};
 }
+type GlossaryAnchor = {page:PDFPage;y:number};
+type GlossaryAnchors = {ratings:GlossaryAnchor;photos:GlossaryAnchor};
+
 /** Glossary matches actual In360View ratings, not a different grading scale. */
-function drawInventoryGlossary(d:Doc){
+function drawInventoryGlossary(d:Doc):GlossaryAnchors{
+  d.ensure(60);
+  const ratings={page:d.page,y:d.y};
   sectionHeading(d,"Glossary of terms");
   d.text("Condition and cleanliness are separate visual ratings. Use the written comments and evidence to understand each assessment.",{size:10,gapAfter:13});
   const groups=[
@@ -1578,6 +1583,8 @@ function drawInventoryGlossary(d:Doc){
     }
   });
   d.y=top-h-16;
+  d.ensure(60);
+  const photos={page:d.page,y:d.y};
   sectionHeading(d,"Photo and record terms",{space:60});
   for(const entry of [
     {title:"Taken",body:"The stored capture date and time, derived from the photograph or recorded at capture within the app. The label specifies UK time or photo-local time when known."},
@@ -1586,6 +1593,46 @@ function drawInventoryGlossary(d:Doc){
     {title:"Not recorded / unassessed",body:"No assessment was recorded for the field. This is different from N/A and does not establish whether an item was present, absent, clean or undamaged."},
     {title:"Recorded change and tenant objections",body:"Change labels describe recorded differences, including damage, missing items or cleaning required; they do not assign liability. Tenant objections record a submitted disagreement, separately from the clerk's assessment."},
   ])legalBlock(d,entry.title,entry.body);
+  return {ratings,photos};
+}
+
+/** Keep a compact colour key beside every room's own ratings, including continuations.
+ * The key is distinct from assessment badges and links to the full definitions.
+ */
+function drawRoomGlossary(d:Doc,anchors:GlossaryAnchors){
+  const size=8,rowH=14,pad=6,height=48;
+  d.ensure(height+8);
+  const top=d.y;
+  d.page.drawRectangle({x:M.left,y:top-height,width:CONTENT_W,height,color:TINT,borderColor:RULE,borderWidth:.45});
+  const link=(text:string,x:number,anchor:GlossaryAnchor)=>{
+    const w=d.bold.widthOfTextAtSize(text,size);
+    d.page.drawText(text,{x,y:top-11,size,font:d.bold,color:BRAND});
+    d.page.drawLine({start:{x,y:top-12.5},end:{x:x+w,y:top-12.5},thickness:.45,color:BRAND});
+    if(!d.measuring){
+      const annot=d.doc.context.obj({Type:"Annot",Subtype:"Link",Rect:[x-2,top-15,x+w+2,top-1],Border:[0,0,0],Dest:[anchor.page.ref,"FitH",anchor.y+3]});
+      d.page.node.addAnnot(d.doc.context.register(annot));
+    }
+    return w;
+  };
+  const x=M.left+pad;
+  const ratingsWidth=link("Rating glossary",x,anchors.ratings);
+  link("Photo and record terms",x+ratingsWidth+17,anchors.photos);
+  const rows=[
+    {heading:"Condition key",labels:CONDITION_LABELS,keys:["excellent","good","fair","poor","damaged","na"]},
+    {heading:"Cleanliness key",labels:CLEANLINESS_LABELS,keys:["clean","generally_clean","fair","poor","very_poor","na"]},
+  ];
+  rows.forEach((row,i)=>{
+    const y=top-26-i*rowH;
+    d.page.drawText(row.heading,{x,y,size,font:d.regular,color:INK_MID});
+    let at=x+68;
+    for(const key of row.keys){
+      const value=label(row.labels,key),w=d.bold.widthOfTextAtSize(value,size)+9,tint=RATING_TINTS[RATING_TONES[key]??"neutral"];
+      d.page.drawRectangle({x:at,y:y-2,width:w,height:12,color:tint.fill});
+      d.page.drawText(value,{x:at+4,y,size,font:d.bold,color:tint.ink});
+      at+=w+4;
+    }
+  });
+  d.y-=height+8;
 }
 
 function drawRoomRatingSchedule(d:Doc,data:PdfReportData){
@@ -1680,7 +1727,7 @@ function itemEntry(d: Doc, number: string, item: PdfReportData["rooms"][number][
 type RoomBlock = { draw: (d: Doc) => void; continuation?: string; firstRow?: (d:Doc)=>void };
 
 /** Pack short rooms whole, and long rooms in whole item blocks when possible. */
-function drawPaginatedRoom(d:Doc,title:string,heading:(d:Doc)=>void,blocks:RoomBlock[]){
+function drawPaginatedRoom(d:Doc,title:string,heading:(d:Doc)=>void,blocks:RoomBlock[],continuedReference?:(d:Doc)=>void){
   const roomStart=A4.h-M.top, capacity=roomStart-M.bottom;
   const whole=d.measure(doc=>{heading(doc);for(const block of blocks)block.draw(doc);});
   const gap=(d.y===roomStart?0:14);
@@ -1698,12 +1745,16 @@ function drawPaginatedRoom(d:Doc,title:string,heading:(d:Doc)=>void,blocks:RoomB
   if(d.y!==roomStart)d.y-=gap;
   let activeItem:string|undefined;
   let pageStart=d.y;
+  const continuationHeader=(target:Doc)=>{
+    sectionHeading(target,title+" (continued)",{outline:false,space:0});
+    continuedReference?.(target);
+  };
   const continuation=()=>{
-    sectionHeading(d,title+" (continued)",{outline:false,space:0});
+    continuationHeader(d);
     if(activeItem)d.text(activeItem+" (continued)",{size:10,font:d.bold,colour:BRAND_900,gapAfter:6});
     pageStart=d.y;
   };
-  const continuedCapacity=capacity-d.measure(doc=>sectionHeading(doc,title+" (continued)",{outline:false,space:0})).used;
+  const continuedCapacity=capacity-d.measure(continuationHeader).used;
   d.onContinuation=continuation;
   try{
     heading(d);
@@ -1729,6 +1780,7 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
   const standalone=data.report.type==="inventory_only";
   const title=standalone?"Clerk’s sign-off":usesInventoryLayout(data)?"Sign-off & declarations":"Declaration & signatures";
   const blocks:RoomBlock[]=[];
+  const missingImageBlocks:RoomBlock[]=[];
   let missingSignatures=0;
   const cards:{sig:PdfReportData["signatures"][number];image:PDFImage}[]=[];
   for(const sig of data.signatures) {
@@ -1745,7 +1797,7 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
       target.text([sig.signerEmail,"Signed "+ukDateTime(sig.signedAt)].filter(Boolean).join(" · "),{size:9,gapAfter:6});
       if(sig.statement) target.text(sig.statement,{size:9,gapAfter:6});
     };
-    blocks.push({continuation:signer,firstRow:writeText,draw:target=>{
+    (image?blocks:missingImageBlocks).push({continuation:signer,firstRow:writeText,draw:target=>{
       writeText(target);
       if(image){
         const w=186,h=68,pad=6;
@@ -1788,7 +1840,11 @@ async function drawSignatures(d: Doc, data: PdfReportData, doc: PDFDocument, rea
   }
   const signedRoles=new Set(data.signatures.map(s=>s.signerRole));
   const pending=data.report.type==="mid_term"?[]:(data.report.type==="inventory_only"?["clerk"]:["clerk","tenant"]).filter(role=>!signedRoles.has(role)).map(role=>ROLE_LABELS[role]);
-  blocks.push({draw:target=>{
+  // Retain unavailable signing records, but show actual signature images last.
+  blocks.unshift(...missingImageBlocks);
+  // Show status and pending signatures before the actual cards. No trailing
+  // status-only overflow page may follow a recorded signature.
+  blocks.unshift({draw:target=>{
   if(data.report.type==="mid_term") target.text("Tenant signature is optional and records attendance only; it is not a requirement for issuing this inspection.",{size:9,colour:INK_SOFT,gapAfter:7});
   if(data.tenantDeadlineAt) target.text("Review period ended "+ukDateTime(new Date(data.tenantDeadlineAt))+". No tenant signature was received. No tenant agreement is implied.",{size:10,font:target.bold,gapAfter:8});
   if(data.clerkCopy&&!standalone&&!data.tenantDeadlineAt) target.text("Clerk-signed copy issued without tenant signature. No tenant agreement is implied.",{size:10,font:target.bold,gapAfter:8});
@@ -1965,8 +2021,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
 
   const checklist = data.report.type === "mid_term" && data.rooms.some(room => room.roomType === checklistRoomType);
   const contentsIndex=midTerm?undefined:d.pages.length-1;
-  const overviewTop=A4.h-M.top;
-  let deferredOverview:{page:PDFPage;height:number}|undefined;
+  let glossaryAnchors:GlossaryAnchors|undefined;
   if (midTerm) {
     if (!checklist) drawSummary(d, data);
     else {
@@ -1983,12 +2038,11 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     }
   } else {
     if(inventoryLayout) {
-      const height=d.measure(draft=>drawInventorySummary(draft,data,false)).required;
-      if(height<=overviewTop-M.bottom){
-        // Reserve the overview page; the exact contents height depends on final pagination.
-        deferredOverview={page:d.page,height};
-        d.outline.push({title:"Inspection overview",page:d.pageNumber});
-      }else drawInventorySummary(d,data);
+      // Explain the report's ratings and evidence labels before showing assessments.
+      // Contents pages are inserted ahead of the glossary after final pagination.
+      glossaryAnchors=drawInventoryGlossary(d);
+      d.newPage();
+      drawInventorySummary(d,data);
     }else {
       drawSummary(d,data);
       d.text("Photo references identify the evidence associated with each entry.",{size:9,colour:INK_SOFT,gapAfter:5});
@@ -2025,7 +2079,6 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   };
 
   if(inventoryLayout){
-    drawInventoryGlossary(d);
     drawRoomRatingSchedule(d,data);
     d.newPage();
   }
@@ -2120,11 +2173,13 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
         });
       }
       if(!split.recorded.length&&!split.unassessed.length)blocks.push({draw:doc=>doc.text("No item entries recorded.",{size:9,gapAfter:8})});
+      const roomGlossary=(target:Doc)=>{if(glossaryAnchors)drawRoomGlossary(target,glossaryAnchors);};
       drawPaginatedRoom(d,title,doc=>{
         sectionHeading(doc,title,{space:0,roomId:room.id});
+        roomGlossary(doc);
         drawRatingBadges(doc,room.condition,room.cleanliness);
         if(room.notes?.trim())doc.text(room.notes,{size:10,gapAfter:8});
-      },blocks);
+      },blocks,roomGlossary);
       continue;
     }
     d.y-=5;
@@ -2229,11 +2284,8 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
     },blocks);
     if(!d.compactCheckIn) d.newPage();
   }
-  const missingSignatures=(!midTerm || data.signatures.length || data.tenantReview)?await drawSignatures(d, data, doc, readObject):0;
-
-  if(d.compactCheckIn)d.ensure(300);else d.newPage();
+  let missingSignatures=0;
   if(inventoryLayout){
-    drawInventoryGuidance(d,data);
     if(unassessedRegister.length){
       const registerHeight=75+unassessedRegister.reduce((height,row)=>height+35+d.wrap(row.refs.join("  ·  "),d.regular,9,CONTENT_W).length*13,0);
       if(d.y-M.bottom<Math.min(registerHeight,d.compactCheckIn?105:290)) d.newPage();
@@ -2250,13 +2302,22 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
         }
       }
     }
-  }else drawFrontMatter(d,data.report.type);
-  const contentsHeight=49+d.outline.length*16+16;
-  const sharedOverviewPage=deferredOverview&&d.outline.length<=CONTENTS_ROWS
-    &&overviewTop-contentsHeight-deferredOverview.height>=M.bottom;
-  if(sharedOverviewPage){
-    drawContentsPage(d,deferredOverview.page,d.outline,0,1,overviewTop);
-  }else if(contentsIndex!==undefined){
+    // Put the factual notice, safety and review guidance immediately before
+    // the declaration, so the signature is the final section of the report.
+    d.ensure(300);
+    drawInventoryGuidance(d,data);
+    d.newPage();
+    missingSignatures=await drawSignatures(d,data,doc,readObject);
+  }else{
+    // Check-out and mid-term also keep legal guidance before signatures.
+    if(d.y!==A4.h-M.top)d.newPage();
+    drawFrontMatter(d,data.report.type);
+    if(!midTerm || data.signatures.length || data.tenantReview){
+      if(d.y!==A4.h-M.top)d.newPage();
+      missingSignatures=await drawSignatures(d,data,doc,readObject);
+    }
+  }
+  if(contentsIndex!==undefined){
     const count=Math.max(1,Math.ceil(d.outline.length/CONTENTS_ROWS));
     for(const entry of d.outline) if(entry.page>contentsIndex) entry.page+=count;
     for(let i=0;i<count;i++){
@@ -2268,14 +2329,6 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
       const start=i*CONTENTS_ROWS;
       drawContentsPage(d,page,d.outline.slice(start,start+CONTENTS_ROWS),i,count);
     }
-  }
-  if(deferredOverview){
-    const previousPage=d.page,previousY=d.y;
-    d.page=deferredOverview.page;
-    d.y=sharedOverviewPage?overviewTop-contentsHeight:overviewTop;
-    drawInventorySummary(d,data,false);
-    d.page=previousPage;
-    d.y=previousY;
   }
   linkFindingsToRooms(d,findingLinks);
   if (midTerm) {

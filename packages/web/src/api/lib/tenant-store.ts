@@ -68,6 +68,7 @@ export function serialiseSnapshot(input: TenantCreate) {
 export async function createTenantReport(input: TenantCreate, sourceReportId?: string, writer: Pick<typeof db, "insert"> = db) {
   const snapshot = serialiseSnapshot(input);
   const token = randomBytes(32).toString("base64url");
+  const dueAt = sourceReportId ? tenantReviewDueAt() : null;
   await writer.insert(tenantReports).values({
     id: randomBytes(16).toString("hex"),
     tokenHash: digest(token),
@@ -77,9 +78,9 @@ export async function createTenantReport(input: TenantCreate, sourceReportId?: s
     response: JSON.stringify(emptyResponse),
     sentTo: null,
     sentAt: null,
-    reviewDueAt: sourceReportId ? tenantReviewDueAt() : null,
+    reviewDueAt: dueAt,
   });
-  return { token, url: tenantLinkUrl(token) };
+  return { token, url: tenantLinkUrl(token), dueAt: dueAt?.toISOString() ?? null };
 }
 
 export type ReviewReader = Pick<typeof db, "select">;
@@ -120,6 +121,7 @@ export async function issueTenantLink(input: TenantCreate, sourceReportId: strin
   if(reviewDeadlinePassed(existing))throw new ORPCError("CONFLICT",{message:"The review period ended. Re-draft the report to send a new review."});
   const token = randomBytes(32).toString("base64url");
   const fresh = existing.revision === 0 ? serialiseSnapshot(input) : null;
+  const dueAt = existing.reviewDueAt ?? tenantReviewDueAt();
   const renewed = await tx
     .update(tenantReports)
     .set({
@@ -127,11 +129,11 @@ export async function issueTenantLink(input: TenantCreate, sourceReportId: strin
       ...(fresh ? { snapshot: fresh, snapshotHash: digest(fresh) } : {}),
       sentTo: existing.revision>0 ? existing.sentTo : null,
       sentAt: null,
-      reviewDueAt: existing.reviewDueAt ?? tenantReviewDueAt(),
+      reviewDueAt: dueAt,
     })
     .where(and(eq(tenantReports.id, existing.id), eq(tenantReports.revision, existing.revision), isNull(tenantReports.submittedAt), activeDeadline())).returning({id:tenantReports.id});
   if(!renewed.length) throw new ORPCError("CONFLICT",{message:"The tenant response changed. Refresh before resending."});
-  return { token, url: tenantLinkUrl(token) };
+  return { token, url: tenantLinkUrl(token), dueAt: dueAt.toISOString() };
  });
 }
 
@@ -160,6 +162,55 @@ export async function tenantInvitationAcceptedAt(share:{id:string;sentAt:Date|nu
   return receipt?timestamp:null;
 }
 
+/** An explicit acknowledgement of the current private link, distinct from email delivery and signature. */
+const receiptAction="recipient_acknowledged";
+export async function tenantReceiptAt(share:{id:string;tokenHash:string}, reader:ReviewReader=db) {
+  const [event]=await reader.select({createdAt:auditLog.createdAt}).from(auditLog).where(and(
+    eq(auditLog.entityType,invitationEntity),eq(auditLog.entityId,share.id),eq(auditLog.action,receiptAction),eq(auditLog.detail,share.tokenHash),
+  )).limit(1);
+  return event?.createdAt.toISOString() ?? null;
+}
+export async function acknowledgeTenantReceipt(token:string) {
+  if (!tenantTokenSchema.safeParse(token).success) throw new ORPCError("NOT_FOUND",{message:"This report link is not valid."});
+  return db.transaction(async tx=>{
+    const [share]=await tx.select().from(tenantReports).where(eq(tenantReports.tokenHash,digest(token))).for("update");
+    if(!share)throw new ORPCError("NOT_FOUND",{message:"This report link is not valid."});
+    const previous=await tenantReceiptAt(share,tx);
+    if(previous)return {receivedAt:previous};
+    const [event]=await tx.insert(auditLog).values({
+      id:newId("aud"),entityType:invitationEntity,entityId:share.id,action:receiptAction,detail:share.tokenHash,
+    }).returning({createdAt:auditLog.createdAt});
+    return {receivedAt:event.createdAt.toISOString()};
+  });
+}
+
+/** Only issue final-PDF access for this exact current private share and locked report. */
+async function tenantFinalPdfRecord(share:typeof tenantReports.$inferSelect) {
+  if(!share.sourceReportId || (!share.submittedAt&&!reviewDeadlinePassed(share))) return null;
+  const latest=await latestShare(share.sourceReportId);
+  if(latest?.id!==share.id || latest.tokenHash!==share.tokenHash)return null;
+  const [report]=await db.select({lockedAt:reports.lockedAt,status:reports.status,pdfKey:reports.pdfKey}).from(reports)
+    .where(eq(reports.id,share.sourceReportId)).limit(1);
+  if(!report?.lockedAt||!report.pdfKey || (share.submittedAt ? report.status!=="signed" : !["completed","signed"].includes(report.status)))return null;
+  const [event]=await db.select({detail:auditLog.detail}).from(auditLog).where(and(
+    eq(auditLog.entityType,"tenant_review"),eq(auditLog.entityId,share.id),
+    eq(auditLog.action,share.submittedAt?"finalised":"finalised_no_response"),
+  )).limit(1);
+  if(!event?.detail)return null;
+  try{
+    const final=JSON.parse(event.detail) as {key?:string;at?:string;dueAt?:string};
+    if(final.key!==report.pdfKey||typeof final.at!=="string"||!Number.isFinite(Date.parse(final.at)))return null;
+    if(!share.submittedAt&&final.dueAt!==share.reviewDueAt?.toISOString())return null;
+    return {key:report.pdfKey,at:final.at};
+  }catch{return null;}
+}
+export async function downloadTenantFinalPdf(token:string) {
+  const share=await tenantShare(token);
+  const final=await tenantFinalPdfRecord(share);
+  if(!final)throw new ORPCError("NOT_FOUND",{message:"The final report is not available yet."});
+  return {downloadUrl:await presignGet(final.key,300,true)};
+}
+
 /** What the tenant did with the link for a report, for the inspector (never exposes the link). */
 export async function getTenantStatusForReport(sourceReportId: string) {
   const share = await latestShare(sourceReportId);
@@ -168,6 +219,7 @@ export async function getTenantStatusForReport(sourceReportId: string) {
     sentTo: share.sentTo,
     sentAt: share.sentAt?.toISOString() ?? null,
     invitationAcceptedAt: await tenantInvitationAcceptedAt(share),
+    receiptConfirmedAt: await tenantReceiptAt(share),
     submittedAt: share.submittedAt?.toISOString() ?? null,
     dueAt: share.reviewDueAt?.toISOString() ?? null,
   };
@@ -245,6 +297,8 @@ export async function getTenantReport(token: string) {
   const signature = response.signatureAssetId ? assetById.get(response.signatureAssetId) : null;
   return {
     schemaVersion: 1 as const,
+    receiptConfirmedAt: await tenantReceiptAt(share),
+    finalisedAt: (await tenantFinalPdfRecord(share))?.at ?? null,
     report: JSON.parse(share.snapshot) as TenantSnapshot,
     tenant: {
       ...response,
@@ -501,3 +555,4 @@ export async function redraftTenantReview(reportId:string,shareId:string,input:T
  });
  return {token,url:tenantLinkUrl(token)};
 }
+

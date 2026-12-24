@@ -59,6 +59,26 @@ const pageText=(page:ReturnType<PDFDocument["getPage"]>)=>{
   return Array.from(operators.matchAll(/<([0-9a-f]+)> Tj/gi),m=>Buffer.from(m[1],"hex").toString("latin1"));
  }).join(" ");
 };
+function verifyGlossaryOrder(pdf:PDFDocument,multipleContentsPages=false){
+ const pages=pdf.getPages(),texts=pages.map(pageText);
+ assert(texts[1].startsWith("Report contents "),"Contents must start immediately after the cover");
+ const glossary=texts.findIndex(t=>t.startsWith("Glossary of terms "));
+ const photoTerms=texts.findIndex((t,i)=>i>=glossary&&t.includes("Photo and record terms"));
+ const overview=texts.findIndex(t=>t.startsWith("Inspection overview Recorded")||t.startsWith("Inspection overview A record"));
+ assert(glossary>1&&photoTerms>=glossary&&overview>photoTerms,"Contents, glossary, photo terms and overview must appear in order");
+ if(glossary===photoTerms)assert(texts[glossary].indexOf("Glossary of terms")<texts[glossary].indexOf("Photo and record terms"));
+ const contents=texts.slice(1,glossary);
+ assert(contents.every(t=>t.startsWith("Report contents ")||t.startsWith("Report contents (continued) ")),"Contents pages must precede the glossary");
+ assert.equal(contents.length>1,multipleContentsPages,"Contents should expand to multiple pages as needed");
+ const contentsText=contents.join(" ");
+ for(const [title,index] of [["Glossary of terms",glossary],["Photo and record terms",photoTerms],["Inspection overview",overview]] as const){
+  assert(contentsText.includes(title+" "+(index+1)+" "),"Incorrect contents page number for "+title);
+  const contentsPage=pages.slice(1,glossary).find(p=>pageText(p).includes(title+" "+(index+1)+" "));
+  assert(contentsPage,"Missing contents entry for "+title);
+  const links=contentsPage.node.Annots()?.asArray().map(ref=>pdf.context.lookup(ref,PDFDict))??[];
+  assert(links.some(a=>String(a.lookupMaybe(PDFName.of("Dest"),PDFArray)?.get(0))===String(pages[index].ref)),"Incorrect contents destination for "+title);
+ }
+}
 // New glossary, room overview, declarations and practical guidance are rendered from actual report fields.
 const guideData={...sample,report:{...sample.report,tenancyStartDate:"2026-11-18",tenantPresent:false},meters:[{meterType:"water",reading:null,serialNumber:null,location:"Outside",notes:"Access cover could not be opened."}],photos:[],signatures:[
  {...sample.signatures[0],storageKey:"fixture/available.png"},
@@ -83,14 +103,7 @@ for(const type of ["check_in","inventory_only"]){
      ...Array.from({length:manyRooms?33:0},(_,i)=>({...sample.rooms[0],id:"room-"+i,name:"Fictional room "+i,items:[]}))]};
   const pdf=await PDFDocument.load(await buildReportPdf(data,reader));
   const pages=pdf.getPages(),texts=pages.map(pageText);
-  assert(texts[1].startsWith("Report contents "),"Contents must start immediately after the cover");
-  const overview=texts.findIndex(t=>t.startsWith("Inspection overview Recorded")||
-    t.startsWith("Inspection overview A record")||t.includes("Inspection overview Recorded at the start")||
-    t.includes("Inspection overview A record of the contents"));
-  assert(overview>=1,"Expected a rendered inspection overview");
-  assert.equal(overview===1,!manyRooms,"Use one page for contents and overview only when both fit");
-  if(overview===1)assert(texts[1].indexOf("Report contents")<texts[1].lastIndexOf("Inspection overview"));
-  else assert(texts.slice(1,overview).every(t=>t.startsWith("Report contents ")));
+  verifyGlossaryOrder(pdf,manyRooms);
   const start=texts.findIndex(t=>t.startsWith("Key findings "));
   const keys=texts.findIndex(t=>t.startsWith(type==="inventory_only"?"Keys, readings & alarm observations ":"Keys, meters & alarms "));
   assert(start>1&&keys>start,"Expected a dedicated Key findings section before keys: "+type);
@@ -112,6 +125,48 @@ for(const type of ["check_in","inventory_only"]){
  console.log("Key findings link and pagination smoke passed:",type);
 }
 
+// Every room and evidence continuation includes the compact key, with internal
+// destinations pointing to the two full glossary headings, not external URLs.
+for(const type of ["check_in","inventory_only"] as const){
+ const rooms=[
+   {...sample.rooms[0],name:"Kitchen",items:Array.from({length:16},(_,i)=>({
+     ...sample.rooms[0].items[0],id:"room-item-"+i,name:"Wall section "+(i+1),condition:"fair",cleanliness:"clean",notes:"Recorded comment. ".repeat(35),
+   }))},
+   {...sample.rooms[0],id:"bedroom",name:"Bedroom",items:[]},
+ ];
+ const data:PdfReportData={...sample,report:{...sample.report,type},photos:[],signatures:[],rooms};
+ const pdf=await PDFDocument.load(await buildReportPdf(data,reader));
+ const pages=pdf.getPages(),texts=pages.map(pageText);
+ const glossary=texts.findIndex(t=>t.startsWith("Glossary of terms "));
+ const roomPages=texts.flatMap((t,i)=>t.includes("Rating glossary")?[i]:[]);
+ assert(roomPages.length>=3,"Expected visible legend on several room pages, including continuation");
+ const continuations=texts.flatMap((t,i)=>i>glossary&&t.startsWith("01 / Kitchen (continued)")?[i]:[]);
+ assert(continuations.length>=1&&continuations.every(i=>roomPages.includes(i)),"Room continuations lost the rating key");
+ assert(roomPages.some(i=>texts[i].includes("02 / Bedroom")),"Second room lost the rating key");
+ for(const i of roomPages){
+   assert(texts[i].includes("Condition key Excellent Good Fair Poor Damaged N/A"),"Missing complete condition legend");
+   assert(texts[i].includes("Cleanliness key Clean Generally clean Fair Poor Very poor N/A"),"Missing complete cleanliness legend");
+   const anchors=pages[i].node.Annots()?.asArray().map(ref=>pdf.context.lookup(ref,PDFDict).lookupMaybe(PDFName.of("Dest"),PDFArray))
+      .filter(dest=>dest&&String(dest.get(0))===String(pages[glossary].ref)&&String(dest.get(1))==="/FitH")??[];
+   assert(anchors.length>=2&&new Set(anchors.map(a=>String(a!.get(2)))).size===2,"Rating and photo reference links should target both distinct headings");
+ }
+ const text=texts.slice(glossary).join(" ");
+ const sections=["Disclaimer & inspection scope","Safety & supporting records","Reviewing the report",
+    ...(type==="check_in"?["Guidance for tenants","Care during the tenancy"]:[]),
+    type==="check_in"?"Sign-off & declarations":"Clerk\x92s sign-off"];
+ const indexes=sections.map(title=>text.indexOf(title));
+ assert(indexes.every((index,i)=>index>=0&&(i===0||index>indexes[i-1])),"Legal guidance must precede the declaration");
+ assert(texts.at(-1)?.startsWith(type==="check_in"?"Sign-off & declarations":"Clerk\x92s sign-off"),"Signature declaration must be the final report section");
+ console.log("Compact glossary, continuation anchors and closing declaration passed:",type);
+}
+// Template Studio custom cover presets must preserve the same report section order.
+for(const type of ["check_in","inventory_only"] as const){
+ for(const preset of ["signature","editorial","split","ledger","panorama"] as const){
+  const data:PdfReportData={...sample,report:{...sample.report,type},photos:[],signatures:[],reportTemplate:{preset,font:"sans",accent:"#12065C",title:"",photoFit:"contain",showCoverPhoto:true}};
+  verifyGlossaryOrder(await PDFDocument.load(await buildReportPdf(data,reader)));
+ }
+ console.log("Glossary and linked contents order passed in all templates:",type);
+}
 // Postal cover address is rendered in component order, with an atomic postcode.
 const coverRows=(page:ReturnType<PDFDocument["getPage"]>)=>{
  const contents=page.node.Contents();
@@ -165,6 +220,52 @@ for(const preset of ["signature","editorial","split","ledger","panorama"] as con
  assert(at>=0&&rows.slice(at+1,at+4).join(" ").includes(recipientName),"Template missing correct recipient: "+preset);
  assert(!rows.includes("PREPARED BY"));
  console.log("Prepared-for template passed:",preset);
+}
+// Signed PDFs end with actual signature artwork, not with legal notes or
+// status-only overflow. Verify every report type and configurable cover preset.
+function assertLastSignaturePage(pdf:PDFDocument,type:string,expectedImages:number){
+ const pages=pdf.getPages(),texts=pages.map(pageText),last=pages.at(-1)!;
+ const title=type==="check_in"?"Sign-off & declarations":type==="inventory_only"?"Clerk\x92s sign-off":"DECLARATION & SIGNATURES";
+ assert(texts.at(-1)?.startsWith(title),"The last report page must contain the declaration: "+type);
+ const contents=last.node.Contents();
+ const streams=contents instanceof PDFArray?contents.asArray().map(ref=>last.doc.context.lookup(ref)):[contents];
+ const operators=streams.flatMap(obj=>obj instanceof PDFRawStream?[Buffer.from(decodePDFRawStream(obj).decode()).toString("latin1")]:[]).join(" ");
+ const count=Array.from(operators.matchAll(/\/[\w-]+ Do\b/g)).length;
+ assert.equal(count,expectedImages,"The final page must visibly draw the expected signature images: "+type);
+ const actualBody=texts.filter(t=>!t.startsWith("Report contents")).join(" ");
+ const disclaimer=type==="check_in"||type==="inventory_only"?"Disclaimer & inspection scope":"DISCLAIMER & INSPECTION SCOPE";
+ const legalAt=actualBody.indexOf(disclaimer),signAt=actualBody.indexOf(title);
+ assert(legalAt>=0&&signAt>legalAt,"Legal guidance must be before sign-off: "+type);
+ if(type!=="mid_term"){
+  const contentsText=texts.filter(t=>t.startsWith("Report contents")).join(" ");
+  const entry=type==="check_out"?"Declaration & signatures":title;
+  const headingPage=texts.findIndex(t=>t.startsWith(title))+1;
+  assert(contentsText.includes(entry+" "+headingPage+" "),"Contents must reference the final declaration section: "+type);
+ }
+}
+for(const type of ["check_in","check_out","mid_term","inventory_only"] as const){
+ const signatures=type==="inventory_only"?[reviewed.signatures[0]]:reviewed.signatures;
+ for(const preset of [null,"signature","editorial","split","ledger","panorama"] as const){
+  const data:PdfReportData={...sample,report:{...sample.report,type,status:"signed",lockedAt:now},photos:[],signatures,
+    strictSignatures:true,...(preset?{reportTemplate:{preset,font:"sans",accent:"#12065C",title:"",photoFit:"contain",showCoverPhoto:true}}:{})};
+  const pdf=await PDFDocument.load(await buildReportPdf(data,reader));
+  // The fixture has no logo or evidence: Do operations are signature drawings only.
+  assertLastSignaturePage(pdf,type,signatures.length);
+ }
+ console.log("Final signature artwork, legal order and template pagination passed:",type);
+}
+// Long tenant observations and lengthy declarations still leave the last
+// page for the actual signature (not an extra legal/status page).
+for(const type of ["check_in","check_out"] as const){
+ const tenantReview={...reviewed.tenantReview!,groups:reviewed.tenantReview!.groups.map(g=>({
+  ...g,comments:Array.from({length:42},(_,i)=>"Long fictional feedback "+i+" "+("Detailed observation about the inspected item. ".repeat(14))),
+ }))};
+ const signatures=reviewed.signatures.map((sig,i)=>i===1?{...sig,statement:"Long fictional statement. ".repeat(500)}:sig);
+ const data:PdfReportData={...reviewed,report:{...reviewed.report,type},photos:[],logoBytes:undefined,signatures,tenantReview};
+ const pdf=await PDFDocument.load(await buildReportPdf(data,reader));
+ assertLastSignaturePage(pdf,type,1);
+ assert(pdf.getPages().map(pageText).join(" ").includes("Long fictional feedback 41"),"Long tenant feedback was truncated");
+ console.log("Long tenant feedback and signature continuation passed:",type);
 }
 // Missing-photo and tall-photo covers must remain renderable, including mid-term.
 const tall=new PNG({width:24,height:48});tall.data.fill(255);

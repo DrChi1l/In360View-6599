@@ -61,6 +61,7 @@ export function TenantShare({reportId,completed,canInvite,clerkSigned,locked,ema
   <Button type="submit" disabled={!completed||!clerkSigned||send.isPending||review.isLoading||review.isError||!email.trim()}>{send.isPending?"Sending…":r?.status==="open"?"Resend signing link by email":"Email signing link to tenant"}</Button>
  </form>}
  {receipt&&<p className="text-xs text-ok" role="status">Email accepted for delivery to {receipt}.</p>}
+ {r?.receiptConfirmedAt&&<p className="text-xs text-ok" role="status">Recipient acknowledged receipt {new Date(r.receiptConfirmedAt).toLocaleString("en-GB",{timeZone:"Europe/London"})} UK time (not a signature).</p>}
  {send.data&&!send.data.emailed&&<p className="text-xs text-danger" role="alert">{send.data.emailError??"Email was not sent. Check the address and try again."}</p>}
  {r?.status==="submitted"&&<><p className="text-sm">{r.name} · {r.approval==="approved"?"Approved":r.approval==="with_observations"?"Signed with observations":"Signed response"}</p><p className="text-xs">{new Date(r.submittedAt!).toLocaleString("en-GB")}</p>{r.signatureUrl&&<img alt="Tenant signature" src={r.signatureUrl} className="h-16 object-contain"/>}<p className="text-xs font-medium text-brand-800">Tenant signature locked · {r.finalisedAt?"Final report issued":"Signed response received"}</p>
  <p className="text-xs">{r.groups.filter(g=>g.history.length).length} of {r.groups.length} feedback groups reviewed</p>
@@ -80,3 +81,4 @@ export function TenantShare({reportId,completed,canInvite,clerkSigned,locked,ema
  {(r?.status==="submitted"||r?.status==="deadline_passed")&&r.finalisedAt&&<div className="space-y-2 rounded-lg border border-ink-200 p-3"><p className="font-semibold text-sm">Send final report by email</p><Input type="email" aria-label="Final report recipient" placeholder="Enter recipient email" value={recipient} onChange={e=>{setRecipient(e.target.value);emailFinal.reset();}}/><Button disabled={emailFinal.isPending||!recipient.trim()} onClick={()=>emailFinal.mutate({reportId,to:recipient.trim()})}>{emailFinal.isPending?"Sending…":"Send final report"}</Button>{emailFinal.isSuccess&&<p className="text-sm text-ok">Email accepted for delivery.</p>}</div>}
  <ErrorNote error={review.error??send.error??decide.error??pdf.error??preview.error??prepare.error??finalise.error??emailFinal.error}/></Card>
 }
+

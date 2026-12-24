@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { tenantInvitation } from "../src/api/lib/tenant-invitation";
 import { mock, test } from "bun:test";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
@@ -26,11 +27,12 @@ mock.module("../src/api/lib/supabase-auth",()=>({
     ? {id:ownerId,email:"inspector@example.invalid",role:"clerk"}:null,
 }));
 const assets =new Map<string, Uint8Array>();
+const signedReads:{key:string;ttl:number;attachment:boolean}[]=[];
 let shouldFailSignatureOnce = true;
 mock.module("../src/api/database", () => ({ db }));
 mock.module("../src/api/lib/s3", () => ({
   s3: { send: async () => { throw new Error("Unexpected storage request"); } },
-  presignGet: async () => "https://tenant-fixture.invalid/photo",
+  presignGet: async (key:string,ttl:number,attachment=false) => {signedReads.push({key,ttl,attachment});return "https://tenant-fixture.invalid/photo";},
   presignPut: async () => { throw new Error("Unexpected direct upload"); },
   presignSizedPut: async () => { throw new Error("Unexpected booking PDF upload"); },
   getBoundedObject: async () => { throw new Error("Unexpected booking PDF read"); },
@@ -89,8 +91,17 @@ test("Tenant photo and signature persist across draft reload and immutable signe
     await db.update(schema.reports).set({lockedAt:new Date()}).where(eq(schema.reports.id,"fixture"));
     await assert.rejects(publish,/unlocked/i);
     await db.update(schema.reports).set({lockedAt:null}).where(eq(schema.reports.id,"fixture"));
-    const {token:stale} = await publish();
-    const {token} = await publish();
+    const {token:stale,dueAt:deadline} = await publish();
+    const initialRead=await client.tenantReport.get({token:stale});
+    assert.equal(initialRead.receiptConfirmedAt,null);
+    assert.equal(initialRead.finalisedAt,null);
+    const oldReceipt=await client.tenantReport.acknowledgeReceipt({token:stale,acknowledged:true});
+    assert.equal((await client.tenantReport.get({token:stale})).receiptConfirmedAt,oldReceipt.receivedAt);
+    const {token,dueAt:renewedDeadline} = await publish();
+    assert.equal(renewedDeadline,deadline,"Resending must not extend the review deadline.");
+    await assert.rejects(()=>client.tenantReport.acknowledgeReceipt({token:stale,acknowledged:true}));
+    await assert.rejects(()=>client.tenantReport.downloadFinal({token:stale}));
+    assert.equal((await client.tenantReport.get({token})).receiptConfirmedAt,null,"The new invitation has its own receipt.");
     await store.recordTenantInvitationAccepted("fixture",stale,"wrong@example.invalid");
     assert.equal((await store.getTenantStatusForReport("fixture") as {sentAt?:string|null}).sentAt,null);
     await store.recordTenantInvitationAccepted("fixture",token,"tenant@example.invalid");
@@ -100,6 +111,15 @@ test("Tenant photo and signature persist across draft reload and immutable signe
     assert.equal(sent.invitationAcceptedAt,sent.sentAt);
     assert.equal(await store.tenantInvitationAcceptedAt({id:"legacy",sentAt:new Date()}),null);
     const initial = await client.tenantReport.get({ token });
+    assert.equal(initial.receiptConfirmedAt,null,"Email provider acceptance is not tenant receipt.");
+    const acknowledged=await client.tenantReport.acknowledgeReceipt({token,acknowledged:true});
+    assert.equal((await client.tenantReport.acknowledgeReceipt({token,acknowledged:true})).receivedAt,acknowledged.receivedAt);
+    assert.equal((await store.getTenantStatusForReport("fixture") as {receiptConfirmedAt?:string|null}).receiptConfirmedAt,acknowledged.receivedAt);
+    const readAgain=await client.tenantReport.get({token});
+    assert.equal(readAgain.receiptConfirmedAt,acknowledged.receivedAt);
+    assert.equal(readAgain.revision,initial.revision);
+    assert.equal(readAgain.tenant.submittedAt,null);
+    await assert.rejects(()=>client.tenantReport.downloadFinal({token}));
     const picture = await sharp({create:{width:120,height:70,channels:3,background:"#537572"}}).jpeg().toBuffer();
     const photo = await client.tenantReport.savePhoto({ token, image:picture.toString("base64") });
     const ink = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><rect width="300" height="100" fill="white"/><path d="M15 80L100 20l22 50 65 -30 61 20" stroke="#12065C" stroke-width="6" fill="none"/></svg>')).png().toBuffer();
@@ -112,6 +132,7 @@ test("Tenant photo and signature persist across draft reload and immutable signe
     await assert.rejects(()=>store.issueTenantLink({schemaVersion:1,report:fixture.report},"fixture","other@example.invalid"),/same email/i);
     const draft = await client.tenantReport.get({ token });
     assert.equal(draft.status, "open");
+    assert.equal(draft.receiptConfirmedAt,acknowledged.receivedAt);
     assert.equal(draft.tenant.photos[0]?.assetId, photo.assetId);
     assert.equal(draft.tenant.signature?.assetId, signature.assetId);
     assert.equal(draft.tenant.comments[0]?.text, response.comments[0].text);
@@ -131,6 +152,21 @@ test("Tenant photo and signature persist across draft reload and immutable signe
     assert.equal(messages.length,1);
     const final = await client.tenantReport.get({ token });
     assert.equal(final.status, "submitted");
+    assert.equal(final.receiptConfirmedAt,acknowledged.receivedAt);
+    assert.equal(final.finalisedAt,null);
+    await assert.rejects(()=>client.tenantReport.downloadFinal({token}));
+    const signedShare=await store.latestShare("fixture");
+    const finalAt=new Date().toISOString();
+    const key="properties/fixture/reports/fixture/tenant-final/final.pdf";
+    await db.insert(schema.auditLog).values({id:"final-receipt-fixture",entityType:"tenant_review",entityId:signedShare!.id,action:"finalised",detail:JSON.stringify({key,at:finalAt})});
+    await assert.rejects(()=>client.tenantReport.downloadFinal({token}),"An audit event alone must not expose an unlocked PDF.");
+    await db.update(schema.reports).set({status:"signed",lockedAt:new Date(),pdfKey:"wrong.pdf"}).where(eq(schema.reports.id,"fixture"));
+    await assert.rejects(()=>client.tenantReport.downloadFinal({token}),"A mismatching PDF must not be exposed.");
+    await db.update(schema.reports).set({pdfKey:key}).where(eq(schema.reports.id,"fixture"));
+    assert.equal((await client.tenantReport.get({token})).finalisedAt,finalAt);
+    await client.tenantReport.downloadFinal({token});
+    assert.deepEqual(signedReads.at(-1),{key,ttl:300,attachment:true});
+    await assert.rejects(()=>client.tenantReport.downloadFinal({token:stale}));
     assert.equal(final.tenant.photos[0]?.assetId, photo.assetId);
     assert.equal(final.tenant.signature?.assetId, signature.assetId);
     await assert.rejects(() => client.tenantReport.save({ token, revision:final.revision, response }), (error: any) => error.code === "CONFLICT");
@@ -164,9 +200,30 @@ test("Tenant photo and signature persist across draft reload and immutable signe
     await capture(revised.id,"clerk","New revision clerk");
     assert.equal((await staff.signatures.list({reportId:"in-person"})).length,2);
     await assert.rejects(()=>staff.tenantReport.redraft({reportId:"fixture",shareId:"fixture"}),/Re-draft report/i);
+    // Match the existing no-response finalisation state: completed + locked, not signed.
+    await db.insert(schema.reports).values({id:"no-response",propertyId:"fixture",userId:ownerId,type:"check_in",status:"completed",tenantPresent:false});
+    const noResponse=await store.issueTenantLink({schemaVersion:1,report:fixture.report},"no-response");
+    const noShare=await store.latestShare("no-response");
+    const due=new Date(Date.now()-60_000);
+    const noKey="properties/fixture/reports/no-response/tenant-no-response/final.pdf";
+    await db.update(schema.tenantReports).set({reviewDueAt:due}).where(eq(schema.tenantReports.id,noShare!.id));
+    assert.equal((await client.tenantReport.get({token:noResponse.token})).status,"deadline_passed");
+    await assert.rejects(()=>client.tenantReport.downloadFinal({token:noResponse.token}));
+    await db.update(schema.reports).set({lockedAt:new Date(),pdfKey:noKey}).where(eq(schema.reports.id,"no-response"));
+    await db.insert(schema.auditLog).values({id:"no-response-final-audit",entityType:"tenant_review",entityId:noShare!.id,action:"finalised_no_response",detail:JSON.stringify({key:noKey,at:finalAt,dueAt:due.toISOString()})});
+    const expiredFinal=await client.tenantReport.get({token:noResponse.token});
+    assert.equal(expiredFinal.status,"deadline_passed");
+    assert.equal(expiredFinal.tenant.submittedAt,null);
+    assert.equal(expiredFinal.finalisedAt,finalAt);
+    await client.tenantReport.downloadFinal({token:noResponse.token});
+    assert.deepEqual(signedReads.at(-1),{key:noKey,ttl:300,attachment:true});
+    const msg=tenantInvitation("https://example.invalid/t/"+token,{address:"1 Fictional Road",reportType:"Check-In",reference:"CI-FICTIONAL",dueAt:"2027-07-01T13:25:00Z",tenantName:"Fictional <Tenant>",contactName:"Fixture Inspector",contactEmail:"inspector@example.invalid"});
+    assert(msg.html.includes("?step=receipt")&&msg.html.includes("?step=review")&&msg.html.includes("Fictional &lt;Tenant&gt;"));
+    assert(msg.text.includes("1 July 2027 at 14:25 (UK time)")&&msg.text.includes("does not imply that you agree"));
   } finally {
     globalThis.fetch=oldFetch;
     if(oldKey===undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY=oldKey;
     await pg.close();
   }
 }, 30_000);
+

@@ -1880,15 +1880,19 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   // Allocate an approximately 6 MB image budget, leaving headroom for text, branding and signatures.
   const evidenceCount=data.photos.length+(data.tenantReview?.groups.reduce((n,g)=>n+g.photos.length,0)??0)+1;
   const photoBudget=Math.min(110_000,Math.floor(5_500_000/Math.max(1,evidenceCount)));
+  // A cover fills a substantial portion of an A4 page; never let hundreds of
+  // small evidence images squeeze it down to a thumbnail-sized derivative.
+  // Preserve the original in storage and cap the extra PDF cost at 600 KB.
+  const coverBudget=600_000;
   const accelerated = !midTerm && evidenceCount-1>120;
   const inventoryEncoder=accelerated ? await (sharpModule ??= import("sharp").then(module => module.default).catch(() => null)) : null;
   if(accelerated)console.info("INVENTORY_PDF_IMAGE_PIPELINE",{photos:evidenceCount-1,encoder:inventoryEncoder?"native":"portable"});
   let processed=0,portableFallbacks=0;
-  const displayImage=async(bytes:Uint8Array,budget=photoBudget)=>{
-    const maxSide=budget===250_000?1800:1100,quality=budget===250_000?83:72;
+  const displayImage=async(bytes:Uint8Array,budget=photoBudget,isCover=false)=>{
+    const maxSide=isCover?2400:1100,quality=isCover?90:72;
     try {
       let jpeg:Uint8Array;
-      if (midTerm) jpeg=await encodeMidTermPhoto(bytes,maxSide,quality,budget);
+      if (midTerm||isCover) jpeg=await encodeMidTermPhoto(bytes,maxSide,quality,budget);
       else {
         const native=inventoryEncoder?await encodeLargeInventoryPhoto(inventoryEncoder,bytes,maxSide,quality,budget):null;
         if (accelerated&&!native) portableFallbacks++;
@@ -1904,14 +1908,14 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   };
   const missing = new Set<string>();
   let recoveredFromThumbnail = 0;
-  const renderStoredPhoto = async (photo: {storageKey:string;thumbKey?:string|null}, budget=photoBudget) => {
+  const renderStoredPhoto = async (photo: {storageKey:string;thumbKey?:string|null}, budget=photoBudget,isCover=false) => {
     const keys = [...new Set([photo.storageKey, photo.thumbKey].filter((key): key is string => Boolean(key)))];
     const read = (key: string) => readObject(key,AbortSignal.timeout(6500)).catch(() => null);
     const unreadable = new Set<string>();
     for (const key of keys) {
       const bytes = await read(key);
       if (!bytes?.length) { unreadable.add(key); continue; }
-      const image = await displayImage(bytes,budget);
+      const image = await displayImage(bytes,budget,isCover);
       if (image) { if (key !== photo.storageKey) recoveredFromThumbnail++; return image; }
     }
     // Retry a failed storage read once; don't repeatedly decode the same bad bytes.
@@ -1919,7 +1923,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
       await new Promise(resolve => setTimeout(resolve,100));
       for (const key of unreadable) {
         const bytes = await read(key);
-        const image = bytes?.length ? await displayImage(bytes,budget) : null;
+        const image = bytes?.length ? await displayImage(bytes,budget,isCover) : null;
         if (image) { if (key !== photo.storageKey) recoveredFromThumbnail++; return image; }
       }
     }
@@ -1932,7 +1936,7 @@ export async function buildReportPdf(data: PdfReportData, readObject: typeof get
   const coverChoice = data.reportTemplate?.showCoverPhoto === false ? null : data.property.frontPhotoKey
     ? { storageKey: data.property.frontPhotoKey, thumbKey: data.property.frontPhotoThumbKey }
     : midTerm || hasWideCover(data.report.type) ? null : pickCoverPhoto(data.photos, roomNameById);
-  const cover = coverChoice ? await renderStoredPhoto(coverChoice,midTerm?250_000:photoBudget) : null;
+  const cover = coverChoice ? await renderStoredPhoto(coverChoice,coverBudget,true) : null;
   if (coverChoice && !cover) missing.add("cover");
 
   d.newPage();

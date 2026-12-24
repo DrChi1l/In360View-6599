@@ -26,6 +26,7 @@ import {
 } from "../lib/tenant-contract";
 import {
   createTenantReport,
+  createTenantTestPreview,
   acknowledgeTenantReceipt,
   downloadTenantFinalPdf,
   getTenantReport,
@@ -512,6 +513,26 @@ export const tenantReport = {
       }catch{emailError="Email could not be sent. Copy the private link or resend.";}
     }
     return {...issued,emailed,sentTo:emailed?input.email??null:null,emailError};
+  }),
+  testEmail: authed.input(z.object({reportId:z.string()})).handler(async({input,context})=>{
+    const report=await loadReport(input.reportId,context.user.id,context.user.role);
+    // An isolated test can only be sent to the authenticated owner of this report.
+    if(report.userId!==context.user.id)throw new ORPCError("FORBIDDEN",{message:"Only the report owner can send a test invitation."});
+    if(!["check_in","check_out"].includes(report.type)||report.status==="draft")
+      throw new ORPCError("CONFLICT",{message:"Complete the check-in or check-out before testing."});
+    const address=z.string().email().safeParse(context.user.email?.trim().toLowerCase());
+    if(!address.success)throw new ORPCError("BAD_REQUEST",{message:"Your account does not have a valid email address."});
+    if(!emailConfigured())throw new ORPCError("CONFLICT",{message:"Email is not configured."});
+    await tenantLimit(context.headers,"staff-test-email",5,context.user.id);
+    const snapshot=await buildTenantSnapshot(report);
+    const test=await createTenantTestPreview(snapshot,address.data);
+    const details=await invitationDetails(report,snapshot,test.dueAt,address.data,context.user);
+    try {
+      await sendEmail({to:address.data,replyTo:context.user.email,...tenantInvitation(test.url,{...details,tenantName:context.user.name,testMode:true})});
+      return {emailed:true as const,sentTo:address.data,expiresAt:test.dueAt};
+    } catch {
+      throw new ORPCError("INTERNAL_SERVER_ERROR",{message:"The test email could not be confirmed. Check your inbox before trying again."});
+    }
   }),
   reviewedPdf: authed.input(z.object({reportId:z.string()})).handler(async({input,context})=>{
     const report=await loadReport(input.reportId,context.user.id,context.user.role);

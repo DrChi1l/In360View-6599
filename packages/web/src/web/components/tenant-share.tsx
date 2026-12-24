@@ -23,6 +23,7 @@ export function TenantShare({reportId,completed,canInvite,clerkSigned,locked,ema
  const mayApprove=!locked&&completed&&clerkSigned&&reviewDecided&&Boolean(reviewKey&&openedPreview===reviewKey);
 
  const send=useMutation(orpc.tenantReport.publish.mutationOptions({onSuccess:refresh}));
+ const testEmail=useMutation(orpc.tenantReport.testEmail.mutationOptions());
  const decide=useMutation(orpc.tenantReport.decide.mutationOptions({onSuccess:refresh}));
  const pdf=useMutation(orpc.tenantReport.reviewedPdf.mutationOptions({onSuccess:result=>{
    const status=review.data?.status;
@@ -46,6 +47,13 @@ export function TenantShare({reportId,completed,canInvite,clerkSigned,locked,ema
  const receipt=send.data?.emailed?(send.data.sentTo??email.trim()):r?.invitationAcceptedAt?r.sentTo:null;
  return <Card id="tenant-review" className="scroll-mt-24 space-y-3 p-4">{(finalise.isPending||pdf.isPending||preview.isPending)&&<ReportExportLoader label={finalise.isPending?"Approving and finalising…":preview.isPending?"Preparing PDF for approval…":"Preparing final PDF…"}/>}<h2 className="font-semibold">Tenant review</h2>
  <p className="text-xs text-ink-500">The tenant has seven days to submit a signed response. The original record is preserved.</p>
+ {completed&&<div className="rounded-lg border border-ink-200 p-3 space-y-2">
+  <h3 className="text-sm font-semibold">Try the tenant email first</h3>
+  <p className="text-xs text-ink-500">Send a private test to your own account email. It shows this inspection, expires after 24 hours, and cannot create a real tenant receipt or signature.</p>
+  <Button type="button" variant="outline" disabled={testEmail.isPending} onClick={()=>testEmail.mutate({reportId})}>{testEmail.isPending?"Sending test…":"Send test email to myself"}</Button>
+  {testEmail.isSuccess&&<p role="status" className="text-xs text-ok">Test email accepted for delivery to {testEmail.data.sentTo}. The real report is unchanged.</p>}
+  <ErrorNote error={testEmail.error}/>
+ </div>}
  {(!r||r.status!=="deadline_passed")&&<p role="status" className="text-sm font-medium">{r?.status==="submitted"?"Signed response received":r?.status==="open"?"Awaiting tenant submission":"Not yet shared"}</p>}
  {r&&(r.status==="open"||r.status==="deadline_passed")&&<TenantReviewDeadline status={r.status} dueAt={r.dueAt} finalisedAt={r.status==="deadline_passed"?r.finalisedAt:null}/>}
  {r?.status==="deadline_passed"&&<>

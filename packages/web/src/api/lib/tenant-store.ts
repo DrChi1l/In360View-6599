@@ -83,6 +83,33 @@ export async function createTenantReport(input: TenantCreate, sourceReportId?: s
   return { token, url: tenantLinkUrl(token), dueAt: dueAt?.toISOString() ?? null };
 }
 
+// Test links are deliberately detached from the real report. They cannot be
+// submitted, upload evidence, record a real receipt or expose a final signed PDF.
+const TEST_PREVIEW_MARKER = "IN360VIEW_TEST_PREVIEW_ONLY";
+function isTestPreview(share: Pick<typeof tenantReports.$inferSelect,"id"|"sourceReportId"|"declaration">) {
+  return share.sourceReportId === null && share.id.startsWith("test_") && share.declaration === TEST_PREVIEW_MARKER;
+}
+export async function createTenantTestPreview(input: TenantCreate, recipient: string) {
+  const snapshot = serialiseSnapshot(input);
+  const token = randomBytes(32).toString("base64url");
+  const dueAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  await db.transaction(async tx => {
+    // Purge only expired dedicated previews. Their tokens can never upload or sign.
+    const expiry=and(isNull(tenantReports.sourceReportId),
+      eq(tenantReports.declaration,TEST_PREVIEW_MARKER),sql`left(${tenantReports.id},5) = 'test_'`,
+      lt(tenantReports.reviewDueAt,new Date()));
+    await tx.delete(auditLog).where(and(eq(auditLog.entityType,"tenant_test_receipt"),
+      sql`${auditLog.entityId} in (select ${tenantReports.id} from ${tenantReports} where ${expiry})`));
+    await tx.delete(tenantReports).where(expiry);
+    await tx.insert(tenantReports).values({
+      id:"test_"+randomBytes(16).toString("hex"),tokenHash:digest(token),sourceReportId:null,
+      snapshot,snapshotHash:digest(snapshot),response:JSON.stringify(emptyResponse),
+      declaration:TEST_PREVIEW_MARKER,sentTo:recipient,reviewDueAt:dueAt,
+    });
+  });
+  return {token,url:tenantLinkUrl(token),dueAt:dueAt.toISOString()};
+}
+
 export type ReviewReader = Pick<typeof db, "select">;
 export const latestShare = async (sourceReportId: string, reader: ReviewReader = db) =>
   (
@@ -166,7 +193,7 @@ export async function tenantInvitationAcceptedAt(share:{id:string;sentAt:Date|nu
 const receiptAction="recipient_acknowledged";
 export async function tenantReceiptAt(share:{id:string;tokenHash:string}, reader:ReviewReader=db) {
   const [event]=await reader.select({createdAt:auditLog.createdAt}).from(auditLog).where(and(
-    eq(auditLog.entityType,invitationEntity),eq(auditLog.entityId,share.id),eq(auditLog.action,receiptAction),eq(auditLog.detail,share.tokenHash),
+    eq(auditLog.entityType,share.id.startsWith("test_")?"tenant_test_receipt":invitationEntity),eq(auditLog.entityId,share.id),eq(auditLog.action,receiptAction),eq(auditLog.detail,share.tokenHash),
   )).limit(1);
   return event?.createdAt.toISOString() ?? null;
 }
@@ -175,10 +202,11 @@ export async function acknowledgeTenantReceipt(token:string) {
   return db.transaction(async tx=>{
     const [share]=await tx.select().from(tenantReports).where(eq(tenantReports.tokenHash,digest(token))).for("update");
     if(!share)throw new ORPCError("NOT_FOUND",{message:"This report link is not valid."});
+    if(isTestPreview(share)&&(!share.reviewDueAt||reviewDeadlinePassed(share)))throw new ORPCError("NOT_FOUND",{message:"This test preview has expired."});
     const previous=await tenantReceiptAt(share,tx);
     if(previous)return {receivedAt:previous};
     const [event]=await tx.insert(auditLog).values({
-      id:newId("aud"),entityType:invitationEntity,entityId:share.id,action:receiptAction,detail:share.tokenHash,
+      id:newId("aud"),entityType:isTestPreview(share)?"tenant_test_receipt":invitationEntity,entityId:share.id,action:receiptAction,detail:share.tokenHash,
     }).returning({createdAt:auditLog.createdAt});
     return {receivedAt:event.createdAt.toISOString()};
   });
@@ -270,6 +298,10 @@ export async function tenantShare(token: string, editable = false) {
     .from(tenantReports)
     .where(eq(tenantReports.tokenHash, digest(token)));
   if (!row) throw new ORPCError("NOT_FOUND", { message: "This report link is not valid." });
+  if (isTestPreview(row)) {
+    if (!row.reviewDueAt || reviewDeadlinePassed(row)) throw new ORPCError("NOT_FOUND",{message:"This test preview has expired."});
+    if (editable) throw new ORPCError("FORBIDDEN",{message:"Test responses and signatures are simulated only."});
+  }
   if (editable && row.submittedAt)
     throw new ORPCError("CONFLICT", {
       message: "This response has already been submitted and is locked.",
@@ -297,6 +329,7 @@ export async function getTenantReport(token: string) {
   const signature = response.signatureAssetId ? assetById.get(response.signatureAssetId) : null;
   return {
     schemaVersion: 1 as const,
+    testMode: isTestPreview(share),
     receiptConfirmedAt: await tenantReceiptAt(share),
     finalisedAt: (await tenantFinalPdfRecord(share))?.at ?? null,
     report: JSON.parse(share.snapshot) as TenantSnapshot,
@@ -306,7 +339,7 @@ export async function getTenantReport(token: string) {
       signature: signature
         ? { assetId: signature.id, url: await presignGet(signature.storageKey, 900) }
         : null,
-      declaration: share.declaration ?? TENANT_DECLARATION,
+      declaration: isTestPreview(share) ? TENANT_DECLARATION : share.declaration ?? TENANT_DECLARATION,
       submittedAt: share.submittedAt?.toISOString() ?? null,
     },
     revision: share.revision,

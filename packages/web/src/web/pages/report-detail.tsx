@@ -1,3 +1,5 @@
+import {mergeEvidenceRows} from "../../shared/evidence-rows";
+import {OverallCompletion} from "../components/overall-completion";
 import { canManageReportTemplates } from "../../shared/report-template";
 import { ReportTemplatePicker } from "../components/report-template-picker";
 import { CircularReportLogo } from "../components/circular-report-logo";
@@ -10,12 +12,11 @@ import { MidTermSection } from "../components/mid-term-section";
 import { checklistRoomType } from "../../api/lib/mid-term";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { orpc, client } from "../lib/api";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   Camera,
   Check,
-  CheckCircle2,
   ChevronRight,
   Download,
   FileDown,
@@ -178,7 +179,7 @@ export default function ReportDetail({ id }: { id?: string }) {
             </Card>
           </section>
 
-          <Summary report={report} locked={locked} />
+          <Summary report={report} locked={locked} ratingsLocked={locked||signatures.length>0||!!reviewStatus} />
           <Meters reportId={report.id} rows={meters} locked={locked} />
           <Keys reportId={report.id} rows={keys} locked={locked} />
           <Alarms reportId={report.id} rows={alarms} locked={locked} />
@@ -193,14 +194,9 @@ export default function ReportDetail({ id }: { id?: string }) {
             <SectionTitle className="mb-3 text-[15px]">Report</SectionTitle>
             <div className="flex flex-col gap-2">
               {!locked && report.status === "draft" && (
-                <Button
-                  disabled={complete.isPending || dirty.length > 0}
-                  onClick={() => complete.mutate({ id: report.id })}
-                  className="justify-start"
-                >
-                  {complete.isPending ? <Spinner /> : <CheckCircle2 className="size-4" />}
-                  Mark inspection complete
-                </Button>
+                <OverallCompletion key={report.id+String(report.updatedAt)+JSON.stringify(rooms.map(r=>[r.id,r.condition,r.cleanliness]))}
+                  report={report} rooms={rooms} disabled={dirty.length>0} pending={complete.isPending}
+                  onConfirm={ratings=>complete.mutate({id:report.id,...ratings})}/>
               )}
               {!locked && report.status === "completed" && !signatures.length && !reviewStatus && (
                 <Button
@@ -439,7 +435,7 @@ type ReportRow = {
   summaryNotes: string | null;
 };
 
-function Summary({ report, locked }: { report: ReportRow; locked: boolean }) {
+function Summary({ report, locked, ratingsLocked }: { report: ReportRow; locked: boolean; ratingsLocked: boolean }) {
   const update = useUpdateReport();
   const usesKeyFindings = report.type === "check_in" || report.type === "inventory_only";
   const [form, setForm] = useState({
@@ -484,8 +480,7 @@ function Summary({ report, locked }: { report: ReportRow; locked: boolean }) {
                   : undefined,
                 tenantPresent: form.tenantPresent,
                 weather: form.weather.trim() || null,
-                generalCondition: form.generalCondition,
-                generalCleanliness: form.generalCleanliness,
+                ...(ratingsLocked?{}:{generalCondition:form.generalCondition,generalCleanliness:form.generalCleanliness}),
                 maintenanceIssues: form.maintenanceIssues.trim() || null,
                 tenantObservations: form.tenantObservations.trim() || null,
                 summaryNotes: form.summaryNotes.trim() || null,
@@ -527,13 +522,13 @@ function Summary({ report, locked }: { report: ReportRow; locked: boolean }) {
 
           <ConditionPicker
             label="Overall condition"
-            disabled={locked}
+            disabled={ratingsLocked}
             value={form.generalCondition}
             onChange={(v) => setForm((f) => ({ ...f, generalCondition: v }))}
           />
           <CleanlinessPicker
             label="Overall cleanliness"
-            disabled={locked}
+            disabled={ratingsLocked}
             value={form.generalCleanliness}
             onChange={(v) => setForm((f) => ({ ...f, generalCleanliness: v }))}
           />
@@ -584,6 +579,14 @@ function Summary({ report, locked }: { report: ReportRow; locked: boolean }) {
   );
 }
 
+function newEvidenceId(prefix:"mtr"|"key"|"alm"){return prefix+"_"+crypto.randomUUID().replaceAll("-","");}
+function useEvidenceRows<T extends {id?:string}>(rows:T[]){
+ const [list,setList]=useState(rows);const previous=useRef(rows);
+ useEffect(()=>{const prior=previous.current;previous.current=rows;setList(local=>mergeEvidenceRows(local,prior,rows));},[rows]);
+ const saved=(next:T[])=>{previous.current=next;setList(next);};
+ return {list,setList,saved};
+}
+
 /* ---------------------------------------------------------------- meters */
 
 type MeterRow = {
@@ -597,10 +600,8 @@ type MeterRow = {
 
 function Meters({ reportId, rows, locked }: { reportId: string; rows: MeterRow[]; locked: boolean }) {
   const save = useSaveMeters(reportId);
-  const [list, setList] = useState<MeterRow[]>(rows);
+  const {list,setList,saved:recordSaved}=useEvidenceRows(rows);
   const [saved, setSaved] = useState(false);
-
-  useEffect(() => setList(rows), [rows]);
 
   return (
     <section>
@@ -666,7 +667,7 @@ function Meters({ reportId, rows, locked }: { reportId: string; rows: MeterRow[]
                 </div>
               </Field>
             </div>
-            <RowPhotos reportId={reportId} locked={locked} link={{ meterId: row.id }} />
+            <RowPhotos reportId={reportId} locked={locked} link={{meterId:row.id}} prepare={!rows.some(r=>r.id===row.id)&&row.id?()=>client.reports.prepareEvidenceRow({reportId,kind:"meter",row:{...row,id:row.id!}}):undefined}/>
             </div>
           ))}
         </div>
@@ -680,7 +681,7 @@ function Meters({ reportId, rows, locked }: { reportId: string; rows: MeterRow[]
               onClick={() =>
                 setList((l) => [
                   ...l,
-                  { meterType: "electricity", serialNumber: "", reading: "", location: "", notes: "" },
+                  { id:newEvidenceId("mtr"),meterType:"electricity",serialNumber:"",reading:"",location:"",notes:"" },
                 ])
               }
             >
@@ -704,7 +705,7 @@ function Meters({ reportId, rows, locked }: { reportId: string; rows: MeterRow[]
                       notes: r.notes || null,
                     })),
                   },
-                  { onSuccess: () => setSaved(true) },
+                  { onSuccess: result => {recordSaved(result);setSaved(true);} },
                 );
               }}
             >
@@ -726,10 +727,8 @@ type KeyRow = { id?: string; description: string; quantity: number; notes: strin
 
 function Keys({ reportId, rows, locked }: { reportId: string; rows: KeyRow[]; locked: boolean }) {
   const save = useSaveKeys(reportId);
-  const [list, setList] = useState<KeyRow[]>(rows);
+  const {list,setList,saved:recordSaved}=useEvidenceRows(rows);
   const [saved, setSaved] = useState(false);
-
-  useEffect(() => setList(rows), [rows]);
 
   return (
     <section>
@@ -774,7 +773,7 @@ function Keys({ reportId, rows, locked }: { reportId: string; rows: KeyRow[]; lo
                 </button>
               )}
             </div>
-            <RowPhotos reportId={reportId} locked={locked} link={{ keyId: row.id }} />
+            <RowPhotos reportId={reportId} locked={locked} link={{keyId:row.id}} prepare={!rows.some(r=>r.id===row.id)&&row.id?()=>client.reports.prepareEvidenceRow({reportId,kind:"key",row:{...row,id:row.id!}}):undefined}/>
             </div>
           ))}
         </div>
@@ -785,7 +784,7 @@ function Keys({ reportId, rows, locked }: { reportId: string; rows: KeyRow[]; lo
               variant="outline"
               size="sm"
               className="border-ink-200"
-              onClick={() => setList((l) => [...l, { description: "", quantity: 1, notes: null }])}
+              onClick={() => setList((l) => [...l, { id:newEvidenceId("key"),description:"Key set",quantity:1,notes:null }])}
             >
               <Plus className="size-4" />
               Add key
@@ -807,7 +806,7 @@ function Keys({ reportId, rows, locked }: { reportId: string; rows: KeyRow[]; lo
                         notes: k.notes || null,
                       })),
                   },
-                  { onSuccess: () => setSaved(true) },
+                  { onSuccess: result => {recordSaved(result);setSaved(true);} },
                 );
               }}
             >
@@ -833,25 +832,27 @@ type AlarmRow = {
   notes: string | null;
 };
 
-/** Photos of one saved meter, set of keys or alarm. A row that is not saved yet has no id to attach them to. */
+/** Photos can be selected before the row is saved; reserve its stable ID before upload. */
 function RowPhotos({
   reportId,
   locked,
-  link,
+  link,prepare,
 }: {
   reportId: string;
   locked: boolean;
   link: { meterId?: string; keyId?: string; alarmId?: string };
+  prepare?:()=>Promise<unknown>;
 }) {
   const id = link.meterId ?? link.keyId ?? link.alarmId;
   if (!id) {
-    return <p className="mt-2 text-[12px] text-ink-500">Save first, then add photos.</p>;
+    return <p className="mt-2 text-[12px] text-ink-500">A row identifier is missing. Add this row again.</p>;
   }
   return (
     <div className="mt-3">
       <PhotoGrid
         scope={{ reportId, ...link }}
         locked={locked}
+        prepareScope={prepare}
         columns="grid-cols-3 md:grid-cols-5"
         emptyLabel="No photos yet."
       />
@@ -861,10 +862,8 @@ function RowPhotos({
 
 function Alarms({ reportId, rows, locked }: { reportId: string; rows: AlarmRow[]; locked: boolean }) {
   const save = useSaveAlarms(reportId);
-  const [list, setList] = useState<AlarmRow[]>(rows);
+  const {list,setList,saved:recordSaved}=useEvidenceRows(rows);
   const [saved, setSaved] = useState(false);
-
-  useEffect(() => setList(rows), [rows]);
 
   const update = (index: number, patch: Partial<AlarmRow>) =>
     setList((l) => l.map((r, i) => (i === index ? { ...r, ...patch } : r)));
@@ -937,7 +936,7 @@ function Alarms({ reportId, rows, locked }: { reportId: string; rows: AlarmRow[]
                   onChange={(e) => update(index, { notes: e.target.value })}
                 />
               </Field>
-              <RowPhotos reportId={reportId} locked={locked} link={{ alarmId: row.id }} />
+              <RowPhotos reportId={reportId} locked={locked} link={{alarmId:row.id}} prepare={!rows.some(r=>r.id===row.id)&&row.id?()=>client.reports.prepareEvidenceRow({reportId,kind:"alarm",row:{...row,id:row.id!,status:(row.status||null) as "working"|"not_working"|"missing"|"not_tested"|null}}):undefined}/>
             </div>
           ))}
         </div>
@@ -949,7 +948,7 @@ function Alarms({ reportId, rows, locked }: { reportId: string; rows: AlarmRow[]
               size="sm"
               className="border-ink-200"
               onClick={() =>
-                setList((l) => [...l, { alarmType: "smoke", status: "working", location: "", notes: "" }])
+                setList((l) => [...l, { id:newEvidenceId("alm"),alarmType:"smoke",status:"not_tested",location:"",notes:"" }])
               }
             >
               <Plus className="size-4" />
@@ -971,7 +970,7 @@ function Alarms({ reportId, rows, locked }: { reportId: string; rows: AlarmRow[]
                       notes: a.notes || null,
                     })),
                   },
-                  { onSuccess: () => setSaved(true) },
+                  { onSuccess: result => {recordSaved(result);setSaved(true);} },
                 );
               }}
             >

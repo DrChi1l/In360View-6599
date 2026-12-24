@@ -1,3 +1,5 @@
+import {ObservationChecklist} from "@/components/observation-checklist";
+import {OverallCompletion} from "@/components/overall-completion";
 import {useNetworkState} from "expo-network";
 import {useCallback,useEffect,useRef,useState,type ReactNode} from "react";
 import {Alert,BackHandler,Keyboard,Linking,Modal,Platform,View,Text,Pressable,type ScrollView} from "react-native";
@@ -66,7 +68,7 @@ function Editor({room,item,locked,onSaved,onNext,nextLabel,onDirty,frame,gallery
  const beforeOpen=(next:()=>void)=>{if(!dirty)next();else void save(false,next);};
  const readonly=<><Panel><Line>{source.name}</Line><Line muted>{source.condition??"Not assessed"} · {source.cleanliness??"Not assessed"}</Line><Line>{item?.description??""} {source.notes??""}</Line></Panel>{gallery?.(next=>next(),false)}</>;
  if(locked)return frame?frame(readonly):readonly;
- const guru=<>{guruOpen&&<Panel><Line muted>Select only observations you personally verified. Guru will not infer defects or ratings from photos.</Line><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{options.map(o=><Pressable key={o} accessibilityRole="button" accessibilityState={{selected:observed.includes(o)}} onPress={()=>setObserved(prev=>prev.includes(o)?prev.filter(v=>v!==o):[...prev,o])} style={{padding:8,minHeight:44,borderRadius:7,borderWidth:1,borderColor:c.border,backgroundColor:observed.includes(o)?c.primary:c.card}}><Text style={{fontSize:12,color:observed.includes(o)?c.primaryForeground:c.primary}}>{o}</Text></Pressable>)}</View><Line>{suggested||"Choose ratings or observations to generate a note."}</Line><Action label="Add suggested note" disabled={!suggested||combined===notes||combined.length>4000} onPress={()=>{T(combined);setObserved([]);setGuruOpen(false);}}/><Action kind="secondary" label="Tidy existing wording" disabled={!notes.trim()||tidyGuruNote(notes)===notes} onPress={()=>T(tidyGuruNote(notes))}/></Panel>}</>;
+ const guru=<>{guruOpen&&<Panel><Line muted>Select only observations you personally verified. Guru will not infer defects or ratings from photos.</Line><ObservationChecklist options={options} selected={observed} onChange={setObserved}/><Line>{suggested||"Choose ratings or observations to generate a note."}</Line><Action label="Add suggested note" disabled={!suggested||combined===notes||combined.length>4000} onPress={()=>{T(combined);setObserved([]);setGuruOpen(false);}}/><Action kind="secondary" label="Tidy existing wording" disabled={!notes.trim()||tidyGuruNote(notes)===notes} onPress={()=>T(tidyGuruNote(notes))}/></Panel>}</>;
  const warning=work.error||"";
  const blocked=work.busy||offline||!name.trim();
  if(item){
@@ -380,7 +382,7 @@ export default function Inspection(){
      {evidence&&<InspectionGallery inline photos={photos} onReorder={reorderPhotoOrder} reorderGroups={reorderGroups(photos)} onDelete={removePhoto} deleting={work.busy} actions={!locked?photoActions():undefined}/>}
      {!locked&&!evidence&&photoActions()}
      {!locked&&<NavRow title="Guru assistant" detail="Get help with this report" icon="sparkles-outline" onPress={()=>router.push({pathname:"/(tabs)/guru",params:{reportId:id}})}/>}
-     {!locked&&d.report.status==="draft"&&<><Action kind="secondary" icon="checkmark-circle-outline" label="Mark report completed" disabled={work.busy||offline||!total||done!==total} onPress={()=>void work.run(async()=>{await client.reports.complete({id});await refresh();})}/>{done!==total&&<Line muted>Complete every room before finalising the inspection.</Line>}</>}
+     {!locked&&d.report.status==="draft"&&<><OverallCompletion key={id+String(d.report.updatedAt)+JSON.stringify(d.rooms.map(r=>[r.id,r.condition,r.cleanliness]))} report={d.report} rooms={d.rooms} disabled={offline||!total||done!==total} pending={work.busy} onConfirm={ratings=>void work.run(async()=>{await client.reports.complete({id,...ratings});await refresh();})}/>{done!==total&&<Line muted>Complete every room before finalising the inspection.</Line>}</>}
      <Action kind="quiet" icon="open-outline" label="Open on website" onPress={()=>void Linking.openURL("https://www.in360view.co.uk/view/"+encodeURIComponent(id))}/>
      {removal.isSuccess&&(removal.data.archived
         ?<Action kind="secondary" icon="arrow-undo-outline" label="Restore archived report" disabled={work.busy||offline} onPress={()=>void work.run(async()=>{await client.reports.restoreArchived({id});await cache.invalidateQueries();})}/>

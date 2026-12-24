@@ -36,7 +36,7 @@ export function observationsForItem(name: string): readonly string[] {
   if (/sink|basin|bath|shower|toilet|wc|grout|sealant|bathroom fixings/.test(value)) groups.push("sanitary");
   if (/radiator|heating|boiler/.test(value)) groups.push("heating");
   if (/wall|ceiling|skirting|plaster|decorat/.test(value)) groups.push("fabricDetail");
-  return [...new Set(groups.flatMap(group => [...OBSERVATION_GROUPS[group]]))];
+  return [...new Set(groups.flatMap(group => [...OBSERVATION_GROUPS[group]]))].sort((a,b)=>a.localeCompare(b,"en-GB",{sensitivity:"base"}));
 }
 
 export function guruNote(condition: string | null, cleanliness: string | null, observed: readonly string[]) {

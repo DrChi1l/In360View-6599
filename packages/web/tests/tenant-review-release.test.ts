@@ -160,7 +160,7 @@ test("Tenant photo and signature persist across draft reload and immutable signe
     const revised=await staff.reports.redraft({id:"in-person"});
     assert.notEqual(revised.id,"in-person");
     assert.equal((await staff.signatures.list({reportId:revised.id})).length,0);
-    await staff.reports.complete({id:revised.id});
+    await staff.reports.complete({id:revised.id,generalCondition:"good",generalCleanliness:"clean"});
     await capture(revised.id,"clerk","New revision clerk");
     assert.equal((await staff.signatures.list({reportId:"in-person"})).length,2);
     await assert.rejects(()=>staff.tenantReport.redraft({reportId:"fixture",shareId:"fixture"}),/Re-draft report/i);

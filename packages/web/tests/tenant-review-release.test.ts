@@ -55,6 +55,8 @@ test("Tenant photo and signature persist across draft reload and immutable signe
   const messages: {to:string[];subject:string;text:string}[]=[];
   const oldFetch=globalThis.fetch;
   const oldKey=process.env.RESEND_API_KEY;
+  const oldTemplateReady=process.env.REPORT_TEMPLATE_STORAGE_READY;
+  process.env.REPORT_TEMPLATE_STORAGE_READY="1";
   process.env.RESEND_API_KEY="fixture-key";
   globalThis.fetch=Object.assign(async (input:RequestInfo | URL,init?:RequestInit) => {
     assert.equal(String(input),"https://api.resend.com/emails");
@@ -62,7 +64,7 @@ test("Tenant photo and signature persist across draft reload and immutable signe
     return Response.json({id:"fixture-only"});
   },{preconnect:oldFetch.preconnect});
   try {
-    for (const table of [schema.tenantReports,schema.tenantAssets,schema.tenantRateLimits,schema.reports,schema.signatures,schema.profiles,schema.auditLog,schema.properties,schema.rooms,schema.items,schema.meterReadings,schema.keySets,schema.alarmChecks,schema.photos]) {
+    for (const table of [schema.tenantReports,schema.tenantAssets,schema.tenantRateLimits,schema.reports,schema.reportTemplateSnapshots,schema.propertyTenancies,schema.signatures,schema.profiles,schema.auditLog,schema.properties,schema.rooms,schema.items,schema.meterReadings,schema.keySets,schema.alarmChecks,schema.photos]) {
       const cols = Object.values(getTableColumns(table)).map(c => q(c.name) + " " + c.getSQLType() + (c.primary ? " PRIMARY KEY" : "") + (typeof c.default === "number" || typeof c.default === "boolean" ? " DEFAULT " + String(c.default) : c.hasDefault && c.getSQLType().startsWith("timestamp") ? " DEFAULT now()" : ""));
       await pg.exec("CREATE TABLE IF NOT EXISTS " + q(getTableName(table)) + " (" + cols.join(",") + ")");
     }
@@ -261,6 +263,7 @@ test("Tenant photo and signature persist across draft reload and immutable signe
   } finally {
     globalThis.fetch=oldFetch;
     if(oldKey===undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY=oldKey;
+    if(oldTemplateReady===undefined) delete process.env.REPORT_TEMPLATE_STORAGE_READY; else process.env.REPORT_TEMPLATE_STORAGE_READY=oldTemplateReady;
     await pg.close();
   }
 }, 30_000);

@@ -13,6 +13,8 @@ import { useTenantReport } from "../queries/tenant-report";
 import { client } from "../lib/api";
 import { TENANT_DECLARATION, type TenantResponse } from "../../api/lib/tenant-contract";
 import { REPORT_TYPE_LABELS, CONDITION_LABELS, CLEANLINESS_LABELS } from "../../api/lib/domain";
+import { GRADE_GUIDE } from "../../api/lib/report-presentation";
+import { DISCLAIMER_INTRO, DISCLAIMER_POINTS, SAFETY_INTRO, SAFETY_NOTICES, TERMS_INTRO, TERMS, GUIDANCE_NOTES, INVENTORY_TENANCY_GUIDANCE, INVENTORY_CARE_GUIDANCE } from "../../api/lib/legal";
 
 type Review = Awaited<ReturnType<typeof client.tenantReport.get>>;
 
@@ -70,6 +72,34 @@ export default function TenantReport({ token }: { token: string }) {
 
 function ReviewForm({ token, initial }: { token: string; initial: Review }) {
   const [review, setReview] = useState(initial);
+  const [receiptOnly,setReceiptOnly]=useState(()=>new URLSearchParams(window.location.search).get("step")==="receipt");
+  const [receiptBusy,setReceiptBusy]=useState(false);
+  const [receiptError,setReceiptError]=useState<unknown>(null);
+  const [downloadBusy,setDownloadBusy]=useState(false);
+  const [downloadError,setDownloadError]=useState<unknown>(null);
+  const [refreshingFinal,setRefreshingFinal]=useState(false);
+  async function acknowledgeReceipt(){
+    setReceiptBusy(true);
+    setReceiptError(null);
+    try{
+      const result=await client.tenantReport.acknowledgeReceipt({token,acknowledged:true});
+      setReview(current=>({...current,receiptConfirmedAt:result.receivedAt}));
+    }catch(e){setReceiptError(e);}finally{setReceiptBusy(false);}
+  }
+  async function downloadFinal(){
+    setDownloadBusy(true);setDownloadError(null);
+    try{const result=await client.tenantReport.downloadFinal({token});window.location.assign(result.downloadUrl);}
+    catch(e){setDownloadError(e);}finally{setDownloadBusy(false);}
+  }
+  async function refreshFinal(){
+    setRefreshingFinal(true);setDownloadError(null);
+    try{const fresh=await client.tenantReport.get({token});setReview(fresh);}
+    catch(e){setDownloadError(e);}finally{setRefreshingFinal(false);}
+  }
+  function continueReview(){
+    setReceiptOnly(false);
+    requestAnimationFrame(()=>document.getElementById("inspection-overview")?.scrollIntoView({behavior:"smooth",block:"start"}));
+  }
   const [draft, setDraft] = useState<TenantResponse>(() => ({
     name: initial.tenant.name,
     approval: initial.tenant.approval,
@@ -313,6 +343,31 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
         </p>
       </section>
 
+      <Card className="space-y-4 p-5" id="receipt-confirmation">
+        <div className="text-xs font-semibold uppercase tracking-wide text-brand-800">Step 1 · Receipt</div>
+        {review.receiptConfirmedAt?<><h2 className="flex items-center gap-2 text-lg font-semibold"><CheckCircle2 className="size-5 text-ok"/> Receipt acknowledged</h2><p className="text-sm">Received {new Date(review.receiptConfirmedAt).toLocaleString("en-GB",{timeZone:"Europe/London"})} UK time. This is not approval of the report or a signature.</p></>:<>
+        <h2 className="text-lg font-semibold">Confirm that you received access to this report</h2>
+        <p className="text-sm">This acknowledgement confirms receipt only. It does not mean you agree with the contents, and does not sign the report.</p>
+        <Button disabled={receiptBusy} onClick={()=>void acknowledgeReceipt()}>{receiptBusy?"Confirming…":"Confirm receipt"}</Button>
+        </>}
+        <ErrorNote error={receiptError}/>
+      </Card>
+      <Card className="space-y-3 p-5">
+        <div className="text-xs font-semibold uppercase tracking-wide text-brand-800">Step 2 · Review and sign</div>
+        <h2 className="text-lg font-semibold">{submitted?"Your signed response is recorded":expired?"The review period ended":"Review the report and submit your response"}</h2>
+        <p className="text-sm">{locked?"You can view your recorded report and response.":"Review the condition and cleanliness, photographs and inspection notes. Add any observations or supporting photos, then sign at the end."}</p>
+        {!locked&&review.dueAt&&<p className="text-sm font-semibold">Complete by {new Date(review.dueAt).toLocaleString("en-GB",{timeZone:"Europe/London"})} UK time.</p>}
+        {receiptOnly&&<Button onClick={continueReview}>View report</Button>}
+      </Card>
+
+      {(submitted||expired)&&<Card className="space-y-3 p-5">
+        <h2 className="text-lg font-semibold">{review.finalisedAt?"Final report available":"Final report pending"}</h2>
+        <p className="text-sm">{review.finalisedAt?(submitted?"Your final report is ready to download.":"The report was finalised without a tenant signature. No agreement is implied."):(submitted?"Your signed response is saved. The inspector will review any feedback and issue the final report.":"The review period has ended. The inspector will prepare the final report without a tenant signature.")}</p>
+        {review.finalisedAt?<Button disabled={downloadBusy} onClick={()=>void downloadFinal()}>{downloadBusy?"Preparing download…":"Download report"}</Button>:<Button variant="outline" disabled={refreshingFinal} onClick={()=>void refreshFinal()}>{refreshingFinal?"Checking…":"Check if final report is ready"}</Button>}
+        {review.finalisedAt&&<p className="text-xs text-ink-500">Large reports containing many photographs may take a moment to download.</p>}
+        <ErrorNote error={downloadError}/>
+      </Card>}
+      {!receiptOnly&&<>
       {expired&&<Card className="border border-ink-200 p-6"><h2 className="text-lg font-semibold">The seven-day review period has ended</h2><p className="mt-2 text-sm">No signed response was received. This does not mean you agreed with the report. Contact your inspector if you need to raise a concern.</p></Card>}
       {submitted && (
         <Card className="border border-ok bg-ok-soft p-6">
@@ -335,6 +390,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
       {!locked&&review.dueAt&&<p className="text-sm">Review and sign by {new Date(review.dueAt).toLocaleString("en-GB",{timeZone:"Europe/London"})} UK time.</p>}
       {report.rooms.length > 0 && <TenantSections sections={sections} />}
       <section id="inspection-overview" tabIndex={-1} className="tenant-section-target space-y-4">
+      <RoomGlossary />
       {report.summary && (
         <Card className="p-5">
           <h2 className="mb-2 font-semibold">Inspection summary</h2>
@@ -354,6 +410,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
           <h2 className="mb-4 border-b-2 border-brand-800 pb-3 text-xl font-semibold">
             {room.name}
           </h2>
+          <RoomGlossary />
           {room.notes && (
             <p className="mb-4 whitespace-pre-wrap text-sm text-ink-700">{room.notes}</p>
           )}
@@ -454,6 +511,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
         <h2 className="text-xl font-semibold">Review & sign</h2>
         <p className="mt-2 text-sm text-ink-500">{draft.comments.length} observations · {draft.photos.length}/20 supporting photographs. Your uploads are shown against the relevant rooms or items above.</p>
         <div className="mt-5 space-y-6">
+          <ReviewGuidance reportType={report.type}/>
           <Card className="p-5 sm:p-6">
             <h3 className="mb-4 font-semibold">Declaration & signature</h3>
             <p className="mb-5 text-sm leading-relaxed text-ink-700">{locked ? review.tenant.declaration : TENANT_DECLARATION}</p>
@@ -558,8 +616,34 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
           )}
         </div>
       </section>
+      </>}
     </div>
   );
+}
+
+function RoomGlossary(){
+ return <details className="mb-4 rounded-lg border border-ink-200 bg-white p-3 text-sm">
+   <summary className="cursor-pointer font-semibold text-brand-800">Glossary of condition and cleanliness terms</summary>
+   <p className="mt-2 leading-relaxed text-ink-700">{GRADE_GUIDE}</p>
+   <p className="mt-2 text-xs text-ink-500">Photographs support the written inspection record; they do not establish safety or operation.</p>
+ </details>;
+}
+
+function ReviewGuidance({reportType}:{reportType:string}){
+ const relevant=GUIDANCE_NOTES.filter(p=>["Fair wear and tear","End-of-tenancy preparation",reportType==="check_in"?"The check-in":reportType==="check_out"?"The check-out":"The mid-term"].includes(p.title));
+ const groups=[
+  {title:"Disclaimer & inspection scope",intro:DISCLAIMER_INTRO,points:DISCLAIMER_POINTS},
+  {title:"Safety and compliance",intro:SAFETY_INTRO,points:SAFETY_NOTICES},
+  {title:"Review and report-use terms",intro:TERMS_INTRO,points:TERMS},
+  {title:"Guidance for tenants",intro:"Please read the guidance relevant to your inspection.",points:[...relevant,...(reportType==="check_in"||reportType==="check_out"?[...INVENTORY_TENANCY_GUIDANCE,...INVENTORY_CARE_GUIDANCE]:[])]},
+ ];
+ return <Card className="space-y-3 p-5"><h3 className="font-semibold">Important information before signing</h3>
+   {groups.map(group=><details key={group.title} open className="rounded-lg border border-ink-200 p-3 text-sm">
+    <summary className="cursor-pointer font-semibold text-brand-800">{group.title}</summary>
+    <p className="mt-3 leading-relaxed">{group.intro}</p>
+    <div className="space-y-3">{group.points.map(point=><div key={point.title} className="pt-3"><h4 className="font-semibold">{point.title}</h4><p className="mt-1 leading-relaxed">{point.body}</p></div>)}</div>
+   </details>)}
+ </Card>;
 }
 
 type TenantSection = { id: string; name: string };
@@ -671,3 +755,4 @@ function TenantPhotoButton({label,disabled,onFiles}:{label:string;disabled:boole
  <p className="text-xs text-ink-500">Photos will be attached to this section.</p>
  </div>;
 }
+

@@ -1,10 +1,21 @@
 import {test,expect} from "bun:test";
 import {tenantInvitation} from "../src/api/lib/tenant-invitation";
-test("email includes clickable button and complete plain-text backup",()=>{
+test("email includes two clickable actions, exact UK deadline and complete plain-text backup",()=>{
  const url="https://in360view.co.uk/t/"+"A".repeat(43);
- const msg=tenantInvitation(url,"Test <address>");
+ const msg=tenantInvitation(url,{address:"Test <address>",reportType:"Check-In",reference:"CI-1",tenantName:"A <B>",dueAt:"2027-07-01T13:25:00Z",contactName:"Example Inspector",contactEmail:"inspector@example.invalid"});
+ expect(msg.subject).toContain("Action required: Check-In");
+ expect(msg.html).toContain('href="'+url+'?step=receipt"');
+ expect(msg.html).toContain('href="'+url+'?step=review"');
  expect(msg.html).toContain('href="'+url+'"');
  expect(msg.html).toContain("Test &lt;address&gt;");
- expect(msg.text).toContain(url);
- expect(msg.html).toContain("Open report &amp; sign");
+ expect(msg.html).toContain("Dear A &lt;B&gt;");
+ expect(msg.text).toContain(url+"?step=receipt");
+ expect(msg.text).toContain(url+"?step=review");
+ expect(msg.text).toContain("1 July 2027 at 14:25 (UK time)");
+ expect(msg.html).toContain("Confirm receipt");
+ expect(msg.html).toContain("View report");
+ expect(msg.text).toContain("it is not a signature or agreement");
+ expect(msg.text).toContain("does not imply that you agree");
+ expect(msg.html).not.toContain("automatically approved");
+ expect(msg.text).toContain("inspector@example.invalid");
 });

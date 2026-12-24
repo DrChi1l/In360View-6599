@@ -91,6 +91,19 @@ test("public endpoints, validation, uploads, drafts, conflicts, signature and im
   expect(before.report.reference).toBe(payload.report.reference);
   expect(before.report.photoUrls).toEqual([]);
   expect(before.status).toBe("open");
+  // Reading or opening an emailed link cannot acknowledge receipt.
+  expect(before.receiptConfirmedAt).toBeNull();
+  expect(before.finalisedAt).toBeNull();
+  expect((await client.tenantReport.get({token})).receiptConfirmedAt).toBeNull();
+  await expect(client.tenantReport.acknowledgeReceipt({token:"a".repeat(43),acknowledged:true})).rejects.toThrow();
+  await expect(client.tenantReport.downloadFinal({token})).rejects.toThrow();
+  const receipt=await client.tenantReport.acknowledgeReceipt({token,acknowledged:true});
+  expect(Date.parse(receipt.receivedAt)).toBeGreaterThan(0);
+  expect((await client.tenantReport.acknowledgeReceipt({token,acknowledged:true})).receivedAt).toBe(receipt.receivedAt);
+  const acknowledged=await client.tenantReport.get({token});
+  expect(acknowledged.receiptConfirmedAt).toBe(receipt.receivedAt);
+  expect(acknowledged.tenant.submittedAt).toBeNull();
+  expect(acknowledged.revision).toBe(0);
 
   let draft = {
     name: "Sample Tenant",
@@ -215,3 +228,4 @@ test("public endpoints, validation, uploads, drafts, conflicts, signature and im
     JSON.stringify({ open: demoShare, submitted: { token, url } }),
   );
 }, 90000);
+

@@ -26,6 +26,8 @@ import {
 } from "../lib/tenant-contract";
 import {
   createTenantReport,
+  acknowledgeTenantReceipt,
+  downloadTenantFinalPdf,
   getTenantReport,
   getTenantStatusForReport,
   issueTenantLink,
@@ -40,7 +42,7 @@ import {
 import { collectReportData } from "./documents";
 import { loadReport } from "./reports";
 import { photoOpenUrl, tenantInvitationUrl } from "../lib/links";
-import type { Condition, Cleanliness } from "../lib/domain";
+import { REPORT_TYPE_LABELS, type Condition, type Cleanliness } from "../lib/domain";
 import type { TenantCreate } from "../lib/tenant-contract";
 
 /** App-to-website ingestion webhook: anonymous by explicit design. */
@@ -222,6 +224,21 @@ async function appReport(c: Context, reportId: string) {
   return { user, report };
 }
 
+/** Use the report's own recorded tenancy identity only if it matches this recipient. */
+async function invitationDetails(report:ReportRow,snapshot:TenantCreate,dueAt:string|null,recipient:string,sender:{name:string;email:string}){
+  let tenantName=report.tenancyTenantName,tenantEmail=report.tenancyTenantEmail;
+  if(!tenantName&&!tenantEmail&&!report.tenancyId){
+    const [property]=await db.select({name:schema.properties.tenantName,email:schema.properties.tenantEmail}).from(schema.properties).where(eq(schema.properties.id,report.propertyId)).limit(1);
+    tenantName=property?.name??null;tenantEmail=property?.email??null;
+  }
+  if(tenantEmail?.trim().toLowerCase()!==recipient.trim().toLowerCase())tenantName=null;
+  return {
+    address:[snapshot.report.property.address,snapshot.report.property.postcode].filter(Boolean).join(", "),
+    reportType:REPORT_TYPE_LABELS[snapshot.report.type],reference:snapshot.report.reference,
+    tenantName,dueAt,contactName:sender.name,contactEmail:sender.email,
+  };
+}
+
 /** POST /api/app/tenant-link  { reportId, email? } -> { url, emailed, sentTo } */
 export async function appSendTenantLink(c: Context) {
   c.header("Cache-Control", "no-store");
@@ -240,16 +257,15 @@ export async function appSendTenantLink(c: Context) {
     // A locked inspection can be shared as a read-only snapshot.
 
     const email = body.data.email?.trim().toLowerCase();
-    const issued = await issueTenantLink(await buildTenantSnapshot(report), report.id,email);
+    const snapshot=await buildTenantSnapshot(report);
+    const issued = await issueTenantLink(snapshot, report.id,email);
 
     let emailed = false;
     let emailError: string | null = null;
     if (email && emailConfigured()) {
-      const [property] = await db.select().from(schema.properties).where(eq(schema.properties.id, report.propertyId));
-      const plainAddress = [property?.addressLine1, property?.postcode].filter(Boolean).join(", ");
       const url = issued.url;
       try {
-        await sendEmail({to:email,replyTo:user.email,...tenantInvitation(url,plainAddress)});
+        await sendEmail({to:email,replyTo:user.email,...tenantInvitation(url,await invitationDetails(report,snapshot,issued.dueAt,email,user))});
         emailed = true;
         await recordTenantInvitationAccepted(report.id,issued.token,email).catch(() => console.warn("TENANT_INVITATION_RECEIPT_UNRECORDED"));
       } catch (error) {
@@ -416,6 +432,14 @@ export const tenantReport = {
     await tenantLimit(context.headers, "read", 240, input.token);
     return getTenantReport(input.token);
   }),
+  acknowledgeReceipt: base.input(tokenInput.extend({acknowledged:z.literal(true)})).handler(async ({input,context})=>{
+    await tenantLimit(context.headers,"receipt",30,input.token);
+    return acknowledgeTenantReceipt(input.token);
+  }),
+  downloadFinal: base.input(tokenInput).handler(async ({input,context})=>{
+    await tenantLimit(context.headers,"final-download",30,input.token);
+    return downloadTenantFinalPdf(input.token);
+  }),
   save: base.input(tenantSaveSchema).handler(async ({ input, context }) => {
     return tenantAction("SAVE",async()=>{await tenantLimit(context.headers,"write",120,input.token);const {revision,submittedAt}=await saveTenantResponse(input.token,input.revision,input.response);return {revision,submittedAt};});
   }),
@@ -474,14 +498,15 @@ export const tenantReport = {
     if(report.type==="inventory_only")throw new ORPCError("BAD_REQUEST",{message:"Inventory-only reports do not use tenant check-in signing links."});
     if(report.status==="draft")throw new ORPCError("CONFLICT",{message:"Complete the inspection before sharing."});
     await tenantLimit(context.headers,"staff-send",60,context.user.id);
-    const issued=await issueTenantLink(await buildTenantSnapshot(report),report.id,input.email);
+    const snapshot=await buildTenantSnapshot(report);
+    const issued=await issueTenantLink(snapshot,report.id,input.email);
     issued.url=tenantInvitationUrl(issued.token,input.origin);
     let emailed=false;
     let emailError:string|null=null;
     if(input.email){
       if(!emailConfigured())emailError="Email is not configured. Copy and send the private link instead.";
       else try{
-        await sendEmail({to:input.email,replyTo:context.user.email,...tenantInvitation(issued.url)});
+        await sendEmail({to:input.email,replyTo:context.user.email,...tenantInvitation(issued.url,await invitationDetails(report,snapshot,issued.dueAt,input.email,context.user))});
         emailed=true;
         await recordTenantInvitationAccepted(report.id,issued.token,input.email).catch(() => console.warn("TENANT_INVITATION_RECEIPT_UNRECORDED"));
       }catch{emailError="Email could not be sent. Copy the private link or resend.";}
@@ -564,3 +589,4 @@ export const tenantReport = {
   }),
 
 };
+

@@ -13,7 +13,6 @@ import { useTenantReport } from "../queries/tenant-report";
 import { client } from "../lib/api";
 import { TENANT_DECLARATION, type TenantResponse } from "../../api/lib/tenant-contract";
 import { REPORT_TYPE_LABELS, CONDITION_LABELS, CLEANLINESS_LABELS } from "../../api/lib/domain";
-import { GRADE_GUIDE } from "../../api/lib/report-presentation";
 import { DISCLAIMER_INTRO, DISCLAIMER_POINTS, SAFETY_INTRO, SAFETY_NOTICES, TERMS_INTRO, TERMS, GUIDANCE_NOTES, INVENTORY_TENANCY_GUIDANCE, INVENTORY_CARE_GUIDANCE } from "../../api/lib/legal";
 
 type Review = Awaited<ReturnType<typeof client.tenantReport.get>>;
@@ -444,10 +443,10 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
                       {item.name}
                       {item.quantity > 1 ? ` × ${item.quantity}` : ""}
                     </h3>
-                    <div className="flex gap-2 text-xs text-ink-500">
-                      {item.condition && <span>Condition: {CONDITION_LABELS[item.condition]}</span>}
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      {item.condition && <TenantRating value={item.condition} label={"Condition: "+CONDITION_LABELS[item.condition]}/>}
                       {item.cleanliness && (
-                        <span>Cleanliness: {CLEANLINESS_LABELS[item.cleanliness]}</span>
+                        <TenantRating value={item.cleanliness} label={"Cleanliness: "+CLEANLINESS_LABELS[item.cleanliness]}/>
                       )}
                     </div>
                   </div>
@@ -640,11 +639,42 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
   );
 }
 
+// Use the same four rating tones as the app's inspection controls and PDF.
+const ratingTones:Record<string,"positive"|"caution"|"negative"|"neutral">={
+ excellent:"positive",good:"positive",clean:"positive",generally_clean:"positive",
+ fair:"caution",poor:"negative",damaged:"negative",very_poor:"negative",na:"neutral",
+};
+function TenantRating({value,label}:{value:string;label:string}){
+ return <span className={"tenant-rating tenant-rating--"+(ratingTones[value]??"neutral")}>{label}</span>;
+}
+const conditionGlossary=[
+ ["excellent","No notable wear or visible defect recorded."],
+ ["good","Minor signs of age or ordinary use."],
+ ["fair","Noticeable wear or marks; condition is mixed."],
+ ["poor","Substantial deterioration or defects observed."],
+ ["damaged","Specific damage or fault has been recorded."],
+ ["na","Rating does not apply to this entry."],
+] as const;
+const cleanlinessGlossary=[
+ ["clean","No notable dirt or residue visible."],
+ ["generally_clean","Mostly clean, with minor localised residue."],
+ ["fair","Some cleaning apparent; visible dust or marks remain."],
+ ["poor","Noticeable soiling; further cleaning needed."],
+ ["very_poor","Heavy soiling; substantial cleaning needed."],
+ ["na","Rating does not apply to this entry."],
+] as const;
 function RoomGlossary(){
  return <details className="mb-4 rounded-lg border border-ink-200 bg-white p-3 text-sm">
    <summary className="cursor-pointer font-semibold text-brand-800">Glossary of condition and cleanliness terms</summary>
-   <p className="mt-2 leading-relaxed text-ink-700">{GRADE_GUIDE}</p>
-   <p className="mt-2 text-xs text-ink-500">Photographs support the written inspection record; they do not establish safety or operation.</p>
+   <div className="mt-3 grid gap-4 sm:grid-cols-2">
+     <div><h3 className="mb-2 font-semibold">Condition</h3><dl className="space-y-2">
+       {conditionGlossary.map(([value,meaning])=><div key={value}><dt><TenantRating value={value} label={CONDITION_LABELS[value]}/></dt><dd className="mt-1 text-xs leading-relaxed text-ink-700">{meaning}</dd></div>)}
+     </dl></div>
+     <div><h3 className="mb-2 font-semibold">Cleanliness</h3><dl className="space-y-2">
+       {cleanlinessGlossary.map(([value,meaning])=><div key={value}><dt><TenantRating value={value} label={CLEANLINESS_LABELS[value]}/></dt><dd className="mt-1 text-xs leading-relaxed text-ink-700">{meaning}</dd></div>)}
+     </dl></div>
+   </div>
+   <p className="mt-3 text-xs leading-relaxed text-ink-500">Not recorded means no assessment was supplied. N/A means not applicable. Photographs and ratings support the written record; they do not establish safety or operation.</p>
  </details>;
 }
 

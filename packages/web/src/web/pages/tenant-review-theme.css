@@ -106,3 +106,27 @@
   .tenant-sections-rail a[aria-current="location"] { color: #170e36; background: #c5bbff; }
   .tenant-sections-rail a:focus-visible { outline-color: #c5bbff; }
 }
+
+
+/* Same semantic tints as the native assessment controls and printed report. */
+.tenant-rating {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.tenant-rating--positive { background: #e2f4e9; color: #185844; }
+.tenant-rating--caution { background: #fff0ce; color: #764600; }
+.tenant-rating--negative { background: #fae8ec; color: #912840; }
+.tenant-rating--neutral { background: #f2f3f5; color: #505361; }
+@media (prefers-color-scheme: dark) {
+  .tenant-rating--positive { background: #162f29; color: #86dbbb; }
+  .tenant-rating--caution { background: #3c2c14; color: #f5cf89; }
+  .tenant-rating--negative { background: #421c2a; color: #ff9ab2; }
+  .tenant-rating--neutral { background: #333142; color: #dddbea; }
+}

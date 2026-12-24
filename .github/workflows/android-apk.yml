@@ -75,7 +75,7 @@ jobs:
         working-directory: packages/mobile
         run: |
           set -euo pipefail
-          node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("app.json","utf8"));a.expo.android.versionCode=100000+Number(process.env.GITHUB_RUN_NUMBER)*10+Number(process.env.GITHUB_RUN_ATTEMPT);if(process.env.IN360VIEW_ANDROID_GOOGLE_SERVICES_FILE&&a.expo.version==="1.0.48")a.expo.version="1.0.49";fs.writeFileSync("app.json",JSON.stringify(a,null,2)+"\n")'
+          node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("app.json","utf8"));a.expo.android.versionCode=100000+Number(process.env.GITHUB_RUN_NUMBER)*10+Number(process.env.GITHUB_RUN_ATTEMPT);if(process.env.IN360VIEW_ANDROID_GOOGLE_SERVICES_FILE&&a.expo.version==="1.0.48")a.expo.version="1.0.49";if(a.expo.version==="1.0.74")a.expo.version="1.0.75";fs.writeFileSync("app.json",JSON.stringify(a,null,2)+"\n")'
           npx --no-install expo prebuild --platform android --clean --no-install
       - name: Compile release APK
         working-directory: packages/mobile/android

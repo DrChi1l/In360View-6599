@@ -7,7 +7,7 @@ module.exports = ({config}) => {
  return {
   ...config,
   extra:{...config.extra,nativePushEnabled:enabled,directApplePush:ios,directGooglePush:Boolean(googleFile)},
-  android:{...config.android,...(googleFile?{googleServicesFile:googleFile}:{})},
+  android:{...config.android,adaptiveIcon:{...config.android?.adaptiveIcon, foregroundImage:"./assets/android-launcher-foreground.png",backgroundColor:"#ffffff"},...(googleFile?{googleServicesFile:googleFile}:{})},
   plugins:[...(config.plugins??[]),...(enabled?[["expo-notifications",{
    defaultChannel:"admin-updates",mode:ios?"production":"development",
   }]]:[])],

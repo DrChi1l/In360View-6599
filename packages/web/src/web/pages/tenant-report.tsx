@@ -72,6 +72,10 @@ export default function TenantReport({ token }: { token: string }) {
 
 function ReviewForm({ token, initial }: { token: string; initial: Review }) {
   const [review, setReview] = useState(initial);
+  const testMode=initial.testMode===true;
+  const localUrls=useRef<string[]>([]);
+  useEffect(()=>()=>{for(const url of localUrls.current)URL.revokeObjectURL(url);},[]);
+  function localUrl(blob:Blob){const url=URL.createObjectURL(blob);localUrls.current.push(url);return url;}
   const [receiptOnly,setReceiptOnly]=useState(()=>new URLSearchParams(window.location.search).get("step")==="receipt");
   const [receiptBusy,setReceiptBusy]=useState(false);
   const [receiptError,setReceiptError]=useState<unknown>(null);
@@ -211,7 +215,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
     try {
       for (const file of Array.from(files)) {
         const prepared=await isHeifPhoto(file)||file.size>8*1024*1024||!["image/jpeg","image/png","image/webp"].includes(file.type)?(await prepareImage(file)).full:file;
-        const asset = await uploadPhoto(prepared);
+        const asset = testMode?{assetId:"test-photo-"+crypto.randomUUID(),url:localUrl(prepared)}:await uploadPhoto(prepared);
         setPhotoUrls((urls) => ({ ...urls, [asset.assetId]: asset.url }));
         next = {
           ...next,
@@ -222,7 +226,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
         };
         update(next);
       }
-      setNotice("Photographs uploaded. Save your response to keep them attached.");
+      setNotice(testMode?"Test photograph added on this device only. Nothing was uploaded.":"Photographs uploaded. Save your response to keep them attached.");
     } catch (e) {
       setUploadError(e);
     } finally {
@@ -240,6 +244,19 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
       let next = { ...draft };
       if (signatureCleared) next.signatureAssetId = null;
       if (submit && (!accepted || !next.name.trim())) throw new Error("Enter your name and accept the declaration before submitting.");
+      if(testMode){
+        if(submit&&!signature)throw new Error("Draw a test signature before trying submission.");
+        if(submit&&(!accepted||!next.name.trim()||needsComment))throw new Error("Complete the review declaration before trying submission.");
+        setDirty(false);
+        if(submit){
+          const at=new Date().toISOString();
+          const sampleSignature=signature?{assetId:"test-signature",url:localUrl(signature)}:null;
+          setReview(current=>({...current,status:"submitted",tenant:{...current.tenant,...next,
+            photos:next.photos.map(p=>({...p,url:photoUrls[p.assetId]??null})),signature:sampleSignature,submittedAt:at}}));
+          setNotice("Test completed. No response or signature was sent to the inspector.");
+        }else setNotice("Test draft kept in this preview only. Nothing was sent.");
+        return;
+      }
       if (signature) {
         setBusy("Saving your signature…");
         if(verifiedSignature.current?.blob!==signature){
@@ -310,6 +327,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
 
   return (
     <div className="space-y-8" data-tenant-review-form>
+      {testMode&&<div role="status" className="rounded-lg border border-amber-500 bg-amber-50 p-4 text-sm text-amber-950"><strong className="block">TEST PREVIEW — not a tenant invitation</strong>Try the receipt, review and signature controls. No tenant response, photographs or signature will be sent to the real inspection. This private preview expires after 24 hours.</div>}
       <section>
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <span className="rounded-md bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-800">
@@ -319,7 +337,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
           {locked && (
             <span className="flex items-center gap-1 text-xs font-semibold text-ok">
               <Lock className="size-3" />
-              {submitted?"Response submitted":"Review period ended"}
+              {submitted?(testMode?"Test completed":"Response submitted"):"Review period ended"}
             </span>
           )}
         </div>
@@ -345,7 +363,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
 
       <Card className="space-y-4 p-5" id="receipt-confirmation">
         <div className="text-xs font-semibold uppercase tracking-wide text-brand-800">Step 1 · Receipt</div>
-        {review.receiptConfirmedAt?<><h2 className="flex items-center gap-2 text-lg font-semibold"><CheckCircle2 className="size-5 text-ok"/> Receipt acknowledged</h2><p className="text-sm">Received {new Date(review.receiptConfirmedAt).toLocaleString("en-GB",{timeZone:"Europe/London"})} UK time. This is not approval of the report or a signature.</p></>:<>
+        {review.receiptConfirmedAt?<><h2 className="flex items-center gap-2 text-lg font-semibold"><CheckCircle2 className="size-5 text-ok"/> Receipt acknowledged</h2><p className="text-sm">{testMode?"Test receipt acknowledged":"Received"} {new Date(review.receiptConfirmedAt).toLocaleString("en-GB",{timeZone:"Europe/London"})} UK time. This is not approval of the report or a signature.</p></>:<>
         <h2 className="text-lg font-semibold">Confirm that you received access to this report</h2>
         <p className="text-sm">This acknowledgement confirms receipt only. It does not mean you agree with the contents, and does not sign the report.</p>
         <Button disabled={receiptBusy} onClick={()=>void acknowledgeReceipt()}>{receiptBusy?"Confirming…":"Confirm receipt"}</Button>
@@ -354,13 +372,14 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
       </Card>
       <Card className="space-y-3 p-5">
         <div className="text-xs font-semibold uppercase tracking-wide text-brand-800">Step 2 · Review and sign</div>
-        <h2 className="text-lg font-semibold">{submitted?"Your signed response is recorded":expired?"The review period ended":"Review the report and submit your response"}</h2>
-        <p className="text-sm">{locked?"You can view your recorded report and response.":"Review the condition and cleanliness, photographs and inspection notes. Add any observations or supporting photos, then sign at the end."}</p>
+        <h2 className="text-lg font-semibold">{submitted?(testMode?"Test response completed":"Your signed response is recorded"):expired?"The review period ended":"Review the report and submit your response"}</h2>
+        <p className="text-sm">{locked?(testMode?"You can view your simulated response in this preview.":"You can view your recorded report and response."):"Review the condition and cleanliness, photographs and inspection notes. Add any observations or supporting photos, then sign at the end."}</p>
         {!locked&&review.dueAt&&<p className="text-sm font-semibold">Complete by {new Date(review.dueAt).toLocaleString("en-GB",{timeZone:"Europe/London"})} UK time.</p>}
         {receiptOnly&&<Button onClick={continueReview}>View report</Button>}
       </Card>
 
-      {(submitted||expired)&&<Card className="space-y-3 p-5">
+      {testMode&&submitted&&<Card className="space-y-3 p-5"><h2 className="text-lg font-semibold">Test complete</h2><p className="text-sm">In a real invitation, the inspector would review your response and issue the final report. No final PDF or real signature has been created in this test.</p></Card>}
+      {!testMode&&(submitted||expired)&&<Card className="space-y-3 p-5">
         <h2 className="text-lg font-semibold">{review.finalisedAt?"Final report available":"Final report pending"}</h2>
         <p className="text-sm">{review.finalisedAt?(submitted?"Your final report is ready to download.":"The report was finalised without a tenant signature. No agreement is implied."):(submitted?"Your signed response is saved. The inspector will review any feedback and issue the final report.":"The review period has ended. The inspector will prepare the final report without a tenant signature.")}</p>
         {review.finalisedAt?<Button disabled={downloadBusy} onClick={()=>void downloadFinal()}>{downloadBusy?"Preparing download…":"Download report"}</Button>:<Button variant="outline" disabled={refreshingFinal} onClick={()=>void refreshFinal()}>{refreshingFinal?"Checking…":"Check if final report is ready"}</Button>}
@@ -368,8 +387,8 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
         <ErrorNote error={downloadError}/>
       </Card>}
       {!receiptOnly&&<>
-      {expired&&<Card className="border border-ink-200 p-6"><h2 className="text-lg font-semibold">The seven-day review period has ended</h2><p className="mt-2 text-sm">No signed response was received. This does not mean you agreed with the report. Contact your inspector if you need to raise a concern.</p></Card>}
-      {submitted && (
+      {!testMode&&expired&&<Card className="border border-ink-200 p-6"><h2 className="text-lg font-semibold">The seven-day review period has ended</h2><p className="mt-2 text-sm">No signed response was received. This does not mean you agreed with the report. Contact your inspector if you need to raise a concern.</p></Card>}
+      {submitted && !testMode && (
         <Card className="border border-ok bg-ok-soft p-6">
           <div className="flex gap-3">
             <CheckCircle2 className="size-6 shrink-0 text-ok" />
@@ -541,7 +560,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
             ) : (
               <div className="mt-5">
                 <p className="mb-2 text-sm font-medium">
-                  Draw your signature using your finger or mouse
+                  {testMode?"Draw a sample signature (not your real signature)":"Draw your signature using your finger or mouse"}
                 </p>
                 {review.tenant.signature && !signature && !signatureCleared && (
                   <>
@@ -575,7 +594,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
                     disabled={disabled}
                     onChange={(e) => setAccepted(e.target.checked)}
                   />
-                  I confirm the declaration above and understand that my signed response cannot be changed unless the inspector issues a new review.
+                  {testMode?"I understand this is a test only and no actual agreement or signature will be recorded.":"I confirm the declaration above and understand that my signed response cannot be changed unless the inspector issues a new review."}
                 </label>
               </div>
             )}
@@ -591,7 +610,7 @@ function ReviewForm({ token, initial }: { token: string; initial: Review }) {
                   {dirty ? "Unsaved changes" : "Response ready to review"}
                 </p>
                 <p className="mt-1 text-xs text-ink-500">
-                  Saving keeps a draft. Submitting locks your response.
+                  {testMode?"Test changes stay in this browser until you reload.":"Saving keeps a draft. Submitting locks your response."}
                 </p>
               </div>
               <div className="flex flex-wrap gap-3">

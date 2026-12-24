@@ -175,7 +175,7 @@ test("Tenant photo and signature persist across draft reload and immutable signe
       url:"http://tenant-fixture.invalid/api/rpc",headers:()=>({authorization:"Bearer fixture-local-owner"}),
       fetch:async request=>app.fetch(request),
     }));
-    await db.insert(schema.properties).values({id:"fixture",userId:ownerId,addressLine1:"1 Fictional Road",postcode:""});
+    await db.insert(schema.properties).values({id:"fixture",userId:ownerId,addressLine1:"1 Fictional Road",postcode:"AB1 2CD"});
     for(const [id,tenantPresent] of [["in-person",true],["absent",false]] as const){
       await db.insert(schema.reports).values({id,propertyId:"fixture",userId:ownerId,type:"check_in",status:"completed",tenantPresent});
     }
@@ -217,6 +217,44 @@ test("Tenant photo and signature persist across draft reload and immutable signe
     assert.equal(expiredFinal.finalisedAt,finalAt);
     await client.tenantReport.downloadFinal({token:noResponse.token});
     assert.deepEqual(signedReads.at(-1),{key:noKey,ttl:300,attachment:true});
+    // The actual test endpoint may send only to the inspector account, never the tenant.
+    const beforeTestReport=await db.select().from(schema.reports).where(eq(schema.reports.id,"absent"));
+    assert.equal(await store.latestShare("absent"),undefined);
+    await assert.rejects(()=>client.tenantReport.testEmail({reportId:"absent"}));
+    const testSent=await staff.tenantReport.testEmail({reportId:"absent"});
+    assert.equal(testSent.emailed,true);
+    assert.equal(testSent.sentTo,"inspector@example.invalid");
+    const testMail=messages.at(-1)!;
+    assert.deepEqual(testMail.to,["inspector@example.invalid"]);
+    assert(testMail.subject.startsWith("[TEST]"));
+    assert(testMail.text.includes("Test invitation for your own review only")&&testMail.text.includes("1 Fictional Road"));
+    const testToken=testMail.text.match(/\/t\/([A-Za-z0-9_-]{43})\?step=receipt/)?.[1];
+    assert(testToken,"Email includes a functional test receipt URL");
+    const trial=await client.tenantReport.get({token:testToken});
+    assert.equal(trial.testMode,true);
+    assert.equal(trial.report.reference,"absent");
+    assert.equal(trial.finalisedAt,null);
+    assert.equal(trial.receiptConfirmedAt,null);
+    const testRow=await store.tenantShare(testToken);
+    assert.equal(testRow.sourceReportId,null);
+    assert.equal(testRow.submittedAt,null);
+    assert(testRow.id.startsWith("test_"));
+    const ack=await client.tenantReport.acknowledgeReceipt({token:testToken,acknowledged:true});
+    assert.equal((await client.tenantReport.get({token:testToken})).receiptConfirmedAt,ack.receivedAt);
+    await assert.rejects(()=>client.tenantReport.save({token:testToken,revision:0,response}));
+    await assert.rejects(()=>client.tenantReport.submit({token:testToken,revision:0,response,accepted:true}));
+    await assert.rejects(()=>client.tenantReport.saveSignature({token:testToken,png:ink.toString("base64")}));
+    await assert.rejects(()=>client.tenantReport.savePhoto({token:testToken,image:picture.toString("base64")}));
+    await assert.rejects(()=>client.tenantReport.downloadFinal({token:testToken}));
+    assert.equal(await store.latestShare("absent"),undefined,"Test does not open a real tenant review.");
+    assert.deepEqual(await db.select().from(schema.reports).where(eq(schema.reports.id,"absent")),beforeTestReport);
+    assert.equal((await staff.signatures.list({reportId:"absent"})).length,0);
+    await db.update(schema.tenantReports).set({reviewDueAt:new Date(Date.now()-1000)}).where(eq(schema.tenantReports.id,testRow.id));
+    await assert.rejects(()=>client.tenantReport.get({token:testToken}));
+    await assert.rejects(()=>client.tenantReport.acknowledgeReceipt({token:testToken,acknowledged:true}));
+    await staff.tenantReport.testEmail({reportId:"absent"});
+    assert.equal((await db.select().from(schema.tenantReports).where(eq(schema.tenantReports.id,testRow.id))).length,0);
+    assert.equal(await store.latestShare("absent"),undefined);
     const msg=tenantInvitation("https://example.invalid/t/"+token,{address:"1 Fictional Road",reportType:"Check-In",reference:"CI-FICTIONAL",dueAt:"2027-07-01T13:25:00Z",tenantName:"Fictional <Tenant>",contactName:"Fixture Inspector",contactEmail:"inspector@example.invalid"});
     assert(msg.html.includes("?step=receipt")&&msg.html.includes("?step=review")&&msg.html.includes("Fictional &lt;Tenant&gt;"));
     assert(msg.text.includes("1 July 2027 at 14:25 (UK time)")&&msg.text.includes("does not imply that you agree"));

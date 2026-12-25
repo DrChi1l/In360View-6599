@@ -38,7 +38,7 @@ async function artwork(name: string) {
 
 const formats = [
   {slug:"check-in", type:"check_in", prefix:"CI", title:"Check-In"},
-  {slug:"check-out", type:"check_out", prefix:"CO", title:"Check-Out"},
+  {slug:"check-out", type:"check_out", prefix:"CO", title:"Inventory & Check-Out"},
   {slug:"mid-term", type:"mid_term", prefix:"MT", title:"Mid-Term"},
 ] as const;
 

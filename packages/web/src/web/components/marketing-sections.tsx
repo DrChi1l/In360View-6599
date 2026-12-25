@@ -50,7 +50,7 @@ export function ReportCards(){
     <div aria-hidden="true" className={`relative isolate grid min-h-[168px] place-items-center overflow-hidden bg-linear-to-br p-2.5 sm:aspect-[4/3] sm:min-h-0 sm:p-7 ${art.mat}`}>
      <div className={`pointer-events-none absolute -right-11 -top-16 size-44 rotate-[28deg] border border-white/70 bg-white/25 sm:-right-9 sm:-top-9 sm:size-60 ${art.border}`} />
      <span className={`absolute left-2.5 top-2.5 rounded-md border border-white/80 bg-white/80 px-1.5 py-0.5 text-[9px] font-semibold tracking-widest sm:left-4 sm:top-4 sm:px-2 sm:py-1 sm:text-xs ${art.ink}`}>{art.number}</span>
-     <img src={`/images/sample-covers/${report.id}-v1.webp`} alt="" width={440} height={622} loading="lazy" decoding="async" className="relative z-10 mt-2 aspect-[440/622] w-[74%] max-w-[158px] rounded-[2px] border border-white object-contain shadow-[0_9px_18px_-6px_rgba(11,3,51,0.32)] sm:mt-0 sm:w-[48%]" />
+     <img src={`/images/sample-covers/${report.id}-${report.id==="check-out"?"v2":"v1"}.webp`} alt="" width={440} height={622} loading="lazy" decoding="async" className="relative z-10 mt-2 aspect-[440/622] w-[74%] max-w-[158px] rounded-[2px] border border-white object-contain shadow-[0_9px_18px_-6px_rgba(11,3,51,0.32)] sm:mt-0 sm:w-[48%]" />
     </div>
     <div className="flex min-w-0 flex-col px-3.5 py-3.5 sm:p-5">
      <p className="text-[10px] font-semibold text-ink-700 sm:text-xs">{meta}</p>

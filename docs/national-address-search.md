@@ -13,3 +13,7 @@ Contains OS data © Crown copyright and database right 2026. Contains Royal Mail
 ## Quality gates
 
 Measure the covered count against the same Code-Point Open snapshot rather than claiming all postcodes. Check that English, Welsh and Scottish public landmarks return plausible editable choices, plus rural postcodes and flats. Measure uncached and repeat latency. A BT postcode or a valid unrepresented GB code is a fallback, never a fabricated street. Confirm production and existing app clients against their ordinary Search UI only after approval; no real booking or tenant details are needed for these tests.
+
+### Gap-only extension (draft)
+
+For postcodes without an existing indexed street, optionally join `PCDS → UPRN → USRN → named Road TOID → name1` using additional OS Open Linked Identifiers tables 11 and 10. Keep every existing result unchanged. The independently measured union covers 1,647,456 of 1,749,385 current Great Britain postcodes (94.17%), adding 94,578 without inferring numbers or borrowing adjacent postcodes. Remains a postcode-to-street index, not a postal address file. Northern Ireland treatment does not change.

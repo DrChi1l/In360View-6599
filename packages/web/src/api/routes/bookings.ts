@@ -330,13 +330,14 @@ export const bookings = {
         .object({
           status: z.enum(["all", ...BOOKING_STATUSES]).default("all"),
           limit: z.number().int().min(1).max(200).default(100),
+          focusId: z.string().min(1).max(128).optional(),
         })
         .default({ status: "all", limit: 100 }),
     )
     .handler(async ({ input }) => {
       purgeExpiredBookingsSoon();
       const where = input.status === "all" ? undefined : eq(schema.bookingRequests.status, input.status);
-      const rows = await db
+      let rows = await db
         .select()
         .from(schema.bookingRequests)
         .where(where)
@@ -346,6 +347,13 @@ export const bookings = {
           asc(schema.bookingRequests.id),
         ] : [desc(schema.bookingRequests.createdAt)]))
         .limit(input.limit);
+      // Calendar selections can refer to older visits outside the bounded status list.
+      // This stays admin-only and respects the same status filter.
+      if (input.focusId && !rows.some(row => row.id === input.focusId)) {
+        const [focused] = await db.select().from(schema.bookingRequests)
+          .where(and(eq(schema.bookingRequests.id, input.focusId), where)).limit(1);
+        if (focused) rows = [focused, ...rows].slice(0, input.limit);
+      }
 
       const counts = await db
         .select({ status: schema.bookingRequests.status, n: sql<number>`count(*)` })

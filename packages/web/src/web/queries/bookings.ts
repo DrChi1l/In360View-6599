@@ -3,9 +3,9 @@ import { orpc } from "../lib/api";
 
 export type BookingStatus = "new" | "confirmed" | "declined" | "done";
 
-export function useBookings(status: BookingStatus | "all" = "all") {
+export function useBookings(status: BookingStatus | "all" = "all", limit = 100, focusId?: string) {
   return useQuery(
-    orpc.bookings.list.queryOptions({ input: { status, limit: 100 }, staleTime: 5_000 }),
+    orpc.bookings.list.queryOptions({ input: { status, limit, ...(focusId ? { focusId } : {}) }, staleTime: 5_000 }),
   );
 }
 

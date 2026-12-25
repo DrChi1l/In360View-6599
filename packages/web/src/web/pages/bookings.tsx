@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { client, orpc } from "../lib/api";
 import { useMe } from "../queries/account";
-import { dateTimeInZone, slotInstants } from "../../api/lib/diary-time";
+import { diaryInstant, diaryMonth, diaryToday, type DiaryEntry } from "../lib/diary-calendar";
+import { DiaryCalendar } from "../components/diary-calendar";
 import { Link } from "wouter";
 import { CalendarCheck2, CalendarClock, Check, Download, Mail, MailCheck, MailWarning, MapPin, Phone, Send, Trash2, UserRound, X } from "lucide-react";
 import { AppShell } from "../components/app-shell";
@@ -51,13 +52,42 @@ const trackingStatus: Record<string, string> = {
   new: "Awaiting confirmation", confirmed: "Confirmed", declined: "Declined", done: "Completed",
 };
 
+function privateDiaryEntries(rows: Awaited<ReturnType<typeof client.properties.listSchedules>>): DiaryEntry[] {
+  return rows.flatMap(row => {
+    const clock = diaryInstant(row.scheduledFor);
+    if (!clock || row.status === "cancelled") return [];
+    return [{ key: "appointment-" + row.id, ...clock, label: row.addressLine1,
+      detail: row.status === "completed" ? "Diary appointment completed" : "Diary appointment",
+      status: row.status === "completed" ? "completed" as const : "scheduled" as const, href: "/properties/" + row.propertyId }];
+  });
+}
+
 function MyRequests({ owner }: { owner: string }) {
   const query = useQuery({ ...orpc.portal.requests.queryOptions(), queryKey: ["my-inspection-requests", owner] });
-  return <AppShell title="My inspection requests" subtitle="Track only enquiries made with this account’s email." wide>
+  const [selected, setSelected] = useState(diaryToday);
+  const range = diaryMonth(selected).range;
+  const scheduleOptions = orpc.properties.listSchedules.queryOptions({ input: range });
+  const own = useQuery({ ...scheduleOptions, queryKey: [...scheduleOptions.queryKey, owner] });
+  const entries: DiaryEntry[] = [
+    ...privateDiaryEntries(own.data ?? []),
+    ...(query.data ?? []).flatMap(row => {
+      if (row.status !== "new" && row.status !== "confirmed" && row.status !== "done") return [];
+      const confirmed = row.status !== "new";
+      return [{ key: "request-" + row.id, date: confirmed ? row.confirmedDate ?? row.requestedDate : row.requestedDate,
+        time: (confirmed ? row.confirmedTime ?? row.requestedTime : row.requestedTime).padStart(5, "0"),
+        label: row.propertyAddress, detail: (row.inspectionType ?? "Inspection") + " · " + row.reference,
+        status: row.status === "done" ? "completed" as const : confirmed ? "scheduled" as const : "pending" as const,
+        href: "#request-" + row.id }];
+    }),
+  ];
+  return <AppShell title="My inspection requests" subtitle="Track your own appointments and enquiries made with this account’s email." wide>
+    <DiaryCalendar selected={selected} onSelect={setSelected} entries={entries}
+      loading={query.isPending || own.isPending} error={query.error ?? own.error}
+      notice={(query.data?.length ?? 0) >= 100 ? "Only the 100 most recent website requests are available; older requests may not appear." : undefined} />
     <ErrorNote error={query.error} />
     {query.isPending ? <Loading /> : query.data?.length ? <ul className="space-y-3">{query.data.map(row => {
       const booked = row.status === "confirmed" || row.status === "done";
-      return <li key={row.id}><Card className="p-4">
+      return <li key={row.id} id={"request-" + row.id} className="scroll-mt-24"><Card className="p-4">
         <p className="text-xs font-semibold text-brand-800">{trackingStatus[row.status] ?? row.status} · {row.reference}</p>
         <h2 className="mt-1 font-semibold">{row.propertyAddress}</h2>
         <p className="text-sm text-ink-500">{row.inspectionType ?? "Inspection"} · {booked ? "Confirmed:" : "Preferred:"} {when(
@@ -73,24 +103,36 @@ function MyRequests({ owner }: { owner: string }) {
 export default function Bookings() {
   const me = useMe();
   if (!me.data) return <AppShell title="Inspections">{me.error ? <ErrorNote error={me.error} /> : <Loading />}</AppShell>;
-  return me.data.role === "admin" ? <OfficeDiary key={me.data.id} /> : <MyRequests key={me.data.id} owner={me.data.id} />;
+  return me.data.role === "admin" ? <OfficeDiary key={me.data.id} owner={me.data.id} /> : <MyRequests key={me.data.id} owner={me.data.id} />;
 }
 
-function OfficeDiary() {
-  const [tab, setTab] = useState<BookingStatus | "all">("new");
-  const list = useBookings(tab);
-  const [agendaDay, setAgendaDay] = useState(() => dateTimeInZone(new Date(), "Europe/London").date);
-  const midnight = Date.parse(agendaDay + "T00:00:00Z");
-  const nextDay = Number.isFinite(midnight) ? new Date(midnight + 86_400_000).toISOString().slice(0, 10) : "";
-  const from = slotInstants(agendaDay, "00:00", "Europe/London")[0] ?? 0;
-  const to = slotInstants(nextDay, "00:00", "Europe/London")[0] ?? 0;
-  const range = { from, to };
-  const office = useQuery({...orpc.bookings.diary.queryOptions({ input: range }), enabled: !!from && !!to});
-  const own = useQuery({...orpc.properties.listSchedules.queryOptions({ input: range }), enabled: !!from && !!to});
-  const agenda = [
-    ...(office.data ?? []).map(row => ({ id: row.id, at: row.scheduledFor, label: row.address, detail: row.status === "done" ? "Service visit completed" : "Confirmed service visit", link: "/bookings#" + row.id, tab: row.status === "done" ? "done" as const : "confirmed" as const })),
-    ...(own.data ?? []).filter(row => row.status !== "cancelled").map(row => ({ id: row.id, at: +new Date(row.scheduledFor), label: row.addressLine1, detail: row.status === "completed" ? "Diary appointment completed" : "Diary appointment", link: "/properties/" + row.propertyId, tab: undefined })),
-  ].sort((a, b) => a.at - b.at);
+function OfficeDiary({ owner }: { owner: string }) {
+  const [focusId, setFocusId] = useState(() => window.location.hash.slice(1) || undefined);
+  const [tab, setTab] = useState<BookingStatus | "all">(() => window.location.hash ? "all" : "new");
+  const list = useBookings(tab, 100, focusId);
+  const [agendaDay, setAgendaDay] = useState(diaryToday);
+  const range = diaryMonth(agendaDay).range;
+  const officeOptions = orpc.bookings.diary.queryOptions({ input: range });
+  const scheduleOptions = orpc.properties.listSchedules.queryOptions({ input: range });
+  const office = useQuery({ ...officeOptions, queryKey: [...officeOptions.queryKey, owner] });
+  const own = useQuery({ ...scheduleOptions, queryKey: [...scheduleOptions.queryKey, owner] });
+  const pending = useBookings("new", 200);
+  const agenda: DiaryEntry[] = [
+    ...privateDiaryEntries(own.data ?? []),
+    ...(office.data ?? []).flatMap(row => {
+      const clock = diaryInstant(row.scheduledFor);
+      if (!clock) return [];
+      return [{ key: "visit-" + row.id, ...clock, label: row.address,
+        detail: (row.inspectionType ?? "Service visit") + " · " + row.reference,
+        status: row.status === "done" ? "completed" as const : "scheduled" as const,
+        href: "/bookings#" + row.id, bookingId: row.id, bookingTab: row.status === "done" ? "done" as const : "confirmed" as const }];
+    }),
+    ...(pending.data?.bookings ?? []).filter(row => row.status === "new").map(row => ({
+      key: "pending-" + row.id, date: row.requestedDate, time: row.requestedTime.padStart(5, "0"),
+      label: row.propertyAddress, detail: (row.inspectionType ?? "Inspection") + " · " + row.reference + " · Requested, not reserved",
+      status: "pending" as const, href: "/bookings#" + row.id, bookingId: row.id, bookingTab: "new" as const,
+    })),
+  ];
   const update = useUpdateBooking();
   const convert = useConvertBooking();
   const remove = useDeleteBooking();
@@ -104,9 +146,17 @@ function OfficeDiary() {
   const counts = list.data?.counts ?? {};
 
   useEffect(() => {
-    const id = window.location.hash.slice(1);
-    if (id && list.data?.bookings.some(row => row.id === id)) document.getElementById(id)?.scrollIntoView({ block: "nearest" });
-  }, [list.data]);
+    if (focusId && list.data?.bookings.some(row => row.id === focusId)) document.getElementById(focusId)?.scrollIntoView({ block: "nearest" });
+  }, [list.data, focusId]);
+
+  function focusBooking(entry: DiaryEntry) {
+    if (!entry.bookingId || !entry.bookingTab) return;
+    setTab(entry.bookingTab);
+    setFocusId(entry.bookingId);
+    window.history.replaceState(null, "", "/bookings#" + entry.bookingId);
+    // If the item was already focused, the query need not change.
+    document.getElementById(entry.bookingId)?.scrollIntoView({ block: "nearest" });
+  }
 
   async function act(id: string, fn: () => Promise<unknown>) {
     setBusy(id);
@@ -127,29 +177,18 @@ function OfficeDiary() {
       subtitle="Review enquiries and manage confirmed service visits. An enquiry does not reserve a time."
       wide
     >
-      <Card className="mb-4 p-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div><h2 className="font-semibold">Daily agenda</h2><p className="text-xs text-ink-500">Confirmed service visits and your own diary appointments · UK time</p></div>
-          <div><Label htmlFor="agenda-day">Diary date</Label><Input id="agenda-day" type="date" value={agendaDay} onChange={e => setAgendaDay(e.target.value)} /></div>
-        </div>
-        <ErrorNote error={office.error ?? own.error} />
-        {from && to ? office.isPending || own.isPending ? <Loading /> : agenda.length === 0 && !office.error && !own.error
-          ? <p className="mt-3 text-sm text-ink-500">No appointments for this day.</p>
-          : <ul className="mt-3 divide-y divide-ink-100">{agenda.map(slot => <li key={slot.id} className="flex flex-wrap gap-2 py-2 text-sm">
-            <strong className="tabular-nums">{dateTimeInZone(new Date(slot.at), "Europe/London").time}</strong>
-            {slot.link.startsWith("/bookings#")
-              ? <a href={slot.link} onClick={() => setTab(slot.tab ?? "confirmed")} className="font-medium text-brand-800">{slot.label}</a>
-              : <Link href={slot.link} className="font-medium text-brand-800">{slot.label}</Link>}
-            <span className="text-ink-500">{slot.detail}</span>
-          </li>)}</ul> : null}
-      </Card>
+      <DiaryCalendar selected={agendaDay} onSelect={setAgendaDay} entries={agenda}
+        loading={office.isPending || own.isPending || pending.isPending}
+        error={office.error ?? own.error ?? pending.error}
+        notice={(pending.data?.counts.new ?? 0) > 200 ? "Showing the 200 most recent pending enquiries. Older enquiries may not appear on the calendar." : undefined}
+        onBooking={focusBooking} />
 
       <div className="mb-4 flex flex-wrap gap-2">
         {TABS.map((t) => (
           <button
             key={t.value}
             type="button"
-            onClick={() => setTab(t.value)}
+            onClick={() => { setTab(t.value); setFocusId(undefined); if (window.location.hash) window.history.replaceState(null, "", "/bookings"); }}
             className={cn(
               "h-9 rounded-full border px-3.5 text-[13px] font-medium transition-colors",
               tab === t.value
@@ -189,7 +228,7 @@ function OfficeDiary() {
       ) : (
         <div className="grid gap-3">
           {list.data.bookings.map((b) => (
-            <Card key={b.id} className="p-4" id={b.id}>
+            <Card key={b.id} className="scroll-mt-24 p-4" id={b.id}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">

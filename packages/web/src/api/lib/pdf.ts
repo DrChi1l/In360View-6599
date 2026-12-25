@@ -703,7 +703,9 @@ async function drawWideInventoryCover(d: Doc, data: PdfReportData, cover: PDFIma
   [rgb(.071,.675,.776),rgb(.933,.725,.224),rgb(.808,.129,.400)].forEach((color,i)=>p.drawRectangle({x:M.left+i*21,y:697,width:15,height:2.3,color}));
   p.drawText(r.type==="check_out"?"END OF TENANCY  /  PROPERTY CONDITION RECORD":"PROPERTY CONDITION RECORD",{x:M.left,y:671,size:9,font:d.bold,color:INK_SOFT});
   if(r.type!=="check_in") {
-    p.drawText(r.type==="check_out"?"Check-Out Inspection":"Inventory Report",{x:M.left,y:614,size:38,font:d.bold,color:BRAND_900});
+    const title=r.type==="check_out"?(data.illustratedSample?"Inventory & Check-Out":"Check-Out Inspection"):"Inventory Report";
+    const titleSize=Math.min(38,CONTENT_W/d.bold.widthOfTextAtSize(title,1));
+    p.drawText(title,{x:M.left,y:614,size:titleSize,font:d.bold,color:BRAND_900});
   } else {
     const title="Inventory & Check-In";
     p.drawSvgPath(CHECK_IN_TITLE_PATH,{x:M.left,y:614,scale:38/CHECK_IN_TITLE_UNITS,color:BRAND_900});
@@ -783,7 +785,7 @@ async function drawConfiguredCover(d:Doc,data:PdfReportData,images:{cover:PDFIma
     const url=cfg.showCoverPhoto&&data.galleryUrl&&data.property.frontPhotoKey&&galleryImageLink(data.galleryUrl,"cover");
     if(url)drawLink(d,url,{x,y,width:w,height:h});
   }
-  const defaultTitle=r.type==="check_in"?"Inventory & Check-In":r.type==="check_out"?"Check-Out Inspection":r.type==="mid_term"?"Mid-Term Inspection":"Inventory Report";
+  const defaultTitle=r.type==="check_in"?"Inventory & Check-In":r.type==="check_out"?(data.illustratedSample?"Inventory & Check-Out":"Check-Out Inspection"):r.type==="mid_term"?"Mid-Term Inspection":"Inventory Report";
   const title=cfg.title.trim()||defaultTitle;
   function addressStack(x:number,y:number,width:number,bottom:number,max:number,color=INK_MID){
     const fitted=fitCoverAddress(d,data.property,d.regular,width,Math.max(10,y-bottom),max-1);
@@ -1924,7 +1926,7 @@ export type PdfEvidenceSummary={missingPhotos:number;thumbnailFallbacks:number;m
 
 export async function buildReportPdf(data: PdfReportData, readObject: typeof getObjectBytes = getObjectBytes, requireCompleteEvidence = false, onEvidence?: (summary:PdfEvidenceSummary)=>void): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  doc.setTitle(`${REPORT_TYPE_LABELS[data.report.type as ReportType] ?? "Report"} — ${data.property.addressLine1}`);
+  doc.setTitle(`${data.illustratedSample&&data.report.type==="check_out"?"Inventory & Check-Out":REPORT_TYPE_LABELS[data.report.type as ReportType] ?? "Report"} — ${data.property.addressLine1}`);
   doc.setAuthor("In360View");
   doc.setCreator("In360View");
   doc.setProducer("In360View");

@@ -12,7 +12,7 @@ import {inspectionDropIndex} from "../../web/src/shared/inspection-structure";
 import {PhotoOrderControl,type PhotoOrderGroup} from "@/components/inspection-photo-order";
 
 function interacted(){if(Platform.OS!=="web")recordNativeInteraction();}
-export type InspectionRow={id:string;name:string;detail:string;status:string;tone:"complete"|"started"|"neutral"};
+export type InspectionRow={id:string;name:string;detail:string;condition?:string|null;cleanliness?:string|null;status:string;tone:"complete"|"started"|"neutral"};
 type Measure={offset:number;viewport:number;content:number};
 
 export function InspectionFooter({children,note}:{children:ReactNode;note?:string}){
@@ -52,7 +52,7 @@ function DragHandle({name,disabled,onStart,onMove,onEnd,onCancel,onStep}:{name:s
 export function InspectionRows({rows,kind,editable,busy,onOpen,onMenu,onMove,onDragging,scroll,measure}:{rows:InspectionRow[];kind:"room"|"item";editable:boolean;busy:boolean;onOpen:(id:string)=>void;onMenu:(id:string)=>void;onMove:(from:number,to:number)=>void;onDragging:(active:boolean)=>void;scroll:RefObject<ScrollView|null>;measure:RefObject<Measure>}){
  const c=useColors(),dark=useColorScheme()==="dark";
  const {height,fontScale}=useWindowDimensions();
- const rowHeight=Math.ceil(47*Math.max(1,fontScale));
+ const rowHeight=Math.ceil((kind==="item"?66:47)*Math.max(1,fontScale));
  const [drag,setDrag]=useState<{from:number;to:number}|null>(null);
  const active=useRef<{from:number;origin:number;lastY:number;delta:number}|null>(null);
  const timer=useRef<ReturnType<typeof setInterval>|null>(null);
@@ -74,6 +74,7 @@ export function InspectionRows({rows,kind,editable,busy,onOpen,onMenu,onMove,onD
  };
  if(!rows.length)return <Line muted>{kind==="room"?"No rooms added yet.":"No items added yet."}</Line>;
  return <View style={{gap:5}}>
+  {kind==="item"&&rows.some(row=>row.condition||row.cleanliness)&&<Line muted>Condition · Cleanliness · Photos</Line>}
   {editable&&rows.length>1&&<View style={{flexDirection:"row",alignItems:"center",gap:5}}><Ionicons name="swap-vertical-outline" size={15} color={c.primary}/><Line muted>Hold the arrows and drag to reorder</Line></View>}
   <View style={{borderRadius:12,borderWidth:1,borderColor:c.border,overflow:"hidden",backgroundColor:c.card}}>
    {rows.map((row,i)=>{
@@ -82,9 +83,9 @@ export function InspectionRows({rows,kind,editable,busy,onOpen,onMenu,onMove,onD
     return <View key={row.id} style={{height:rowHeight,flexDirection:"row",alignItems:"center",borderTopWidth:i?1:0,borderColor:c.border,backgroundColor:drag?.from===i?c.accent:c.card}}>
      {dropping&&<View pointerEvents="none" style={{position:"absolute",left:8,right:8,height:2,backgroundColor:c.primary,...(drag!.from>i?{top:0}:{bottom:0}),zIndex:1}}/>}
      {editable&&rows.length>1&&<DragHandle name={row.name} disabled={busy} onStart={e=>start(i,e)} onMove={g=>{const a=active.current;if(a){a.lastY=g.moveY;a.delta=g.dy;highlight();}}} onEnd={g=>end(g)} onCancel={()=>end()} onStep={step=>onMove(i,Math.max(0,Math.min(rows.length-1,i+step)))}/>}
-     <Pressable disabled={!!drag||busy} accessibilityRole="button" accessibilityLabel={[row.name,row.status,row.detail].filter(Boolean).join(", ")} onPress={()=>{interacted();onOpen(row.id);}}
+     <Pressable disabled={!!drag||busy} accessibilityRole="button" accessibilityLabel={[row.name,row.status,row.condition&&"Condition: "+row.condition,row.cleanliness&&"Cleanliness: "+row.cleanliness,row.detail].filter(Boolean).join(", ")} onPress={()=>{interacted();onOpen(row.id);}}
       style={({pressed})=>({paddingLeft:editable&&rows.length>1?1:11,paddingRight:editable?10:9,minWidth:0,flex:1,minHeight:44,alignSelf:"stretch",flexDirection:"row",alignItems:"center",gap:6,opacity:pressed?.65:1})}>
-      <View style={{flex:1,minWidth:0,gap:2}}><Text numberOfLines={1} style={{color:c.foreground,fontSize:13,fontWeight:"700"}}>{row.name}</Text><Text numberOfLines={1} style={{color:c.mutedForeground,fontSize:11}}>{row.detail}</Text></View>
+      <View style={{flex:1,minWidth:0,gap:2}}><Text numberOfLines={1} style={{color:c.foreground,fontSize:13,fontWeight:"700"}}>{row.name}</Text>{kind==="item"&&(row.condition||row.cleanliness)?<View style={{flexDirection:"row",gap:3,flexWrap:"wrap",alignItems:"center"}}>{row.condition&&<RatingBadge rating={row.condition} label="Condition"/>}{row.cleanliness&&<RatingBadge rating={row.cleanliness} label="Cleanliness"/>}<Text numberOfLines={1} style={{color:c.mutedForeground,fontSize:10}}>{row.detail}</Text></View>:<Text numberOfLines={1} style={{color:c.mutedForeground,fontSize:11}}>{row.detail}</Text>}</View>
       {!!row.status&&<View style={{paddingHorizontal:7,paddingVertical:4,borderRadius:7,backgroundColor:status[0],maxWidth:"48%"}}><Text numberOfLines={1} style={{color:status[1],fontSize:10,fontWeight:"700"}}>{row.status}</Text></View>}
       {!editable&&<Ionicons name="chevron-forward" size={14} color={c.mutedForeground}/>}
      </Pressable>
@@ -96,6 +97,13 @@ export function InspectionRows({rows,kind,editable,busy,onOpen,onMenu,onMove,onD
 }
 
 const ratingTone=(rating:string)=>["excellent","good","clean","generally_clean"].includes(rating)?"positive":rating==="fair"?"caution":rating==="na"?"neutral":"negative";
+export function RatingBadge({rating,label}:{rating:string;label:string}){
+ const c=useColors(),dark=useColorScheme()==="dark";
+ const colours=dark?{positive:["#234038","#baeed1"],caution:["#473625","#ffdb9f"],negative:["#422b37","#ffc1c9"],neutral:[c.secondary,c.mutedForeground]}:{positive:["#e2f4e9","#185844"],caution:["#fff0ce","#764600"],negative:["#fae8ec","#912840"],neutral:[c.secondary,c.mutedForeground]};
+ const [bg,fg]=colours[ratingTone(rating)];
+ const words=rating.replaceAll("_"," "),name=rating==="na"?"N/A":words.charAt(0).toUpperCase()+words.slice(1);
+ return <View accessibilityLabel={label+": "+name} style={{backgroundColor:bg,borderRadius:4,paddingHorizontal:5,paddingVertical:2}}><Text numberOfLines={1} style={{color:fg,fontSize:10,fontWeight:"600"}}>{name}</Text></View>;
+}
 export function InspectionRatings<T extends string>({values,value,onChange,label,rectangular=false,disabled=false}:{values:readonly T[];value:T|null;onChange:(value:T|null)=>void;label:string;rectangular?:boolean;disabled?:boolean}){
  const c=useColors(),dark=useColorScheme()==="dark";
  const tints=dark?{positive:["#234038","#baeed1"],caution:["#473625","#ffdb9f"],negative:["#422b37","#ffc1c9"],neutral:[c.secondary,c.mutedForeground]}:{positive:["#e2f4e9","#185844"],caution:["#fff0ce","#764600"],negative:["#fae8ec","#912840"],neutral:[c.secondary,c.mutedForeground]};

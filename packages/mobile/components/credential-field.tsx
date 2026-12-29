@@ -1,20 +1,16 @@
-import {requireNativeView,requireOptionalNativeModule} from "expo";
+import {requireNativeView} from "expo";
 import {Platform,type StyleProp,type ViewStyle} from "react-native";
 import type {ComponentType,RefAttributes} from "react";
-import type {SavedPasswordResult} from "@/lib/password-login";
 
-export type CredentialFieldRef={readText():Promise<string>;focus():Promise<void>;blur():Promise<void>};
+export type CredentialFormRef={readCredentials():Promise<{email:string;password:string}>;blur():Promise<void>;clearPassword():Promise<void>;clearAll():Promise<void>};
 type Props={
- kind:"email"|"password"|"newPassword";
- fieldLabel:string;placeholder:string;placeholderColor:string;textColor:string;
- darkKeyboard:boolean;secure:boolean;style:StyleProp<ViewStyle>;
+ register:boolean;emailLabel:string;passwordLabel:string;emailPlaceholder:string;passwordPlaceholder:string;
+ textColor:string;mutedColor:string;borderColor:string;cardColor:string;darkKeyboard:boolean;
+ showPasswordLabel:string;hidePasswordLabel:string;style:StyleProp<ViewStyle>;
  onReturn?:()=>void;onFieldFocus?:()=>void;
 };
-// Native view is compiled in the existing private iOS build, never used by
-// Android or web. It does not store credentials or emit text-change events.
-export const CredentialField=Platform.OS==="ios"
- ? requireNativeView<Props>("In360CredentialField") as ComponentType<Props&RefAttributes<CredentialFieldRef>>
+// Stable, paired UIKit fields are never used by Android or web. Credentials
+// are read only at submit, not held in React state, persisted or logged.
+export const CredentialForm=Platform.OS==="ios"
+ ? requireNativeView<Props>("In360CredentialField") as ComponentType<Props&RefAttributes<CredentialFormRef>>
  : null;
-
-const nativeCredentials=Platform.OS==="ios"?requireOptionalNativeModule<{requestSavedPassword?:()=>Promise<SavedPasswordResult>}>("In360CredentialField"):null;
-export const requestApplePassword=nativeCredentials?.requestSavedPassword?.bind(nativeCredentials);

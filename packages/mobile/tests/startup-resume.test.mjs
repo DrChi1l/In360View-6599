@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {launchExitDelay,scheduleLaunchExit,launchForegroundState,launchPrivacyCover,launchState} from "../lib/startup-readiness.ts";
+import {launchExitDelay,scheduleLaunchExit,launchForegroundState,launchPrivacyCover,skipTransientSignInState,launchState} from "../lib/startup-readiness.ts";
 
 function fakeClock(){
  let n=0;const timers=new Map();
@@ -49,4 +49,11 @@ test("signed-out iOS login survives Face ID inactivity but real background and o
  assert.equal(launchPrivacyCover("inactive",true,true,"/"),true);
  assert.equal(launchPrivacyCover("inactive",true,false,"/offline"),true);
  assert.equal(launchPrivacyCover("inactive",false,false,"/sign-in"),true);
+});
+
+test("only visible signed-out iOS sign-in skips transient inactive rerender",()=>{
+ assert.equal(skipTransientSignInState("inactive",true,true),true);
+ for(const state of ["background","active",null]) assert.equal(skipTransientSignInState(state,true,true),false);
+ assert.equal(skipTransientSignInState("inactive",true,false),false);
+ assert.equal(skipTransientSignInState("inactive",false,true),false);
 });

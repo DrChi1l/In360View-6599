@@ -1,11 +1,11 @@
 import {LanguageProvider,useLanguage} from "@/lib/language";
-import { useCallback,useEffect,useMemo,useState } from "react";
+import { useCallback,useEffect,useMemo,useRef,useState } from "react";
 import { Stack,usePathname,useRootNavigationState,useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useFonts } from "expo-font";
 import { reloadAppAsync } from "expo";
 import { StartupScreenContext } from "../lib/startup-screen";
-import { launchDestination,launchState,launchForegroundState,launchPrivacyCover,type LaunchDestination,type LaunchScreenState } from "../lib/startup-readiness";
+import { launchDestination,launchState,launchForegroundState,launchPrivacyCover,skipTransientSignInState,type LaunchDestination,type LaunchScreenState } from "../lib/startup-readiness";
 import { accountOptions,dashboardOptions,propertiesOptions,warmWorkspace } from "../lib/workspace-warmup";
 import { workspaceOpeningState } from "../lib/workspace-opening";
 import { AppState,Platform,View } from "react-native";
@@ -35,10 +35,12 @@ function Navigation(){
 }
 function Startup(){
  const [appState,setAppState]=useState<string|null>(isWeb?"active":AppState.currentState);
+ const visibleSignedOutSignIn=useRef(false);
  // A brief iOS inactive transition (Face ID, system UI) is not a new workspace.
  const {active,foregroundWork}=launchForegroundState(appState);
  useEffect(()=>{if(isWeb)return;let wasBackground=false;
   const update=(state:string|null)=>{
+   if(skipTransientSignInState(state,Platform.OS==="ios",visibleSignedOutSignIn.current))return;
    if(state==="background")wasBackground=true;
    if(state==="active"){
     expireSession();verifyNativeResume();
@@ -61,6 +63,7 @@ function Startup(){
  // Native offline entry and the web preview retain their existing behaviour.
  const warming=!isWeb&&!!session&&revealed!==opening&&path!=="/offline";
  const showing=launching||warming;
+ visibleSignedOutSignIn.current=!showing&&!session&&path==="/sign-in"&&appState==="active";
  const destination=launchDestination(path,!!session);
  const report=useCallback((screen:LaunchDestination,value:LaunchScreenState)=>setScreens(old=>old[screen]?.opening===opening&&old[screen]?.value===value?old:{...old,[screen]:{opening,value}}),[opening]);
  const screen=screens[destination]?.opening===opening?screens[destination]?.value:undefined;

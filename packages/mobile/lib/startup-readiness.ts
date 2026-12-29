@@ -42,3 +42,10 @@ export function launchForegroundState(state:string|null){
 export function launchPrivacyCover(state:string|null,ios:boolean,hasSession:boolean,path:string){
  return state!=="active"&&!(ios&&state==="inactive"&&!hasSession&&path==="/sign-in");
 }
+
+// Preserve the exact mounted navigation and credential view while Apple's
+// system authentication UI briefly takes focus. Real background transitions,
+// authenticated screens and the startup cover must still receive every state.
+export function skipTransientSignInState(state:string|null,ios:boolean,visibleSignedOutSignIn:boolean){
+ return ios&&visibleSignedOutSignIn&&state==="inactive";
+}

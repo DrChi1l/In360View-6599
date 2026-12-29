@@ -2,7 +2,7 @@ import {requireNativeView} from "expo";
 import {Platform,type StyleProp,type ViewStyle} from "react-native";
 import type {ComponentType,RefAttributes} from "react";
 
-export type CredentialFormRef={readCredentials():Promise<{email:string;password:string}>;blur():Promise<void>;clearPassword():Promise<void>;clearAll():Promise<void>};
+export type CredentialFormRef={readCredentials():Promise<{email:string;password:string}>;readFillDiagnostics():Promise<string>;blur():Promise<void>;clearPassword():Promise<void>;clearAll():Promise<void>};
 type Props={
  register:boolean;emailLabel:string;passwordLabel:string;emailPlaceholder:string;passwordPlaceholder:string;
  textColor:string;mutedColor:string;borderColor:string;cardColor:string;darkKeyboard:boolean;

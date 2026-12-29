@@ -63,8 +63,13 @@ class DeviceSignInModule : Module() {
 
   private fun hasGrantLocked(): Boolean {
     if (!prefs.contains("record")) return false
-    if (!canEnroll() || prefs.getLong("until", 0) <= System.currentTimeMillis()) {
+    if (!canEnroll()) {
       clearLocked()
+      return false
+    }
+    val until = prefs.getLong("until", 0)
+    if (until <= System.currentTimeMillis()) {
+      if (until > 0) suspendLocked()
       return false
     }
     return true
@@ -125,6 +130,27 @@ class DeviceSignInModule : Module() {
     }
   }
 
+  private fun ownerIdentity(grant: String): String =
+    JSONObject(grant).getString("userId").also { check(it.isNotEmpty()) }
+
+  private fun suspendLocked() {
+    authenticatedBinding = null
+    biometricCancellation?.cancel()
+    biometricCancellation = null
+    if (!prefs.contains("record")) return
+    // Invalidate unlock first, even if reading the protected record fails.
+    if (!prefs.edit().putLong("until", 0).commit()) {
+      clearLocked()
+      return
+    }
+    runCatching {
+      val record = readRecord()
+      val owner = ownerIdentity(record.getString("grant"))
+      record.put("grant", JSONObject().put("userId", owner).put("until", 0).toString())
+      writeRecord(record, 0)
+    }
+  }
+
   private fun identity(grant: String): Pair<String, Long> {
     val value = JSONObject(grant)
     val owner = value.getString("userId")
@@ -138,12 +164,30 @@ class DeviceSignInModule : Module() {
 
     AsyncFunction("canEnroll") { canEnroll() }
     AsyncFunction("hasGrant") { synchronized(mutex) { hasGrantLocked() } }
+    AsyncFunction("hasEnrollment") { synchronized(mutex) { prefs.contains("record") } }
     AsyncFunction("hasBiometrics") {
       synchronized(mutex) {
         hasGrantLocked() && biometricAvailable() && runCatching { keys().containsAlias(bioAlias) }.getOrDefault(false)
       }
     }
     AsyncFunction("remove") { synchronized(mutex) { clearLocked() } }
+
+    AsyncFunction("suspend") { synchronized(mutex) { suspendLocked() } }
+
+    // Only a full server-verified password sign-in may renew a matching owner.
+    AsyncFunction("renewAfterPassword") { grant: String ->
+      synchronized(mutex) {
+        authenticatedBinding = null
+        if (!canEnroll() || !prefs.contains("record") || !keys().containsAlias(recordAlias))
+          return@synchronized false
+        val record = readRecord()
+        val (owner, until) = identity(grant)
+        if (ownerIdentity(record.getString("grant")) != owner) return@synchronized false
+        record.put("grant", grant).put("failures", 0)
+        writeRecord(record, until)
+        true
+      }
+    }
 
     AsyncFunction("saveWithPIN") { grant: String, pin: String ->
       synchronized(mutex) {
@@ -217,7 +261,7 @@ class DeviceSignInModule : Module() {
         mapOf("status" to "ok", "grant" to record.getString("grant"))
       }
     } catch (error: Exception) {
-      clearLocked()
+      suspendLocked()
       status("expired")
     }
   }

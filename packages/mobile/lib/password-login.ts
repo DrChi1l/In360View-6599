@@ -35,6 +35,16 @@ export async function requestPasswordSession(request:(signal:AbortSignal)=>Promi
 // A system password picker can fill both UIKit fields even if JS never receives
 // the edit callbacks. Take the current native values exactly once at submit.
 export async function nativePasswordSubmission(email:()=>Promise<string>,password:()=>Promise<string>,signupName?:string){
- const [nativeEmail,nativePassword]=await Promise.all([email(),password()]);
+ let [nativeEmail,nativePassword]=await Promise.all([email(),password()]);
+ // During an iOS Passwords picker transition, UIKit may populate the fields
+ // on a subsequent main-queue turn. Retry the snapshot only when incomplete;
+ // never retry authentication or replace a manually entered credential.
+ if(!nativeEmail.trim()||!nativePassword){
+  await new Promise(resolve=>setTimeout(resolve,150));
+  [nativeEmail,nativePassword]=await Promise.all([email(),password()]);
+ }
+ if(!nativeEmail.trim()&&!nativePassword)return {error:"Your email and password are empty. Select your saved login in Passwords or enter both details."};
+ if(!nativeEmail.trim())return {error:"Your email address wasn’t filled. Select your saved login from the email field or enter your email."};
+ if(!nativePassword)return {error:"Your password wasn’t filled. Select your saved login from the password field or enter your password."};
  return passwordSubmission({email:nativeEmail,password:nativePassword},undefined,signupName);
 }

@@ -68,28 +68,39 @@ async function authRequest(path:string,data:unknown,action:string){
 async function dropDeviceGrant(){
  try{await deviceSignIn?.remove();}catch{/* Native removal clears the install marker before touching Keychain. */}
 }
+// Disable the refresh session while retaining the account-bound PIN verifier.
+// Only a new server-verified full password sign-in can renew it.
+async function suspendDeviceGrant(){
+ try{await deviceSignIn?.suspend();}catch{await dropDeviceGrant();}
+}
 export async function signIn(email:string,password:string,setupPasscode?:()=>Promise<string|null>){
  requireConfig();
  if(clearingLocalSignIn)throw Error("Sign-out is still finishing. Try again in a moment.");
  const body=await requestPasswordSession(signal=>fetch(url+"/auth/v1/token?grant_type=password",{method:"POST",headers:authHeaders,body:JSON.stringify({email:email.trim(),password}),signal}));
  const receivedAt=Date.now();
- // A successfully verified new account replaces any previous enrolment.
- await dropDeviceGrant();
+ // Full credentials are verified before touching the protected enrollment.
+ // Same-account renewal preserves the existing passcode and biometrics.
  let enrolledUntil=0,setupFailed=false;
  if(setupPasscode&&deviceSignIn&&body.refresh_token){
   let pin:string|null=null;
   try{
    if(await deviceSignIn.canEnroll()){
-    pin=await setupPasscode();
-    if(pin){
-     const grant=createDeviceGrant(body.user.id,body.refresh_token,receivedAt);
-     await deviceSignIn.saveWithPIN(JSON.stringify(grant),pin);
+    const grant=createDeviceGrant(body.user.id,body.refresh_token,receivedAt);
+    if(await deviceSignIn.renewAfterPassword(JSON.stringify(grant))){
      enrolledUntil=grant.until;
+    }else{
+     // No usable enrollment or a different verified account: remove old access.
+     await dropDeviceGrant();
+     pin=await setupPasscode();
+     if(pin){
+      await deviceSignIn.saveWithPIN(JSON.stringify(grant),pin);
+      enrolledUntil=grant.until;
+     }
     }
-   }
-  }catch{setupFailed=true;await dropDeviceGrant();}
+   }else await dropDeviceGrant();
+  }catch{setupFailed=true;await suspendDeviceGrant();}
   finally{pin=null;}
- }
+ }else await dropDeviceGrant();
  try{adopt(body,Boolean(enrolledUntil),enrolledUntil||Infinity,receivedAt);}
  catch(error){await dropDeviceGrant();void revoke(body.access_token);throw error;}
  return {enrolled:Boolean(enrolledUntil),setupFailed};
@@ -106,8 +117,8 @@ export async function signInWithDevice(pin?:string){
  if(result.status!=="ok")throw Error(pin===undefined?"Biometric verification didn’t finish. Use your In360View passcode or password.":"Quick access isn’t available. Sign in with your email and password.");
  const grant=parseDeviceGrant(result.grant);
  if(!grant){
-  await dropDeviceGrant();
-  throw Error("Device sign-in has expired or been removed. Sign in with your password to set it up again.");
+  await suspendDeviceGrant();
+  throw Error("Device sign-in has expired. Sign in with your email and password again.");
  }
  let declined=false;
  let body:Awaited<ReturnType<typeof requestPasswordSession>>;
@@ -119,8 +130,8 @@ export async function signInWithDevice(pin?:string){
   });
  }catch(error){
   if(!declined)throw error;
-  await dropDeviceGrant();
-  throw Error("Your saved session is no longer valid. Sign in with your password to set it up again.");
+  await suspendDeviceGrant();
+  throw Error("Your saved session is no longer valid. Sign in with your email and password again.");
  }
  const next=rotateDeviceGrant(grant,body.user.id,body.refresh_token);
  if(!next){
@@ -130,7 +141,7 @@ export async function signInWithDevice(pin?:string){
  }
  try{await device.rotate(JSON.stringify(next));}
  catch{
-  await dropDeviceGrant();
+  await suspendDeviceGrant();
   void revoke(body.access_token);
   throw Error("The app couldn’t securely renew quick access. Sign in with your password.");
  }

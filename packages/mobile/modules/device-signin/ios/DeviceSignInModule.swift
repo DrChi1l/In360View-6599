@@ -6,7 +6,7 @@ import CommonCrypto
 import UIKit
 
 private enum VaultError: Error {
-  case unavailable, invalidPin, storage
+  case unavailable, invalidPin, storage, missing
 }
 
 // The refresh grant stays in this app's device-only Keychain. The PIN itself
@@ -66,7 +66,7 @@ public class DeviceSignInModule: Module {
     guard defaults.bool(forKey: marker) else { return false }
     let until = defaults.double(forKey: deadline)
     guard until > Date().timeIntervalSince1970 * 1000 else {
-      clearLocked()
+      if until > 0 { suspendLocked() }
       return false
     }
     return true
@@ -77,7 +77,9 @@ public class DeviceSignInModule: Module {
     attributes[kSecReturnData as String] = true
     attributes[kSecMatchLimit as String] = kSecMatchLimitOne
     var value: CFTypeRef?
-    guard SecItemCopyMatching(attributes as CFDictionary, &value) == errSecSuccess,
+    let status = SecItemCopyMatching(attributes as CFDictionary, &value)
+    if status == errSecItemNotFound { throw VaultError.missing }
+    guard status == errSecSuccess,
           let data = value as? Data,
           let record = try? JSONDecoder().decode(PINRecord.self, from: data)
     else { throw VaultError.storage }
@@ -140,6 +142,29 @@ public class DeviceSignInModule: Module {
     return difference == 0
   }
 
+  // Invalidate quick access immediately, but keep the existing device-only PIN verifier.
+  // The protected record carries the original owner even after the token expires.
+  private func ownerIdentity(_ grant: String) throws -> String {
+    guard let obj = try JSONSerialization.jsonObject(with: Data(grant.utf8)) as? [String: Any],
+          let owner = obj["userId"] as? String, !owner.isEmpty
+    else { throw VaultError.unavailable }
+    return owner
+  }
+
+  private func suspendLocked() {
+    let defaults = UserDefaults.standard
+    guard defaults.bool(forKey: marker) else { return }
+    defaults.set(0.0, forKey: deadline)
+    authenticatedBinding = nil
+    // The cleared deadline blocks all PIN/biometry reads even if Keychain is temporarily unavailable.
+    if var record = try? recordLocked(), let owner = try? ownerIdentity(record.grant),
+       let data = try? JSONSerialization.data(withJSONObject: ["userId": owner, "until": 0] as [String: Any]),
+       let suspended = String(data: data, encoding: .utf8) {
+      record.grant = suspended
+      try? writeLocked(record)
+    }
+  }
+
   private func grantIdentity(_ grant: String) throws -> (String, Double) {
     guard let obj = try JSONSerialization.jsonObject(with: Data(grant.utf8)) as? [String: Any],
           let owner = obj["userId"] as? String, !owner.isEmpty,
@@ -180,8 +205,37 @@ public class DeviceSignInModule: Module {
       self.locked { self.hasGrantLocked() }
     }.runOnQueue(signInQueue)
 
+    AsyncFunction("hasEnrollment") { () -> Bool in
+      self.locked { UserDefaults.standard.bool(forKey: self.marker) }
+    }.runOnQueue(signInQueue)
+
     AsyncFunction("remove") { () in
       self.locked { self.clearLocked() }
+    }.runOnQueue(signInQueue)
+
+    AsyncFunction("suspend") { () in
+      self.locked { self.suspendLocked() }
+    }.runOnQueue(signInQueue)
+
+    // Called only after the app's server-verified full email/password sign-in.
+    // Ordinary PIN/biometry refresh uses rotate, which cannot extend the deadline.
+    AsyncFunction("renewAfterPassword") { (grant: String) -> Bool in
+      try self.locked {
+        self.authenticatedBinding = nil
+        guard UserDefaults.standard.bool(forKey: self.marker),
+              LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+        else { return false }
+        var record: PINRecord
+        do { record = try self.recordLocked() }
+        catch VaultError.missing { return false }
+        let (owner, until) = try self.grantIdentity(grant)
+        guard try self.ownerIdentity(record.grant) == owner else { return false }
+        record.grant = grant
+        record.failures = 0
+        try self.writeLocked(record)
+        UserDefaults.standard.set(until, forKey: self.deadline)
+        return true
+      }
     }.runOnQueue(signInQueue)
 
     AsyncFunction("saveWithPIN") { (grant: String, pin: String) in
@@ -228,8 +282,11 @@ public class DeviceSignInModule: Module {
           return ["status": "ok", "grant": record.grant]
         } catch VaultError.invalidPin {
           return ["status": "invalid"]
-        } catch {
+        } catch VaultError.missing {
           self.clearLocked()
+          return ["status": "expired"]
+        } catch {
+          self.suspendLocked()
           return ["status": "expired"]
         }
       }
@@ -274,7 +331,7 @@ public class DeviceSignInModule: Module {
           self.authenticatedBinding = record.binding
           return ["status": "ok", "grant": record.grant]
         } catch {
-          self.clearLocked()
+          self.suspendLocked()
           return ["status": "expired"]
         }
       }

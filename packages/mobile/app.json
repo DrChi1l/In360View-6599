@@ -26,11 +26,15 @@
         "CFBundleLocalizations": [
           "en"
         ]
-      }
+      },
+      "associatedDomains": [
+        "webcredentials:www.in360view.co.uk",
+        "webcredentials:in360view.co.uk"
+      ]
     },
     "name": "In360View",
     "slug": "in360view",
-    "version": "1.0.74",
+    "version": "1.0.76",
     "scheme": "in360view",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",

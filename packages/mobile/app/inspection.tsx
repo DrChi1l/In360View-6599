@@ -18,6 +18,8 @@ import {Field,Choices,useWork} from "@/components/editor-ui";
 import {KeyboardScroll} from "@/components/keyboard-scroll";
 import {FootAction,InspectionFooter,InspectionGallery,InspectionRatings,InspectionRows,type InspectionRow} from "@/components/inspection-layout";
 import {moveInspectionRow,sameInspectionOrder,type DraftStructureChange} from "../../web/src/shared/inspection-structure";
+import {InspectionItemNavigation} from "@/components/inspection-item-navigation";
+import {inspectionItemNeighbours} from "@/lib/inspection-item-navigation";
 import {MidTermCover} from "@/components/mid-term-cover";
 import {appendGuruNote,guruNote,observationsForItem,tidyGuruNote} from "../../web/src/web/lib/guru";
 import {midTermSections,checklistRoomType} from "../../web/src/api/lib/mid-term";
@@ -35,7 +37,7 @@ function PhotoActions({reportId,roomId,itemId,count,disabled=false,beforeOpen,co
  if(compact)return <>{buttons}{full&&<Line muted>Photo limit reached. Remove a photograph to make space.</Line>}</>;
  return <Panel><Section title={itemId?"Item photographs":"Evidence photographs"} detail={itemId?`${count} / ${ITEM_PHOTO_LIMIT} photos saved`:count+" photos saved"}/>{buttons}{full&&<Line muted>Photo limit reached. Remove a photograph to make space.</Line>}</Panel>;
 }
-function Editor({room,item,locked,onSaved,onNext,nextLabel,onDirty,frame,gallery,offline=false}:{room:Room;item?:Item;locked:boolean;onSaved:(roomPatch:Partial<Room>,itemPatches?:Array<{id:string}&Partial<Item>>)=>void;onNext:()=>void;nextLabel:string;onDirty?:(dirty:boolean)=>void;frame?:(content:ReactNode,footer?:ReactNode)=>ReactNode;gallery?:(beforeOpen:(next:()=>void)=>void,disabled:boolean)=>ReactNode;offline?:boolean}){
+function Editor({room,item,locked,onSaved,onNext,nextLabel,onPrevious,previousName,nextName,onDirty,frame,gallery,offline=false}:{room:Room;item?:Item;locked:boolean;onSaved:(roomPatch:Partial<Room>,itemPatches?:Array<{id:string}&Partial<Item>>)=>void;onNext:()=>void;nextLabel:string;onPrevious?:()=>void;previousName?:string;nextName?:string;onDirty?:(dirty:boolean)=>void;frame?:(content:ReactNode,footer?:ReactNode)=>ReactNode;gallery?:(beforeOpen:(next:()=>void)=>void,disabled:boolean)=>ReactNode;offline?:boolean}){
  const source=item??room;const c=useColors();const work=useWork();
  const [name,N]=useState(source.name);
  const [condition,C]=useState<Grade|null>(grades.find(v=>v===source.condition)??null);
@@ -85,7 +87,7 @@ function Editor({room,item,locked,onSaved,onNext,nextLabel,onDirty,frame,gallery
     <NavRow title="Change since previous inspection" detail={change?change.replaceAll("_"," "):"Optional"} icon={changeOpen?"chevron-up":"chevron-down"} onPress={()=>setChangeOpen(v=>!v)}/>
     {changeOpen&&<Choices values={changes} value={change} onChange={H}/>}
    </View>;
-   const footer=<InspectionFooter note={warning||undefined}><FootAction kind="secondary" label="Save here" disabled={blocked} onPress={()=>void save(false)}/><FootAction label={work.busy?"Saving…":nextLabel} icon="arrow-forward" disabled={blocked} onPress={()=>void save(true)}/></InspectionFooter>;
+   const footer=<InspectionItemNavigation previousName={previousName} nextName={nextName} roomName={room.name} disabled={blocked} busy={work.busy} note={warning||undefined} onSave={()=>void save(false)} onPrevious={()=>{if(onPrevious)void save(false,onPrevious);}} onNext={()=>void save(true)}/>;
    return frame?frame(content,footer):<>{content}{footer}</>;
  }
  return <Panel><Field label="Room name" value={name} onChange={N}/><InspectionRatings label="Condition" values={grades} value={condition} onChange={C}/><InspectionRatings label="Cleanliness" values={cleans} value={cleanliness} onChange={L}/>
@@ -218,9 +220,10 @@ export default function Inspection(){
  const openRoom=(rid:string)=>{reset();S(rid);J(null);};
  const openItem=(iid:string)=>{reset();J(iid);};
  const nextRoom=room&&d?d.rooms[d.rooms.findIndex(r=>r.id===room.id)+1]:undefined;
- const nextItem=item&&room?room.items[room.items.findIndex(i=>i.id===item.id)+1]:undefined;
+ const {previous:previousItem,next:nextItem}=inspectionItemNeighbours(room?.items??[],item?.id??"");
  const advanceRoom=()=>{if(nextRoom)openRoom(nextRoom.id);else{reset();S(null);J(null);}};
  const advanceItem=()=>{reset();J(nextItem?.id??null);O(!nextItem);};
+ const previousItemAction=()=>{if(previousItem)openItem(previousItem.id);};
  const saved=(roomPatch:Partial<Room>,itemPatches:Array<{id:string}&Partial<Item>>=[])=>{if(!room)return;const patches=new Map(itemPatches.map(p=>[p.id,p]));cache.setQueryData<Detail>(["inspection",id],old=>old?{...old,pdfUrl:null,rooms:old.rooms.map(r=>r.id!==room.id?r:{...r,...roomPatch,items:r.items.map(i=>({...i,...patches.get(i.id)}))})}:old);invalidateOther();};
  // Preserve the standard mid-term checklist's existing question lifecycle.
  const deleteItem=(target:Item,after?:()=>void)=>{if(!room||locked||work.busy)return;Keyboard.dismiss();Alert.alert("Delete "+target.name+"?","This removes the item and its attached photographs from the report.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>void work.run(async()=>{await client.inspection.removeItem({id:target.id});await refresh();after?.();})}]);};
@@ -318,7 +321,7 @@ export default function Inspection(){
  const offlineBanner=offline?<Panel><Line>No internet connection. Unsaved online edits won’t move to the offline copy.</Line>{id&&<Action kind="secondary" icon="cloud-offline-outline" label="Open offline copy" disabled={checklistDirty||pending||dirty.current} onPress={()=>{if(dirty.current){Alert.alert("Unsaved changes","Save your edits before opening the offline copy.");return;}openOffline();}}/>}</Panel>:null;
  const baseCaption=room?item?`${room.name} · Item ${room.items.findIndex(i=>i.id===item.id)+1} of ${room.items.length}`:`${checklist?"Section":"Room"} ${d!.rooms.findIndex(r=>r.id===room.id)+1} of ${total} · ${room.photoCount} photos`:d?reportType(d.report.type)+" · "+(d.report.reference??d.report.status):undefined;
  if(d&&item&&room&&!checklist){
-  return <Editor key={item.id} room={room} item={item} locked={locked} onSaved={saved} onNext={advanceItem} nextLabel={nextItemLabel} onDirty={setEditorDirty} offline={offline}
+  return <Editor key={item.id} room={room} item={item} locked={locked} onSaved={saved} onNext={advanceItem} nextLabel={nextItemLabel} onPrevious={previousItem?previousItemAction:undefined} previousName={previousItem?.name} nextName={nextItem?.name} onDirty={setEditorDirty} offline={offline}
    frame={(content,footer)=><Screen compact title={item.name} subtitle={baseCaption} footer={footer}><Action kind="quiet" icon="chevron-back" label="Back to room" onPress={back}/>{offlineBanner}{work.error&&<Line>{work.error}</Line>}{content}</Screen>}
    gallery={(beforeOpen,disabled)=><InspectionGallery inline photos={listPhotos} onReorder={reorderPhotoOrder} reorderGroups={reorderGroups(listPhotos)} limit={ITEM_PHOTO_LIMIT} onDelete={removePhoto} deleting={work.busy} actions={!locked?<>{photoActions(beforeOpen,disabled)}<Action kind="quiet" icon="sparkles-outline" label="Guru · Sort room photos" disabled={disabled} onPress={()=>beforeOpen(openGuru)}/></>:undefined}/>}/>;
  }

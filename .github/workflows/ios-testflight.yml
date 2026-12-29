@@ -74,7 +74,8 @@ jobs:
           bun --version
           bun install --frozen-lockfile
           grep -q '"expo-image-picker"' bun.lock
-          bun test packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts packages/mobile/tests/keyboard-layout.test.ts packages/mobile/tests/offline-photos.test.ts packages/mobile/tests/camera-zoom.test.ts packages/mobile/tests/offline-autosave.test.ts packages/mobile/tests/offline-new-sync.test.ts packages/mobile/tests/photo-zoom.test.ts packages/mobile/tests/inspection-photo-order.test.ts packages/web/tests/guru-assessments.test.ts packages/web/tests/photo-duplicate.test.ts packages/web/tests/overall-assessment.test.ts packages/web/tests/evidence-rows.test.ts
+          bun test packages/mobile/tests/guru-photo-match.test.ts packages/mobile/tests/mobile-auth-upload.test.ts packages/mobile/tests/keyboard-layout.test.ts packages/mobile/tests/offline-photos.test.ts packages/mobile/tests/camera-zoom.test.ts packages/mobile/tests/offline-autosave.test.ts packages/mobile/tests/offline-new-sync.test.ts packages/mobile/tests/photo-zoom.test.ts packages/mobile/tests/inspection-photo-order.test.ts packages/mobile/tests/inspection-item-navigation.test.ts packages/web/tests/guru-assessments.test.ts packages/web/tests/photo-duplicate.test.ts packages/web/tests/overall-assessment.test.ts packages/web/tests/evidence-rows.test.ts
+          node --experimental-strip-types --test packages/mobile/tests/device-signin.test.mjs packages/mobile/tests/password-login.test.mjs packages/mobile/tests/app-passcode.test.mjs
       - name: Generate native iOS project
         working-directory: packages/mobile
         run: |
@@ -148,6 +149,10 @@ jobs:
               p = plistlib.load(f)
           e = p.get("Entitlements", {})
           expire = p["ExpirationDate"].replace(tzinfo=datetime.timezone.utc)
+          domains = e.get("com.apple.developer.associated-domains")
+          expected_domains = {"webcredentials:www.in360view.co.uk", "webcredentials:in360view.co.uk"}
+          if domains != "*" and (not isinstance(domains, list) or ("*" not in domains and not expected_domains.issubset(domains))):
+              sys.exit("The App Store provisioning profile does not authorize Associated Domains.")
           if (team not in p.get("TeamIdentifier", []) or
               e.get("com.apple.developer.team-identifier") != team or
               e.get("application-identifier") != team + ".uk.co.in360view.app" or
@@ -203,13 +208,22 @@ jobs:
             echo "::error::Archive succeeded but the expected In360View app bundle was not found."
             exit 1
           fi
+          ENTITLEMENTS="$RUNNER_TEMP/in360view-app-entitlements.plist"
+          if ! /usr/bin/codesign -d --entitlements :- "$APP" > "$ENTITLEMENTS"; then
+            echo "::error::Could not read the signed iPhone archive entitlements."
+            exit 1
+          fi
+          python3 - "$ENTITLEMENTS" <<'PYDOMAINS'
+          import plistlib, sys
+          with open(sys.argv[1], "rb") as f:
+              signed = plistlib.load(f)
+          expected = {"webcredentials:www.in360view.co.uk", "webcredentials:in360view.co.uk"}
+          if set(signed.get("com.apple.developer.associated-domains", [])) != expected:
+              sys.exit("The signed iPhone archive is missing the verified webcredentials domains.")
+          print("Signed archive contains both In360View Password AutoFill domains.")
+          PYDOMAINS
           if [[ "$IN360VIEW_IOS_PUSH" == "true" ]]; then
             echo "Checking the signed iPhone archive for the Apple Push entitlement."
-            ENTITLEMENTS="$RUNNER_TEMP/in360view-app-entitlements.plist"
-            if ! /usr/bin/codesign -d --entitlements :- "$APP" > "$ENTITLEMENTS"; then
-              echo "::error::Could not read the signed iPhone archive entitlements."
-              exit 1
-            fi
             if ! APS_ENV=$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$ENTITLEMENTS"); then
               echo "::error::The signed iPhone archive does not contain aps-environment. Check the Push Notifications capability and the provisioning profile for the existing In360View App ID."
               exit 1

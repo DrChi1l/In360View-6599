@@ -14,6 +14,12 @@ function fixture(initial=null){
  const f={requests:[],canSave:true,rejected:false,networkDown:false,user:"clerk",readFails:false};
  const device={
   canEnroll:async()=>true,
+  renewAfterPassword:async gr=>{
+   if(!raw||JSON.parse(raw).userId!==JSON.parse(gr).userId)return false;
+   if(!f.canSave)throw Error("Keychain unavailable");
+   raw=gr;failures=0;return true;
+  },
+  suspend:async()=>{if(raw)raw=JSON.stringify({userId:JSON.parse(raw).userId,until:0});},
   readWithBiometrics:async()=>{if(f.readFails)throw Error("native details");return raw?{status:"ok",grant:raw}:{status:"expired"};},
   readWithPIN:async pin=>{if(!raw)return {status:"expired"};if(pin!==pinVerifier){if(++failures>=5){raw=null;pinVerifier=null;return {status:"locked"};}return {status:"incorrect",remaining:5-failures};}failures=0;return {status:"ok",grant:raw};},
   saveWithPIN:async (gr,pin)=>{if(!f.canSave)throw Error("Keychain unavailable");raw=gr;pinVerifier=pin;failures=0;},
@@ -67,7 +73,7 @@ test("device cancel or network failure preserves grant; server rejection require
  assert.equal(getRaw(),previous);
  f.networkDown=false;f.rejected=true;
  await assert.rejects(s.signInWithDevice(),/no longer valid/);
- assert.equal(getRaw(),null);assert.equal(s.sessionUserId(),null);
+ assert.equal(JSON.parse(getRaw()).until,0);assert.equal(JSON.parse(getRaw()).refreshToken,undefined);assert.equal(s.sessionUserId(),null);
 });
 test("refuses cross-account response; a failed secure write doesn't prevent password sign-in",async()=>{
  const {s,f,getRaw}=fixture(JSON.stringify(createDeviceGrant("unrelated","original")));
@@ -112,7 +118,7 @@ test("expired device grant cannot reach the refresh endpoint",async()=>{
  const g=createDeviceGrant("clerk","fixture",Date.now()-31*864e5);
  const {s,f,getRaw}=fixture(JSON.stringify(g));
  await assert.rejects(s.signInWithDevice(),/expired/);
- assert.equal(f.requests.length,0);assert.equal(getRaw(),null);
+ assert.equal(f.requests.length,0);assert.equal(JSON.parse(getRaw()).until,0);assert.equal(JSON.parse(getRaw()).refreshToken,undefined);
 });
 
 
@@ -126,4 +132,39 @@ test("app PIN can unlock a remembered account without phone passcode or password
 test("rejecting the full password never prompts for PIN; skipping setup never remembers an account",async()=>{
  const {s,f,getRaw}=fixture();let prompts=0;f.rejected=true;await assert.rejects(s.signIn("clerk@example.test","wrong",async()=>{prompts++;return "736195";}),/LOGIN-CREDENTIALS/);assert.equal(prompts,0);
  f.rejected=false;assert.deepEqual(await s.signIn("clerk@example.test","fixture",async()=>{prompts++;return null;}),{enrolled:false,setupFailed:false});assert.equal(prompts,1);assert.equal(getRaw(),null);
+});
+
+test("same-account full password sign-in keeps the enrolled PIN rather than prompting again",async()=>{
+ const {s,f,getRaw,idle}=fixture(JSON.stringify(createDeviceGrant("clerk","original")));
+ let prompts=0;
+ const result=await s.signIn("clerk@example.test","fixture",async()=>{prompts++;return "987123"});
+ assert.deepEqual(result,{enrolled:true,setupFailed:false});assert.equal(prompts,0);
+ assert.equal(JSON.parse(getRaw()).userId,"clerk");
+ idle();await s.signInWithDevice("736195");assert.equal(s.sessionUserId(),"clerk");
+});
+test("expired renewal requires a verified password, preserves PIN, and starts a fresh 30-day window",async()=>{
+ const {s,f,getRaw,idle}=fixture(JSON.stringify(createDeviceGrant("clerk","expired-token",Date.now()-31*864e5)));
+ await assert.rejects(s.signInWithDevice(),/expired/);assert.equal(f.requests.length,0);
+ let prompts=0;f.rejected=true;
+ await assert.rejects(s.signIn("clerk@example.test","bad",async()=>{prompts++;return "987123"}),/LOGIN-CREDENTIALS/);
+ assert.equal(JSON.parse(getRaw()).refreshToken,undefined);assert.equal(prompts,0);
+ f.rejected=false;
+ await s.signIn("clerk@example.test","fixture",async()=>{prompts++;return "987123"});
+ const renewed=JSON.parse(getRaw());assert.equal(renewed.until-renewed.issuedAt,30*864e5);assert.equal(prompts,0);
+ idle();await s.signInWithDevice("736195");assert.equal(s.sessionUserId(),"clerk");
+});
+test("another verified account gets a fresh enrollment and cannot use the previous PIN",async()=>{
+ const {s,f,getRaw,idle}=fixture(JSON.stringify(createDeviceGrant("old","old-token")));
+ let prompts=0;await s.signIn("clerk@example.test","fixture",async()=>{prompts++;return "987123"});
+ assert.equal(prompts,1);assert.equal(JSON.parse(getRaw()).userId,"clerk");idle();
+ await assert.rejects(s.signInWithDevice("736195"),/Incorrect passcode/);
+ await s.signInWithDevice("987123");assert.equal(s.sessionUserId(),"clerk");
+});
+test("renewal write failure fails closed without asking to recreate the passcode",async()=>{
+ const {s,f,getRaw,idle}=fixture(JSON.stringify(createDeviceGrant("clerk","prior")));
+ let prompts=0;f.canSave=false;
+ assert.deepEqual(await s.signIn("clerk@example.test","fixture",async()=>{prompts++;return "987123"}),{enrolled:false,setupFailed:true});
+ assert.equal(prompts,0);assert.equal(JSON.parse(getRaw()).until,0);assert.equal(JSON.parse(getRaw()).refreshToken,undefined);
+ idle();assert.equal(s.sessionUserId(),null);
+ await assert.rejects(s.signInWithDevice(),/expired/);assert.equal(f.requests.filter(r=>r.action.includes("refresh_token")).length,0);
 });

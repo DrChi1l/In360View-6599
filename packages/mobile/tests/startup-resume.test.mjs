@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {launchExitDelay,scheduleLaunchExit,launchForegroundState,launchState} from "../lib/startup-readiness.ts";
+import {launchExitDelay,scheduleLaunchExit,launchForegroundState,launchPrivacyCover,launchState} from "../lib/startup-readiness.ts";
 
 function fakeClock(){
  let n=0;const timers=new Map();
@@ -39,4 +39,14 @@ test("stalled initial content always has recovery; ready content wins after retu
  const base={navigation:true,language:true,icons:true,destination:"dashboard",overdue:true};
  assert.equal(launchState({...base,screen:undefined}),"recovery");
  assert.equal(launchState({...base,screen:"ready"}),"ready");
+});
+
+test("signed-out iOS login survives Face ID inactivity but real background and other screens stay private",()=>{
+ assert.equal(launchPrivacyCover("inactive",true,false,"/sign-in"),false);
+ assert.equal(launchPrivacyCover("active",true,false,"/sign-in"),false);
+ for(const state of ["background",null]) assert.equal(launchPrivacyCover(state,true,false,"/sign-in"),true);
+ assert.equal(launchPrivacyCover("inactive",true,true,"/sign-in"),true);
+ assert.equal(launchPrivacyCover("inactive",true,true,"/"),true);
+ assert.equal(launchPrivacyCover("inactive",true,false,"/offline"),true);
+ assert.equal(launchPrivacyCover("inactive",false,false,"/sign-in"),true);
 });

@@ -15,8 +15,8 @@ import {LegalLinks} from "@/components/legal-links";
 import {FocusInput,KeyboardScroll} from "@/components/keyboard-scroll";
 import {deviceSignIn} from "@/lib/device-signin";
 import {claimInitialDeviceUnlock} from "@/lib/device-launch";
-import {nativePasswordSubmission,passwordSubmission} from "@/lib/password-login";
-import {CredentialField,type CredentialFieldRef} from "@/components/credential-field";
+import {nativePasswordSubmission,passwordSubmission,savedPasswordSignIn} from "@/lib/password-login";
+import {CredentialField,requestApplePassword,type CredentialFieldRef} from "@/components/credential-field";
 import {passcodeError} from "@/lib/app-passcode";
 // Native iOS credential fields use UIKit; other fields retain the existing layout.
 const AuthField=Platform.OS==="ios"?TextInput:FocusInput;
@@ -121,6 +121,22 @@ export default function SignIn(){
   if(!deviceSignIn||path!=="/sign-in"||!authConfigured)return;
   if(claimInitialDeviceUnlock({ready:launchReady&&deviceChecked,active,saved:hasDeviceGrant,manual:manualRef.current||guard.current})){if(hasBiometrics)biometricLogin();else openPIN();}
  },[launchReady,deviceChecked,active,hasDeviceGrant,hasBiometrics,path]);
+ const completePasswordLogin=async(input:{email:string;password:string})=>{
+  const result=await signIn(input.email,input.password,deviceSignIn?requestSetup:undefined);
+  if(result.setupFailed)Alert.alert("You’re signed in","Quick access couldn’t be renewed securely. Sign in again to retry, or choose Forget quick access if you need to set a new passcode.");
+ };
+ const savedPasswordLogin=()=>{
+  const pick=requestApplePassword;
+  if(!pick||disabled||guard.current||register)return;
+  manualRef.current=true;
+  void run("Signing in…",async()=>{
+   // This is an explicit tap: the OS presents its own credential picker.
+   // Use the returned credential with the same server verification as Log in.
+   dismissCredentials();
+   if(!await savedPasswordSignIn(pick,completePasswordLogin))return;
+   enterPassword("");setPasswordField(n=>n+1);dismissCredentials();
+  });
+ };
  const submit=(nativePassword?:string)=>{
   if(disabled||guard.current)return;
   manualRef.current=true;
@@ -134,10 +150,7 @@ export default function SignIn(){
     : passwordSubmission(credentials.current,nativePassword,register?name:undefined);
    if("error" in input){X(input.error);if(Platform.OS==="ios")Alert.alert("Check your sign-in details",input.error);return;}
    if(register){const result=await signUp({...input,name,companyName:company,role});if(result.needsEmailConfirmation){S(false);M("Check your inbox and confirm your email address, then sign in.");}}
-   else {
-    const result=await signIn(input.email,input.password,deviceSignIn?requestSetup:undefined);
-    if(result.setupFailed)Alert.alert("You’re signed in","Quick access couldn’t be renewed securely. Sign in again to retry, or choose Forget quick access if you need to set a new passcode.");
-   }
+   else await completePasswordLogin(input);
    enterPassword("");setPasswordField(n=>n+1);dismissCredentials();
   });
  };
@@ -158,6 +171,7 @@ export default function SignIn(){
   {!register&&deviceSignIn&&<Pressable accessibilityRole="button" accessibilityLabel="Biometric or In360View passcode login" disabled={disabled||!hasDeviceGrant} onPress={quickLogin} style={[s.quickButton,{opacity:(disabled||!hasDeviceGrant)?0.45:1}]}><Ionicons name="finger-print-outline" color={navy} size={19}/><Text style={[s.deviceText,{color:navy,flexShrink:1,textAlign:"center"}]}>{hasDeviceGrant&&!hasBiometrics?"Passcode":Platform.OS==="ios"?"Face ID / passcode":"Biometrics / passcode"}</Text></Pressable>}
  </View>
  {!register&&deviceSignIn&&<Text style={[s.deviceHint,{textAlign:"center"}]}>{deviceChecked?(hasDeviceGrant?"Quick access is available for your saved account.":hasEnrollment?"Sign in with email and password to renew quick access. Your existing passcode is retained.":"Sign in once to set up your In360View passcode."):"Checking quick access…"}</Text>}
+ {!register&&requestApplePassword&&<Pressable accessibilityRole="button" disabled={disabled} onPress={savedPasswordLogin} style={[s.deviceButton,{opacity:disabled?.45:1}]}><Ionicons name="key-outline" color={navy} size={18}/><Text style={[s.deviceText,{color:navy}]}>Use Apple Passwords</Text></Pressable>}
  {!register&&hasEnrollment&&<Pressable accessibilityRole="button" disabled={!!busy} onPress={forgetDeviceLogin} style={s.forgetDevice}><Text style={s.deviceHint}>Forget quick access</Text></Pressable>}
  {Platform.OS!=="web"&&<>
  <Text style={s.divider}>{t("Continue with")}</Text>

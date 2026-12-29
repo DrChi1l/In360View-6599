@@ -2,6 +2,9 @@
 Use fictional accounts and an actual physical iPhone/Android device. Upgrade in place, and do not uninstall if there are unsynchronised reports or photos.
 
 ## Password AutoFill and normal login
+- On the signed-out iOS login screen with an actual saved password, verify selecting QuickType credentials after Face ID populates both fields, including from each field and when the app briefly becomes inactive. Confirm background and authenticated/offline views retain their privacy cover.
+- Tap **Use Apple Passwords** and select the account in the system sheet. The same server password verification must succeed without manually typing; cancelling must leave the form and never send a login request. A wrong saved password must show a normal sign-in error. Verify existing passcode enrollment and its 30-day deadline behave identically to ordinary credential login.
+
 - On iPhone, select a credential saved in Apple Passwords from the email field and separately from the password field. Tap Log in and test keyboard Go. If either field is unfilled, the app must show a field-specific error, never silently send a partial credential or retry a rejected password. Both live native fields must submit without manual retyping, even if UIKit filled the inactive field. Try manual entry, wrong credentials, and two rapid taps. A wrong password must never open a workspace.
 - Android and web keep normal keyboard/AutoFill inputs; exercise both on Android. Toggle the password eye and check it preserves the credential. Check sign-up, Google/Apple and guest enquiry remain functional.
 - Login has two adjacent buttons on mobile: Log in and Face ID / passcode or Biometrics / passcode. No enable checkbox. Quick access is unavailable until after a verified full password sign-in.

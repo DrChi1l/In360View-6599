@@ -33,3 +33,12 @@ export function scheduleLaunchExit({delay,fade,onFinish,onFade,schedule=setTimeo
 export function launchForegroundState(state:string|null){
  return {active:state==="active",foregroundWork:state!=="background"};
 }
+
+// Apple's Password AutoFill makes a signed-out iOS app temporarily inactive
+// during Face ID. Hiding its accessibility tree at that point can prevent
+// the system from delivering credentials to the original UITextFields. Keep
+// only the already-visible sign-in form alive; always cover actual background
+// and all authenticated/offline screens, including during temporary inactivity.
+export function launchPrivacyCover(state:string|null,ios:boolean,hasSession:boolean,path:string){
+ return state!=="active"&&!(ios&&state==="inactive"&&!hasSession&&path==="/sign-in");
+}

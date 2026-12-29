@@ -1,6 +1,7 @@
-import {requireNativeView} from "expo";
+import {requireNativeView,requireOptionalNativeModule} from "expo";
 import {Platform,type StyleProp,type ViewStyle} from "react-native";
 import type {ComponentType,RefAttributes} from "react";
+import type {SavedPasswordResult} from "@/lib/password-login";
 
 export type CredentialFieldRef={readText():Promise<string>;focus():Promise<void>;blur():Promise<void>};
 type Props={
@@ -14,3 +15,6 @@ type Props={
 export const CredentialField=Platform.OS==="ios"
  ? requireNativeView<Props>("In360CredentialField") as ComponentType<Props&RefAttributes<CredentialFieldRef>>
  : null;
+
+const nativeCredentials=Platform.OS==="ios"?requireOptionalNativeModule<{requestSavedPassword?:()=>Promise<SavedPasswordResult>}>("In360CredentialField"):null;
+export const requestApplePassword=nativeCredentials?.requestSavedPassword?.bind(nativeCredentials);

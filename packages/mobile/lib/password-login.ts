@@ -48,3 +48,18 @@ export async function nativePasswordSubmission(email:()=>Promise<string>,passwor
  if(!nativePassword)return {error:"Your password wasn’t filled. Select your saved login from the password field or enter your password."};
  return passwordSubmission({email:nativeEmail,password:nativePassword},undefined,signupName);
 }
+
+export type SavedPasswordResult={status:"ok";email:string;password:string}|{status:"cancelled"|"unavailable"};
+
+// Called only after an explicit tap on the Apple Passwords button, and only
+// the credential returned from Apple's authenticated selection is accepted.
+// A cancellation or unavailable credential never triggers a network request.
+export async function savedPasswordSignIn(pick:()=>Promise<SavedPasswordResult>,verify:(input:{email:string;password:string})=>Promise<void>){
+ const selected=await pick();
+ if(selected.status==="cancelled")return false;
+ if(selected.status!=="ok")throw Error("Apple Passwords couldn’t provide a saved login. Use the email and password fields to try again.");
+ const input=passwordSubmission({email:selected.email,password:selected.password});
+ if("error" in input)throw Error(input.error);
+ await verify(input);
+ return true;
+}

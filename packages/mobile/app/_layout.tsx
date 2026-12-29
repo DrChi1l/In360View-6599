@@ -5,10 +5,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFonts } from "expo-font";
 import { reloadAppAsync } from "expo";
 import { StartupScreenContext } from "../lib/startup-screen";
-import { launchDestination,launchState,launchForegroundState,type LaunchDestination,type LaunchScreenState } from "../lib/startup-readiness";
+import { launchDestination,launchState,launchForegroundState,launchPrivacyCover,type LaunchDestination,type LaunchScreenState } from "../lib/startup-readiness";
 import { accountOptions,dashboardOptions,propertiesOptions,warmWorkspace } from "../lib/workspace-warmup";
 import { workspaceOpeningState } from "../lib/workspace-opening";
-import { AppState,View } from "react-native";
+import { AppState,Platform,View } from "react-native";
 import {useColors} from "@/hooks/use-colors";
 import {AppLaunchScreen} from "../components/app-launch-screen";
 import { StatusBar } from "expo-status-bar";
@@ -107,12 +107,13 @@ function Startup(){
  function openOffline(){
   setOverdue(null);setAttempt(n=>n+1);setRevealed(opening);router.replace("/offline");
  }
- const covered=showing||!active;
+ const privacyCovered=launchPrivacyCover(appState,Platform.OS==="ios",!!session,path);
+ const covered=showing||privacyCovered;
  return <View style={{flex:1}} onTouchStart={active&&!isWeb?recordNativeInteraction:undefined} onTouchMove={active&&!isWeb?recordNativeInteraction:undefined}>
   <View style={{flex:1}} pointerEvents={covered?"none":"auto"} accessibilityElementsHidden={covered} importantForAccessibility={covered?"no-hide-descendants":"auto"}>
    <StartupScreenContext.Provider value={showing?report:null}><StatusBar style="auto"/><Navigation/></StartupScreenContext.Provider>
   </View>
-  {!active&&<View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:"absolute",top:0,right:0,bottom:0,left:0,backgroundColor:"#15152d",zIndex:10}}/>}
+  {privacyCovered&&<View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:"absolute",top:0,right:0,bottom:0,left:0,backgroundColor:"#15152d",zIndex:10}}/>}
   {showing&&<AppLaunchScreen key={warming?"workspace-opening":"cold-opening"} ready={active&&state==="ready"} active={active} minimumMs={warming?0:450} onFinish={finish}
    onRetry={state==="recovery"&&!retrying?()=>void retry():undefined} onOffline={state==="recovery"&&navigation&&destination!=="offline"?openOffline:undefined}
    onContinue={warming&&state==="recovery"&&navigation&&!waitingForRoute?finish:undefined}/>}

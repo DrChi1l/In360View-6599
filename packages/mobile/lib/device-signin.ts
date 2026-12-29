@@ -7,10 +7,13 @@ export type DeviceReadResult=
 type DeviceSignInModule={
  canEnroll():Promise<boolean>;
  hasGrant():Promise<boolean>;
+ hasEnrollment():Promise<boolean>;
  hasBiometrics():Promise<boolean>;
  readWithPIN(pin:string):Promise<DeviceReadResult>;
  readWithBiometrics():Promise<DeviceReadResult>;
  saveWithPIN(grant:string,pin:string):Promise<void>;
+ renewAfterPassword(grant:string):Promise<boolean>;
+ suspend():Promise<void>;
  rotate(grant:string):Promise<void>;
  remove():Promise<void>;
 };

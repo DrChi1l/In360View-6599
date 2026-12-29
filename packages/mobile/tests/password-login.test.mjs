@@ -40,3 +40,14 @@ test("native snapshot refuses empty or unavailable values and respects signup va
  assert.ok("error" in await nativePasswordSubmission(async()=>"saved@example.test",async()=>"short","Clerk"));
  await assert.rejects(nativePasswordSubmission(async()=>{throw Error("native view not ready");},async()=>"fixture"),/native view not ready/);
 });
+
+test("a delayed system autofill is read again before submitting",async()=>{
+ let emailReads=0,passwordReads=0;
+ const r=await nativePasswordSubmission(async()=>++emailReads===1?"":"saved@example.test",async()=>++passwordReads===1?"":"fixture saved password");
+ assert.deepEqual(r,{email:"saved@example.test",password:"fixture saved password"});
+ assert.equal(emailReads,2);assert.equal(passwordReads,2);
+});
+test("partial native autofill gives a specific error, not a server login attempt",async()=>{
+ const result=await nativePasswordSubmission(async()=>"saved@example.test",async()=>"");
+ assert.match(result.error,/password wasn’t filled/);
+});

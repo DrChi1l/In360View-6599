@@ -35,7 +35,7 @@ export default function SignIn(){
  const emailInput=useRef<CredentialFieldRef>(null),passwordInput=useRef<CredentialFieldRef>(null);
  const [emailField,setEmailField]=useState(0);
  const dismissCredentials=()=>{void emailInput.current?.blur().catch(()=>{});void passwordInput.current?.blur().catch(()=>{});Keyboard.dismiss();};
- const [hasDeviceGrant,setHasDeviceGrant]=useState(false),[hasBiometrics,setHasBiometrics]=useState(false),[passwordField,setPasswordField]=useState(0);
+ const [hasDeviceGrant,setHasDeviceGrant]=useState(false),[hasEnrollment,setHasEnrollment]=useState(false),[hasBiometrics,setHasBiometrics]=useState(false),[passwordField,setPasswordField]=useState(0);
  const [deviceChecked,setDeviceChecked]=useState(!deviceSignIn),[active,setActive]=useState(AppState.currentState==="active");
  const manualRef=useRef(false);
  const [pinMode,setPinMode]=useState<"setup"|"unlock"|null>(null),[pin,setPin]=useState(""),[confirmation,setConfirmation]=useState(""),[pinError,setPinError]=useState("");
@@ -45,13 +45,13 @@ export default function SignIn(){
  useEffect(()=>{
   if(!deviceSignIn)return;
   let alive=true;
-  void Promise.all([deviceSignIn.hasGrant(),deviceSignIn.hasBiometrics()]).then(([saved,biometric])=>{if(alive){setHasDeviceGrant(saved);setHasBiometrics(biometric);}}).catch(()=>{}).finally(()=>{if(alive)setDeviceChecked(true);});
+  void Promise.all([deviceSignIn.hasGrant(),deviceSignIn.hasBiometrics(),deviceSignIn.hasEnrollment()]).then(([saved,biometric,enrolled])=>{if(alive){setHasDeviceGrant(saved);setHasBiometrics(biometric);setHasEnrollment(enrolled);}}).catch(()=>{}).finally(()=>{if(alive)setDeviceChecked(true);});
   return ()=>{alive=false;};
  },[]);
  const refreshQuickAccess=async()=>{
   if(!deviceSignIn)return false;
-  const [saved,biometric]=await Promise.all([deviceSignIn.hasGrant().catch(()=>false),deviceSignIn.hasBiometrics().catch(()=>false)]);
-  setHasDeviceGrant(saved);setHasBiometrics(biometric);return saved;
+  const [saved,biometric,enrolled]=await Promise.all([deviceSignIn.hasGrant().catch(()=>false),deviceSignIn.hasBiometrics().catch(()=>false),deviceSignIn.hasEnrollment().catch(()=>false)]);
+  setHasDeviceGrant(saved);setHasBiometrics(biometric);setHasEnrollment(enrolled);return saved;
  };
  const clearPin=()=>{setPin("");setConfirmation("");setPinError("");};
  const openPIN=()=>{dismissCredentials();clearPin();X("");setPinMode("unlock");};
@@ -88,7 +88,7 @@ export default function SignIn(){
  };
  const forgetDeviceLogin=()=>void run("Removing saved sign-in…",async()=>{
   try{await deviceSignIn?.remove();}
-  finally{setHasDeviceGrant(false);setHasBiometrics(false);manualRef.current=true;enterEmail("");enterPassword("");setEmailField(n=>n+1);setPasswordField(n=>n+1);X("");M("");}
+  finally{setHasDeviceGrant(false);setHasBiometrics(false);setHasEnrollment(false);manualRef.current=true;enterEmail("");enterPassword("");setEmailField(n=>n+1);setPasswordField(n=>n+1);X("");M("");}
  });
  const credentials=useRef({email:"",password:""});
  const enterEmail=(value:string)=>{credentials.current.email=value;E(value);};
@@ -132,11 +132,11 @@ export default function SignIn(){
      ()=>passwordInput.current?.readText()??Promise.reject(Error("Password field is not ready. Try again.")),
      register?name:undefined)
     : passwordSubmission(credentials.current,nativePassword,register?name:undefined);
-   if("error" in input){X(input.error);return;}
+   if("error" in input){X(input.error);if(Platform.OS==="ios")Alert.alert("Check your sign-in details",input.error);return;}
    if(register){const result=await signUp({...input,name,companyName:company,role});if(result.needsEmailConfirmation){S(false);M("Check your inbox and confirm your email address, then sign in.");}}
    else {
     const result=await signIn(input.email,input.password,deviceSignIn?requestSetup:undefined);
-    if(result.setupFailed)Alert.alert("You’re signed in","Quick access couldn’t be saved securely. Sign in again to set it up.");
+    if(result.setupFailed)Alert.alert("You’re signed in","Quick access couldn’t be renewed securely. Sign in again to retry, or choose Forget quick access if you need to set a new passcode.");
    }
    enterPassword("");setPasswordField(n=>n+1);dismissCredentials();
   });
@@ -157,8 +157,8 @@ export default function SignIn(){
   <Pressable accessibilityRole="button" disabled={disabled} onPress={()=>submit()} style={[s.button,{flex:1,opacity:disabled?.5:1}]}><Text style={s.buttonText}>{busy||(register?t("Create account"):t("Log in"))}</Text></Pressable>
   {!register&&deviceSignIn&&<Pressable accessibilityRole="button" accessibilityLabel="Biometric or In360View passcode login" disabled={disabled||!hasDeviceGrant} onPress={quickLogin} style={[s.quickButton,{opacity:(disabled||!hasDeviceGrant)?0.45:1}]}><Ionicons name="finger-print-outline" color={navy} size={19}/><Text style={[s.deviceText,{color:navy,flexShrink:1,textAlign:"center"}]}>{hasDeviceGrant&&!hasBiometrics?"Passcode":Platform.OS==="ios"?"Face ID / passcode":"Biometrics / passcode"}</Text></Pressable>}
  </View>
- {!register&&deviceSignIn&&<Text style={[s.deviceHint,{textAlign:"center"}]}>{deviceChecked?(hasDeviceGrant?"Quick access is available for your saved account.":"Sign in once to set up your In360View passcode."):"Checking quick access…"}</Text>}
- {!register&&hasDeviceGrant&&<Pressable accessibilityRole="button" disabled={!!busy} onPress={forgetDeviceLogin} style={s.forgetDevice}><Text style={s.deviceHint}>Forget quick access</Text></Pressable>}
+ {!register&&deviceSignIn&&<Text style={[s.deviceHint,{textAlign:"center"}]}>{deviceChecked?(hasDeviceGrant?"Quick access is available for your saved account.":hasEnrollment?"Sign in with email and password to renew quick access. Your existing passcode is retained.":"Sign in once to set up your In360View passcode."):"Checking quick access…"}</Text>}
+ {!register&&hasEnrollment&&<Pressable accessibilityRole="button" disabled={!!busy} onPress={forgetDeviceLogin} style={s.forgetDevice}><Text style={s.deviceHint}>Forget quick access</Text></Pressable>}
  {Platform.OS!=="web"&&<>
  <Text style={s.divider}>{t("Continue with")}</Text>
  <View style={s.providers}>

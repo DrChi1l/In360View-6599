@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {requestPasswordSession,passwordSubmission,nativePasswordSubmission} from "../lib/password-login.ts";
+import {requestPasswordSession,passwordSubmission,nativePasswordSubmission,savedPasswordSignIn} from "../lib/password-login.ts";
 const reply=(body,status=200)=>async()=>Response.json(body,{status});
 test("passes through only the valid session fields", async()=>{
  const session={access_token:"fictional",user:{id:"clerk-test"},expires_in:3600};
@@ -50,4 +50,21 @@ test("a delayed system autofill is read again before submitting",async()=>{
 test("partial native autofill gives a specific error, not a server login attempt",async()=>{
  const result=await nativePasswordSubmission(async()=>"saved@example.test",async()=>"");
  assert.match(result.error,/password wasn’t filled/);
+});
+
+
+test("explicit Apple Passwords picker submits the selected exact credential once",async()=>{
+ let picks=0;const verified=[];
+ assert.equal(await savedPasswordSignIn(async()=>{picks++;return {status:"ok",email:" clerk@example.test ",password:" saved password "};},async input=>{verified.push(input);}),true);
+ assert.equal(picks,1);assert.deepEqual(verified,[{email:"clerk@example.test",password:" saved password "}]);
+});
+test("cancelled, unavailable, and invalid Apple Passwords results never reach verification",async()=>{
+ let verified=0;const verify=async()=>{verified++;};
+ assert.equal(await savedPasswordSignIn(async()=>({status:"cancelled"}),verify),false);
+ await assert.rejects(savedPasswordSignIn(async()=>({status:"unavailable"}),verify),/couldn’t provide a saved login/);
+ await assert.rejects(savedPasswordSignIn(async()=>({status:"ok",email:"",password:"fixture"}),verify),/Enter your email/);
+ assert.equal(verified,0);
+});
+test("selected password still requires server acceptance and is never retried",async()=>{
+ let verified=0;await assert.rejects(savedPasswordSignIn(async()=>({status:"ok",email:"clerk@example.test",password:"fixture"}),async()=>{verified++;throw Error("LOGIN-CREDENTIALS")}),/LOGIN-CREDENTIALS/);assert.equal(verified,1);
 });

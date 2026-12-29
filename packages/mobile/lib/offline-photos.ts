@@ -51,7 +51,7 @@ function allowedTarget(draft:LocalDraft,target:PhotoTarget){
 function removeTemp(uri:string|undefined,source:string){
  if(uri&&uri!==source)try{new File(uri).delete();}catch{/* Native cache is also evictable. */}
 }
-export async function queueOfflinePhoto(v:Vault,draft:LocalDraft,target:PhotoTarget,source:{uri:string;width?:number;owned?:boolean;captureTime?:string|null},caption:string,clientId="offline-"+Crypto.randomUUID()){
+export async function queueOfflinePhoto(v:Vault,draft:LocalDraft,target:PhotoTarget,source:{uri:string;width?:number;owned?:boolean;captureTime?:string|null;originalUri?:string},caption:string,clientId="offline-"+Crypto.randomUUID()){
  let full:Awaited<ReturnType<typeof manipulateAsync>>|undefined, thumb:Awaited<ReturnType<typeof manipulateAsync>>|undefined;
  try{
   const previous=await v.db.getFirstAsync("SELECT id FROM offline_photos WHERE owner=? AND reportId=? AND id=?",v.owner,draft.id,clientId);
@@ -61,7 +61,7 @@ export async function queueOfflinePhoto(v:Vault,draft:LocalDraft,target:PhotoTar
   thumb=await manipulateAsync(full.uri,[{resize:{width:Math.min(full.width,400)}}],{compress:.70,format:SaveFormat.JPEG});
   const [image,thumbnail]=await Promise.all([new File(full.uri).bytes(),new File(thumb.uri).bytes()]);
   if(!image.byteLength||!thumbnail.byteLength||image.byteLength>PHOTO_BYTES||thumbnail.byteLength>THUMB_BYTES)throw Error("This image is too large to save offline. Try photographing the item again.");
-  const sourceHash=target.itemId?await originalPhotoHash(source.uri):null;
+  const sourceHash=target.itemId?await originalPhotoHash(source.originalUri??source.uri):null;
   const duplicate=async()=>!!target.itemId&&!!await v.db.getFirstAsync("SELECT id FROM offline_photos WHERE owner=? AND reportId=? AND itemId=? AND (image=? OR (? IS NOT NULL AND sourceHash=?))",v.owner,draft.id,target.itemId,image,sourceHash,sourceHash);
   if(await duplicate())throw Error(DUPLICATE_PHOTO);
   const prior=target.itemId?draft.photoCounts?.[target.itemId]??0:0;

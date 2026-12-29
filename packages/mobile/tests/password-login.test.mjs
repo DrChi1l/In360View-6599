@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {requestPasswordSession,passwordSubmission,nativePasswordSubmission,savedPasswordSignIn} from "../lib/password-login.ts";
+import {requestPasswordSession,passwordSubmission,pairedPasswordSubmission} from "../lib/password-login.ts";
 const reply=(body,status=200)=>async()=>Response.json(body,{status});
 test("passes through only the valid session fields", async()=>{
  const session={access_token:"fictional",user:{id:"clerk-test"},expires_in:3600};
@@ -29,42 +29,33 @@ test("takes the latest native password at keyboard submit and preserves password
 });
 
 
-test("system-autofilled credentials are read directly, with no JS text events",async()=>{
- let emailReads=0,passwordReads=0;
- const r=await nativePasswordSubmission(async()=>{emailReads++;return " saved@example.test ";},async()=>{passwordReads++;return " saved password ";});
- assert.deepEqual(r,{email:"saved@example.test",password:" saved password "});
- assert.equal(emailReads,1);assert.equal(passwordReads,1);
+test("paired UIKit AutoFill snapshot preserves password and exact selected credential",async()=>{
+ let snapshots=0;const r=await pairedPasswordSubmission(async()=>{snapshots++;return {email:" selected@example.test ",password:" saved password "};});
+ assert.deepEqual(r,{email:"selected@example.test",password:" saved password "});
+ assert.equal(snapshots,1);
 });
-test("native snapshot refuses empty or unavailable values and respects signup validation",async()=>{
- assert.ok("error" in await nativePasswordSubmission(async()=>"saved@example.test",async()=>""));
- assert.ok("error" in await nativePasswordSubmission(async()=>"saved@example.test",async()=>"short","Clerk"));
- await assert.rejects(nativePasswordSubmission(async()=>{throw Error("native view not ready");},async()=>"fixture"),/native view not ready/);
+test("paired snapshot retries only incomplete field delivery and never combines mismatched selections",async()=>{
+ let snapshots=0;const result=await pairedPasswordSubmission(async()=>++snapshots===1?{email:"old@example.test",password:""}:{email:"new@example.test",password:"new password"});
+ assert.equal(snapshots,2);assert.deepEqual(result,{email:"new@example.test",password:"new password"});
 });
-
-test("a delayed system autofill is read again before submitting",async()=>{
- let emailReads=0,passwordReads=0;
- const r=await nativePasswordSubmission(async()=>++emailReads===1?"":"saved@example.test",async()=>++passwordReads===1?"":"fixture saved password");
- assert.deepEqual(r,{email:"saved@example.test",password:"fixture saved password"});
- assert.equal(emailReads,2);assert.equal(passwordReads,2);
-});
-test("partial native autofill gives a specific error, not a server login attempt",async()=>{
- const result=await nativePasswordSubmission(async()=>"saved@example.test",async()=>"");
- assert.match(result.error,/password wasn’t filled/);
+test("paired snapshot rejects incomplete and invalid signup credentials without a login request",async()=>{
+ assert.match((await pairedPasswordSubmission(async()=>({email:"saved@example.test",password:""}))).error,/password wasn’t filled/);
+ assert.match((await pairedPasswordSubmission(async()=>({email:"",password:"fixture"}))).error,/email address wasn’t filled/);
+ assert.ok("error" in await pairedPasswordSubmission(async()=>({email:"saved@example.test",password:"short"}),"Name"));
+ await assert.rejects(pairedPasswordSubmission(async()=>{throw Error("native form not ready")}),/native form not ready/);
 });
 
-
-test("explicit Apple Passwords picker submits the selected exact credential once",async()=>{
- let picks=0;const verified=[];
- assert.equal(await savedPasswordSignIn(async()=>{picks++;return {status:"ok",email:" clerk@example.test ",password:" saved password "};},async input=>{verified.push(input);}),true);
- assert.equal(picks,1);assert.deepEqual(verified,[{email:"clerk@example.test",password:" saved password "}]);
-});
-test("cancelled, unavailable, and invalid Apple Passwords results never reach verification",async()=>{
- let verified=0;const verify=async()=>{verified++;};
- assert.equal(await savedPasswordSignIn(async()=>({status:"cancelled"}),verify),false);
- await assert.rejects(savedPasswordSignIn(async()=>({status:"unavailable"}),verify),/couldn’t provide a saved login/);
- await assert.rejects(savedPasswordSignIn(async()=>({status:"ok",email:"",password:"fixture"}),verify),/Enter your email/);
- assert.equal(verified,0);
-});
-test("selected password still requires server acceptance and is never retried",async()=>{
- let verified=0;await assert.rejects(savedPasswordSignIn(async()=>({status:"ok",email:"clerk@example.test",password:"fixture"}),async()=>{verified++;throw Error("LOGIN-CREDENTIALS")}),/LOGIN-CREDENTIALS/);assert.equal(verified,1);
+test("iOS login uses one native form and inline selection cannot submit",async()=>{
+ const {readFile}=await import("node:fs/promises");
+ const swift=await readFile(new URL("../modules/device-signin/ios/CredentialFieldModule.swift",import.meta.url),"utf8");
+ const screen=await readFile(new URL("../app/sign-in.tsx",import.meta.url),"utf8");
+ assert.match(swift,/email\.textContentType = \.username/);
+ assert.match(swift,/password\.textContentType = \.password/);
+ assert.match(swift,/\[emailLabel, emailRow, passwordLabel, passwordRow\]/);
+ assert.match(swift,/controller\.performAutoFillAssistedRequests\(\)/);
+ const didFill=swift.slice(swift.indexOf("didCompleteWithAuthorization authorization"),swift.indexOf("didCompleteWithError error"));
+ assert.match(didFill,/email\.text = credential\.user/);assert.match(didFill,/password\.text = credential\.password/);
+ assert.doesNotMatch(didFill,/onReturn\(|signIn\(|submit\(|print\(/);
+ assert.doesNotMatch(screen,/Use Apple Passwords|requestApplePassword|savedPasswordLogin/);
+ assert.match(screen,/pairedPasswordSubmission\(\(\)=>nativeForm\.current\?\.readCredentials/);
 });

@@ -45,17 +45,21 @@ test("paired snapshot rejects incomplete and invalid signup credentials without 
  await assert.rejects(pairedPasswordSubmission(async()=>{throw Error("native form not ready")}),/native form not ready/);
 });
 
-test("iOS login uses one native form and inline selection cannot submit",async()=>{
+test("iOS login relies on standard paired native AutoFill with local redacted diagnostics",async()=>{
  const {readFile}=await import("node:fs/promises");
  const swift=await readFile(new URL("../modules/device-signin/ios/CredentialFieldModule.swift",import.meta.url),"utf8");
  const screen=await readFile(new URL("../app/sign-in.tsx",import.meta.url),"utf8");
  assert.match(swift,/email\.textContentType = \.username/);
  assert.match(swift,/password\.textContentType = \.password/);
  assert.match(swift,/\[emailLabel, emailRow, passwordLabel, passwordRow\]/);
- assert.match(swift,/controller\.performAutoFillAssistedRequests\(\)/);
- const didFill=swift.slice(swift.indexOf("didCompleteWithAuthorization authorization"),swift.indexOf("didCompleteWithError error"));
- assert.match(didFill,/email\.text = credential\.user/);assert.match(didFill,/password\.text = credential\.password/);
- assert.doesNotMatch(didFill,/onReturn\(|signIn\(|submit\(|print\(/);
+ assert.doesNotMatch(swift,/performAutoFillAssistedRequests\(|performRequests\(|ASAuthorizationPasswordProvider\(/);
+ const diagnostic=swift.slice(swift.indexOf("private func record("),swift.indexOf("func setLabels("));
+ assert.match(diagnostic,/email\.hasText/);assert.match(diagnostic,/password\.hasText/);
+ assert.doesNotMatch(diagnostic,/email\.text|password\.text|print\(|UserDefaults|URLSession/);
+ assert.match(swift,/UIApplication\.willResignActiveNotification/);
+ assert.match(swift,/UIApplication\.didBecomeActiveNotification/);
+ assert.match(screen,/onLongPress=\{CredentialForm\?showFillDiagnostics/);
+ assert.match(screen,/state==="inactive"\)return/);
  assert.doesNotMatch(screen,/Use Apple Passwords|requestApplePassword|savedPasswordLogin/);
  assert.match(screen,/pairedPasswordSubmission\(\(\)=>nativeForm\.current\?\.readCredentials/);
 });

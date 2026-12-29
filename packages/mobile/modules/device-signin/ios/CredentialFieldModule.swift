@@ -1,11 +1,10 @@
 import ExpoModulesCore
 import UIKit
-import AuthenticationServices
 
 // One native form owns both genuine UIKit text inputs. Password AutoFill can
 // inspect both fields together, even when React updates unrelated UI state.
 // The fields remain uncontrolled; only a guarded submit reads their values.
-final class CredentialFormView: ExpoView, UITextFieldDelegate, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+final class CredentialFormView: ExpoView, UITextFieldDelegate {
   private let email = UITextField()
   private let password = UITextField()
   private let emailLabel = UILabel()
@@ -19,9 +18,7 @@ final class CredentialFormView: ExpoView, UITextFieldDelegate, ASAuthorizationCo
   let onReturn = EventDispatcher()
   let onFieldFocus = EventDispatcher()
   private var registration = false
-  private var assistAttempted = false
-  private var inlineController: ASAuthorizationController?
-  private weak var inlineAnchor: UIWindow?
+  private var diagnostics: [String] = []
   var showLabel = "Show password"
   var hideLabel = "Hide password"
   private var revealed = false
@@ -39,6 +36,7 @@ final class CredentialFormView: ExpoView, UITextFieldDelegate, ASAuthorizationCo
     }
     for field in [email, password] {
       field.delegate = self
+      field.addTarget(self, action: #selector(fieldChanged(_:)), for: .editingChanged)
       field.autocapitalizationType = .none
       field.autocorrectionType = .no
       field.spellCheckingType = .no
@@ -99,6 +97,37 @@ final class CredentialFormView: ExpoView, UITextFieldDelegate, ASAuthorizationCo
       stack.bottomAnchor.constraint(equalTo: bottomAnchor),
       emailRow.heightAnchor.constraint(equalTo: passwordRow.heightAnchor)
     ])
+    NotificationCenter.default.addObserver(self, selector: #selector(willResignActive(_:)), name: UIApplication.willResignActiveNotification, object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(didBecomeActive(_:)), name: UIApplication.didBecomeActiveNotification, object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(didEnterBackground(_:)), name: UIApplication.didEnterBackgroundNotification, object: nil)
+    record("created")
+  }
+
+  deinit { NotificationCenter.default.removeObserver(self) }
+
+  // Local, bounded diagnostic trail. Never retain or print a credential,
+  // its length, a keypress, an account identifier, or an error payload.
+  private func record(_ event: String) {
+    guard !registration else { return }
+    let focus = email.isFirstResponder ? "email" : (password.isFirstResponder ? "password" : "none")
+    let flags = "email=" + (email.hasText ? "yes" : "no") + " password=" + (password.hasText ? "yes" : "no")
+    let entry = event + " / " + focus + " / " + flags
+    guard diagnostics.last != entry else { return }
+    diagnostics.append(entry)
+    if diagnostics.count > 16 { diagnostics.removeFirst(diagnostics.count - 16) }
+  }
+  func fillDiagnostics() -> String {
+    record("read")
+    return diagnostics.joined(separator: "\n")
+  }
+  @objc private func fieldChanged(_ field: UITextField) {
+    record(field === email ? "email changed" : "password changed")
+  }
+  @objc private func willResignActive(_ notification: Notification) { record("inactive") }
+  @objc private func didEnterBackground(_ notification: Notification) { record("background") }
+  @objc private func didBecomeActive(_ notification: Notification) {
+    record("active")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.record("settled") }
   }
 
   func setLabels(emailTitle: String? = nil, passwordTitle: String? = nil) {
@@ -126,11 +155,11 @@ final class CredentialFormView: ExpoView, UITextFieldDelegate, ASAuthorizationCo
   func setPasswordPlaceholder(_ value: String) { password.attributedPlaceholder = NSAttributedString(string: value, attributes: [.foregroundColor: muted]) }
   func setRegister(_ value: Bool) {
     guard value != registration else { return }
-    cancelAssist(); assistAttempted = false
     registration = value
+    diagnostics.removeAll()
     password.text = ""; password.textContentType = value ? .newPassword : .password
     setRevealed(false)
-    if !value { queueAssist() }
+    if !value { record("sign-in") }
   }
   private func updateEye() {
     eye.setImage(UIImage(systemName: revealed ? "eye.slash" : "eye"), for: .normal)
@@ -146,50 +175,27 @@ final class CredentialFormView: ExpoView, UITextFieldDelegate, ASAuthorizationCo
     updateEye()
   }
   @objc private func togglePassword() { setRevealed(!revealed) }
-  func clearPassword() { cancelAssist(); password.text = ""; setRevealed(false); assistAttempted = false }
-  func clearAll() { clearPassword(); email.text = "" }
-  func dismissFields() { cancelAssist(); _ = email.resignFirstResponder(); _ = password.resignFirstResponder(); assistAttempted = false }
-  func snapshot() -> [String: String] { ["email": email.text ?? "", "password": password.text ?? ""] }
+  func clearPassword() { password.text = ""; setRevealed(false); record("clear password") }
+  func clearAll() { clearPassword(); email.text = ""; record("clear both") }
+  func dismissFields() { _ = email.resignFirstResponder(); _ = password.resignFirstResponder(); record("dismiss") }
+  func snapshot() -> [String: String] {
+    record("submit")
+    return ["email": email.text ?? "", "password": password.text ?? ""]
+  }
 
+  // The OS owns Password AutoFill suggestions for standard UIKit fields.
+  // Do not create a second, competing inline ASAuthorization request.
   override func didMoveToWindow() {
     super.didMoveToWindow()
-    if window == nil { cancelAssist(); assistAttempted = false }
-    else { queueAssist() }
+    record(window == nil ? "detached" : "attached")
   }
-  private func queueAssist() { DispatchQueue.main.async { [weak self] in self?.beginAssist() } }
-  private func beginAssist() {
-    // Apple's inline authorization UI is attached to the same username and
-    // password fields. No modal, no separate button, and no automatic login.
-    // Normal UIKit AutoFill remains enabled if inline requests are unavailable.
-    guard #available(iOS 16.0, *), !registration, !assistAttempted, let anchor = window else { return }
-    assistAttempted = true
-    let controller = ASAuthorizationController(authorizationRequests: [ASAuthorizationPasswordProvider().createRequest()])
-    inlineController = controller; inlineAnchor = anchor
-    controller.delegate = self; controller.presentationContextProvider = self
-    controller.performAutoFillAssistedRequests()
+  func textFieldDidBeginEditing(_ textField: UITextField) {
+    record(textField === email ? "focus email" : "focus password")
+    onFieldFocus([:])
   }
-  private func cancelAssist() {
-    let current = inlineController; inlineController = nil; inlineAnchor = nil
-    if #available(iOS 16.0, *) { current?.cancel() }
+  func textFieldDidEndEditing(_ textField: UITextField) {
+    record(textField === email ? "blur email" : "blur password")
   }
-  func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
-    window ?? inlineAnchor ?? ASPresentationAnchor()
-  }
-  func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
-    guard inlineController === controller, window != nil, !registration else { return }
-    inlineController = nil; inlineAnchor = nil
-    guard let credential = authorization.credential as? ASPasswordCredential else { return }
-    // The OS authenticated the user's selection. Populate only the original
-    // live fields, so the user can review/edit and explicitly submit later.
-    email.text = credential.user
-    password.text = credential.password
-    setRevealed(false)
-  }
-  func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-    if inlineController === controller { inlineController = nil; inlineAnchor = nil }
-    // Standard keyboard Password AutoFill and manual typing still work.
-  }
-  func textFieldDidBeginEditing(_ textField: UITextField) { onFieldFocus([:]); beginAssist() }
   func textFieldShouldReturn(_ textField: UITextField) -> Bool {
     if textField === email { _ = password.becomeFirstResponder() }
     else { onReturn([:]) }
@@ -215,6 +221,7 @@ public class CredentialFieldModule: Module {
       Prop("showPasswordLabel") { (view: CredentialFormView, value: String) in view.updateEyeLabels(show: value) }
       Prop("hidePasswordLabel") { (view: CredentialFormView, value: String) in view.updateEyeLabels(hide: value) }
       AsyncFunction("readCredentials") { (view: CredentialFormView) -> [String: String] in view.snapshot() }
+      AsyncFunction("readFillDiagnostics") { (view: CredentialFormView) -> String in view.fillDiagnostics() }
       AsyncFunction("blur") { (view: CredentialFormView) in view.dismissFields() }
       AsyncFunction("clearPassword") { (view: CredentialFormView) in view.clearPassword() }
       AsyncFunction("clearAll") { (view: CredentialFormView) in view.clearAll() }

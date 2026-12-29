@@ -36,6 +36,7 @@ export default function SignIn(){
  const guard=useRef(false);
  const nativeForm=useRef<CredentialFormRef>(null);
  const {fontScale}=useWindowDimensions();
+ const showFillDiagnostics=()=>{void nativeForm.current?.readFillDiagnostics().then(report=>Alert.alert("Apple Passwords diagnostic",report+"\n\nNo email or password is included.")).catch(()=>Alert.alert("Apple Passwords diagnostic","Form unavailable."));};
  const dismissCredentials=()=>{void nativeForm.current?.blur().catch(()=>{});Keyboard.dismiss();};
  const clearNativePassword=()=>void nativeForm.current?.clearPassword().catch(()=>{});
  const [hasDeviceGrant,setHasDeviceGrant]=useState(false),[hasEnrollment,setHasEnrollment]=useState(false),[hasBiometrics,setHasBiometrics]=useState(false),[passwordField,setPasswordField]=useState(0);
@@ -44,7 +45,7 @@ export default function SignIn(){
  const [pinMode,setPinMode]=useState<"setup"|"unlock"|null>(null),[pin,setPin]=useState(""),[confirmation,setConfirmation]=useState(""),[pinError,setPinError]=useState("");
  const setupResult=useRef<((pin:string|null)=>void)|null>(null);
  useEffect(()=>()=>{setupResult.current?.(null);setupResult.current=null;},[]);
- useEffect(()=>{if(!deviceSignIn)return;const sub=AppState.addEventListener("change",state=>setActive(state==="active"));setActive(AppState.currentState==="active");return ()=>sub.remove();},[]);
+ useEffect(()=>{if(!deviceSignIn)return;const sub=AppState.addEventListener("change",state=>{if(Platform.OS==="ios"&&state==="inactive")return;setActive(state==="active");});setActive(AppState.currentState==="active");return ()=>sub.remove();},[]);
  useEffect(()=>{
   if(!deviceSignIn)return;
   let alive=true;
@@ -159,7 +160,7 @@ export default function SignIn(){
     <Rect width="100%" height="100%" fill="url(#leftFade)"/><Rect width="100%" height="100%" fill="url(#edgeFade)"/>
    </Svg>
   </View>
-  <Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={logo.light} resizeMode="contain" style={s.logo}/>
+  <Pressable accessibilityLabel="In360View" accessibilityHint={CredentialForm?"Long press to view local sign-in diagnostics":undefined} onLongPress={CredentialForm?showFillDiagnostics:undefined} delayLongPress={750} style={{alignSelf:"flex-start"}}><Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={logo.light} resizeMode="contain" style={s.logo}/></Pressable>
   <Text accessibilityRole="header" style={s.title}>{register?t("Create your account"):t("Welcome Back")}</Text>
   <View style={s.headerMeta}>
    <View style={s.brandLines} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{["#00A8B6","#EFB32B","#D84980"].map(color=><View key={color} style={[s.brandLine,{backgroundColor:color}]}/>)}</View>

@@ -1,5 +1,6 @@
 import {ObservationChecklist} from "@/components/observation-checklist";
 import {OverallCompletion} from "@/components/overall-completion";
+import {TenantReviewCountdown} from "@/components/tenant-review-countdown";
 import {useNetworkState} from "expo-network";
 import {useCallback,useEffect,useRef,useState,type ReactNode} from "react";
 import {Alert,BackHandler,Keyboard,Linking,Modal,Platform,View,Text,Pressable,type ScrollView} from "react-native";
@@ -140,6 +141,7 @@ function ChecklistEditor({room,locked,onSaved,onNext,nextLabel,onDirty,reportId,
 }
 function InspectionSummary({data,locked,isChecklist,done,total,openDelivery,onOpenPdf}:{data:Detail;locked:boolean;isChecklist:boolean;done:number;total:number;openDelivery:()=>void;onOpenPdf?:()=>void}){
  const c=useColors();
+ const reviewDeadline=useQuery({queryKey:["mobile-tenant-deadline",data.report.id],queryFn:()=>client.tenantReport.deadlineStatus({reportId:data.report.id}),enabled:data.report.status!=="draft"&&(data.report.type==="check_in"||data.report.type==="check_out"),staleTime:0,refetchInterval:q=>q.state.data?.status==="open"?30_000:false});
  const location=[data.property.city,data.property.postcode==="—"?null:data.property.postcode].filter(Boolean).join(" · ");
  const date=new Date(data.report.inspectionDate).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
  return <View style={{padding:16,gap:13,borderRadius:16,backgroundColor:c.card,borderColor:c.border,borderWidth:1}}>
@@ -153,6 +155,7 @@ function InspectionSummary({data,locked,isChecklist,done,total,openDelivery,onOp
    {!!data.property.landlordName&&<Line muted>Landlord: {data.property.landlordName}</Line>}
    {!!data.property.tenantName&&<Line muted>Tenant: {data.property.tenantName}</Line>}
   </View>
+  {reviewDeadline.data&&<TenantReviewCountdown {...reviewDeadline.data}/>}
   {locked?<>
    <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
     <View style={{paddingVertical:7,paddingHorizontal:10,borderRadius:8,backgroundColor:c.secondary,flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name={isChecklist?"list-outline":"home-outline"} size={15} color={c.foreground}/><Line>{total} {isChecklist?(total===1?"section":"sections"):(total===1?"room":"rooms")}</Line></View>

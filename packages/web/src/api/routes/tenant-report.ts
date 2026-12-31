@@ -5,6 +5,7 @@ import { and, desc, gt, isNull, sql } from "drizzle-orm";
 import {completeReviewPreview,parseReviewPreviewEntry,REVIEW_PREVIEW_MAX_AGE_MS,reviewPreviewFingerprint,reviewPreviewSingleFlight,usableReviewPreview} from "../lib/review-preview-cache";
 import { serialiseSnapshot } from "../lib/tenant-store";
 import { tenantInvitation } from "../lib/tenant-invitation";
+import { reportDeliveryEmail } from "../lib/report-delivery-email";
 import { tenantReviewRecord, type SubmittedTenantReview } from "../lib/tenant-review";
 import { deleteObject,getObjectBytes,headObjectSize,putObject,presignGet } from "../lib/s3";
 import { newId } from "../lib/ids";
@@ -572,8 +573,12 @@ export const tenantReport = {
     if(!review||(review.status!=="submitted"&&review.status!=="deadline_passed")||!review.finalRecord)throw new ORPCError("CONFLICT",{message:"Finalise the reviewed report before emailing."});
     const noResponse=review.status==="deadline_passed";
     const url=await presignGet(review.finalRecord.key,3600);
+    const [property]=await db.select().from(schema.properties).where(eq(schema.properties.id,report.propertyId));
+    if(!property)throw new ORPCError("PRECONDITION_FAILED",{message:"The inspection property record is unavailable."});
+    const address=[property.addressLine1,property.city,property.postcode].filter(Boolean).join(", ");
+    const template=reportDeliveryEmail({type:report.type,address,reference:report.reference??report.id,status:noResponse?"no_response":"signed"});
     try{
-      const sent=await sendEmail({to:input.to,replyTo:context.user.email,subject:(noResponse?"Final inspection report (no tenant signature) — ":"Final signed inspection report — ")+(report.reference??report.id),html:noResponse?"<p>Please find the final inspection report attached. The review period ended without a tenant signature. No tenant agreement is implied.</p>":"<p>Please find attached the final signed inspection report, including the tenant response and staff review decisions.</p>",attachments:[{filename:(report.reference??report.id)+"-final.pdf",contentType:"application/pdf",path:url}]});
+      const sent=await sendEmail({to:input.to,replyTo:context.user.email,...template,attachments:[{filename:(report.reference??report.id)+"-final.pdf",contentType:"application/pdf",path:url}]});
       await db.insert(schema.auditLog).values({id:newId("aud"),userId:context.user.id,entityType:"tenant_review",entityId:review.shareId,action:"emailed",detail:JSON.stringify({to:input.to,providerId:sent.id})}).catch(()=>console.warn("FINAL_REPORT_EMAIL_AUDIT_FAILED"));
       return {ok:true};
     }catch(cause){throw new ORPCError("BAD_GATEWAY",{message:cause instanceof Error?cause.message:"Unable to send the final report."});}

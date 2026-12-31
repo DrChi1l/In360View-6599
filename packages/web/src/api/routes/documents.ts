@@ -9,7 +9,8 @@ import { reportPdfLayoutFolder, customReportLogoKey, reportPdfBrandingCurrent } 
 import { resolveReportLogo } from "../lib/report-branding";
 import { newId } from "../lib/ids";
 import { buildReportPdf, IncompletePdfEvidence, type PdfReportData } from "../lib/pdf";
-import { emailConfigured, sendEmail, escapeHtml } from "../lib/email";
+import { emailConfigured, sendEmail } from "../lib/email";
+import { reportDeliveryEmail } from "../lib/report-delivery-email";
 import { storedPdfSize } from "../lib/pdf-work-queue";
 import { getObjectBytes, headObjectSize, presignGet, putObject } from "../lib/s3";
 import { adminOnly, authed } from "../middleware/auth";
@@ -366,13 +367,13 @@ export const documents = {
       const key = finalKey ?? (input.mode==="clerk_copy" ? (await storePdf(report,{clerkCopy:true,strictSignatures:true})).key : useStored && report.pdfKey ? report.pdfKey : (await storePdf(report,{strictSignatures:report.type!=="mid_term"})).key);
       const attachmentUrl = await presignGet(key, 3600);
       const address = [property.addressLine1, property.city, property.postcode].filter(Boolean).join(", ");
-      const label = report.type === "check_in" ? "Check-In" : report.type === "check_out" ? "Check-Out" : report.type === "inventory_only" ? "Inventory Only" : "Mid-Term";
+      const status = reviewState==="finalised_no_response"?"no_response":input.mode==="clerk_copy"?"clerk_copy":report.type==="mid_term"?"completed":"signed";
+      const template = reportDeliveryEmail({type:report.type,address,reference:report.reference??report.id,status,message:input.message});
       let providerId: string | undefined;
       try {
         const result = await sendEmail({
           to: input.to, replyTo: context.user.email,
-          subject: input.subject ?? `${label} report${input.mode==="clerk_copy"?" (clerk-signed copy)":""} — ${address}`,
-          html: `<p>Please find the ${label} report for ${escapeHtml(address)} attached.</p>${reviewState==="finalised_no_response"?"<p>The review period ended without a tenant signature. No tenant agreement is implied.</p>":input.mode==="clerk_copy"?"<p>The clerk has signed; no tenant signature or agreement is recorded.</p>":""}<p style="white-space:pre-wrap">${escapeHtml(input.message ?? "")}</p>`,
+          ...template, subject: input.subject ?? template.subject,
           attachments: [{ filename: `${report.reference ?? report.id}.pdf`, contentType: "application/pdf", path: attachmentUrl }],
         });
         providerId = result.id;

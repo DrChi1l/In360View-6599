@@ -155,6 +155,7 @@ function InspectionSummary({data,locked,isChecklist,done,total,openDelivery,onOp
    {!!data.property.landlordName&&<Line muted>Landlord: {data.property.landlordName}</Line>}
    {!!data.property.tenantName&&<Line muted>Tenant: {data.property.tenantName}</Line>}
   </View>
+  {reviewDeadline.data&&<TenantReviewCountdown {...reviewDeadline.data}/>}
   {locked?<>
    <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
     <View style={{paddingVertical:7,paddingHorizontal:10,borderRadius:8,backgroundColor:c.secondary,flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name={isChecklist?"list-outline":"home-outline"} size={15} color={c.foreground}/><Line>{total} {isChecklist?(total===1?"section":"sections"):(total===1?"room":"rooms")}</Line></View>

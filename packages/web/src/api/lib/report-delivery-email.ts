@@ -23,8 +23,8 @@ const socials = [{label:"Nextdoor",url:"https://nextdoor.co.uk/pages/in360view-h
 
 const outcomes: Record<Status,{title:string;description:string}> = {
   no_response: {
-    title:"Finalised after tenant review period",
-    description:"The tenant review period has concluded without a signed response. The report has been finalised and issued without a tenant signature. This does not constitute acceptance or agreement by the tenant.",
+    title:"Finalised following expiry of the tenant review period",
+    description:"The seven-day tenant review period has expired without a signed response. The report has therefore been finalised and issued as the inventory clerk’s record of the inspection. No tenant signature has been recorded.",
   },
   clerk_copy: {
     title:"Clerk-signed copy",

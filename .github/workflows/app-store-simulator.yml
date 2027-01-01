@@ -10,7 +10,7 @@ jobs:
   simulator:
     if: github.ref == 'refs/heads/qa/app-store-simulator-screenshots'
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       CI: "1"
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
@@ -21,6 +21,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: 3e455af2bb2dc893b8c45312382e15c9957617bf
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -71,7 +72,7 @@ jobs:
             xcrun simctl boot "$udid" || true
             xcrun simctl bootstatus "$udid" -b
             xcrun simctl ui "$udid" appearance light
-            xcrun simctl status_bar "$udid" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+            xcrun simctl status_bar "$udid" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 || echo 'Status bar override unavailable; proceeding with genuine native capture'
             xcrun simctl install "$udid" "$SIM_APP"
             xcrun simctl launch "$udid" uk.co.in360view.app
             sleep 30
@@ -81,6 +82,7 @@ jobs:
             xcrun simctl shutdown "$udid"
           done < "$RUNNER_TEMP/selected-devices"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: app-store-native-simulator-screenshots
           path: ${{ runner.temp }}/store-screenshots/*.png

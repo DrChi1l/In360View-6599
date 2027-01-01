@@ -1,0 +1,46 @@
+{
+  "identifier" : "0B249A1B-06E7-44F4-A501-3286587D868E",
+  "nonRenewingSubscriptions" : [],
+  "products" : [],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_GB",
+    "_storefront" : "GBR",
+    "_storeKitErrors" : []
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "59032801",
+      "localizations" : [
+        { "description" : "Local simulator only", "displayName" : "In360View Workspace QA", "locale" : "en_GB" }
+      ],
+      "name" : "In360View Workspace QA",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "29.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "A101001",
+          "introductoryOffer" : {
+            "displayPrice" : "19.99",
+            "internalID" : "A101002",
+            "numberOfPeriods" : 1,
+            "paymentMode" : "payAsYouGo",
+            "subscriptionPeriod" : "P1M"
+          },
+          "localizations" : [
+            { "description" : "Local paid subscription simulation only", "displayName" : "Solo monthly QA", "locale" : "en_GB" }
+          ],
+          "productID" : "uk.co.in360view.app.solo.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Solo monthly QA",
+          "subscriptionGroupID" : "59032801",
+          "type" : "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version" : { "major" : 3, "minor" : 0 }
+}

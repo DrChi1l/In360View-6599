@@ -1,0 +1,57 @@
+name: In360View - local StoreKit QA (no payments)
+on:
+  push:
+    branches: [qa/storekit-local-simulator]
+    paths: [".github/workflows/storekit-local-simulator-qa.yml", "packages/mobile/modules/storekit-solo/**", "packages/mobile/qa/storekit/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qa:
+    if: github.ref == 'refs/heads/qa/storekit-local-simulator'
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      CI: "1"
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      EXPO_NO_TELEMETRY: "1"
+      IN360VIEW_STOREKIT_PRODUCTION_BUILD: "false"
+      IN360VIEW_STOREKIT_SANDBOX_BUILD: "false"
+      IN360VIEW_IOS_PUSH: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+      - name: Verify unsigned native Expo module compile
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          bun install --frozen-lockfile
+          cd packages/mobile
+          npx --no-install expo prebuild --platform ios --clean --no-install
+          cd ios
+          pod install
+          grep -q "StoreKitSolo" Podfile.lock
+          workspace=$(find . -maxdepth 1 -name '*.xcworkspace' -type d -print -quit)
+          test -n "$workspace"
+          scheme=$(basename "$workspace" .xcworkspace)
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Run isolated local StoreKit transactions
+        env:
+          IN360_QA_RESULTS: ${{ runner.temp }}/StoreKitQA.xcresult
+          IN360_QA_DEVICE_TYPE: com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro
+        run: packages/mobile/qa/storekit/run-local-qa.sh
+      - name: Preserve native test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-storekit-qa-results
+          path: ${{ runner.temp }}/StoreKitQA.xcresult
+          if-no-files-found: warn
+          retention-days: 7

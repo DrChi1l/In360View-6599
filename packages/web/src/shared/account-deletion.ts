@@ -1,3 +1,6 @@
 export const deletionNotice = "Save any reports or invoices you need, and sync or export offline drafts first. Requesting deletion does not erase local files or copies already downloaded by someone else.";
 export const deletionRetention = "We’ll delete your account and associated personal data, except where we must retain records. If any records must be kept, we’ll explain why. Check and cancel any separately billed subscription to avoid further charges.";
 export const deletionTiming = "We aim to complete requests within 30 days and will email you when it’s complete or if more time is needed.";
+export const appleDeletionNotice = "If you signed in with Apple, we will try to revoke the app’s Apple access when processing your deletion. If we cannot, we will tell you how to revoke it manually. You do not need to revoke Apple access to request deletion.";
+export const appleManualRevocationUrl = "https://support.apple.com/en-gb/102571";
+export const appleManualRevocationNotice = "If Apple access has not been revoked, open Settings on your iPhone or iPad, tap your name, then Sign in with Apple, choose In360View, and select Delete or Stop Using Apple ID. This is separate from account deletion and does not affect your request. Apple’s guidance: " + appleManualRevocationUrl;

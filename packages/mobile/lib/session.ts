@@ -152,7 +152,8 @@ export async function signUp(details:SignUpDetails){
  if(body.access_token){await dropDeviceGrant();adopt(body);return {needsEmailConfirmation:false};}
  return {needsEmailConfirmation:true};
 }
-// Provider credentials stay in Supabase. The short-lived verifier lives only in memory.
+// OAuth provider refresh credentials are never persisted on this device.
+// The short-lived verifier lives only in memory.
 // The callback contains a single-use authorization code, never a bearer token.
 let oauthBusy=false;
 export async function signInWithProvider(provider:Provider){
@@ -168,7 +169,19 @@ export async function signInWithProvider(provider:Provider){
   if(result.type!=="success")return false;
   const code=createPkceCallback(result.url);
   const body=await authRequest("token?grant_type=pkce",{auth_code:code,code_verifier:verifier},"oauth");
-  await dropDeviceGrant();adopt(body);return true;
+  await dropDeviceGrant();adopt(body);
+  // A server-only encrypted copy of the provider refresh token is needed for
+  // Apple account deletion. The user can still sign in if Apple/config/network
+  // prevents capture; the deletion process includes a manual-revocation path.
+  if(provider==="apple" && typeof body.provider_refresh_token==="string" && body.provider_refresh_token.length<=4096){
+   const abort=new AbortController(), timer=setTimeout(()=>abort.abort(),8000);
+   try{await fetch("https://www.in360view.co.uk/api/app/apple-revocation-token",{
+    method:"POST",headers:{Authorization:"Bearer "+body.access_token,"Content-Type":"application/json"},
+    body:JSON.stringify({refreshToken:body.provider_refresh_token}),signal:abort.signal,
+   });}catch{/* No token/credential logging, no impact on login. */}
+   finally{clearTimeout(timer);}
+  }
+  return true;
  }finally{oauthBusy=false;}
 }
 async function revoke(token:string){

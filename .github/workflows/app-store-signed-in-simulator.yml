@@ -1,0 +1,114 @@
+name: In360View - Signed-in App Store simulator QA
+on:
+  push:
+    branches: [qa/app-store-simulator-screenshots]
+    paths: ['.github/workflows/app-store-signed-in-simulator.yml', 'packages/mobile/tests/store-screenshot-qa/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulator:
+    if: github.ref == 'refs/heads/qa/app-store-simulator-screenshots'
+    # Configure this environment for the protected QA branch only and require
+    # approval before secrets become available. Never use review credentials.
+    environment: app-store-screenshot-fixture
+    runs-on: macos-15-intel
+    timeout-minutes: 70
+    env:
+      CI: "1"
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      EXPO_NO_TELEMETRY: "1"
+      IN360VIEW_IOS_PUSH: "false"
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - name: Check protected fictional fixture configuration
+        env:
+          QA_EMAIL: ${{ secrets.SCREENSHOT_DEMO_EMAIL }}
+          QA_PASSWORD: ${{ secrets.SCREENSHOT_DEMO_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re
+          email=os.environ.get("QA_EMAIL","")
+          password=os.environ.get("QA_PASSWORD","")
+          if not re.fullmatch(r"[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.test",email) or "review" in email.lower():
+              raise SystemExit("Use a dedicated non-review fictional QA account on a .test domain.")
+          if not 12 <= len(password) <= 128 or any(not 33 <= ord(ch) <= 126 for ch in password):
+              raise SystemExit("Dedicated fixture password not configured.")
+          print("Fictional QA credential format verified.")
+          PY
+          printf 'QA_SCRIPTS=%s\n' "$GITHUB_WORKSPACE/packages/mobile/tests/store-screenshot-qa" >> "$GITHUB_ENV"
+          printf 'QA_ROOT=%s\n' "$RUNNER_TEMP/in360view-signed-screenshot-qa" >> "$GITHUB_ENV"
+          printf 'QA_DERIVED_DATA=%s\n' "$RUNNER_TEMP/in360view-signed-screenshot-build" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+      - name: Install locked dependencies and identify simulators
+        run: |
+          set -euo pipefail
+          mkdir -p "$QA_ROOT"
+          xcodebuild -version
+          bun install --frozen-lockfile
+          python3 "$QA_SCRIPTS/select-devices.py" > "$QA_ROOT/devices"
+          cat "$QA_ROOT/devices"
+      - name: Compile genuine app and simulator-only UI test target
+        working-directory: packages/mobile
+        run: |
+          set -euo pipefail
+          npx --no-install expo prebuild --platform ios --clean --no-install
+          (cd ios && pod install)
+          project=$(find ios -maxdepth 1 -name '*.xcodeproj' -type d -print -quit)
+          workspace=$(find ios -maxdepth 1 -name '*.xcworkspace' -type d -print -quit)
+          test -n "$project" && test -n "$workspace"
+          ruby "$QA_SCRIPTS/install-test-target.rb" "$project" "$QA_SCRIPTS/StoreScreenshotTests.swift"
+          xcodebuild -list -workspace "$workspace"
+          destination=$(head -n 1 "$QA_ROOT/devices" | cut -d '|' -f2)
+          test -n "$destination"
+          # No distribution signing, archive, app upload or provisioning.
+          xcodebuild -workspace "$workspace" -scheme AppStoreScreenshotQA \
+            -configuration Release -destination "platform=iOS Simulator,id=$destination" \
+            -derivedDataPath "$QA_DERIVED_DATA" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES \
+            build-for-testing > "$QA_ROOT/build.log" 2>&1 || { tail -n 100 "$QA_ROOT/build.log"; exit 1; }
+          app="$QA_DERIVED_DATA/Build/Products/Release-iphonesimulator/In360View.app"
+          test -d "$app" && test -f "$app/main.jsbundle"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist"
+          printf '%s\n' "$app" > "$QA_ROOT/app-path"
+          find "$QA_DERIVED_DATA/Build/Products" -maxdepth 1 -name '*.xctestrun' > "$QA_ROOT/xctestruns"
+          test "$(wc -l < "$QA_ROOT/xctestruns" | tr -d ' ')" = 1
+      - name: Diagnose clean simulator boot, install and launch
+        run: bash "$QA_SCRIPTS/preflight.sh"
+      - name: Run read-only native screenshot test on available devices
+        env:
+          # Xcode supports TEST_RUNNER_ env vars; only the test runner receives
+          # these values. They are not in app bundle, scheme or source.
+          TEST_RUNNER_IN360VIEW_SCREENSHOT_EMAIL: ${{ secrets.SCREENSHOT_DEMO_EMAIL }}
+          TEST_RUNNER_IN360VIEW_SCREENSHOT_PASSWORD: ${{ secrets.SCREENSHOT_DEMO_PASSWORD }}
+          # Match the test fixture's single explicitly fictional property.
+          TEST_RUNNER_IN360VIEW_SCREENSHOT_PROPERTY: "Flat 2, Example Court (fictional)"
+        run: bash "$QA_SCRIPTS/run-tests.sh"
+      - name: Upload only explicitly named PNG candidates
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-store-signed-in-simulator-screenshots-candidate
+          path: ${{ runner.temp }}/in360view-signed-screenshot-qa/approved-pngs/*.png
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Remove leftover private runner files
+        if: always()
+        run: |
+          QA_ROOT="$RUNNER_TEMP/in360view-signed-screenshot-qa"
+          QA_DERIVED_DATA="$RUNNER_TEMP/in360view-signed-screenshot-build"
+          if [ -f "$QA_ROOT/devices" ]; then
+            while IFS='|' read -r kind udid name; do
+              xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
+              xcrun simctl erase "$udid" >/dev/null 2>&1 || true
+            done < "$QA_ROOT/devices"
+          fi
+          rm -rf "$QA_ROOT" "$QA_DERIVED_DATA"

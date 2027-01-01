@@ -10,7 +10,7 @@ import {StatusBar} from "expo-status-bar";
 import {Ionicons} from "@expo/vector-icons";
 import Constants from "expo-constants";
 import {openBrowserAsync} from "expo-web-browser";
-import {authConfigured,signIn,signInWithDevice,signUp,signInWithProvider} from "@/lib/session";
+import {authConfigured,signIn,signInWithDevice,signUp,signInWithProvider,getSocialProviderAvailability} from "@/lib/session";
 import {LegalLinks} from "@/components/legal-links";
 import {FocusInput,KeyboardScroll} from "@/components/keyboard-scroll";
 import {deviceSignIn} from "@/lib/device-signin";
@@ -18,6 +18,7 @@ import {claimInitialDeviceUnlock} from "@/lib/device-launch";
 import {pairedPasswordSubmission,passwordSubmission} from "@/lib/password-login";
 import {CredentialForm,type CredentialFormRef} from "@/components/credential-field";
 import {passcodeError} from "@/lib/app-passcode";
+import {unavailableSocialProviders,type SocialProviderAvailability} from "@/lib/social-provider-availability";
 // Native iOS credential fields use UIKit; other fields retain the existing layout.
 const AuthField=Platform.OS==="ios"?TextInput:FocusInput;
 const AuthScroll=Platform.OS==="ios"?ScrollView:KeyboardScroll;
@@ -33,6 +34,14 @@ export default function SignIn(){
  const s=styles(colors,dark);
  const launch=useStartupScreen("sign-in","ready");
  const [register,S]=useState(false),[email,E]=useState(""),[password,P]=useState(""),[name,N]=useState(""),[company,C]=useState(""),[role,R]=useState<Role>("clerk"),[visible,V]=useState(false),[busy,B]=useState(""),[error,X]=useState(""),[notice,M]=useState("");
+ // Social options are absent until positively verified. Keep this lookup
+ // independent from startup, password fields and device authentication.
+ const [socialProviders,setSocialProviders]=useState<SocialProviderAvailability>(unavailableSocialProviders);
+ useEffect(()=>{
+  let alive=true;
+  void getSocialProviderAvailability().then(result=>{if(alive)setSocialProviders(result);});
+  return ()=>{alive=false;};
+ },[]);
  const guard=useRef(false);
  const nativeForm=useRef<CredentialFormRef>(null);
  const {fontScale}=useWindowDimensions();
@@ -145,7 +154,7 @@ export default function SignIn(){
   });
  };
  const switchMode=()=>{S(v=>!v);X("");M("");enterPassword("");clearNativePassword();setPasswordField(n=>n+1);manualRef.current=true;};
- const provider=(p:"google"|"apple")=>{if(guard.current)return;dismissCredentials();void run(p==="google"?"Connecting to Google…":"Connecting to Apple…",async()=>{await signInWithProvider(p);});};
+ const provider=(p:"google"|"apple")=>{if(guard.current||!socialProviders[p])return;dismissCredentials();void run(p==="google"?"Connecting to Google…":"Connecting to Apple…",async()=>{await signInWithProvider(p,setSocialProviders);});};
  return <SafeAreaView onLayout={launch?.onLayout} style={s.root} edges={["top","left","right","bottom"]}><StatusBar style="dark"/>
  <AuthScroll style={{flex:1}} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="always" automaticallyAdjustKeyboardInsets={Platform.OS==="ios"}>
  <View style={s.form}>
@@ -180,11 +189,11 @@ export default function SignIn(){
  </View>
  {!register&&deviceSignIn&&<Text style={[s.deviceHint,{textAlign:"center"}]}>{deviceChecked?(hasDeviceGrant?"Quick access is available for your saved account.":hasEnrollment?"Sign in with email and password to renew quick access. Your existing passcode is retained.":"Sign in once to set up your In360View passcode."):"Checking quick access…"}</Text>}
  {!register&&hasEnrollment&&<Pressable accessibilityRole="button" disabled={!!busy} onPress={forgetDeviceLogin} style={s.forgetDevice}><Text style={s.deviceHint}>Forget quick access</Text></Pressable>}
- {Platform.OS!=="web"&&<>
+ {Platform.OS!=="web"&&(socialProviders.google||socialProviders.apple)&&<>
  <Text style={s.divider}>{t("Continue with")}</Text>
  <View style={s.providers}>
- <Pressable accessibilityRole="button" accessibilityLabel={t("Continue with Google")} disabled={!!busy||!authConfigured} onPress={()=>provider("google")} style={s.provider}><Ionicons name="logo-google" size={18} color={dark?ink:"#2459A9"}/><Text style={s.providerText}>Google</Text></Pressable>
- <Pressable accessibilityRole="button" accessibilityLabel={t("Sign in with Apple")} disabled={!!busy||!authConfigured} onPress={()=>provider("apple")} style={s.provider}><Ionicons name="logo-apple" size={19} color={ink}/><Text style={s.providerText}>Apple</Text></Pressable>
+ {socialProviders.google&&<Pressable accessibilityRole="button" accessibilityLabel={t("Continue with Google")} disabled={!!busy||!authConfigured} onPress={()=>provider("google")} style={s.provider}><Ionicons name="logo-google" size={18} color={dark?ink:"#2459A9"}/><Text style={s.providerText}>Google</Text></Pressable>}
+ {socialProviders.apple&&<Pressable accessibilityRole="button" accessibilityLabel={t("Sign in with Apple")} disabled={!!busy||!authConfigured} onPress={()=>provider("apple")} style={s.provider}><Ionicons name="logo-apple" size={19} color={ink}/><Text style={s.providerText}>Apple</Text></Pressable>}
  </View></>}
  <Pressable accessibilityRole="button" onPress={()=>{dismissCredentials();router.push("/offline");}} disabled={!!busy} style={s.offline}><Ionicons name="lock-closed-outline" color={muted} size={17}/><Text style={s.offlineText}>{t("Unlock offline inspections")}</Text></Pressable>
   <Pressable accessibilityRole="button" accessibilityState={{disabled:guestBusy||!!busy,busy:guestBusy}} disabled={guestBusy||!!busy} onPress={()=>void openGuestEnquiry()} style={({pressed})=>[s.guestButton,{opacity:(pressed||guestBusy)?0.65:1}]}>

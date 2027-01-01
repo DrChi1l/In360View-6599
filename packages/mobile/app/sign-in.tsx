@@ -10,7 +10,7 @@ import {StatusBar} from "expo-status-bar";
 import {Ionicons} from "@expo/vector-icons";
 import Constants from "expo-constants";
 import {openBrowserAsync} from "expo-web-browser";
-import {authConfigured,signIn,signInWithDevice,signUp,signInWithProvider} from "@/lib/session";
+import {authConfigured,signIn,signInWithDevice,signUp,signInWithProvider,getSocialProviderAvailability} from "@/lib/session";
 import {LegalLinks} from "@/components/legal-links";
 import {FocusInput,KeyboardScroll} from "@/components/keyboard-scroll";
 import {deviceSignIn} from "@/lib/device-signin";
@@ -18,6 +18,8 @@ import {claimInitialDeviceUnlock} from "@/lib/device-launch";
 import {pairedPasswordSubmission,passwordSubmission} from "@/lib/password-login";
 import {CredentialForm,type CredentialFormRef} from "@/components/credential-field";
 import {passcodeError} from "@/lib/app-passcode";
+import {roomyTabletSignIn} from "@/lib/sign-in-layout";
+import {unavailableSocialProviders,type SocialProviderAvailability} from "@/lib/social-provider-availability";
 // Native iOS credential fields use UIKit; other fields retain the existing layout.
 const AuthField=Platform.OS==="ios"?TextInput:FocusInput;
 const AuthScroll=Platform.OS==="ios"?ScrollView:KeyboardScroll;
@@ -33,9 +35,18 @@ export default function SignIn(){
  const s=styles(colors,dark);
  const launch=useStartupScreen("sign-in","ready");
  const [register,S]=useState(false),[email,E]=useState(""),[password,P]=useState(""),[name,N]=useState(""),[company,C]=useState(""),[role,R]=useState<Role>("clerk"),[visible,V]=useState(false),[busy,B]=useState(""),[error,X]=useState(""),[notice,M]=useState("");
+ // Social options are absent until positively verified. Keep this lookup
+ // independent from startup, password fields and device authentication.
+ const [socialProviders,setSocialProviders]=useState<SocialProviderAvailability>(unavailableSocialProviders);
+ useEffect(()=>{
+  let alive=true;
+  void getSocialProviderAvailability().then(result=>{if(alive)setSocialProviders(result);});
+  return ()=>{alive=false;};
+ },[]);
  const guard=useRef(false);
  const nativeForm=useRef<CredentialFormRef>(null);
- const {fontScale}=useWindowDimensions();
+ const {fontScale,width}=useWindowDimensions();
+ const roomyTablet=roomyTabletSignIn(Platform.OS==="ios"&&Platform.isPad,width);
  const showFillDiagnostics=()=>{void nativeForm.current?.readFillDiagnostics().then(report=>Alert.alert("Apple Passwords diagnostic",report+"\n\nNo email or password is included.")).catch(()=>Alert.alert("Apple Passwords diagnostic","Form unavailable."));};
  const dismissCredentials=()=>{void nativeForm.current?.blur().catch(()=>{});Keyboard.dismiss();};
  const clearNativePassword=()=>void nativeForm.current?.clearPassword().catch(()=>{});
@@ -145,11 +156,11 @@ export default function SignIn(){
   });
  };
  const switchMode=()=>{S(v=>!v);X("");M("");enterPassword("");clearNativePassword();setPasswordField(n=>n+1);manualRef.current=true;};
- const provider=(p:"google"|"apple")=>{if(guard.current)return;dismissCredentials();void run(p==="google"?"Connecting to Google…":"Connecting to Apple…",async()=>{await signInWithProvider(p);});};
+ const provider=(p:"google"|"apple")=>{if(guard.current||!socialProviders[p])return;dismissCredentials();void run(p==="google"?"Connecting to Google…":"Connecting to Apple…",async()=>{await signInWithProvider(p,setSocialProviders);});};
  return <SafeAreaView onLayout={launch?.onLayout} style={s.root} edges={["top","left","right","bottom"]}><StatusBar style="dark"/>
- <AuthScroll style={{flex:1}} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="always" automaticallyAdjustKeyboardInsets={Platform.OS==="ios"}>
- <View style={s.form}>
- <View style={s.blueprintHeader}>
+ <AuthScroll style={{flex:1}} contentContainerStyle={[s.scroll,roomyTablet&&s.tabletScroll]} keyboardShouldPersistTaps="always" automaticallyAdjustKeyboardInsets={Platform.OS==="ios"}>
+ <View style={[s.form,roomyTablet&&s.tabletForm]}>
+ <View style={[s.blueprintHeader,roomyTablet&&s.tabletHeader]}>
   <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
    <Image source={require("../../web/public/images/hero-modern.webp")} accessibilityIgnoresInvertColors resizeMode="cover" style={s.headerPhoto}/>
    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
@@ -160,14 +171,14 @@ export default function SignIn(){
     <Rect width="100%" height="100%" fill="url(#leftFade)"/><Rect width="100%" height="100%" fill="url(#edgeFade)"/>
    </Svg>
   </View>
-  <Pressable accessibilityLabel="In360View" accessibilityHint={CredentialForm?"Long press to view local sign-in diagnostics":undefined} onLongPress={CredentialForm?showFillDiagnostics:undefined} delayLongPress={750} style={{alignSelf:"flex-start"}}><Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={logo.light} resizeMode="contain" style={s.logo}/></Pressable>
-  <Text accessibilityRole="header" style={s.title}>{register?t("Create your account"):t("Welcome Back")}</Text>
+  <Pressable accessibilityLabel="In360View" accessibilityHint={CredentialForm?"Long press to view local sign-in diagnostics":undefined} onLongPress={CredentialForm?showFillDiagnostics:undefined} delayLongPress={750} style={{alignSelf:"flex-start"}}><Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={logo.light} resizeMode="contain" style={[s.logo,roomyTablet&&s.tabletLogo]}/></Pressable>
+  <Text accessibilityRole="header" style={[s.title,roomyTablet&&s.tabletTitle]}>{register?t("Create your account"):t("Welcome Back")}</Text>
   <View style={s.headerMeta}>
    <View style={s.brandLines} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{["#00A8B6","#EFB32B","#D84980"].map(color=><View key={color} style={[s.brandLine,{backgroundColor:color}]}/>)}</View>
    <Text style={s.eyebrow}>{t("Workspace access").toUpperCase()}</Text>
   </View>
  </View>
- <View style={s.authPanel}>
+ <View style={[s.authPanel,roomyTablet&&s.tabletPanel]}>
  <View style={s.toggle}>{[false,true].map(v=><Pressable key={String(v)} accessibilityRole="button" accessibilityState={{selected:register===v}} disabled={!!busy} onPress={()=>{if(register!==v)switchMode();}} style={[s.tab,register===v&&s.activeTab]}><Text style={{fontWeight:"700",color:register===v?navy:muted}}>{v?t("Sign up"):t("Sign in")}</Text></Pressable>)}</View>
  {register&&<><Text style={s.label}>{t("Full name")}</Text><AuthField accessibilityLabel={t("Full name")} autoComplete="name" value={name} onChangeText={N} maxLength={160} placeholder={t("Your name")} placeholderTextColor={muted} style={s.single} keyboardAppearance={scheme}/><Text style={s.label}>{t("Account type")}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:5}}>{roles.map(r=><Pressable key={r.id} accessibilityRole="button" accessibilityState={{selected:role===r.id}} onPress={()=>R(r.id)} style={[s.role,role===r.id&&{borderColor:navy,backgroundColor:colors.accent}]}><Text style={{fontSize:12,fontWeight:"600",color:role===r.id?navy:ink}}>{t(r.label)}</Text></Pressable>)}</View><Text style={s.label}>{t("Company (optional)")}</Text><AuthField accessibilityLabel={t("Company")} value={company} onChangeText={C} maxLength={160} placeholder={t("Company name")} placeholderTextColor={muted} style={s.single} keyboardAppearance={scheme}/></>}
  {CredentialForm?<CredentialForm ref={nativeForm} register={register} emailLabel={t("Email address")} passwordLabel={t("Password")} emailPlaceholder="name@example.com" passwordPlaceholder={register?t("At least 8 characters"):t("Enter password")} textColor={ink} mutedColor={muted} borderColor={colors.border} cardColor={colors.card} darkKeyboard={dark} showPasswordLabel={t("Show password")} hidePasswordLabel={t("Hide password")} style={{width:"100%",height:Math.ceil(168+Math.max(0,fontScale-1)*92)}} onFieldFocus={()=>{manualRef.current=true;}} onReturn={()=>submit()}/>:<>
@@ -180,11 +191,11 @@ export default function SignIn(){
  </View>
  {!register&&deviceSignIn&&<Text style={[s.deviceHint,{textAlign:"center"}]}>{deviceChecked?(hasDeviceGrant?"Quick access is available for your saved account.":hasEnrollment?"Sign in with email and password to renew quick access. Your existing passcode is retained.":"Sign in once to set up your In360View passcode."):"Checking quick access…"}</Text>}
  {!register&&hasEnrollment&&<Pressable accessibilityRole="button" disabled={!!busy} onPress={forgetDeviceLogin} style={s.forgetDevice}><Text style={s.deviceHint}>Forget quick access</Text></Pressable>}
- {Platform.OS!=="web"&&<>
+ {Platform.OS!=="web"&&(socialProviders.google||socialProviders.apple)&&<>
  <Text style={s.divider}>{t("Continue with")}</Text>
  <View style={s.providers}>
- <Pressable accessibilityRole="button" accessibilityLabel={t("Continue with Google")} disabled={!!busy||!authConfigured} onPress={()=>provider("google")} style={s.provider}><Ionicons name="logo-google" size={18} color={dark?ink:"#2459A9"}/><Text style={s.providerText}>Google</Text></Pressable>
- <Pressable accessibilityRole="button" accessibilityLabel={t("Sign in with Apple")} disabled={!!busy||!authConfigured} onPress={()=>provider("apple")} style={s.provider}><Ionicons name="logo-apple" size={19} color={ink}/><Text style={s.providerText}>Apple</Text></Pressable>
+ {socialProviders.google&&<Pressable accessibilityRole="button" accessibilityLabel={t("Continue with Google")} disabled={!!busy||!authConfigured} onPress={()=>provider("google")} style={s.provider}><Ionicons name="logo-google" size={18} color={dark?ink:"#2459A9"}/><Text style={s.providerText}>Google</Text></Pressable>}
+ {socialProviders.apple&&<Pressable accessibilityRole="button" accessibilityLabel={t("Sign in with Apple")} disabled={!!busy||!authConfigured} onPress={()=>provider("apple")} style={s.provider}><Ionicons name="logo-apple" size={19} color={ink}/><Text style={s.providerText}>Apple</Text></Pressable>}
  </View></>}
  <Pressable accessibilityRole="button" onPress={()=>{dismissCredentials();router.push("/offline");}} disabled={!!busy} style={s.offline}><Ionicons name="lock-closed-outline" color={muted} size={17}/><Text style={s.offlineText}>{t("Unlock offline inspections")}</Text></Pressable>
   <Pressable accessibilityRole="button" accessibilityState={{disabled:guestBusy||!!busy,busy:guestBusy}} disabled={guestBusy||!!busy} onPress={()=>void openGuestEnquiry()} style={({pressed})=>[s.guestButton,{opacity:(pressed||guestBusy)?0.65:1}]}>
@@ -228,6 +239,13 @@ const styles=(c:LoginTheme,dark:boolean)=>StyleSheet.create({
  forgetDevice:{minHeight:44,alignItems:"center",justifyContent:"center"},
  root:{flex:1,backgroundColor:"#FFFFFF"},scroll:{flexGrow:1,paddingBottom:12},
  form:{width:"100%",maxWidth:520,alignSelf:"center",paddingHorizontal:16,paddingTop:10,gap:12},
+ // Only roomy iPad windows use a wider, vertically centred layout. ScrollView
+ // still grows with sign-up, Dynamic Type and the onscreen keyboard.
+ tabletScroll:{justifyContent:"center",paddingVertical:24},
+ tabletForm:{maxWidth:760,paddingHorizontal:32,paddingTop:0,gap:18},
+ tabletHeader:{paddingHorizontal:16,paddingTop:32,paddingBottom:24,gap:16},
+ tabletLogo:{width:192,height:43},tabletTitle:{fontSize:34},
+ tabletPanel:{paddingHorizontal:28,paddingTop:22,paddingBottom:24,gap:11},
  blueprintHeader:{position:"relative",overflow:"hidden",paddingHorizontal:10,paddingTop:20,paddingBottom:14,gap:12},
  headerPhoto:{...StyleSheet.absoluteFillObject,width:"100%",height:"100%",opacity:.32},
  logo:{width:144,height:32,marginBottom:10},title:{fontSize:24,fontWeight:"700",letterSpacing:-.5,color:"#12065C"},

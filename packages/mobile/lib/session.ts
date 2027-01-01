@@ -10,6 +10,7 @@ import * as WebBrowser from "expo-web-browser";
 import { createPkceCallback, mobileRedirect, base64Url } from "./mobile-auth-flow";
 // Access tokens stay memory-only; iOS can opt in to a device-protected refresh grant.
 import { useSyncExternalStore } from "react";
+import {loadSocialProviderAvailability,socialProvidersForPlatform,unavailableSocialProviders,type SocialProvider,type SocialProviderAvailability} from "./social-provider-availability";
 // Supabase publishable client credentials are public by design. Never embed service-role keys.
 // Keep these static in the native bundle: Xcode may not inherit Expo environment variables.
 const url="https://gnlfrpxzggvxwlycjigh.supabase.co";
@@ -39,7 +40,7 @@ export function accessToken(){return current&&current.expiresAt>Date.now()&&!(na
 export function sessionUserId(){return accessToken()?current?.userId??null:null;}
 export function expireSession(){if(native&&idle.check())return;if(current&&!accessToken())publish(null);}
 type SignUpDetails={email:string;password:string;name:string;role:"clerk"|"agency"|"landlord";companyName:string};
-type Provider="google"|"apple";
+type Provider=SocialProvider;
 const authHeaders={apikey:key,"Content-Type":"application/json"};
 function requireConfig(){if(!authConfigured)throw Error("Mobile sign-in is not configured.");}
 function adopt(body:any,deviceUnlock=false,deviceDeadline=Infinity,receivedAt=Date.now()){
@@ -155,14 +156,23 @@ export async function signUp(details:SignUpDetails){
 // Provider credentials stay in Supabase. The short-lived verifier lives only in memory.
 // The callback contains a single-use authorization code, never a bearer token.
 let oauthBusy=false;
-export async function signInWithProvider(provider:Provider){
+export function getSocialProviderAvailability(){
+ if(!authConfigured||!native)return Promise.resolve(unavailableSocialProviders);
+ return loadSocialProviderAvailability(signal=>fetch(url+"/auth/v1/settings",{
+  headers:{apikey:key,"Cache-Control":"no-cache"},cache:"no-store",signal,
+ })).then(verified=>socialProvidersForPlatform(verified,Platform.OS));
+}
+export async function signInWithProvider(provider:Provider,onAvailability?:(options:SocialProviderAvailability)=>void){
  requireConfig();if(Platform.OS!=="ios"&&Platform.OS!=="android")throw Error("Use the native mobile app for social sign-in.");
  if(oauthBusy)return false;oauthBusy=true;
  try{
+  // Re-check on tap as well as at render time. Do not open an OAuth browser
+  // if configuration is no longer verified, including network/parse failures.
+  const available=await getSocialProviderAvailability();
+  onAvailability?.(available);
+  if(!available[provider])throw Error((provider==="google"?"Google":"Apple")+" sign-in is unavailable right now. Use email sign-in or try again later.");
   const verifier=Array.from(await Crypto.getRandomBytesAsync(32),b=>b.toString(16).padStart(2,"0")).join("");
   const challenge=base64Url(await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256,verifier,{encoding:Crypto.CryptoEncoding.BASE64}));
-  const settings=await fetch(url+"/auth/v1/settings",{headers:{apikey:key}}).then(async r=>r.ok?await r.json():null).catch(()=>null);
-  if(settings?.external?.[provider]===false)throw Error((provider==="google"?"Google":"Apple")+" sign-in is not yet enabled on the server. Use email sign-in meanwhile.");
   const authorize=url+"/auth/v1/authorize?provider="+provider+"&redirect_to="+encodeURIComponent(mobileRedirect)+"&code_challenge="+encodeURIComponent(challenge)+"&code_challenge_method=s256";
   const result=await WebBrowser.openAuthSessionAsync(authorize,mobileRedirect);
   if(result.type!=="success")return false;

@@ -585,4 +585,15 @@ export const accountDeletionRequests = pgTable("account_deletion_requests", {
   contactEmail: text("contact_email"),
   requestedAt: timestamp("requested_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   completedAt: timestamp("completed_at", { withTimezone: true, mode: "date" }),
+  appleRevocationStatus: text("apple_revocation_status").$type<"none"|"pending"|"revoked"|"manual_required">().default("none").notNull(),
+});
+
+/** Access restricted to the server; provider credentials are encrypted with an
+ * independent application key. Never include in client-facing selections. */
+export const appleAccountRevocationTokens = pgTable("apple_account_revocation_tokens", {
+  userId: uuid("user_id").primaryKey(),
+  appleSubject: text("apple_subject").notNull(),
+  clientId: text("client_id").notNull(),
+  encryptedToken: text("encrypted_token").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
 });

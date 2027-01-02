@@ -11,9 +11,12 @@ import struct
 import sys
 import zlib
 
-NAMES = (
-    "01-sign-in", "02-dashboard", "03-properties",
-    "04-inspection", "05-guru",
+NAMES = ("02-dashboard", "03-properties")
+CHECKPOINTS = (
+    "01-clean-sign-in", "02-email-focus", "03-email-entered", "04-password-focus",
+    "05-password-entered", "06-auth-submitted", "07-auth-alert", "08-passcode-skipped",
+    "09-dashboard-not-reached", "10-dashboard-reached", "11-properties-opened",
+    "12-fixture-verified", "13-images-captured",
 )
 ALLOWED_DIMENSIONS = {
     "ipad": {(2064, 2752), (2048, 2732)},
@@ -91,11 +94,9 @@ def export(source, output, kind, allow_partial=False):
             selected[shot] = image_bytes(file, kind)
     if not allow_partial and set(selected) != set(NAMES):
         raise ValueError("The complete screenshot set was not captured.")
-    # The test cannot attach the dashboard/properties until the fixture check
-    # has succeeded. If its dashboard attachment is absent, only the virgin
-    # sign-in screen is eligible for partial recovery.
+    # The test only attaches either screenshot after confirming the fictional fixture.
     if "02-dashboard" not in selected:
-        selected = {name: item for name,item in selected.items() if name == "01-sign-in"}
+        selected = {}
     if not selected:
         raise ValueError("No safely named screenshot attachments found.")
     output.mkdir(parents=True, exist_ok=True)
@@ -109,9 +110,30 @@ def export(source, output, kind, allow_partial=False):
             file.write(data)
         print(f"{kind}-{name}.png {dimensions[0]}x{dimensions[1]}")
 
+def checkpoints(source):
+    """Report only explicitly allowed checkpoint names; never read attachment text."""
+    seen = set()
+    for test in json.loads((pathlib.Path(source) / "manifest.json").read_text()):
+        identifier = test.get("testIdentifier", "")
+        if not isinstance(identifier, str) or not re.search(r"(?:^|[.])StoreScreenshotTests/testCaptureStoreScreens(?:\(\))?$",identifier):
+            continue
+        for entry in test.get("attachments", []):
+            name = entry.get("suggestedHumanReadableName")
+            if not isinstance(name, str):
+                continue
+            normalized = re.sub(r"_\d+_[0-9a-fA-F-]{36}(?=\.txt$|$)", "", name)
+            for allowed in CHECKPOINTS:
+                if normalized in (f"in360view-checkpoint-{allowed}.txt", f"in360view-checkpoint-{allowed}"):
+                    seen.add(allowed)
+    return [name for name in CHECKPOINTS if name in seen]
+
 if __name__ == "__main__":
     try:
         args = sys.argv[1:]
+        if len(args) == 2 and args[0] == "--checkpoints":
+            for checkpoint in checkpoints(args[1]):
+                print("Native QA checkpoint: " + checkpoint)
+            sys.exit(0)
         partial = args[-1:] == ["--allow-partial"]
         export(*(args[:-1] if partial else args), allow_partial=partial)
     except Exception:

@@ -59,25 +59,25 @@ class ExportSafety(unittest.TestCase):
             "attachments":attachments
         }]))
         return attachments
-    def test_export_only_all_five_named_native_pngs_strip_metadata(self):
+    def test_export_only_two_named_native_pngs_strip_metadata(self):
         self.save(screens.NAMES)
         screens.export(self.source,self.out,"ipad")
         self.assertEqual(sorted(p.name for p in self.out.iterdir()),sorted(f"ipad-{n}.png" for n in screens.NAMES))
-        output=(self.out/"ipad-01-sign-in.png").read_bytes()
+        output=(self.out/"ipad-02-dashboard.png").read_bytes()
         self.assertNotIn(b"not an app screen",output)
         self.assertIn(chunk(b"IDAT",zlib.compress((b"\x00"+b"\x00"*(2064*3))*2752)),output)
     def test_reject_duplicates(self):
-        self.save([*screens.NAMES,"01-sign-in"])
+        self.save([*screens.NAMES,"02-dashboard"])
         with self.assertRaises(ValueError): screens.export(self.source,self.out,"ipad")
         self.assertFalse(self.out.exists())
     def test_partial_requires_verified_dashboard(self):
-        self.save(["01-sign-in","03-properties"])
-        screens.export(self.source,self.out,"ipad",allow_partial=True)
-        self.assertEqual([p.name for p in self.out.iterdir()],["ipad-01-sign-in.png"])
+        self.save(["03-properties"])
+        with self.assertRaises(ValueError): screens.export(self.source,self.out,"ipad",allow_partial=True)
+        self.assertFalse(self.out.exists())
     def test_partial_dashboard_allowed_when_fixture_verified(self):
-        self.save(["01-sign-in","02-dashboard"])
+        self.save(["02-dashboard"])
         screens.export(self.source,self.out,"ipad",allow_partial=True)
-        self.assertEqual(len(list(self.out.iterdir())),2)
+        self.assertEqual(len(list(self.out.iterdir())),1)
     def test_failed_auto_screenshot_not_exported(self):
         self.save(screens.NAMES,failed=True)
         with self.assertRaises(ValueError): screens.export(self.source,self.out,"ipad",allow_partial=True)
@@ -88,6 +88,18 @@ class ExportSafety(unittest.TestCase):
         att[0]["exportedFileName"]="../escape.png"
         (self.source/"manifest.json").write_text(json.dumps([{"testIdentifier":"StoreScreenshotTests/testCaptureStoreScreens()","attachments":att}]))
         with self.assertRaises(ValueError): screens.export(self.source,self.out,"ipad")
+    def test_checkpoints_emit_only_allowlisted_names(self):
+        entries = self.save(screens.NAMES)
+        entries.extend([
+            {"suggestedHumanReadableName":"in360view-checkpoint-03-email-entered_0_11111111-2222-3333-4444-555555555555.txt"},
+            {"suggestedHumanReadableName":"in360view-checkpoint-12-fixture-verified.txt"},
+            {"suggestedHumanReadableName":"in360view-checkpoint-PRIVATE-USER-VALUE.txt"},
+        ])
+        (self.source/"manifest.json").write_text(json.dumps([{
+            "testIdentifier":"AppStoreScreenshotQA.StoreScreenshotTests/testCaptureStoreScreens()",
+            "attachments":entries
+        }]))
+        self.assertEqual(screens.checkpoints(self.source),["03-email-entered","12-fixture-verified"])
     def test_corrupted_png_rejected(self):
         sample=self.source/"image.png"
         sample.write_bytes(self.png[:-2])

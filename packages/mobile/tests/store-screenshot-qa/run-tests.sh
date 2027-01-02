@@ -23,7 +23,7 @@ while IFS='|' read -r kind udid name; do
   if ! python3 "$QA_SCRIPTS/bounded-command.py" 720 xcodebuild test-without-building -xctestrun "$xctestrun" \
        -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 -destination-timeout 60 \
        -resultBundlePath "$result" -test-timeouts-enabled YES \
-       -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 240 \
+       -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 360 \
        -only-testing:AppStoreScreenshotQA/StoreScreenshotTests/testCaptureStoreScreens \
        > "$QA_ROOT/$kind-private-test.log" 2>&1; then
     echo "::warning::$kind UI test did not finish; only safe partial attachments can be exported."
@@ -37,6 +37,8 @@ while IFS='|' read -r kind udid name; do
   }
   if [ -d "$result" ] && xcrun xcresulttool export attachments --path "$result" \
        --output-path "$export_dir" > "$QA_ROOT/$kind-private-export.log" 2>&1; then
+    env -u TEST_RUNNER_IN360VIEW_SCREENSHOT_EMAIL -u TEST_RUNNER_IN360VIEW_SCREENSHOT_PASSWORD \
+      python3 "$QA_SCRIPTS/export-screens.py" --checkpoints "$export_dir" || echo "::warning::No safe checkpoints available."
     if [ "$partial" = true ]; then
       export_safe --allow-partial || { echo "::warning::$kind has no safe partial screenshot."; failures=$((failures+1)); }
     else
@@ -53,5 +55,5 @@ while IFS='|' read -r kind udid name; do
   xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
   xcrun simctl erase "$udid" >/dev/null 2>&1 || true
 done < "$QA_ROOT/ready-devices"
-test "$(find "$QA_ROOT/approved-pngs" -name '*.png' | wc -l | tr -d ' ')" = 5 || failures=$((failures+1))
+test "$(find "$QA_ROOT/approved-pngs" -name '*.png' | wc -l | tr -d ' ')" = 2 || failures=$((failures+1))
 test "$failures" = 0

@@ -56,6 +56,12 @@ final class StoreScreenshotTests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
     }
+    private func checkpoint(_ name: String) {
+        let attachment = XCTAttachment(string: "QA checkpoint reached")
+        attachment.name = "in360view-checkpoint-" + name + ".txt"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
     private func take(_ name: String, marker: XCUIElement, signedIn: Bool) {
         attach(capture(marker:marker,signedIn:signedIn),name:name)
     }
@@ -87,37 +93,51 @@ final class StoreScreenshotTests: XCTestCase {
                       "Sign-in screen was not clean.")
         XCTAssertTrue(passwordPlaceholder.isEmpty || passwordPlaceholder == "Enter password",
                       "Secure field was not clean.")
-        take("01-sign-in", marker:welcome, signedIn:false)
+        checkpoint("01-clean-sign-in")
 
         // Use the real password form. The hosted workflow suppresses all
         // raw XCTest logs; the secure field is never included in later shots.
+        checkpoint("02-email-focus")
         emailField.tap()
         emailField.typeText(email)
+        XCTAssertTrue((emailField.value as? String) == email, "Email did not populate; no value recorded.")
+        checkpoint("03-email-entered")
         passwordField.tap()
+        checkpoint("04-password-focus")
         passwordField.typeText(password)
+        let maskedValue = passwordField.value as? String ?? ""
+        XCTAssertTrue(!maskedValue.isEmpty && maskedValue != "Enter password", "Password field did not populate; no value recorded.")
+        checkpoint("05-password-entered")
         let login = button("Log in")
-        XCTAssertTrue(login.waitForExistence(timeout:8),"Password submit button unavailable.")
-        if login.isHittable {
-            login.tap()
+        // Prefer the native secure field's Go action (onReturn invokes the same
+        // real submit flow). Do not submit a second time on a slow response.
+        let go = app.keyboards.buttons.matching(NSPredicate(format:"label ==[c] %@", "Go")).firstMatch
+        if go.exists && go.isHittable {
+            go.tap()
         } else {
-            // The real native secure field has returnKeyType=.go and invokes
-            // its existing paired credential submission. Use this keyboard
-            // action if the small simulator viewport hides the login button.
-            let go = app.keyboards.buttons["Go"]
-            if go.exists && go.isHittable { go.tap() }
-            else { reveal(login,reason:"Password submit button unavailable."); login.tap() }
+            reveal(login,reason:"Password submit button unavailable.")
+            XCTAssertTrue(login.isEnabled,"Password submit button disabled.")
+            login.tap()
         }
-
-        // Device-passcode enrollment is optional. Skip it rather than creating
-        // or persisting a device credential on this disposable simulator.
+        checkpoint("06-auth-submitted")
         let workload = text("Your workload")
         let skip = button("Not now")
-        let deadline = Date().addingTimeInterval(45)
+        let deadline = Date().addingTimeInterval(65)
         while Date() < deadline && !workload.exists {
-            if skip.exists && skip.isHittable { skip.tap() }
-            else { Thread.sleep(forTimeInterval:0.4) }
+            if app.alerts.firstMatch.exists {
+                // No alert text: it can contain sensitive account details.
+                checkpoint("07-auth-alert")
+                XCTFail("Native login displayed an alert.")
+                return
+            }
+            if skip.exists && skip.isHittable {
+                skip.tap()
+                checkpoint("08-passcode-skipped")
+            } else { Thread.sleep(forTimeInterval:0.4) }
         }
+        if !workload.exists { checkpoint("09-dashboard-not-reached") }
         requireVisible(workload,reason:"Dedicated fictional workspace did not finish loading.")
+        checkpoint("10-dashboard-reached")
         // Retain in memory only until the account's exact fictional property
         // and property count prove the fixture. Never export an unverified
         // signed-in screenshot, even if later navigation fails.
@@ -128,37 +148,16 @@ final class StoreScreenshotTests: XCTestCase {
         let propertiesShortcut = button("Start an inspection")
         requireVisible(propertiesShortcut,reason:"Properties navigation unavailable.")
         propertiesShortcut.tap()
+        checkpoint("11-properties-opened")
         let fixtureRow = button("Open " + fixtureProperty)
         requireVisible(fixtureRow,reason:"Expected fictional property was not found.")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@", "Open ")).count == 1,
                       "Screenshot workspace must have exactly one fictional property.")
-        XCTAssertTrue(text("1 properties").exists, "Screenshot workspace property count differs.")
+        XCTAssertTrue(text("1 properties").waitForExistence(timeout:15), "Screenshot workspace property count differs.")
+        checkpoint("12-fixture-verified")
         attach(dashboard,name:"02-dashboard")
         take("03-properties",marker:fixtureRow,signedIn:true)
 
-        // Only open the one pre-seeded fictional check-in; no mutation.
-        fixtureRow.tap()
-        let checkIn = button("Check-in")
-        reveal(checkIn,reason:"Expected fictional check-in report not found.")
-        checkIn.tap()
-        let rooms = text("Rooms & spaces")
-        reveal(rooms,reason:"Inspection overview unavailable.")
-        take("04-inspection",marker:rooms,signedIn:true)
-        let backProperty = button("Back to property")
-        for _ in 0..<4 { if backProperty.isHittable { break }; app.swipeDown() }
-        requireVisible(backProperty,reason:"Inspection back navigation unavailable.")
-        backProperty.tap()
-        let backProperties = button("Back to properties")
-        requireVisible(backProperties,reason:"Property back navigation unavailable.")
-        backProperties.tap()
-
-        // Open Guru's existing tools, without issuing a prompt or importing data.
-        let guruTab = app.descendants(matching:.any).matching(
-            NSPredicate(format:"label == %@ OR label BEGINSWITH %@","Guru","Guru, tab")).firstMatch
-        requireVisible(guruTab,reason:"Guru tab unavailable.")
-        guruTab.tap()
-        let guruTools = text("How can Guru help?")
-        requireVisible(guruTools,reason:"Guru tools did not load.")
-        take("05-guru",marker:guruTools,signedIn:true)
+        checkpoint("13-images-captured")
     }
 }

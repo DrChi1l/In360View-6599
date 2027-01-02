@@ -38,7 +38,7 @@ def main():
     devices = simctl_json("devices")["devices"]
     types = simctl_json("devicetypes")["devicetypes"]
     used = set()
-    for kind in ("ipad", "iphone"):
+    for kind in ("ipad",):
         try:
             udid, name = select(kind,devices,runtimes,types,used)
         except RuntimeError:

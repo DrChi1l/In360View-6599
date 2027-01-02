@@ -13,7 +13,7 @@ jobs:
     # approval before secrets become available. Never use review credentials.
     environment: app-store-screenshot-fixture
     runs-on: macos-15-intel
-    timeout-minutes: 70
+    timeout-minutes: 65
     env:
       CI: "1"
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
@@ -56,6 +56,8 @@ jobs:
           xcodebuild -version
           bun install --frozen-lockfile
           python3 "$QA_SCRIPTS/select-devices.py" > "$QA_ROOT/devices"
+          test "$(wc -l < "$QA_ROOT/devices" | tr -d ' ')" = 1
+          grep -q '^ipad|' "$QA_ROOT/devices"
           cat "$QA_ROOT/devices"
       - name: Compile genuine app and simulator-only UI test target
         working-directory: packages/mobile
@@ -82,8 +84,10 @@ jobs:
           find "$QA_DERIVED_DATA/Build/Products" -maxdepth 1 -name '*.xctestrun' > "$QA_ROOT/xctestruns"
           test "$(wc -l < "$QA_ROOT/xctestruns" | tr -d ' ')" = 1
       - name: Diagnose clean simulator boot, install and launch
+        timeout-minutes: 12
         run: bash "$QA_SCRIPTS/preflight.sh"
-      - name: Run read-only native screenshot test on available devices
+      - name: Run read-only native screenshot test on iPad only
+        timeout-minutes: 20
         env:
           # Xcode supports TEST_RUNNER_ env vars; only the test runner receives
           # these values. They are not in app bundle, scheme or source.

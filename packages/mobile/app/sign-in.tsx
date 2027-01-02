@@ -18,6 +18,7 @@ import {claimInitialDeviceUnlock} from "@/lib/device-launch";
 import {pairedPasswordSubmission,passwordSubmission} from "@/lib/password-login";
 import {CredentialForm,type CredentialFormRef} from "@/components/credential-field";
 import {passcodeError} from "@/lib/app-passcode";
+import {roomyTabletSignIn} from "@/lib/sign-in-layout";
 import {unavailableSocialProviders,type SocialProviderAvailability} from "@/lib/social-provider-availability";
 // Native iOS credential fields use UIKit; other fields retain the existing layout.
 const AuthField=Platform.OS==="ios"?TextInput:FocusInput;
@@ -44,7 +45,8 @@ export default function SignIn(){
  },[]);
  const guard=useRef(false);
  const nativeForm=useRef<CredentialFormRef>(null);
- const {fontScale}=useWindowDimensions();
+ const {fontScale,width}=useWindowDimensions();
+ const roomyTablet=roomyTabletSignIn(Platform.OS==="ios"&&Platform.isPad,width);
  const showFillDiagnostics=()=>{void nativeForm.current?.readFillDiagnostics().then(report=>Alert.alert("Apple Passwords diagnostic",report+"\n\nNo email or password is included.")).catch(()=>Alert.alert("Apple Passwords diagnostic","Form unavailable."));};
  const dismissCredentials=()=>{void nativeForm.current?.blur().catch(()=>{});Keyboard.dismiss();};
  const clearNativePassword=()=>void nativeForm.current?.clearPassword().catch(()=>{});
@@ -156,10 +158,18 @@ export default function SignIn(){
  const switchMode=()=>{S(v=>!v);X("");M("");enterPassword("");clearNativePassword();setPasswordField(n=>n+1);manualRef.current=true;};
  const provider=(p:"google"|"apple")=>{if(guard.current||!socialProviders[p])return;dismissCredentials();void run(p==="google"?"Connecting to Google…":"Connecting to Apple…",async()=>{await signInWithProvider(p,setSocialProviders);});};
  return <SafeAreaView onLayout={launch?.onLayout} style={s.root} edges={["top","left","right","bottom"]}><StatusBar style="dark"/>
- <AuthScroll style={{flex:1}} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="always" automaticallyAdjustKeyboardInsets={Platform.OS==="ios"}>
- <View style={s.form}>
- <View style={s.blueprintHeader}>
-  <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+ {roomyTablet&&<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+  <Image source={require("../../web/public/images/hero-modern.webp")} accessibilityIgnoresInvertColors resizeMode="cover" style={s.tabletBackground}/>
+  <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+   <Defs><LinearGradient id="tabletVellum" x1="0%" y1="0%" x2="0%" y2="100%"><Stop offset="0" stopColor="#FFFFFF" stopOpacity=".34"/><Stop offset=".48" stopColor="#FFFFFF" stopOpacity=".12"/><Stop offset="1" stopColor="#FFFFFF" stopOpacity=".36"/></LinearGradient></Defs>
+   <Rect width="100%" height="100%" fill="url(#tabletVellum)"/>
+  </Svg>
+ </View>}
+ <AuthScroll style={{flex:1}} contentContainerStyle={[s.scroll,roomyTablet&&s.tabletScroll]} keyboardShouldPersistTaps="always" automaticallyAdjustKeyboardInsets={Platform.OS==="ios"}>
+ {roomyTablet&&<View style={s.tabletBrandRow}><Pressable accessibilityLabel="In360View" accessibilityHint={CredentialForm?"Long press to view local sign-in diagnostics":undefined} onLongPress={CredentialForm?showFillDiagnostics:undefined} delayLongPress={750}><Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={logo.light} resizeMode="contain" style={s.tabletLogo}/></Pressable></View>}
+ <View style={[s.form,roomyTablet&&s.tabletForm]}>
+ <View style={[s.blueprintHeader,roomyTablet&&s.tabletHeader]}>
+  {!roomyTablet&&<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
    <Image source={require("../../web/public/images/hero-modern.webp")} accessibilityIgnoresInvertColors resizeMode="cover" style={s.headerPhoto}/>
    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
     <Defs>
@@ -168,8 +178,8 @@ export default function SignIn(){
     </Defs>
     <Rect width="100%" height="100%" fill="url(#leftFade)"/><Rect width="100%" height="100%" fill="url(#edgeFade)"/>
    </Svg>
-  </View>
-  <Pressable accessibilityLabel="In360View" accessibilityHint={CredentialForm?"Long press to view local sign-in diagnostics":undefined} onLongPress={CredentialForm?showFillDiagnostics:undefined} delayLongPress={750} style={{alignSelf:"flex-start"}}><Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={logo.light} resizeMode="contain" style={s.logo}/></Pressable>
+  </View>}
+  {!roomyTablet&&<Pressable accessibilityLabel="In360View" accessibilityHint={CredentialForm?"Long press to view local sign-in diagnostics":undefined} onLongPress={CredentialForm?showFillDiagnostics:undefined} delayLongPress={750} style={{alignSelf:"flex-start"}}><Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={logo.light} resizeMode="contain" style={s.logo}/></Pressable>}
   <Text accessibilityRole="header" style={s.title}>{register?t("Create your account"):t("Welcome Back")}</Text>
   <View style={s.headerMeta}>
    <View style={s.brandLines} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{["#00A8B6","#EFB32B","#D84980"].map(color=><View key={color} style={[s.brandLine,{backgroundColor:color}]}/>)}</View>
@@ -237,6 +247,15 @@ const styles=(c:LoginTheme,dark:boolean)=>StyleSheet.create({
  forgetDevice:{minHeight:44,alignItems:"center",justifyContent:"center"},
  root:{flex:1,backgroundColor:"#FFFFFF"},scroll:{flexGrow:1,paddingBottom:12},
  form:{width:"100%",maxWidth:520,alignSelf:"center",paddingHorizontal:16,paddingTop:10,gap:12},
+ // The original credential panel retains its exact width, padding and spacing.
+ // Roomy iPads use the full-screen faded property photo and a high corner logo.
+ // Auto margins centre the form when space permits, but allow scroll for sign-up and keyboards.
+ tabletScroll:{paddingTop:18,paddingBottom:28},
+ tabletBrandRow:{alignSelf:"stretch",alignItems:"flex-start",paddingHorizontal:32,paddingBottom:18},
+ tabletForm:{marginTop:"auto",marginBottom:"auto",paddingTop:12},
+ tabletHeader:{paddingTop:12,paddingBottom:14},
+ tabletBackground:{...StyleSheet.absoluteFillObject,width:"100%",height:"100%",opacity:.28},
+ tabletLogo:{width:180,height:40},
  blueprintHeader:{position:"relative",overflow:"hidden",paddingHorizontal:10,paddingTop:20,paddingBottom:14,gap:12},
  headerPhoto:{...StyleSheet.absoluteFillObject,width:"100%",height:"100%",opacity:.32},
  logo:{width:144,height:32,marginBottom:10},title:{fontSize:24,fontWeight:"700",letterSpacing:-.5,color:"#12065C"},

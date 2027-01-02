@@ -27,6 +27,6 @@ while IFS='|' read -r kind udid name; do
   # Fresh installation for the test. No account was entered in preflight.
   xcrun simctl terminate "$udid" uk.co.in360view.app >/dev/null 2>&1 || true
   xcrun simctl uninstall "$udid" uk.co.in360view.app >/dev/null 2>&1 || true
-  xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
+  # Do not cold-boot the same simulator a second time for XCTest.
 done < "$QA_ROOT/devices"
 test -s "$QA_ROOT/ready-devices"

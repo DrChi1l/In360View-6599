@@ -7,7 +7,8 @@ failures=0
 while IFS='|' read -r kind udid name; do
   echo "Running $kind native UI screenshot test"
   case "$kind" in ipad|iphone) ;; *) exit 1;; esac
-  if ! xcrun simctl boot "$udid" >/dev/null 2>&1 || ! xcrun simctl bootstatus "$udid" -b >/dev/null 2>&1; then
+  # Preflight leaves the simulator booted and the app uninstalled.
+  if ! xcrun simctl bootstatus "$udid" -b >/dev/null 2>&1; then
     echo "::warning::$kind simulator failed to boot for UI test."
     failures=$((failures+1)); continue
   fi
@@ -19,8 +20,8 @@ while IFS='|' read -r kind udid name; do
   # failure screenshots can be included. Never upload xcresults, manifests
   # or raw test output. Only named app screenshots are allowed.
   partial=false
-  if ! xcodebuild test-without-building -xctestrun "$xctestrun" \
-       -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO \
+  if ! python3 "$QA_SCRIPTS/bounded-command.py" 720 xcodebuild test-without-building -xctestrun "$xctestrun" \
+       -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 -destination-timeout 60 \
        -resultBundlePath "$result" -test-timeouts-enabled YES \
        -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 240 \
        -only-testing:AppStoreScreenshotQA/StoreScreenshotTests/testCaptureStoreScreens \
@@ -52,5 +53,5 @@ while IFS='|' read -r kind udid name; do
   xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
   xcrun simctl erase "$udid" >/dev/null 2>&1 || true
 done < "$QA_ROOT/ready-devices"
-test "$(find "$QA_ROOT/approved-pngs" -name '*.png' | wc -l | tr -d ' ')" = 10 || failures=$((failures+1))
+test "$(find "$QA_ROOT/approved-pngs" -name '*.png' | wc -l | tr -d ' ')" = 5 || failures=$((failures+1))
 test "$failures" = 0

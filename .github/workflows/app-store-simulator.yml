@@ -1,4 +1,4 @@
-name: In360View - responsive iPad sign-in QA
+name: In360View - full-background iPad sign-in QA
 on:
   push:
     branches: [qa/ipad-signin-layout]
@@ -47,7 +47,7 @@ jobs:
           test -f "$app/main.jsbundle"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist"
           echo "SIM_APP=$app" >> "$GITHUB_ENV"
-      - name: Boot and capture real app on iPad and iPhone
+      - name: Boot and capture real app on iPad
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/store-screenshots"
@@ -62,7 +62,7 @@ jobs:
                       if pattern in d["name"]:
                           return d
               raise RuntimeError("Required simulator model unavailable")
-          for label,choices in [("ipad",["iPad Pro 13-inch","iPad Pro (13-inch","iPad Pro (12.9-inch"]),("iphone",["iPhone 17 Pro Max","iPhone 16 Pro Max","iPhone 16 Plus"])]:
+          for label,choices in [("ipad",["iPad Pro 13-inch","iPad Pro (13-inch","iPad Pro (12.9-inch"])]:
               d=pick(choices)
               print(label,d["udid"],d["name"],sep="|")
           PY
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ipad-responsive-native-screenshots
+          name: ipad-full-background-native-screenshot
           path: ${{ runner.temp }}/store-screenshots/*.png
           if-no-files-found: error
           retention-days: 3

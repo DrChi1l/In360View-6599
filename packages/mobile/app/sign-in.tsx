@@ -158,10 +158,18 @@ export default function SignIn(){
  const switchMode=()=>{S(v=>!v);X("");M("");enterPassword("");clearNativePassword();setPasswordField(n=>n+1);manualRef.current=true;};
  const provider=(p:"google"|"apple")=>{if(guard.current||!socialProviders[p])return;dismissCredentials();void run(p==="google"?"Connecting to Google…":"Connecting to Apple…",async()=>{await signInWithProvider(p,setSocialProviders);});};
  return <SafeAreaView onLayout={launch?.onLayout} style={s.root} edges={["top","left","right","bottom"]}><StatusBar style="dark"/>
+ {roomyTablet&&<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+  <Image source={require("../../web/public/images/hero-modern.webp")} accessibilityIgnoresInvertColors resizeMode="cover" style={s.tabletBackground}/>
+  <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+   <Defs><LinearGradient id="tabletVellum" x1="0%" y1="0%" x2="0%" y2="100%"><Stop offset="0" stopColor="#FFFFFF" stopOpacity=".34"/><Stop offset=".48" stopColor="#FFFFFF" stopOpacity=".12"/><Stop offset="1" stopColor="#FFFFFF" stopOpacity=".36"/></LinearGradient></Defs>
+   <Rect width="100%" height="100%" fill="url(#tabletVellum)"/>
+  </Svg>
+ </View>}
  <AuthScroll style={{flex:1}} contentContainerStyle={[s.scroll,roomyTablet&&s.tabletScroll]} keyboardShouldPersistTaps="always" automaticallyAdjustKeyboardInsets={Platform.OS==="ios"}>
+ {roomyTablet&&<View style={s.tabletBrandRow}><Pressable accessibilityLabel="In360View" accessibilityHint={CredentialForm?"Long press to view local sign-in diagnostics":undefined} onLongPress={CredentialForm?showFillDiagnostics:undefined} delayLongPress={750}><Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={logo.light} resizeMode="contain" style={s.tabletLogo}/></Pressable></View>}
  <View style={[s.form,roomyTablet&&s.tabletForm]}>
  <View style={[s.blueprintHeader,roomyTablet&&s.tabletHeader]}>
-  <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+  {!roomyTablet&&<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
    <Image source={require("../../web/public/images/hero-modern.webp")} accessibilityIgnoresInvertColors resizeMode="cover" style={s.headerPhoto}/>
    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
     <Defs>
@@ -170,15 +178,15 @@ export default function SignIn(){
     </Defs>
     <Rect width="100%" height="100%" fill="url(#leftFade)"/><Rect width="100%" height="100%" fill="url(#edgeFade)"/>
    </Svg>
-  </View>
-  <Pressable accessibilityLabel="In360View" accessibilityHint={CredentialForm?"Long press to view local sign-in diagnostics":undefined} onLongPress={CredentialForm?showFillDiagnostics:undefined} delayLongPress={750} style={{alignSelf:"flex-start"}}><Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={logo.light} resizeMode="contain" style={[s.logo,roomyTablet&&s.tabletLogo]}/></Pressable>
-  <Text accessibilityRole="header" style={[s.title,roomyTablet&&s.tabletTitle]}>{register?t("Create your account"):t("Welcome Back")}</Text>
+  </View>}
+  {!roomyTablet&&<Pressable accessibilityLabel="In360View" accessibilityHint={CredentialForm?"Long press to view local sign-in diagnostics":undefined} onLongPress={CredentialForm?showFillDiagnostics:undefined} delayLongPress={750} style={{alignSelf:"flex-start"}}><Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={logo.light} resizeMode="contain" style={s.logo}/></Pressable>}
+  <Text accessibilityRole="header" style={s.title}>{register?t("Create your account"):t("Welcome Back")}</Text>
   <View style={s.headerMeta}>
    <View style={s.brandLines} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{["#00A8B6","#EFB32B","#D84980"].map(color=><View key={color} style={[s.brandLine,{backgroundColor:color}]}/>)}</View>
    <Text style={s.eyebrow}>{t("Workspace access").toUpperCase()}</Text>
   </View>
  </View>
- <View style={[s.authPanel,roomyTablet&&s.tabletPanel]}>
+ <View style={s.authPanel}>
  <View style={s.toggle}>{[false,true].map(v=><Pressable key={String(v)} accessibilityRole="button" accessibilityState={{selected:register===v}} disabled={!!busy} onPress={()=>{if(register!==v)switchMode();}} style={[s.tab,register===v&&s.activeTab]}><Text style={{fontWeight:"700",color:register===v?navy:muted}}>{v?t("Sign up"):t("Sign in")}</Text></Pressable>)}</View>
  {register&&<><Text style={s.label}>{t("Full name")}</Text><AuthField accessibilityLabel={t("Full name")} autoComplete="name" value={name} onChangeText={N} maxLength={160} placeholder={t("Your name")} placeholderTextColor={muted} style={s.single} keyboardAppearance={scheme}/><Text style={s.label}>{t("Account type")}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:5}}>{roles.map(r=><Pressable key={r.id} accessibilityRole="button" accessibilityState={{selected:role===r.id}} onPress={()=>R(r.id)} style={[s.role,role===r.id&&{borderColor:navy,backgroundColor:colors.accent}]}><Text style={{fontSize:12,fontWeight:"600",color:role===r.id?navy:ink}}>{t(r.label)}</Text></Pressable>)}</View><Text style={s.label}>{t("Company (optional)")}</Text><AuthField accessibilityLabel={t("Company")} value={company} onChangeText={C} maxLength={160} placeholder={t("Company name")} placeholderTextColor={muted} style={s.single} keyboardAppearance={scheme}/></>}
  {CredentialForm?<CredentialForm ref={nativeForm} register={register} emailLabel={t("Email address")} passwordLabel={t("Password")} emailPlaceholder="name@example.com" passwordPlaceholder={register?t("At least 8 characters"):t("Enter password")} textColor={ink} mutedColor={muted} borderColor={colors.border} cardColor={colors.card} darkKeyboard={dark} showPasswordLabel={t("Show password")} hidePasswordLabel={t("Hide password")} style={{width:"100%",height:Math.ceil(168+Math.max(0,fontScale-1)*92)}} onFieldFocus={()=>{manualRef.current=true;}} onReturn={()=>submit()}/>:<>
@@ -239,13 +247,15 @@ const styles=(c:LoginTheme,dark:boolean)=>StyleSheet.create({
  forgetDevice:{minHeight:44,alignItems:"center",justifyContent:"center"},
  root:{flex:1,backgroundColor:"#FFFFFF"},scroll:{flexGrow:1,paddingBottom:12},
  form:{width:"100%",maxWidth:520,alignSelf:"center",paddingHorizontal:16,paddingTop:10,gap:12},
- // Only roomy iPad windows use a wider, vertically centred layout. ScrollView
- // still grows with sign-up, Dynamic Type and the onscreen keyboard.
- tabletScroll:{justifyContent:"center",paddingVertical:24},
- tabletForm:{maxWidth:760,paddingHorizontal:32,paddingTop:0,gap:18},
- tabletHeader:{paddingHorizontal:16,paddingTop:32,paddingBottom:24,gap:16},
- tabletLogo:{width:192,height:43},tabletTitle:{fontSize:34},
- tabletPanel:{paddingHorizontal:28,paddingTop:22,paddingBottom:24,gap:11},
+ // The original credential panel retains its exact width, padding and spacing.
+ // Roomy iPads use the full-screen faded property photo and a high corner logo.
+ // Auto margins centre the form when space permits, but allow scroll for sign-up and keyboards.
+ tabletScroll:{paddingTop:18,paddingBottom:28},
+ tabletBrandRow:{alignSelf:"stretch",alignItems:"flex-start",paddingHorizontal:32,paddingBottom:18},
+ tabletForm:{marginTop:"auto",marginBottom:"auto",paddingTop:12},
+ tabletHeader:{paddingTop:12,paddingBottom:14},
+ tabletBackground:{...StyleSheet.absoluteFillObject,width:"100%",height:"100%",opacity:.28},
+ tabletLogo:{width:180,height:40},
  blueprintHeader:{position:"relative",overflow:"hidden",paddingHorizontal:10,paddingTop:20,paddingBottom:14,gap:12},
  headerPhoto:{...StyleSheet.absoluteFillObject,width:"100%",height:"100%",opacity:.32},
  logo:{width:144,height:32,marginBottom:10},title:{fontSize:24,fontWeight:"700",letterSpacing:-.5,color:"#12065C"},

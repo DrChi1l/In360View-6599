@@ -1,4 +1,4 @@
-name: In360View - full-background iPad sign-in QA
+name: In360View - final iPad sign-in layout QA
 on:
   push:
     branches: [qa/ipad-signin-layout]
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ipad-full-background-native-screenshot
+          name: ipad-logo-above-welcome-native-screenshot
           path: ${{ runner.temp }}/store-screenshots/*.png
           if-no-files-found: error
           retention-days: 3

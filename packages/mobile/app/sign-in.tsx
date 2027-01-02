@@ -166,7 +166,6 @@ export default function SignIn(){
   </Svg>
  </View>}
  <AuthScroll style={{flex:1}} contentContainerStyle={[s.scroll,roomyTablet&&s.tabletScroll]} keyboardShouldPersistTaps="always" automaticallyAdjustKeyboardInsets={Platform.OS==="ios"}>
- {roomyTablet&&<View style={s.tabletBrandRow}><Pressable accessibilityLabel="In360View" accessibilityHint={CredentialForm?"Long press to view local sign-in diagnostics":undefined} onLongPress={CredentialForm?showFillDiagnostics:undefined} delayLongPress={750}><Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={logo.light} resizeMode="contain" style={s.tabletLogo}/></Pressable></View>}
  <View style={[s.form,roomyTablet&&s.tabletForm]}>
  <View style={[s.blueprintHeader,roomyTablet&&s.tabletHeader]}>
   {!roomyTablet&&<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
@@ -179,7 +178,7 @@ export default function SignIn(){
     <Rect width="100%" height="100%" fill="url(#leftFade)"/><Rect width="100%" height="100%" fill="url(#edgeFade)"/>
    </Svg>
   </View>}
-  {!roomyTablet&&<Pressable accessibilityLabel="In360View" accessibilityHint={CredentialForm?"Long press to view local sign-in diagnostics":undefined} onLongPress={CredentialForm?showFillDiagnostics:undefined} delayLongPress={750} style={{alignSelf:"flex-start"}}><Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={logo.light} resizeMode="contain" style={s.logo}/></Pressable>}
+  <Pressable accessibilityLabel="In360View" accessibilityHint={CredentialForm?"Long press to view local sign-in diagnostics":undefined} onLongPress={CredentialForm?showFillDiagnostics:undefined} delayLongPress={750} style={{alignSelf:"flex-start"}}><Image onLoadEnd={launch?.onLogoLoadEnd} accessibilityLabel="In360View" source={logo.light} resizeMode="contain" style={[s.logo,roomyTablet&&s.tabletLogo]}/></Pressable>
   <Text accessibilityRole="header" style={s.title}>{register?t("Create your account"):t("Welcome Back")}</Text>
   <View style={s.headerMeta}>
    <View style={s.brandLines} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{["#00A8B6","#EFB32B","#D84980"].map(color=><View key={color} style={[s.brandLine,{backgroundColor:color}]}/>)}</View>
@@ -248,10 +247,9 @@ const styles=(c:LoginTheme,dark:boolean)=>StyleSheet.create({
  root:{flex:1,backgroundColor:"#FFFFFF"},scroll:{flexGrow:1,paddingBottom:12},
  form:{width:"100%",maxWidth:520,alignSelf:"center",paddingHorizontal:16,paddingTop:10,gap:12},
  // The original credential panel retains its exact width, padding and spacing.
- // Roomy iPads use the full-screen faded property photo and a high corner logo.
+ // Roomy iPads use the full-screen faded property photo; logo stays above Welcome Back.
  // Auto margins centre the form when space permits, but allow scroll for sign-up and keyboards.
  tabletScroll:{paddingTop:18,paddingBottom:28},
- tabletBrandRow:{alignSelf:"stretch",alignItems:"flex-start",paddingHorizontal:32,paddingBottom:18},
  tabletForm:{marginTop:"auto",marginBottom:"auto",paddingTop:12},
  tabletHeader:{paddingTop:12,paddingBottom:14},
  tabletBackground:{...StyleSheet.absoluteFillObject,width:"100%",height:"100%",opacity:.28},

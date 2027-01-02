@@ -11,12 +11,13 @@ import struct
 import sys
 import zlib
 
-NAMES = ("02-dashboard", "03-properties")
+NAMES = ("02-dashboard", "03-properties", "05-guru")
 CHECKPOINTS = (
     "01-clean-sign-in", "02-email-focus", "03-email-entered", "04-password-focus",
     "05-password-entered", "06-auth-submitted", "07-auth-alert", "08-passcode-skipped",
     "09-dashboard-not-reached", "10-dashboard-reached", "11-properties-opened",
-    "12-fixture-verified", "13-images-captured",
+    "12-fixture-verified", "13-images-captured", "14-properties-navigation-started",
+    "15-properties-captured", "16-home-opened", "17-dashboard-captured", "18-guru-opened",
 )
 ALLOWED_DIMENSIONS = {
     "ipad": {(2064, 2752), (2048, 2732)},
@@ -94,8 +95,8 @@ def export(source, output, kind, allow_partial=False):
             selected[shot] = image_bytes(file, kind)
     if not allow_partial and set(selected) != set(NAMES):
         raise ValueError("The complete screenshot set was not captured.")
-    # The test only attaches either screenshot after confirming the fictional fixture.
-    if "02-dashboard" not in selected:
+    # Each explicitly named capture requires the independent fixture checkpoint.
+    if "12-fixture-verified" not in checkpoints(source):
         selected = {}
     if not selected:
         raise ValueError("No safely named screenshot attachments found.")

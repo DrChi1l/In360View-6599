@@ -39,17 +39,39 @@ final class StoreScreenshotTests: XCTestCase {
     private func capture(marker: XCUIElement, signedIn: Bool) -> XCUIScreenshot {
         requireVisible(marker, reason: "Expected screenshot screen did not finish loading.")
         XCTAssertEqual(app.state, .runningForeground, "App must be foregrounded.")
-        XCTAssertEqual(app.keyboards.count, 0, "Never capture a credential keyboard.")
+        let keyboardGone = NSPredicate(format: "exists == false")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: keyboardGone, object: app.keyboards.firstMatch)], timeout: 15), .completed, "Never capture a credential keyboard.")
         XCTAssertEqual(app.alerts.count, 0, "Unexpected alert; no screenshot taken.")
         if signedIn {
             XCTAssertFalse(app.secureTextFields.firstMatch.exists, "Credential form still visible.")
             XCTAssertFalse(text("Welcome Back").exists, "Not yet signed in.")
         }
-        // Explicit attachment name; export only these names after the entire
-        // fixture test succeeds. Never upload raw XCTest logs or xcresult.
         return XCUIScreen.main.screenshot()
     }
-
+    // React Navigation's accessibility label may have positional suffixes.
+    // Only target visible matching tab elements in the bottom navigation band;
+    // do not tap dashboard text, list rows or unknown coordinates.
+    private func tab(_ label: String) -> XCUIElement? {
+        let candidates = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", label, label + ",")).allElementsBoundByIndex
+        let frame = app.frame
+        return candidates.first(where: { candidate in
+            candidate.exists && candidate.isHittable && candidate.frame.midY > frame.minY + frame.height * 0.85
+        })
+    }
+    private func openTab(_ label: String, fallback: String? = nil) {
+        let deadline = Date().addingTimeInterval(25)
+        while Date() < deadline {
+            if let item = tab(label) { item.tap(); return }
+            if let fallback = fallback {
+                let shortcut = button(fallback)
+                if shortcut.exists && shortcut.isHittable { shortcut.tap(); return }
+                let title = text(fallback)
+                if title.exists && title.isHittable { title.tap(); return }
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTFail("Expected read-only workspace navigation was unavailable.")
+    }
     private func attach(_ screenshot: XCUIScreenshot, name: String) {
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = "in360view-" + name + ".png"
@@ -138,16 +160,10 @@ final class StoreScreenshotTests: XCTestCase {
         if !workload.exists { checkpoint("09-dashboard-not-reached") }
         requireVisible(workload,reason:"Dedicated fictional workspace did not finish loading.")
         checkpoint("10-dashboard-reached")
-        // Retain in memory only until the account's exact fictional property
-        // and property count prove the fixture. Never export an unverified
-        // signed-in screenshot, even if later navigation fails.
-        let dashboard = capture(marker:workload,signedIn:true)
-
-        // "Start an inspection" navigates to the existing properties list;
-        // it does not start/create the report until later actions, not used here.
-        let propertiesShortcut = button("Start an inspection")
-        requireVisible(propertiesShortcut,reason:"Properties navigation unavailable.")
-        propertiesShortcut.tap()
+        // Do not perform any screenshot operation on the first Dashboard.
+        // First navigate directly to Properties and prove the fixture.
+        checkpoint("14-properties-navigation-started")
+        openTab("Properties", fallback: "Start an inspection")
         checkpoint("11-properties-opened")
         let fixtureRow = button("Open " + fixtureProperty)
         requireVisible(fixtureRow,reason:"Expected fictional property was not found.")
@@ -155,9 +171,18 @@ final class StoreScreenshotTests: XCTestCase {
                       "Screenshot workspace must have exactly one fictional property.")
         XCTAssertTrue(text("1 properties").waitForExistence(timeout:15), "Screenshot workspace property count differs.")
         checkpoint("12-fixture-verified")
-        attach(dashboard,name:"02-dashboard")
         take("03-properties",marker:fixtureRow,signedIn:true)
+        checkpoint("15-properties-captured")
 
+        openTab("Home")
+        checkpoint("16-home-opened")
+        take("02-dashboard",marker:workload,signedIn:true)
+        checkpoint("17-dashboard-captured")
+
+        openTab("Guru", fallback: "Guru assistant")
+        checkpoint("18-guru-opened")
+        let guruTools = text("How can Guru help?")
+        take("05-guru",marker:guruTools,signedIn:true)
         checkpoint("13-images-captured")
     }
 }

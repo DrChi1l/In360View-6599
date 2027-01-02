@@ -55,5 +55,5 @@ while IFS='|' read -r kind udid name; do
   xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
   xcrun simctl erase "$udid" >/dev/null 2>&1 || true
 done < "$QA_ROOT/ready-devices"
-test "$(find "$QA_ROOT/approved-pngs" -name '*.png' | wc -l | tr -d ' ')" = 2 || failures=$((failures+1))
+test "$(find "$QA_ROOT/approved-pngs" -name '*.png' | wc -l | tr -d ' ')" = 3 || failures=$((failures+1))
 test "$failures" = 0

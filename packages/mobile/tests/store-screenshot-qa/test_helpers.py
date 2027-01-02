@@ -37,7 +37,7 @@ class ExportSafety(unittest.TestCase):
         self.png=fixture_png()
     def tearDown(self):
         self.tmp.cleanup()
-    def save(self, names, *, failed=False):
+    def save(self, names, *, failed=False, fixture_verified=True):
         attachments=[]
         for i,name in enumerate(names):
             filename=f"fixture-{i}.png"
@@ -47,6 +47,8 @@ class ExportSafety(unittest.TestCase):
                 "exportedFileName":filename,
                 "isAssociatedWithFailure":failed,
             })
+        if fixture_verified:
+            attachments.append({"suggestedHumanReadableName":"in360view-checkpoint-12-fixture-verified.txt"})
         # Automatic failure/credential shot must never leave raw output.
         (self.source/"raw-auto.png").write_bytes(self.png)
         attachments.append({
@@ -59,7 +61,7 @@ class ExportSafety(unittest.TestCase):
             "attachments":attachments
         }]))
         return attachments
-    def test_export_only_two_named_native_pngs_strip_metadata(self):
+    def test_export_only_three_named_native_pngs_strip_metadata(self):
         self.save(screens.NAMES)
         screens.export(self.source,self.out,"ipad")
         self.assertEqual(sorted(p.name for p in self.out.iterdir()),sorted(f"ipad-{n}.png" for n in screens.NAMES))
@@ -70,10 +72,14 @@ class ExportSafety(unittest.TestCase):
         self.save([*screens.NAMES,"02-dashboard"])
         with self.assertRaises(ValueError): screens.export(self.source,self.out,"ipad")
         self.assertFalse(self.out.exists())
-    def test_partial_requires_verified_dashboard(self):
-        self.save(["03-properties"])
+    def test_partial_requires_fixture_checkpoint(self):
+        self.save(["03-properties"],fixture_verified=False)
         with self.assertRaises(ValueError): screens.export(self.source,self.out,"ipad",allow_partial=True)
         self.assertFalse(self.out.exists())
+    def test_partial_properties_allowed_before_dashboard(self):
+        self.save(["03-properties"])
+        screens.export(self.source,self.out,"ipad",allow_partial=True)
+        self.assertEqual([p.name for p in self.out.iterdir()],["ipad-03-properties.png"])
     def test_partial_dashboard_allowed_when_fixture_verified(self):
         self.save(["02-dashboard"])
         screens.export(self.source,self.out,"ipad",allow_partial=True)
